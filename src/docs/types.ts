@@ -1,6 +1,6 @@
 import type { JSONContent } from '@tiptap/react';
 
-export type GitaMode = 'page' | 'canvas';
+export type DocMode = 'page' | 'canvas';
 
 export type ShapeKind = 'rect' | 'ellipse' | 'triangle' | 'diamond' | 'star' | 'ngon';
 
@@ -82,7 +82,7 @@ export interface CodeElement extends BaseElement {
   color: string;
 }
 
-export type GitaElement =
+export type DocElement =
   | NoteElement
   | ShapeElement
   | StrokeElement
@@ -104,17 +104,17 @@ export interface CanvasView {
   zoom: number;
 }
 
-export interface GitaDoc {
+export interface Doc {
   version: 1;
-  mode: GitaMode;
+  mode: DocMode;
   palette: string;
   page: JSONContent;
-  elements: GitaElement[];
+  elements: DocElement[];
   connections: Connection[];
   view: CanvasView;
   defaultFont: string;
   defaultFontSize: number;
 }
 
-export const isTextual = (el: GitaElement) =>
+export const isTextual = (el: DocElement) =>
   el.type === 'note' || el.type === 'table' || el.type === 'code';

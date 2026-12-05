@@ -1,5 +1,5 @@
 /**
- * Rama maths engine: a small, dependency-free expression language.
+ * Math maths engine: a small, dependency-free expression language.
  *
  *   + - * / % ^  unary +/-  parentheses  implicit multiplication
  *   constants: pi, e, tau, ans
@@ -8,12 +8,12 @@
  *              floor ceil round sign min max pow hypot
  */
 
-import type { RamaView } from './types';
+import type { MathView } from './types';
 
-export class RamaError extends Error {
+export class MathError extends Error {
   constructor(message: string) {
     super(message);
-    this.name = 'RamaError';
+    this.name = 'MathError';
   }
 }
 
@@ -51,7 +51,7 @@ function tokenize(raw: string): Token[] {
       let seenDot = false;
       while (i < src.length && /[0-9.]/.test(src[i])) {
         if (src[i] === '.') {
-          if (seenDot) throw new RamaError('Zahl mit zwei Dezimalpunkten');
+          if (seenDot) throw new MathError('Zahl mit zwei Dezimalpunkten');
           seenDot = true;
         }
         i += 1;
@@ -64,7 +64,7 @@ function tokenize(raw: string): Token[] {
       }
       const text = src.slice(start, i);
       if (text === '.' || Number.isNaN(Number(text))) {
-        throw new RamaError(`Ungültige Zahl „${text}“`);
+        throw new MathError(`Ungültige Zahl „${text}“`);
       }
       tokens.push({ type: 'num', value: text, pos: start });
       continue;
@@ -103,7 +103,7 @@ function tokenize(raw: string): Token[] {
       continue;
     }
 
-    throw new RamaError(`Unbekanntes Zeichen „${ch}“`);
+    throw new MathError(`Unbekanntes Zeichen „${ch}“`);
   }
 
   return tokens;
@@ -177,13 +177,13 @@ class Parser {
   ) {}
 
   parse(): Parsed {
-    if (this.tokens.length === 0) throw new RamaError('Leerer Ausdruck');
+    if (this.tokens.length === 0) throw new MathError('Leerer Ausdruck');
 
     // Top-level assignment: name = expression
     if (this.tokens[0].type === 'ident' && this.tokens[1]?.type === 'eq') {
       const name = this.tokens[0].value;
       if (FUNCTIONS[name] || CONSTANTS[name]) {
-        throw new RamaError(`„${name}“ ist reserviert`);
+        throw new MathError(`„${name}“ ist reserviert`);
       }
       this.index = 2;
       const value = this.expression();
@@ -203,7 +203,7 @@ class Parser {
   private expectEnd() {
     if (this.index < this.tokens.length) {
       const token = this.tokens[this.index];
-      throw new RamaError(
+      throw new MathError(
         token.type === 'rparen'
           ? 'Schließende Klammer ohne öffnende'
           : `Unerwartetes Zeichen „${token.value}“`,
@@ -233,10 +233,10 @@ class Parser {
         const right = this.unary();
         if (token.value === '*') value *= right;
         else if (token.value === '/') {
-          if (right === 0) throw new RamaError('Division durch 0');
+          if (right === 0) throw new MathError('Division durch 0');
           value /= right;
         } else {
-          if (right === 0) throw new RamaError('Modulo durch 0');
+          if (right === 0) throw new MathError('Modulo durch 0');
           value %= right;
         }
         continue;
@@ -275,7 +275,7 @@ class Parser {
 
   private primary(): number {
     const token = this.peek();
-    if (!token) throw new RamaError('Ausdruck endet zu früh');
+    if (!token) throw new MathError('Ausdruck endet zu früh');
 
     if (token.type === 'num') {
       this.index += 1;
@@ -285,7 +285,7 @@ class Parser {
     if (token.type === 'lparen') {
       this.index += 1;
       const value = this.expression();
-      if (this.peek()?.type !== 'rparen') throw new RamaError('Schließende Klammer fehlt');
+      if (this.peek()?.type !== 'rparen') throw new MathError('Schließende Klammer fehlt');
       this.index += 1;
       return value;
     }
@@ -298,7 +298,7 @@ class Parser {
 
       if (this.peek()?.type === 'lparen') {
         const def = FUNCTIONS[lower];
-        if (!def) throw new RamaError(`Unbekannte Funktion „${name}“`);
+        if (!def) throw new MathError(`Unbekannte Funktion „${name}“`);
         this.index += 1;
         const args: number[] = [];
         if (this.peek()?.type !== 'rparen') {
@@ -311,16 +311,16 @@ class Parser {
             break;
           }
         }
-        if (this.peek()?.type !== 'rparen') throw new RamaError('Schließende Klammer fehlt');
+        if (this.peek()?.type !== 'rparen') throw new MathError('Schließende Klammer fehlt');
         this.index += 1;
 
         if (def.arity !== 'variadic' && args.length !== def.arity) {
-          throw new RamaError(
+          throw new MathError(
             `${lower} erwartet ${def.arity} Argument${def.arity === 1 ? '' : 'e'}`,
           );
         }
         if (def.arity === 'variadic' && args.length === 0) {
-          throw new RamaError(`${lower} erwartet mindestens ein Argument`);
+          throw new MathError(`${lower} erwartet mindestens ein Argument`);
         }
 
         if (['sin', 'cos', 'tan'].includes(lower)) {
@@ -334,18 +334,18 @@ class Parser {
 
       if (lower === 'ans') {
         const ans = this.ctx.vars.ans;
-        if (ans === undefined) throw new RamaError('Noch kein Ergebnis für ans');
+        if (ans === undefined) throw new MathError('Noch kein Ergebnis für ans');
         return ans;
       }
       if (lower in CONSTANTS) return CONSTANTS[lower];
       const variable = this.ctx.vars[name] ?? this.ctx.vars[lower];
-      if (variable === undefined) throw new RamaError(`Unbekannte Variable „${name}“`);
+      if (variable === undefined) throw new MathError(`Unbekannte Variable „${name}“`);
       return variable;
     }
 
-    if (token.type === 'rparen') throw new RamaError('Klammer ohne Inhalt');
-    if (token.type === 'eq') throw new RamaError('„=“ nur für Zuweisungen am Anfang');
-    throw new RamaError(`Unerwartetes Zeichen „${token.value}“`);
+    if (token.type === 'rparen') throw new MathError('Klammer ohne Inhalt');
+    if (token.type === 'eq') throw new MathError('„=“ nur für Zuweisungen am Anfang');
+    throw new MathError(`Unerwartetes Zeichen „${token.value}“`);
   }
 }
 
@@ -353,7 +353,7 @@ export function evaluate(raw: string, ctx: EvalContext): EvalResult {
   const tokens = tokenize(raw);
   const parsed = new Parser(tokens, ctx).parse();
   if (!Number.isFinite(parsed.value)) {
-    throw new RamaError(
+    throw new MathError(
       Number.isNaN(parsed.value) ? 'Ergebnis ist nicht definiert' : 'Ergebnis ist unendlich',
     );
   }
@@ -394,7 +394,7 @@ export interface PlotSegment {
  */
 export function sampleFunction(
   expression: string,
-  view: RamaView,
+  view: MathView,
   vars: Record<string, number>,
   degrees = false,
   samples = 700,

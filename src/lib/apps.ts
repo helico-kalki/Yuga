@@ -1,4 +1,12 @@
-export type AppId = 'gita' | 'stage' | 'rama' | 'yuga' | 'vac' | 'kalki' | 'surya';
+export type AppId =
+  | 'text'
+  | 'canvas'
+  | 'math'
+  | 'stage'
+  | 'files'
+  | 'pics'
+  | 'vector'
+  | 'yuga';
 
 export interface AppMeta {
   id: AppId;
@@ -16,21 +24,35 @@ export interface AppMeta {
 
 export const APPS: AppMeta[] = [
   {
-    id: 'gita',
-    slug: 'notes',
-    name: 'Notes',
-    tagline: 'Schreiben und zeichnen',
+    id: 'text',
+    slug: 'text',
+    name: 'Text',
+    tagline: 'Schreiben und formatieren',
     description:
-      'Textdokumente und Infinite Canvas in einem Workspace. Tippen, zeichnen, verbinden – lokal gespeichert.',
+      'Rich-Text-Dokumente mit Formatierung, Tabellen, Bildern, Aufgabenlisten und lokalem Autosave.',
     accent: '#F5B23D',
     accentSoft: 'rgba(245, 178, 61, 0.14)',
-    path: '/notes',
+    path: '/text',
     status: 'live',
-    glyph: 'N',
-    category: 'Schreiben & Denken',
+    glyph: 'T',
+    category: 'Schreiben',
   },
   {
-    id: 'rama',
+    id: 'canvas',
+    slug: 'canvas',
+    name: 'Canvas',
+    tagline: 'Denken auf der Fläche',
+    description:
+      'Infinite Canvas mit Notizen, Formen, Strichen, Verbindungen und frei verschiebbaren Elementen.',
+    accent: '#8B9DFF',
+    accentSoft: 'rgba(139, 157, 255, 0.14)',
+    path: '/canvas',
+    status: 'live',
+    glyph: 'C',
+    category: 'Denken & Zeichnen',
+  },
+  {
+    id: 'math',
     slug: 'math',
     name: 'Math',
     tagline: 'Rechnen und plotten',
@@ -58,7 +80,7 @@ export const APPS: AppMeta[] = [
     category: 'Präsentieren',
   },
   {
-    id: 'vac',
+    id: 'files',
     slug: 'files',
     name: 'Files',
     tagline: 'Deine Dateien',
@@ -72,7 +94,7 @@ export const APPS: AppMeta[] = [
     category: 'Dateien',
   },
   {
-    id: 'kalki',
+    id: 'pics',
     slug: 'pics',
     name: 'Pics',
     tagline: 'Bilder bearbeiten',
@@ -86,7 +108,7 @@ export const APPS: AppMeta[] = [
     category: 'Bild',
   },
   {
-    id: 'surya',
+    id: 'vector',
     slug: 'vector',
     name: 'Vector',
     tagline: 'Vektoren zeichnen',

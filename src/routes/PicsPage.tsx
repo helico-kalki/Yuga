@@ -66,7 +66,7 @@ export function PicsPage() {
     setLoading(true);
     getFile<PicsDoc>(id).then((f) => {
       if (cancelled) return;
-      if (!f || f.app !== 'kalki') {
+      if (!f || f.app !== 'pics') {
         setNotFound(true);
         setLoading(false);
         return;
@@ -235,11 +235,11 @@ export function PicsPage() {
 
   return (
     <div className="pics">
-      <div className="gita-bar pics-bar">
-        <button className="gita-back" onClick={() => navigate('/?app=pics')} title="Files · Dateien">
+      <div className="doc-bar pics-bar">
+        <button className="doc-back" onClick={() => navigate('/?app=pics')} title="Files · Dateien">
           <ArrowLeft size={16} />
         </button>
-        <div className="gita-title">
+        <div className="doc-title">
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}

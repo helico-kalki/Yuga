@@ -34,7 +34,6 @@ import {
   Rows3,
   Strikethrough,
   Table2,
-  TerminalSquare,
   Trash2,
   Underline as UnderlineIcon,
   Undo2,
@@ -45,7 +44,7 @@ import { Pop } from '../components/Pop';
 import { setPageEditor } from './editorBridge';
 import { FontSize, LineHeight } from './pageExtensions';
 import { Inspector } from './Inspector';
-import { useGita } from './store';
+import { useDocStore } from './store';
 
 const HIGHLIGHTS = ['#FFE58A', '#C7F0D8', '#CDE2FF', '#FFD6E0', '#EADCFF', '#FFE0C2'];
 
@@ -136,7 +135,7 @@ export function PageWorkspace({
     return () => setPageEditor(null);
   }, [editor]);
 
-  if (!editor) return <div className="gita-body" />;
+  if (!editor) return <div className="doc-body" />;
 
   const insertImage = (file: File) => {
     const reader = new FileReader();
@@ -512,17 +511,9 @@ export function PageWorkspace({
           {(close) => <LinkForm editor={editor} close={close} />}
         </Pop>
 
-        <span className="sep-v" />
-        <button
-          className="fb-btn"
-          title="Terminal (Ctrl+`)"
-          onClick={() => useGita.getState().toggleTerminal()}
-        >
-          <TerminalSquare />
-        </button>
       </div>
 
-      <div className="gita-body">
+      <div className="doc-body">
         <div className="page-scroll">
           <div
             className="page-paper"
@@ -539,7 +530,7 @@ export function PageWorkspace({
           >
             <div className="paper-rule" />
             <div className="paper-head">
-              <span>Gita · {p.name}</span>
+              <span>Doc · {p.name}</span>
               <span>{docTitle}</span>
             </div>
             <EditorContent editor={editor} />

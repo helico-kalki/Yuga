@@ -1,6 +1,6 @@
-import type { GitaElement, LineElement, ShapeKind } from './types';
+import type { DocElement, LineElement, ShapeKind } from './types';
 
-export function elementBounds(el: GitaElement) {
+export function elementBounds(el: DocElement) {
   const x = Math.min(el.x, el.x + el.w);
   const y = Math.min(el.y, el.y + el.h);
   return { x, y, w: Math.abs(el.w), h: Math.abs(el.h) };

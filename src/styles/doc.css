@@ -1,9 +1,9 @@
 /* ------------------------------------------------------------------ *
- * Gita — library + editor
+ * Doc — library + editor
  * ------------------------------------------------------------------ */
 
 /* library --------------------------------------------------- */
-.gita-lib {
+.doc-lib {
   flex: 1;
   width: 100%;
   max-width: 1200px;
@@ -248,7 +248,7 @@
 }
 
 /* editor frame --------------------------------------------- */
-.gita {
+.doc {
   height: calc(100vh / var(--ui) - 52px);
   display: flex;
   flex-direction: column;
@@ -260,7 +260,7 @@
   --doc-muted: #7a7063;
   --doc-accent: #b4472a;
 }
-.gita-bar {
+.doc-bar {
   flex: none;
   height: 46px;
   display: flex;
@@ -272,7 +272,7 @@
   position: relative;
   z-index: 30;
 }
-.gita-back {
+.doc-back {
   color: var(--muted);
   display: grid;
   place-items: center;
@@ -280,18 +280,18 @@
   height: 28px;
   border-radius: 6px;
 }
-.gita-back:hover {
+.doc-back:hover {
   color: var(--fg);
   background: var(--hover);
 }
-.gita-title {
+.doc-title {
   min-width: 0;
   max-width: 320px;
   display: flex;
   align-items: baseline;
   gap: 9px;
 }
-.gita-title input {
+.doc-title input {
   min-width: 0;
   width: 100%;
   background: none;
@@ -304,7 +304,7 @@
   padding: 3px 4px;
   border-radius: 4px;
 }
-.gita-title input:focus {
+.doc-title input:focus {
   background: var(--field);
 }
 .save-dot {
@@ -349,14 +349,14 @@
   background: var(--active);
   color: var(--fg);
 }
-.gita-bar .spacer {
+.doc-bar .spacer {
   flex: 1;
 }
-.gita-bar .iconbtn {
+.doc-bar .iconbtn {
   width: 28px;
   height: 28px;
 }
-.gita-body {
+.doc-body {
   flex: 1;
   min-height: 0;
   display: flex;
@@ -1438,7 +1438,7 @@ input[type='color'].color-input {
 }
 @media print {
   .topbar,
-  .gita-bar,
+  .doc-bar,
   .format-bar,
   .tool-rail,
   .inspector,
@@ -1451,8 +1451,8 @@ input[type='color'].color-input {
   body,
   #root,
   .shell,
-  .gita,
-  .gita-body {
+  .doc,
+  .doc-body {
     height: auto !important;
     overflow: visible !important;
     background: #fff !important;
@@ -1462,17 +1462,17 @@ input[type='color'].color-input {
   }
 }
 
-/* Vāc rows ------------------------------------------------ */
+/* Files rows ------------------------------------------------ */
 @media (max-width: 760px) {
-  .vac-row {
+  .files-row {
     grid-template-columns: 30px minmax(0, 1fr) 86px !important;
     gap: 8px !important;
   }
-  .vac-size,
-  .vac-date {
+  .files-size,
+  .files-date {
     display: none;
   }
-  .vac-actions .iconbtn:nth-child(2) {
+  .files-actions .iconbtn:nth-child(2) {
     display: none;
   }
 }
@@ -1537,12 +1537,12 @@ input[type='color'].color-input {
     box-shadow: -20px 0 60px rgba(0, 0, 0, 0.55);
     width: 264px;
   }
-  .gita-title {
+  .doc-title {
     max-width: 190px;
   }
 }
 @media (max-width: 640px) {
-  .gita-title {
+  .doc-title {
     max-width: 120px;
   }
   .mode-switch button span {
@@ -1551,14 +1551,14 @@ input[type='color'].color-input {
   .save-dot {
     display: none;
   }
-  .gita-bar {
+  .doc-bar {
     gap: 5px;
     padding-right: 6px;
   }
-  .gita-bar .btn.sm {
+  .doc-bar .btn.sm {
     padding: 0 8px;
   }
-  .gita-bar .iconbtn {
+  .doc-bar .iconbtn {
     width: 26px;
   }
   .topbar .iconbtn,
@@ -1572,7 +1572,7 @@ input[type='color'].color-input {
   .lib-toolbar .search {
     width: 100%;
   }
-  .gita-lib {
+  .doc-lib {
     padding: 28px 18px 60px;
   }
   .page-scroll {

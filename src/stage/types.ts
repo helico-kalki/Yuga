@@ -1,4 +1,4 @@
-import type { GitaElement } from '../gita/types';
+import type { DocElement } from '../docs/types';
 
 /** Stage slides live in a fixed 16:9 coordinate space. */
 export const SLIDE_W = 1280;
@@ -6,7 +6,7 @@ export const SLIDE_H = 720;
 
 export interface StageSlide {
   id: string;
-  elements: GitaElement[];
+  elements: DocElement[];
   /** Optional override of the deck background. */
   background?: string;
   /** Speaker notes, never shown to the audience. */

@@ -1,12 +1,12 @@
 import { Suspense, type ReactNode } from 'react';
-import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Shell } from './components/Shell';
-import { VacPage } from './routes/VacPage';
+import { FilesPage } from './routes/FilesPage';
 import { YugaPage } from './routes/YugaPage';
 import { DeskPage } from './routes/DeskPage';
 import { ProgressBar } from './components/ProgressBar';
 import { PageFallback } from './components/PageFallback';
-import { MathApp, NotesEditor, PicsApp, StageEditor, VectorApp } from './lib/lazyRoutes';
+import { CanvasEditor, MathApp, PicsApp, StageEditor, TextEditor, VectorApp } from './lib/lazyRoutes';
 import { useRouteProgress } from './lib/progress';
 
 /**
@@ -15,12 +15,6 @@ import { useRouteProgress } from './lib/progress';
  */
 function Lazy({ children, label }: { children: ReactNode; label?: string }) {
   return <Suspense fallback={<PageFallback label={label} />}>{children}</Suspense>;
-}
-
-/** Keeps old editor URLs working after the rename. */
-function LegacyEditor({ base }: { base: string }) {
-  const { id } = useParams<{ id?: string }>();
-  return <Navigate to={id ? `${base}/${id}` : base} replace />;
 }
 
 export function App() {
@@ -32,15 +26,25 @@ export function App() {
       <ProgressBar />
       <Routes>
         <Route element={<Shell />}>
-          <Route path="/" element={<VacPage />} />
-          <Route path="/files" element={<VacPage />} />
+          <Route path="/" element={<FilesPage />} />
+          <Route path="/files" element={<FilesPage />} />
 
-          <Route path="/notes" element={<Navigate to="/?app=notes" replace />} />
+          <Route path="/text" element={<Navigate to="/?app=text" replace />} />
           <Route
-            path="/notes/:id"
+            path="/text/:id"
             element={
-              <Lazy label="Notes wird geöffnet">
-                <NotesEditor />
+              <Lazy label="Text wird geöffnet">
+                <TextEditor />
+              </Lazy>
+            }
+          />
+
+          <Route path="/canvas" element={<Navigate to="/?app=canvas" replace />} />
+          <Route
+            path="/canvas/:id"
+            element={
+              <Lazy label="Canvas wird geöffnet">
+                <CanvasEditor />
               </Lazy>
             }
           />
@@ -96,16 +100,7 @@ export function App() {
           <Route path="/yuga/:section" element={<YugaPage />} />
           <Route path="/desk" element={<DeskPage />} />
 
-          {/* Old URLs */}
-          <Route path="/gita" element={<Navigate to="/?app=notes" replace />} />
-          <Route path="/gita/:id" element={<LegacyEditor base="/notes" />} />
-          <Route path="/rama" element={<Navigate to="/math" replace />} />
-          <Route path="/rama/:id" element={<LegacyEditor base="/math" />} />
-          <Route path="/kalki" element={<Navigate to="/?app=pics" replace />} />
-          <Route path="/surya" element={<Navigate to="/?app=vector" replace />} />
-          <Route path="/vac" element={<Navigate to="/" replace />} />
-
-          <Route path="*" element={<VacPage />} />
+          <Route path="*" element={<FilesPage />} />
         </Route>
       </Routes>
     </>

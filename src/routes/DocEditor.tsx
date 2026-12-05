@@ -3,27 +3,23 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Download,
-  FileText,
-  Frame,
   PanelRight,
   Redo2,
-  TerminalSquare,
   Undo2,
   X,
 } from 'lucide-react';
-import { CanvasWorkspace } from '../gita/CanvasEditor';
-import { PageWorkspace } from '../gita/PageEditor';
-import { TerminalPanel } from '../gita/Terminal';
+import { CanvasWorkspace } from '../docs/CanvasEditor';
+import { PageWorkspace } from '../docs/PageEditor';
 import {
   canvasSvg,
   pageHtml,
   pageJson,
   printHtml,
   svgToPng,
-} from '../gita/export';
-import { docExcerpt, pageToMarkdown } from '../gita/model';
-import { useGita } from '../gita/store';
-import type { GitaDoc } from '../gita/types';
+} from '../docs/export';
+import { docExcerpt, pageToMarkdown } from '../docs/model';
+import { useDocStore } from '../docs/store';
+import type { Doc, DocMode } from '../docs/types';
 import { getFile, putFile, type WorkspaceFile } from '../lib/storage';
 import { download, slugify } from '../lib/utils';
 import { toast } from '../lib/toast';
@@ -31,39 +27,37 @@ import { useProgressTask } from '../lib/progress';
 
 type SaveState = 'saved' | 'saving' | 'dirty';
 
-export function GitaEditor() {
+export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
   const { id } = useParams<{ id: string }>();
+  const mode: DocMode = variant === 'text' ? 'page' : 'canvas';
   const navigate = useNavigate();
-  const file = useGita((s) => s.file);
-  const doc = useGita((s) => s.doc);
-  const title = useGita((s) => s.title);
-  const dirty = useGita((s) => s.dirty);
-  const loading = useGita((s) => s.loading);
-  const notFound = useGita((s) => s.notFound);
-  const terminalOpen = useGita((s) => s.terminalOpen);
-  const undo = useGita((s) => s.undo);
-  const redo = useGita((s) => s.redo);
-  const setMode = useGita((s) => s.setMode);
-  const setTitle = useGita((s) => s.setTitle);
-  const setPage = useGita((s) => s.setPage);
-  const toggleTerminal = useGita((s) => s.toggleTerminal);
-  const inspectorOpen = useGita((s) => s.inspectorOpen);
-  const toggleInspector = useGita((s) => s.toggleInspector);
+  const file = useDocStore((s) => s.file);
+  const doc = useDocStore((s) => s.doc);
+  const title = useDocStore((s) => s.title);
+  const dirty = useDocStore((s) => s.dirty);
+  const loading = useDocStore((s) => s.loading);
+  const notFound = useDocStore((s) => s.notFound);
+  const undo = useDocStore((s) => s.undo);
+  const redo = useDocStore((s) => s.redo);
+  const setTitle = useDocStore((s) => s.setTitle);
+  const setPage = useDocStore((s) => s.setPage);
+  const inspectorOpen = useDocStore((s) => s.inspectorOpen);
+  const toggleInspector = useDocStore((s) => s.toggleInspector);
 
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [exportOpen, setExportOpen] = useState(false);
 
-  useProgressTask('gita-doc', loading);
+  useProgressTask(`doc-editor-${variant}`, loading);
 
   const saveNow = async () => {
-    const state = useGita.getState();
+    const state = useDocStore.getState();
     if (!state.file || !state.doc) return;
     const snapshotDoc = state.doc;
     const snapshotTitle = state.title;
-    const latest: WorkspaceFile<GitaDoc> = {
+    const latest: WorkspaceFile<Doc> = {
       ...state.file,
       name: snapshotTitle,
-      kind: snapshotDoc.mode === 'page' ? 'gita.page' : 'gita.canvas',
+      kind: variant === 'text' ? 'text.page' : 'canvas.doc',
       data: snapshotDoc,
       meta: {
         ...state.file.meta,
@@ -72,34 +66,41 @@ export function GitaEditor() {
       },
     };
     await putFile(latest);
-    const current = useGita.getState();
+    const current = useDocStore.getState();
     if (current.doc === snapshotDoc && current.title === snapshotTitle) {
-      useGita.setState({ dirty: false, file: { ...latest, updatedAt: Date.now() } });
+      useDocStore.setState({ dirty: false, file: { ...latest, updatedAt: Date.now() } });
       setSaveState('saved');
     }
   };
 
   useEffect(() => {
     if (!id) return;
-    useGita.getState().clear();
+    useDocStore.getState().clear();
     let cancelled = false;
-    getFile<GitaDoc>(id).then((f) => {
+    getFile<Doc>(id).then((f) => {
       if (cancelled) return;
       if (!f) {
-        useGita.getState().setNotFound(true);
+        useDocStore.getState().setNotFound(true);
         return;
       }
-      if (f.app !== 'gita') {
-        useGita.getState().setNotFound(true);
+      const expected = variant === 'text' ? 'text' : 'canvas';
+      if (f.app !== expected) {
+        useDocStore.getState().setNotFound(true);
         return;
       }
-      useGita.getState().init(f as WorkspaceFile<GitaDoc>);
+      const normalized: WorkspaceFile<Doc> = {
+        ...f,
+        kind: variant === 'text' ? 'text.page' : 'canvas.doc',
+        data: { ...f.data, mode },
+        meta: { ...f.meta, mode },
+      };
+      useDocStore.getState().init(normalized);
       setSaveState(f.updatedAt ? 'saved' : 'dirty');
     });
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, mode, variant]);
 
   // autosave (debounced)
   useEffect(() => {
@@ -114,7 +115,7 @@ export function GitaEditor() {
   // flush on close / unmount
   useEffect(() => {
     const flush = () => {
-      const state = useGita.getState();
+      const state = useDocStore.getState();
       if (state.dirty) void saveNow();
     };
     window.addEventListener('beforeunload', flush);
@@ -124,22 +125,11 @@ export function GitaEditor() {
     };
   }, []);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === '`') {
-        e.preventDefault();
-        toggleTerminal();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [toggleTerminal]);
-
   if (loading) {
     return (
       <div style={{ height: 'calc(100vh - 52px)', display: 'grid', placeItems: 'center' }}>
         <div className="mono" style={{ fontSize: 10, color: 'var(--muted)', letterSpacing: '0.14em' }}>
-          GITA WIRD GELADEN …
+          DOKUMENT WIRD GELADEN …
         </div>
       </div>
     );
@@ -163,7 +153,7 @@ export function GitaEditor() {
           >
             Diese Seite ist leer.
           </h2>
-          <button className="btn primary" onClick={() => navigate('/?app=notes')}>
+          <button className="btn primary" onClick={() => navigate(`/?app=${variant}`)}>
             Zu den Dateien
           </button>
         </div>
@@ -172,38 +162,22 @@ export function GitaEditor() {
   }
 
   return (
-    <div className="gita">
-      <div className="gita-bar">
-        <button className="gita-back" onClick={() => navigate('/?app=notes')} title="Files · Dateien">
+    <div className="doc">
+      <div className="doc-bar">
+        <button className="doc-back" onClick={() => navigate(`/?app=${variant}`)} title="Files · Dateien">
           <ArrowLeft size={16} />
         </button>
-        <div className="gita-title">
+        <div className="doc-title">
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Unbenannt"
-            aria-label="Dokumenttitel"
+            placeholder={variant === 'text' ? 'Unbenanntes Dokument' : 'Unbenannter Canvas'}
+            aria-label={variant === 'text' ? 'Dokumenttitel' : 'Canvas-Name'}
           />
         </div>
         <span className={`save-dot ${saveState === 'saving' ? 'saving' : ''}`}>
           {saveState === 'saving' ? '● speichert' : saveState === 'dirty' ? '○ ungespeichert' : '✓ gespeichert'}
         </span>
-        <div className="mode-switch">
-          <button
-            className={doc.mode === 'page' ? 'on' : ''}
-            onClick={() => setMode('page')}
-            title="Textdokument"
-          >
-            <FileText /> <span>Text</span>
-          </button>
-          <button
-            className={doc.mode === 'canvas' ? 'on' : ''}
-            onClick={() => setMode('canvas')}
-            title="Infinite Canvas"
-          >
-            <Frame /> <span>Canvas</span>
-          </button>
-        </div>
         <div className="spacer" />
         {doc.mode === 'canvas' && (
           <>
@@ -216,20 +190,15 @@ export function GitaEditor() {
             <span className="sep-v" />
           </>
         )}
-        <button
-          className={`iconbtn ${inspectorOpen ? 'on' : ''}`}
-          onClick={toggleInspector}
-          title="Inspector"
-        >
-          <PanelRight />
-        </button>
-        <button
-          className={`iconbtn ${terminalOpen ? 'on' : ''}`}
-          onClick={toggleTerminal}
-          title="Dokument-Terminal (Ctrl+`)"
-        >
-          <TerminalSquare />
-        </button>
+        {doc.mode === 'canvas' && (
+          <button
+            className={`iconbtn ${inspectorOpen ? 'on' : ''}`}
+            onClick={toggleInspector}
+            title="Inspector"
+          >
+            <PanelRight />
+          </button>
+        )}
         <button className="btn sm" onClick={() => setExportOpen(true)}>
           <Download size={13} /> Export
         </button>
@@ -248,14 +217,12 @@ export function GitaEditor() {
         <CanvasWorkspace paletteId={doc.palette} />
       )}
 
-      {terminalOpen && <TerminalPanel />}
-
       {exportOpen && (
         <ExportDialog
           onClose={() => setExportOpen(false)}
           mode={doc.mode}
           onExport={async (fmt) => {
-            const state = useGita.getState();
+            const state = useDocStore.getState();
             const d = state.doc!;
             const base = slugify(state.title);
             try {
@@ -352,7 +319,7 @@ function ExportDialog({
             className="dialog-note"
             style={{ marginRight: 'auto', lineHeight: 1.5 }}
           >
-            Tipp: Das Terminal kennt <b>export json</b>.
+            Tipp: JSON lässt sich in Files wieder importieren.
           </span>
           <button className="btn ghost" onClick={onClose}>
             Schließen
@@ -361,4 +328,12 @@ function ExportDialog({
       </div>
     </div>
   );
+}
+
+export function TextEditor() {
+  return <DocEditor variant="text" />;
+}
+
+export function CanvasEditor() {
+  return <DocEditor variant="canvas" />;
 }

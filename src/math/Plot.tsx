@@ -1,18 +1,18 @@
 import { useMemo, useState } from 'react';
 import { evaluateQuiet, formatNumber, niceStep, sampleFunction } from './engine';
-import type { RamaFunction, RamaView } from './types';
+import type { MathFunction, MathView } from './types';
 
 const W = 880;
 const H = 560;
 
-export function RamaPlot({
+export function MathPlot({
   functions,
   view,
   degrees,
   vars,
 }: {
-  functions: RamaFunction[];
-  view: RamaView;
+  functions: MathFunction[];
+  view: MathView;
   degrees: boolean;
   vars: Record<string, number>;
 }) {
@@ -68,7 +68,7 @@ export function RamaPlot({
     : null;
 
   return (
-    <div className="rama-plot-canvas">
+    <div className="math-plot-canvas">
       <svg
         viewBox={`0 0 ${W} ${H}`}
         preserveAspectRatio="none"
@@ -84,12 +84,12 @@ export function RamaPlot({
         onPointerLeave={() => setHover(null)}
       >
         <defs>
-          <clipPath id="rama-plot-clip">
+          <clipPath id="math-plot-clip">
             <rect x="0" y="0" width={W} height={H} />
           </clipPath>
         </defs>
 
-        <g className="rama-grid">
+        <g className="math-grid">
           {xTicks.map((x) => (
             <line key={`gx${x}`} x1={sx(x)} x2={sx(x)} y1={0} y2={H} />
           ))}
@@ -99,13 +99,13 @@ export function RamaPlot({
         </g>
 
         {axisXVisible && (
-          <line className="rama-axis" x1={0} x2={W} y1={axisX} y2={axisX} />
+          <line className="math-axis" x1={0} x2={W} y1={axisX} y2={axisX} />
         )}
         {axisYVisible && (
-          <line className="rama-axis" x1={axisY} x2={axisY} y1={0} y2={H} />
+          <line className="math-axis" x1={axisY} x2={axisY} y1={0} y2={H} />
         )}
 
-        <g className="rama-ticks">
+        <g className="math-ticks">
           {xTicks.map((x) =>
             Math.abs(x) < stepX / 1000 ? null : (
               <text key={`tx${x}`} x={sx(x)} y={Math.min(H - 6, Math.max(12, axisX + 14))} textAnchor="middle">
@@ -127,7 +127,7 @@ export function RamaPlot({
           )}
         </g>
 
-        <g clipPath="url(#rama-plot-clip)">
+        <g clipPath="url(#math-plot-clip)">
           {curves.map((curve) =>
             curve.segments.map((d, i) => (
               <path
@@ -145,7 +145,7 @@ export function RamaPlot({
         </g>
 
         {hover && (
-          <g className="rama-crosshair">
+          <g className="math-crosshair">
             <line x1={hover.x} x2={hover.x} y1={0} y2={H} />
             <line x1={0} x2={W} y1={hover.y} y2={hover.y} />
             <circle cx={hover.x} cy={hover.y} r="3.5" />
@@ -154,7 +154,7 @@ export function RamaPlot({
       </svg>
 
       {hoverData && (
-        <div className="rama-plot-readout mono">
+        <div className="math-plot-readout mono">
           <span>x {formatNumber(hoverData.x)}</span>
           <span>y {formatNumber(hoverData.y)}</span>
           {functions

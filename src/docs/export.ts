@@ -10,7 +10,7 @@ import {
   shapePath,
   strokePath,
 } from './geometry';
-import type { GitaDoc, GitaElement, NoteElement } from './types';
+import type { Doc, DocElement, NoteElement } from './types';
 
 /* ------------------------------- HTML page ------------------------------- */
 
@@ -114,11 +114,11 @@ function blockHtml(node: JSONContent): string {
   }
 }
 
-export function docTitle(doc: GitaDoc, fallback: string) {
-  return fallback || 'Gita';
+export function docTitle(doc: Doc, fallback: string) {
+  return fallback || 'Doc';
 }
 
-export function pageHtml(doc: GitaDoc, title: string): string {
+export function pageHtml(doc: Doc, title: string): string {
   const p = paletteById(doc.palette);
   return `<!doctype html>
 <html lang="de">
@@ -154,7 +154,7 @@ export function pageHtml(doc: GitaDoc, title: string): string {
 </head>
 <body>
 <main>
-  <div class="kicker"><span>Gita · Yuga</span><span>${new Date().toLocaleDateString('de-DE')}</span></div>
+  <div class="kicker"><span>Doc · Yuga</span><span>${new Date().toLocaleDateString('de-DE')}</span></div>
   ${blockHtml(doc.page)}
 </main>
 </body>
@@ -224,7 +224,7 @@ function noteSvg(el: NoteElement): string {
   return parts.join('');
 }
 
-function elementSvg(el: GitaElement): string {
+function elementSvg(el: DocElement): string {
   switch (el.type) {
     case 'note':
       return noteSvg(el);
@@ -281,7 +281,7 @@ function elementSvg(el: GitaElement): string {
   }
 }
 
-export function canvasSvg(doc: GitaDoc): { svg: string; width: number; height: number } {
+export function canvasSvg(doc: Doc): { svg: string; width: number; height: number } {
   const p = paletteById(doc.palette);
   const pad = 80;
   let minX = Infinity;
@@ -366,6 +366,7 @@ export function printHtml(html: string) {
   return true;
 }
 
-export function pageJson(doc: GitaDoc) {
-  return JSON.stringify({ app: 'gita', version: 1, document: doc }, null, 2);
+export function pageJson(doc: Doc) {
+  const app = doc.mode === 'canvas' ? 'canvas' : 'text';
+  return JSON.stringify({ app, version: 1, document: doc }, null, 2);
 }

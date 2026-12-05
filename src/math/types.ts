@@ -1,18 +1,18 @@
-export interface RamaFunction {
+export interface MathFunction {
   id: string;
   expression: string;
   color: string;
   visible: boolean;
 }
 
-export interface RamaView {
+export interface MathView {
   xmin: number;
   xmax: number;
   ymin: number;
   ymax: number;
 }
 
-export interface RamaEntry {
+export interface MathEntry {
   id: string;
   expression: string;
   result: string;
@@ -20,12 +20,12 @@ export interface RamaEntry {
   at: number;
 }
 
-export interface RamaSheet {
+export interface MathSheet {
   version: 1;
   vars: Record<string, number>;
-  history: RamaEntry[];
-  functions: RamaFunction[];
-  view: RamaView;
+  history: MathEntry[];
+  functions: MathFunction[];
+  view: MathView;
   degrees: boolean;
 }
 

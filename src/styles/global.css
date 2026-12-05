@@ -49,9 +49,9 @@ html.embed #root {
   height: 100%;
   zoom: 1;
 }
-html.embed .gita,
+html.embed .doc,
 html.embed .stage-app,
-html.embed .rama,
+html.embed .math,
 html.embed .pics,
 html.embed .vector {
   height: 100vh;

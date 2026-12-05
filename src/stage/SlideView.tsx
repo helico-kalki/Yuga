@@ -6,16 +6,16 @@ import {
   linePath,
   shapePath,
   strokePath,
-} from '../gita/geometry';
+} from '../docs/geometry';
 import type {
   CodeElement,
-  GitaElement,
+  DocElement,
   ImageElement,
   LineElement,
   NoteElement,
   ShapeElement,
   TableElement,
-} from '../gita/types';
+} from '../docs/types';
 import { SLIDE_H, SLIDE_W, type StageSlide } from './types';
 
 interface SlideViewProps {
@@ -24,7 +24,7 @@ interface SlideViewProps {
   width: number;
   editingId?: string | null;
   interactive?: boolean;
-  onElementPointerDown?: (event: React.PointerEvent, el: GitaElement) => void;
+  onElementPointerDown?: (event: React.PointerEvent, el: DocElement) => void;
   onNoteCommit?: (id: string, text: string, height: number) => void;
   onNoteStartEdit?: (id: string) => void;
   emptyHint?: boolean;
@@ -45,7 +45,7 @@ export function SlideView({
   const scale = width / SLIDE_W;
   const height = SLIDE_H * scale;
   const background = slide.background ?? p.background;
-  const wrapProps = (el: GitaElement) =>
+  const wrapProps = (el: DocElement) =>
     interactive
       ? {
           'data-el-id': el.id,

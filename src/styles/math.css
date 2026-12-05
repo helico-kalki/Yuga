@@ -1,9 +1,9 @@
 /* ------------------------------------------------------------------ *
- * Rama — calculator and plotter. Same chrome as Gita/Stage: hairline
+ * Math — calculator and plotter. Same chrome as Doc/Stage: hairline
  * borders, mono metadata, one blue accent.
  * ------------------------------------------------------------------ */
 
-.rama {
+.math {
   display: flex;
   flex-direction: column;
   height: calc(100vh / var(--ui) - 52px);
@@ -12,7 +12,7 @@
   color: var(--fg);
 }
 
-.rama-empty-page {
+.math-empty-page {
   height: auto;
   min-height: calc(100vh / var(--ui) - 52px);
   align-items: flex-start;
@@ -20,23 +20,23 @@
   gap: 14px;
   padding: 12vh 32px 40px;
 }
-.rama-empty-page h1 {
+.math-empty-page h1 {
   font-family: var(--display);
   font-size: 34px;
   font-weight: 500;
   letter-spacing: -0.03em;
 }
-.rama-empty-page p {
+.math-empty-page p {
   max-width: 420px;
   color: var(--dim);
   font-size: 13px;
   line-height: 1.65;
 }
-.rama-empty-page .btn {
+.math-empty-page .btn {
   margin-top: 6px;
 }
 
-.rama-head {
+.math-head {
   flex: none;
   display: flex;
   align-items: center;
@@ -45,13 +45,13 @@
   padding: 9px 18px;
   border-bottom: 1px solid var(--line);
 }
-.rama-head-main {
+.math-head-main {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
-.rama-title {
+.math-title {
   border: 0;
   outline: 0;
   background: none;
@@ -65,37 +65,37 @@
   max-width: 420px;
   border-radius: 4px;
 }
-.rama-title:focus {
+.math-title:focus {
   box-shadow: 0 0 0 1px var(--line-strong);
   padding: 0 3px;
 }
-.rama-head-actions {
+.math-head-actions {
   margin-left: auto;
   display: flex;
   align-items: center;
   gap: 9px;
 }
-.rama-save {
+.math-save {
   font-size: 9px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
 }
-.rama-save.dirty {
+.math-save.dirty {
   color: var(--accent);
 }
-.rama-save.saving {
+.math-save.saving {
   color: var(--dim);
 }
 
-.rama-body {
+.math-body {
   flex: 1;
   min-height: 0;
   display: flex;
 }
 
 /* rail ------------------------------------------------------- */
-.rama-rail {
+.math-rail {
   flex: none;
   width: 216px;
   display: flex;
@@ -104,7 +104,7 @@
   border-right: 1px solid var(--line);
   background: var(--bg-soft);
 }
-.rama-rail-label {
+.math-rail-label {
   display: flex;
   justify-content: space-between;
   padding: 15px 14px 9px;
@@ -113,7 +113,7 @@
   text-transform: uppercase;
   color: var(--muted);
 }
-.rama-sheet-list {
+.math-sheet-list {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -122,7 +122,7 @@
   flex-direction: column;
   gap: 2px;
 }
-.rama-sheet {
+.math-sheet {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -135,25 +135,25 @@
   color: var(--dim);
   transition: background 130ms var(--ease), color 130ms var(--ease);
 }
-.rama-sheet:hover {
+.math-sheet:hover {
   background: var(--hover);
   color: var(--fg);
 }
-.rama-sheet.active {
+.math-sheet.active {
   background: var(--raise);
   border-color: var(--line-strong);
   color: var(--fg);
 }
-.rama-sheet-name {
+.math-sheet-name {
   font-size: 12.5px;
   padding-right: 18px;
 }
-.rama-sheet-meta {
+.math-sheet-meta {
   font-size: 8.5px;
   letter-spacing: 0.02em;
   color: var(--muted);
 }
-.rama-sheet-del {
+.math-sheet-del {
   position: absolute;
   top: 7px;
   right: 6px;
@@ -166,20 +166,20 @@
   opacity: 0;
   transition: opacity 120ms var(--ease), color 120ms var(--ease);
 }
-.rama-sheet:hover .rama-sheet-del,
-.rama-sheet.active .rama-sheet-del {
+.math-sheet:hover .math-sheet-del,
+.math-sheet.active .math-sheet-del {
   opacity: 1;
 }
-.rama-sheet-del:hover {
+.math-sheet-del:hover {
   color: var(--danger);
   background: var(--hover);
 }
-.rama-rail-loading {
+.math-rail-loading {
   padding: 10px;
   font-size: 9px;
   color: var(--muted);
 }
-.rama-rail-foot {
+.math-rail-foot {
   flex: none;
   padding: 12px 14px 14px;
   border-top: 1px solid var(--line);
@@ -189,23 +189,23 @@
 }
 
 /* work area -------------------------------------------------- */
-.rama-work {
+.math-work {
   flex: 1;
   min-width: 0;
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(330px, 0.85fr) minmax(0, 1.15fr);
 }
-.rama-panel {
+.math-panel {
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
-.rama-calc {
+.math-calc {
   border-right: 1px solid var(--line);
 }
-.rama-panel-head {
+.math-panel-head {
   flex: none;
   display: flex;
   align-items: center;
@@ -217,28 +217,28 @@
   text-transform: uppercase;
   color: var(--muted);
 }
-.rama-panel-head > .mono {
+.math-panel-head > .mono {
   letter-spacing: 0.13em;
 }
-.rama-linkbtn {
+.math-linkbtn {
   margin-left: auto;
   font-size: 9px;
   letter-spacing: 0.06em;
   text-transform: none;
   color: var(--muted);
 }
-.rama-linkbtn:hover {
+.math-linkbtn:hover {
   color: var(--accent);
 }
 
 /* calculator ------------------------------------------------ */
-.rama-input-row {
+.math-input-row {
   flex: none;
   display: flex;
   gap: 8px;
   padding: 16px 16px 10px;
 }
-.rama-input {
+.math-input {
   flex: 1;
   min-width: 0;
   height: 46px;
@@ -253,14 +253,14 @@
   outline: none;
   transition: border-color 140ms var(--ease);
 }
-.rama-input:focus {
+.math-input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
 }
-.rama-input::placeholder {
+.math-input::placeholder {
   color: #4d4d4d;
 }
-.rama-submit {
+.math-submit {
   flex: none;
   width: 46px;
   height: 46px;
@@ -273,11 +273,11 @@
   font-weight: 600;
   transition: filter 130ms var(--ease);
 }
-.rama-submit:hover {
+.math-submit:hover {
   filter: brightness(1.08);
 }
 
-.rama-preview {
+.math-preview {
   flex: none;
   min-height: 42px;
   display: flex;
@@ -286,7 +286,7 @@
   padding: 0 18px 12px;
   overflow: hidden;
 }
-.rama-preview-value {
+.math-preview-value {
   font-family: var(--display);
   font-size: 27px;
   font-weight: 500;
@@ -296,25 +296,25 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.rama-preview-note {
+.math-preview-note {
   font-size: 9px;
   color: var(--muted);
   letter-spacing: 0.02em;
 }
-.rama-preview.has-error .rama-error {
+.math-preview.has-error .math-error {
   font-family: var(--mono);
   font-size: 11px;
   color: var(--danger);
 }
 
-.rama-keypad {
+.math-keypad {
   flex: none;
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 5px;
   padding: 0 16px 12px;
 }
-.rama-key {
+.math-key {
   height: 34px;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -324,26 +324,26 @@
   color: var(--dim);
   transition: background 110ms var(--ease), color 110ms var(--ease);
 }
-.rama-key:hover {
+.math-key:hover {
   background: var(--hover);
   color: var(--fg);
 }
-.rama-key.op {
+.math-key.op {
   color: var(--accent);
 }
-.rama-key.fn {
+.math-key.fn {
   font-size: 10.5px;
   color: var(--dim);
 }
-.rama-key.clear {
+.math-key.clear {
   color: var(--danger);
 }
 
-.rama-vars {
+.math-vars {
   flex: none;
   padding: 0 16px 10px;
 }
-.rama-vars-label {
+.math-vars-label {
   display: block;
   margin-bottom: 6px;
   font-size: 8.5px;
@@ -351,12 +351,12 @@
   text-transform: uppercase;
   color: var(--muted);
 }
-.rama-chips {
+.math-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
-.rama-chip {
+.math-chip {
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -365,28 +365,28 @@
   background: var(--raise);
   padding-left: 6px;
 }
-.rama-chip > button {
+.math-chip > button {
   font-family: var(--mono);
   font-size: 9.5px;
   color: var(--dim);
   padding: 3px 4px;
 }
-.rama-chip > button:hover {
+.math-chip > button:hover {
   color: var(--accent);
 }
-.rama-chip-x {
+.math-chip-x {
   color: var(--muted) !important;
   padding-right: 6px !important;
 }
 
-.rama-history {
+.math-history {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   border-top: 1px solid var(--line);
   padding: 0 10px 12px;
 }
-.rama-history-head {
+.math-history-head {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -399,13 +399,13 @@
   text-transform: uppercase;
   color: var(--muted);
 }
-.rama-history-empty {
+.math-history-empty {
   padding: 4px 6px 10px;
   font-size: 11.5px;
   line-height: 1.6;
   color: var(--muted);
 }
-.rama-history-row {
+.math-history-row {
   width: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto);
@@ -415,33 +415,33 @@
   border-radius: 5px;
   text-align: left;
 }
-.rama-history-row:hover {
+.math-history-row:hover {
   background: var(--hover);
 }
-.rama-history-expr {
+.math-history-expr {
   font-size: 10.5px;
   color: var(--dim);
 }
-.rama-history-eq {
+.math-history-eq {
   font-size: 10px;
   color: var(--muted);
 }
-.rama-history-result {
+.math-history-result {
   font-size: 10.5px;
   color: var(--accent);
   text-align: right;
 }
 
 /* plot ------------------------------------------------------- */
-.rama-plot {
+.math-plot {
   overflow-y: auto;
 }
-.rama-plot-tools {
+.math-plot-tools {
   margin-left: auto;
   display: flex;
   gap: 3px;
 }
-.rama-tool {
+.math-tool {
   height: 24px;
   min-width: 24px;
   padding: 0 6px;
@@ -454,22 +454,22 @@
   font-size: 8.5px;
   letter-spacing: 0.04em;
 }
-.rama-tool:hover {
+.math-tool:hover {
   background: var(--hover);
   color: var(--fg);
 }
-.rama-tool.active {
+.math-tool.active {
   border-color: var(--line-strong);
   color: var(--accent);
 }
 
-.rama-plot-canvas {
+.math-plot-canvas {
   position: relative;
   flex: none;
   padding: 12px 14px 4px;
   min-width: 0;
 }
-.rama-plot-canvas svg {
+.math-plot-canvas svg {
   display: block;
   width: 100%;
   height: auto;
@@ -480,30 +480,30 @@
   overflow: hidden;
   touch-action: none;
 }
-.rama-grid line {
+.math-grid line {
   stroke: #171717;
   stroke-width: 1;
   shape-rendering: crispEdges;
 }
-.rama-axis {
+.math-axis {
   stroke: #333;
   stroke-width: 1;
   shape-rendering: crispEdges;
 }
-.rama-ticks text {
+.math-ticks text {
   fill: #5c5c5c;
   font-family: var(--mono);
   font-size: 15px;
 }
-.rama-crosshair line {
+.math-crosshair line {
   stroke: color-mix(in srgb, var(--accent) 55%, transparent);
   stroke-width: 1;
   stroke-dasharray: 3 4;
 }
-.rama-crosshair circle {
+.math-crosshair circle {
   fill: var(--accent);
 }
-.rama-plot-readout {
+.math-plot-readout {
   position: absolute;
   top: 20px;
   left: 22px;
@@ -522,31 +522,31 @@
   pointer-events: none;
 }
 
-.rama-funcs {
+.math-funcs {
   flex: none;
   display: flex;
   flex-direction: column;
   gap: 5px;
   padding: 10px 14px 4px;
 }
-.rama-func-row {
+.math-func-row {
   display: flex;
   align-items: center;
   gap: 7px;
 }
-.rama-func-swatch {
+.math-func-swatch {
   flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
 }
-.rama-func-label {
+.math-func-label {
   flex: none;
   width: 28px;
   font-size: 9px;
   color: var(--muted);
 }
-.rama-func-input {
+.math-func-input {
   flex: 1;
   min-width: 0;
   height: 28px;
@@ -558,10 +558,10 @@
   font-size: 11px;
   outline: none;
 }
-.rama-func-input:focus {
+.math-func-input:focus {
   border-color: var(--accent);
 }
-.rama-add-fn {
+.math-add-fn {
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
@@ -573,29 +573,29 @@
   letter-spacing: 0.05em;
   color: var(--muted);
 }
-.rama-add-fn:hover {
+.math-add-fn:hover {
   color: var(--accent);
   background: var(--hover);
 }
 
-.rama-range {
+.math-range {
   flex: none;
   padding: 8px 14px 14px;
 }
-.rama-range-fields {
+.math-range-fields {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
 }
-.rama-range-field {
+.math-range-field {
   display: flex;
   align-items: center;
   gap: 5px;
   font-size: 8.5px;
   color: var(--muted);
 }
-.rama-range-field input {
+.math-range-field input {
   width: 68px;
   height: 26px;
   padding: 0 6px;
@@ -606,88 +606,88 @@
   font-size: 10px;
   outline: none;
 }
-.rama-range-field input:focus {
+.math-range-field input:focus {
   border-color: var(--accent);
 }
 
 /* responsive ------------------------------------------------ */
 @media (max-width: 1180px) {
-  .rama-work {
+  .math-work {
     grid-template-columns: minmax(300px, 0.9fr) minmax(0, 1.1fr);
   }
-  .rama-keypad {
+  .math-keypad {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 940px) {
-  .rama {
+  .math {
     height: auto;
     min-height: calc(100vh / var(--ui) - 52px);
   }
-  .rama-body {
+  .math-body {
     flex-direction: column;
   }
-  .rama-rail {
+  .math-rail {
     width: auto;
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
-  .rama-sheet-list {
+  .math-sheet-list {
     flex-direction: row;
     overflow-x: auto;
     overflow-y: hidden;
     padding: 0 10px 10px;
   }
-  .rama-sheet {
+  .math-sheet {
     flex: none;
     width: 176px;
   }
-  .rama-rail-foot {
+  .math-rail-foot {
     display: none;
   }
-  .rama-work {
+  .math-work {
     display: flex;
     flex-direction: column;
   }
-  .rama-calc {
+  .math-calc {
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
-  .rama-history {
+  .math-history {
     max-height: 280px;
   }
-  .rama-plot {
+  .math-plot {
     overflow: visible;
   }
 }
 
 @media (max-width: 560px) {
-  .rama-head {
+  .math-head {
     flex-wrap: wrap;
     padding: 10px 12px;
     gap: 10px;
   }
-  .rama-head-actions {
+  .math-head-actions {
     width: 100%;
     margin-left: 0;
   }
-  .rama-title {
+  .math-title {
     font-size: 17px;
   }
-  .rama-input-row,
-  .rama-keypad,
-  .rama-vars {
+  .math-input-row,
+  .math-keypad,
+  .math-vars {
     padding-left: 12px;
     padding-right: 12px;
   }
-  .rama-input {
+  .math-input {
     font-size: 15px;
   }
-  .rama-preview {
+  .math-preview {
     padding-left: 14px;
   }
-  .rama-plot-canvas {
+  .math-plot-canvas {
     padding: 10px;
   }
 }

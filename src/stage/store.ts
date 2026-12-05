@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { WorkspaceFile } from '../lib/storage';
 import { clamp, uid } from '../lib/utils';
-import type { GitaElement } from '../gita/types';
+import type { DocElement } from '../docs/types';
 import type { StageDeck, StageSlide } from './types';
 
 export type StageTool = 'select' | 'text' | 'rect' | 'ellipse' | 'line' | 'image';
@@ -51,12 +51,12 @@ interface StageStore {
   undo: () => void;
   redo: () => void;
 
-  addElement: (element: GitaElement) => void;
-  updateElement: (id: string, patch: Partial<GitaElement>) => void;
+  addElement: (element: DocElement) => void;
+  updateElement: (id: string, patch: Partial<DocElement>) => void;
   deleteSelected: () => void;
   duplicateSelected: () => void;
   reorderSelected: (dir: 'front' | 'back') => void;
-  replaceElement: (id: string, element: GitaElement) => void;
+  replaceElement: (id: string, element: DocElement) => void;
 }
 
 const newSlide = (): StageSlide => ({ id: uid('sl_'), elements: [] });
@@ -264,7 +264,7 @@ export const useStage = create<StageStore>((set, get) => ({
         ? {
             ...s,
             elements: s.elements.map((el) =>
-              el.id === id ? ({ ...el, ...patch } as GitaElement) : el,
+              el.id === id ? ({ ...el, ...patch } as DocElement) : el,
             ),
           }
         : s,

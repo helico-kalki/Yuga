@@ -7,7 +7,7 @@ import {
   useNavigate,
   useSearchParams,
 } from 'react-router-dom';
-import { Columns2, Command, Github } from 'lucide-react';
+import { Columns2, Command } from 'lucide-react';
 import { appById } from '../lib/apps';
 import { deskPath, type DeskLayout } from '../lib/desk';
 import { CommandPalette } from './CommandPalette';
@@ -21,7 +21,7 @@ export function Shell() {
   const [cmdkOpen, setCmdkOpen] = useState(false);
   const embedded = search.get('embed') === '1';
 
-  const appId = location.pathname.split('/')[1] || 'vac';
+  const appId = location.pathname.split('/')[1] || 'files';
   const app = appById(appId);
 
   useEffect(() => {
@@ -120,15 +120,6 @@ export function Shell() {
               K
             </span>
           </button>
-          <a
-            className="iconbtn"
-            href="https://github.com"
-            target="_blank"
-            rel="noreferrer"
-            title="Quellcode"
-          >
-            <Github />
-          </a>
         </header>
       )}
 

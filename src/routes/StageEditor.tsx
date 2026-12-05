@@ -23,20 +23,20 @@ import { getFile, putFile, type WorkspaceFile } from '../lib/storage';
 import { download, slugify } from '../lib/utils';
 import { toast } from '../lib/toast';
 import { useProgressTask } from '../lib/progress';
-import { elementBounds } from '../gita/geometry';
+import { elementBounds } from '../docs/geometry';
 import type {
-  GitaElement,
+  DocElement,
   LineElement,
   NoteElement,
   ShapeElement,
   ShapeKind,
-} from '../gita/types';
+} from '../docs/types';
 import { useStage, type StageTool } from '../stage/store';
 import { SlideView } from '../stage/SlideView';
 import { StageInspector } from '../stage/StageInspector';
 import { Presenter } from '../stage/Presenter';
 import { deckHtml, deckJson } from '../stage/export';
-import { printHtml } from '../gita/export';
+import { printHtml } from '../docs/export';
 import { SLIDE_H, SLIDE_W, type StageDeck, type StageSlide } from '../stage/types';
 import { deckExcerpt } from '../stage/model';
 
@@ -359,7 +359,7 @@ export function StageEditor() {
     border: false,
   });
 
-  const createElement = (el: GitaElement) => {
+  const createElement = (el: DocElement) => {
     useStage.getState().addElement(el);
   };
 
@@ -699,11 +699,11 @@ export function StageEditor() {
 
   return (
     <div className="stage-app">
-      <div className="gita-bar stage-bar">
-        <button className="gita-back" onClick={() => navigate('/?app=stage')} title="Files · Dateien">
+      <div className="doc-bar stage-bar">
+        <button className="doc-back" onClick={() => navigate('/?app=stage')} title="Files · Dateien">
           <ArrowLeft size={16} />
         </button>
-        <div className="gita-title">
+        <div className="doc-title">
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}

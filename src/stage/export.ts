@@ -6,8 +6,8 @@ import {
   linePath,
   shapePath,
   strokePath,
-} from '../gita/geometry';
-import type { GitaElement, NoteElement } from '../gita/types';
+} from '../docs/geometry';
+import type { DocElement, NoteElement } from '../docs/types';
 import { SLIDE_H, SLIDE_W, type StageDeck, type StageSlide } from './types';
 
 const px = (n: number) => `${Math.round(n * 100) / 100}px`;
@@ -26,7 +26,7 @@ function noteHtml(el: NoteElement): string {
   };white-space:pre-wrap;word-break:break-word;overflow:hidden;${border}">${escapeHtml(el.text)}</div>`;
 }
 
-function elementHtml(el: GitaElement): string {
+function elementHtml(el: DocElement): string {
   switch (el.type) {
     case 'note':
       return noteHtml(el);

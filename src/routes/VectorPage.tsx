@@ -94,7 +94,7 @@ export function VectorPage() {
     setLoading(true);
     getFile<VectorDoc>(id).then((f) => {
       if (cancelled) return;
-      if (!f || f.app !== 'surya') {
+      if (!f || f.app !== 'vector') {
         setNotFound(true);
         setLoading(false);
         return;
@@ -437,11 +437,11 @@ export function VectorPage() {
 
   return (
     <div className="vector">
-      <div className="gita-bar vector-bar">
-        <button className="gita-back" onClick={() => navigate('/?app=vector')} title="Files · Dateien">
+      <div className="doc-bar vector-bar">
+        <button className="doc-back" onClick={() => navigate('/?app=vector')} title="Files · Dateien">
           <ArrowLeft size={16} />
         </button>
-        <div className="gita-title">
+        <div className="doc-title">
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}

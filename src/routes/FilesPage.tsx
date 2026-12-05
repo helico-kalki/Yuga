@@ -31,20 +31,20 @@ import {
 import { filePath } from '../lib/fileRoutes';
 import { download, formatDate, slugify } from '../lib/utils';
 import { toast } from '../lib/toast';
-import { createGitaFile, docExcerpt } from '../gita/model';
+import { createDocFile, docExcerpt } from '../docs/model';
 import { createStageFile } from '../stage/model';
-import { createRamaFile } from '../rama/model';
+import { createMathFile } from '../math/model';
 import { createPicsFile, picsExcerpt } from '../pics/model';
 import { createVectorFile, vectorExcerpt } from '../vector/model';
-import type { GitaDoc } from '../gita/types';
+import type { Doc } from '../docs/types';
 import type { StageDeck } from '../stage/types';
-import type { RamaSheet } from '../rama/types';
+import type { MathSheet } from '../math/types';
 import type { PicsDoc } from '../pics/types';
 import type { VectorDoc } from '../vector/types';
 import { useProgressTask } from '../lib/progress';
 import { LibrarySkeleton } from '../components/PageFallback';
 
-export function VacPage() {
+export function FilesPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [files, setFiles] = useState<WorkspaceFile[] | null>(null);
@@ -104,7 +104,7 @@ export function VacPage() {
       return;
     }
     if (kind === 'math') {
-      const file = await createRamaFile();
+      const file = await createMathFile();
       navigate(`/math/${file.id}`);
       return;
     }
@@ -118,11 +118,11 @@ export function VacPage() {
       navigate(`/vector/${file.id}`);
       return;
     }
-    const file = await createGitaFile(kind);
-    navigate(`/notes/${file.id}`);
+    const file = await createDocFile(kind);
+    navigate(kind === 'page' ? `/text/${file.id}` : `/canvas/${file.id}`);
   };
 
-  useProgressTask('vac', files === null);
+  useProgressTask('files', files === null);
   const rows = files ?? [];
 
   const shown = useMemo(() => {
@@ -154,7 +154,7 @@ export function VacPage() {
         const parsed = JSON.parse(String(reader.result)) as {
           name?: string;
           kind?: string;
-          document?: GitaDoc;
+          document?: Doc;
           data?: unknown;
           deck?: StageDeck;
           app?: string;
@@ -175,18 +175,18 @@ export function VacPage() {
           return;
         }
         if (
-          parsed.app === 'rama' &&
+          parsed.app === 'math' &&
           parsed.data &&
-          Array.isArray((parsed.data as RamaSheet).functions)
+          Array.isArray((parsed.data as MathSheet).functions)
         ) {
-          const created = await createFile<RamaSheet>({
-            app: 'rama',
+          const created = await createFile<MathSheet>({
+            app: 'math',
             name: (parsed.name || f.name.replace(/\.json$/i, '') || 'Import').replace(
               / Kopie$/,
               '',
             ),
-            kind: 'rama.sheet',
-            data: parsed.data as RamaSheet,
+            kind: 'math.sheet',
+            data: parsed.data as MathSheet,
             meta: { imported: true },
           });
           toast('Math-Sheet importiert');
@@ -194,13 +194,13 @@ export function VacPage() {
           return;
         }
         if (
-          parsed.app === 'kalki' &&
+          parsed.app === 'pics' &&
           parsed.data &&
           typeof (parsed.data as PicsDoc).src === 'string'
         ) {
           const data = parsed.data as PicsDoc;
           const created = await createFile<PicsDoc>({
-            app: 'kalki',
+            app: 'pics',
             name: (parsed.name || f.name.replace(/\.json$/i, '') || 'Bild').replace(
               / Kopie$/,
               '',
@@ -214,13 +214,13 @@ export function VacPage() {
           return;
         }
         if (
-          parsed.app === 'surya' &&
+          parsed.app === 'vector' &&
           parsed.data &&
           Array.isArray((parsed.data as VectorDoc).shapes)
         ) {
           const data = parsed.data as VectorDoc;
           const created = await createFile<VectorDoc>({
-            app: 'surya',
+            app: 'vector',
             name: (parsed.name || f.name.replace(/\.json$/i, '') || 'Grafik').replace(
               / Kopie$/,
               '',
@@ -233,20 +233,22 @@ export function VacPage() {
           navigate(`/vector/${created.id}`);
           return;
         }
-        const data = parsed.document ?? (parsed.data as GitaDoc | undefined);
+        const data = parsed.document ?? (parsed.data as Doc | undefined);
         if (!data) throw new Error('no data');
-        const created = await createFile({
-          app: 'gita',
+        const isCanvas = data.mode === 'canvas';
+        const app = isCanvas ? 'canvas' : 'text';
+        const created = await createFile<Doc>({
+          app,
           name: (parsed.name || f.name.replace(/\.json$/i, '') || 'Import').replace(
             / Kopie$/,
             '',
           ),
-          kind: data.mode === 'canvas' ? 'gita.canvas' : 'gita.page',
+          kind: isCanvas ? 'canvas.doc' : 'text.page',
           data,
           meta: { imported: true, mode: data.mode, excerpt: docExcerpt(data) },
         });
-        toast('Dokument importiert');
-        navigate(`/notes/${created.id}`);
+        toast(isCanvas ? 'Canvas importiert' : 'Dokument importiert');
+        navigate(`/${app}/${created.id}`);
       } catch {
         toast('Datei konnte nicht gelesen werden', 'error');
       }
@@ -297,13 +299,13 @@ export function VacPage() {
                 <button className="menu-item" onClick={() => void create('page')}>
                   <FileText /> Textdokument
                   <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
-                    Notes
+                    Text
                   </span>
                 </button>
                 <button className="menu-item" onClick={() => void create('canvas')}>
                   <PenLine /> Infinite Canvas
                   <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
-                    Notes
+                    Canvas
                   </span>
                 </button>
                 <button className="menu-item" onClick={() => void create('stage')}>
@@ -403,7 +405,7 @@ export function VacPage() {
             return (
               <div
                 key={f.id}
-                className="vac-row"
+                className="files-row"
                 style={{
                   display: 'grid',
                   gridTemplateColumns: '34px minmax(0, 1fr) 100px 150px 124px',
@@ -436,38 +438,36 @@ export function VacPage() {
                     className="mono truncate"
                     style={{ fontSize: 8.5, color: 'var(--muted)', marginTop: 2 }}
                   >
-                    {f.app} · {f.kind}
-                    {f.app === 'gita'
-                      ? ` · ${
-                          (f.data as GitaDoc).mode === 'page'
-                            ? 'Dokument'
-                            : 'Canvas'
-                        }`
-                      : f.app === 'stage'
+                    {app?.name}
+                    {f.app === 'text'
+                      ? ' · Dokument'
+                      : f.app === 'canvas'
+                        ? ' · Infinite Canvas'
+                        : f.app === 'stage'
                         ? ` · ${(f.data as StageDeck).slides.length} Folien`
-                        : f.app === 'rama'
-                          ? ` · ${(f.data as RamaSheet).history.length} Ausdrücke`
-                          : f.app === 'kalki'
+                        : f.app === 'math'
+                          ? ` · ${(f.data as MathSheet).history.length} Ausdrücke`
+                          : f.app === 'pics'
                             ? ` · ${(f.data as PicsDoc).src ? `${(f.data as PicsDoc).width}×${(f.data as PicsDoc).height}` : 'ohne Bild'}`
-                            : f.app === 'surya'
+                            : f.app === 'vector'
                               ? ` · ${(f.data as VectorDoc).shapes.length} Objekte`
                               : ''}
                   </div>
                 </button>
                 <span
-                  className="mono vac-size"
+                  className="mono files-size"
                   style={{ fontSize: 9, color: 'var(--muted)' }}
                 >
                   {(JSON.stringify(f.data).length / 1024).toFixed(1)} KB
                 </span>
                 <span
-                  className="mono vac-date"
+                  className="mono files-date"
                   style={{ fontSize: 9, color: 'var(--muted)' }}
                 >
                   {formatDate(f.updatedAt)}
                 </span>
                 <span
-                  className="vac-actions"
+                  className="files-actions"
                   style={{ display: 'flex', gap: 2, justifyContent: 'flex-end' }}
                 >
                   <button

@@ -16,12 +16,12 @@ import {
 import { FONTS } from '../lib/fonts';
 import { paletteById, PALETTES, SWATCHES } from '../lib/palettes';
 import type {
-  GitaElement,
+  DocElement,
   LineElement,
   NoteElement,
   ShapeElement,
   ShapeKind,
-} from '../gita/types';
+} from '../docs/types';
 import { SLIDE_H, SLIDE_W } from './types';
 import { useStage } from './store';
 
@@ -150,7 +150,7 @@ export function StageInspector() {
                 <Num
                   label="Radius"
                   value={(single as { radius: number }).radius}
-                  onChange={(radius) => updateElement(single.id, { radius } as Partial<GitaElement>)}
+                  onChange={(radius) => updateElement(single.id, { radius } as Partial<DocElement>)}
                 />
               </>
             )}
@@ -159,13 +159,13 @@ export function StageInspector() {
                 <ColorField
                   label="Schrift"
                   value={single.color}
-                  onChange={(color) => updateElement(single.id, { color } as Partial<GitaElement>)}
+                  onChange={(color) => updateElement(single.id, { color } as Partial<DocElement>)}
                 />
                 <Num
                   label="Größe"
                   value={(single as { fontSize: number }).fontSize}
                   onChange={(fontSize) =>
-                    updateElement(single.id, { fontSize } as Partial<GitaElement>)
+                    updateElement(single.id, { fontSize } as Partial<DocElement>)
                   }
                 />
               </>
@@ -295,7 +295,7 @@ export function StageInspector() {
   );
 }
 
-function labelOf(el: GitaElement) {
+function labelOf(el: DocElement) {
   switch (el.type) {
     case 'note':
       return 'Text';

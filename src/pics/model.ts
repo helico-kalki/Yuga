@@ -16,7 +16,7 @@ export function createPicsDoc(): PicsDoc {
 
 export async function createPicsFile(name = 'Bild'): Promise<WorkspaceFile<PicsDoc>> {
   return createFile<PicsDoc>({
-    app: 'kalki',
+    app: 'pics',
     name,
     kind: 'pics.image',
     data: createPicsDoc(),

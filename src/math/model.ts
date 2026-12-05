@@ -1,7 +1,7 @@
 import { createFile, type WorkspaceFile } from '../lib/storage';
-import type { RamaSheet } from './types';
+import type { MathSheet } from './types';
 
-export function createRamaSheet(): RamaSheet {
+export function createMathSheet(): MathSheet {
   return {
     version: 1,
     vars: {},
@@ -12,23 +12,23 @@ export function createRamaSheet(): RamaSheet {
   };
 }
 
-export async function createRamaFile(
+export async function createMathFile(
   name = 'Math Sheet',
-): Promise<WorkspaceFile<RamaSheet>> {
-  return createFile<RamaSheet>({
-    app: 'rama',
+): Promise<WorkspaceFile<MathSheet>> {
+  return createFile<MathSheet>({
+    app: 'math',
     name,
-    kind: 'rama.sheet',
-    data: createRamaSheet(),
+    kind: 'math.sheet',
+    data: createMathSheet(),
     meta: { expressions: 0, functions: 0 },
   });
 }
 
-export function sheetExcerpt(sheet: RamaSheet): string {
+export function sheetExcerpt(sheet: MathSheet): string {
   const last = sheet.history[0];
   if (last) return `${last.expression} = ${last.result}`;
   const fn = sheet.functions.find((f) => f.visible && f.expression);
   return fn ? `f(x) = ${fn.expression}` : 'Leeres Sheet';
 }
 
-export const sheetExpressionCount = (sheet: RamaSheet) => sheet.history.length;
+export const sheetExpressionCount = (sheet: MathSheet) => sheet.history.length;

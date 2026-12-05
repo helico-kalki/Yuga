@@ -15,7 +15,7 @@ export async function createVectorFile(
   name = 'Grafik',
 ): Promise<WorkspaceFile<VectorDoc>> {
   return createFile<VectorDoc>({
-    app: 'surya',
+    app: 'vector',
     name,
     kind: 'vector.drawing',
     data: createVectorDoc(),

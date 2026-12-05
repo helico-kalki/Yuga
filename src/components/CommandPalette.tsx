@@ -15,9 +15,9 @@ import {
 } from 'lucide-react';
 import { APPS } from '../lib/apps';
 import { deskPath } from '../lib/desk';
-import { createGitaFile } from '../gita/model';
+import { createDocFile } from '../docs/model';
 import { createStageFile } from '../stage/model';
-import { createRamaFile } from '../rama/model';
+import { createMathFile } from '../math/model';
 import { createPicsFile } from '../pics/model';
 import { createVectorFile } from '../vector/model';
 
@@ -41,20 +41,20 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       {
         id: 'new-page',
         label: 'Neues Textdokument',
-        group: 'Notes',
-        hint: 'G',
+        group: 'Text',
+        hint: 'T',
         icon: <FilePlus2 />,
         run: () => {
-          void createGitaFile('page').then((file) => navigate(`/notes/${file.id}`));
+          void createDocFile('page').then((file) => navigate(`/text/${file.id}`));
         },
       },
       {
         id: 'new-canvas',
         label: 'Neuer Infinite Canvas',
-        group: 'Notes',
+        group: 'Canvas',
         icon: <PenLine />,
         run: () => {
-          void createGitaFile('canvas').then((file) => navigate(`/notes/${file.id}`));
+          void createDocFile('canvas').then((file) => navigate(`/canvas/${file.id}`));
         },
       },
       {
@@ -72,7 +72,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         group: 'Math',
         icon: <Calculator />,
         run: () => {
-          void createRamaFile().then((file) => navigate(`/math/${file.id}`));
+          void createMathFile().then((file) => navigate(`/math/${file.id}`));
         },
       },
       {
@@ -102,7 +102,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         run: () => navigate('/math'),
       },
       {
-        id: 'vac',
+        id: 'files',
         label: 'Files öffnen',
         group: 'Suite',
         icon: <FolderOpen />,
@@ -135,7 +135,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         run: () =>
           navigate(deskPath(4, window.location.pathname + window.location.search)),
       },
-      ...APPS.filter((a) => !['gita', 'stage', 'vac', 'rama', 'kalki', 'surya'].includes(a.id)).map<Command>((app) => ({
+      ...APPS.filter((a) => !['text', 'canvas', 'stage', 'files', 'math', 'pics', 'vector'].includes(a.id)).map<Command>((app) => ({
         id: 'app-' + app.id,
         label: `${app.name} öffnen`,
         group: 'Apps',
@@ -204,7 +204,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         <div className="cmdk-list">
           {filtered.length === 0 && (
             <div style={{ padding: 22, color: 'var(--muted)', fontSize: 12 }}>
-              Nichts gefunden. Versuche „neu“, „Notes“ oder „Files“.
+              Nichts gefunden. Versuche „neu“, „Text“, „Canvas“ oder „Files“.
             </div>
           )}
           {groups.map((group) => (

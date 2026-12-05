@@ -1,8 +1,8 @@
 import type { JSONContent } from '@tiptap/react';
 import { createFile, type WorkspaceFile } from '../lib/storage';
-import type { GitaDoc, GitaMode, NoteElement } from './types';
+import type { Doc, DocMode, NoteElement } from './types';
 
-export const GITA_FONT = 'Inter';
+export const DOC_FONT = 'Inter';
 
 export function emptyPage(): JSONContent {
   return {
@@ -11,8 +11,8 @@ export function emptyPage(): JSONContent {
   };
 }
 
-export function createGitaDoc(mode: GitaMode): GitaDoc {
-  const base: GitaDoc = {
+export function createDoc(mode: DocMode): Doc {
+  const base: Doc = {
     version: 1,
     mode,
     palette: 'paper',
@@ -20,21 +20,21 @@ export function createGitaDoc(mode: GitaMode): GitaDoc {
     elements: [],
     connections: [],
     view: { x: 0, y: 0, zoom: 1 },
-    defaultFont: GITA_FONT,
+    defaultFont: DOC_FONT,
     defaultFontSize: 17,
   };
   return base;
 }
 
-export async function createGitaFile(
-  mode: GitaMode,
+export async function createDocFile(
+  mode: DocMode,
   title = mode === 'page' ? 'Unbenannt' : 'Unbenannter Canvas',
-): Promise<WorkspaceFile<GitaDoc>> {
-  const data = createGitaDoc(mode);
-  return createFile<GitaDoc>({
-    app: 'gita',
+): Promise<WorkspaceFile<Doc>> {
+  const data = createDoc(mode);
+  return createFile<Doc>({
+    app: mode === 'page' ? 'text' : 'canvas',
     name: title,
-    kind: mode === 'page' ? 'gita.page' : 'gita.canvas',
+    kind: mode === 'page' ? 'text.page' : 'canvas.doc',
     data,
     meta: { excerpt: '', mode },
   });
@@ -49,7 +49,7 @@ export function textOfNode(node: JSONContent): string {
   return children;
 }
 
-export function docExcerpt(doc: GitaDoc, limit = 180): string {
+export function docExcerpt(doc: Doc, limit = 180): string {
   if (doc.mode === 'page') {
     const text = textOfNode(doc.page).replace(/\n+/g, ' ').trim();
     return text.slice(0, limit);
@@ -63,7 +63,7 @@ export function docExcerpt(doc: GitaDoc, limit = 180): string {
     .slice(0, limit);
 }
 
-export function pageWords(doc: GitaDoc): number {
+export function pageWords(doc: Doc): number {
   const text = textOfNode(doc.page).trim();
   if (!text) return 0;
   return text.split(/\s+/).length;
@@ -134,6 +134,6 @@ export function pageToMarkdown(node: JSONContent, depth = 0): string {
   }
 }
 
-export function docTitleFromFile(file: WorkspaceFile<GitaDoc>) {
-  return file.name || 'Notes';
+export function docTitleFromFile(file: WorkspaceFile<Doc>) {
+  return file.name || 'Dokument';
 }

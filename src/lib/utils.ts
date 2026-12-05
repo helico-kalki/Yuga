@@ -54,7 +54,7 @@ export function slugify(input: string) {
       .replace(/ß/g, 'ss')
       .normalize('NFKD')
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'gita-dokument'
+      .replace(/^-+|-+$/g, '') || 'doc-dokument'
   );
 }
 

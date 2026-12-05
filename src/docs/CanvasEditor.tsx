@@ -25,10 +25,10 @@ import {
 import { paletteById } from '../lib/palettes';
 import { clamp, uid } from '../lib/utils';
 import { Inspector } from './Inspector';
-import { useGita, type Tool } from './store';
+import { useDocStore, type Tool } from './store';
 import type {
   CodeElement,
-  GitaElement,
+  DocElement,
   ImageElement,
   LineElement,
   NoteElement,
@@ -93,19 +93,19 @@ const SHAPE_OPTIONS: { id: ShapeKind; path: string; label: string }[] = [
 ];
 
 export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
-  const doc = useGita((s) => s.doc)!;
-  const tool = useGita((s) => s.tool);
-  const setTool = useGita((s) => s.setTool);
-  const style = useGita((s) => s.style);
-  const setStyle = useGita((s) => s.setStyle);
-  const selected = useGita((s) => s.selected);
-  const connectingFrom = useGita((s) => s.connectingFrom);
+  const doc = useDocStore((s) => s.doc)!;
+  const tool = useDocStore((s) => s.tool);
+  const setTool = useDocStore((s) => s.setTool);
+  const style = useDocStore((s) => s.style);
+  const setStyle = useDocStore((s) => s.setStyle);
+  const selected = useDocStore((s) => s.selected);
+  const connectingFrom = useDocStore((s) => s.connectingFrom);
   const view = doc.view;
   const p = paletteById(paletteId);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
-  const clipboard = useRef<GitaElement[]>([]);
+  const clipboard = useRef<DocElement[]>([]);
   const imagePos = useRef<Point>({ x: 300, y: 300 });
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -122,7 +122,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const toWorld = (clientX: number, clientY: number): Point => {
     const stage = stageRef.current!;
     const rect = stage.getBoundingClientRect();
-    const v = useGita.getState().doc!.view;
+    const v = useDocStore.getState().doc!.view;
     return {
       x: (clientX - rect.left - v.x) / v.zoom,
       y: (clientY - rect.top - v.y) / v.zoom,
@@ -132,7 +132,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const worldCenter = (): Point => {
     const stage = stageRef.current!;
     const rect = stage.getBoundingClientRect();
-    const v = useGita.getState().doc!.view;
+    const v = useDocStore.getState().doc!.view;
     return {
       x: (rect.width / 2 - v.x) / v.zoom,
       y: (rect.height / 2 - v.y) / v.zoom,
@@ -140,7 +140,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   };
 
   const fit = () => {
-    const state = useGita.getState();
+    const state = useDocStore.getState();
     const d = state.doc;
     const stage = stageRef.current;
     if (!d || !stage) return;
@@ -179,7 +179,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     if (!stage) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      const state = useGita.getState();
+      const state = useDocStore.getState();
       const d = state.doc;
       if (!d) return;
       const rect = stage.getBoundingClientRect();
@@ -213,7 +213,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === ' ') setSpace(true);
       if (isTyping(e.target)) return;
-      const state = useGita.getState();
+      const state = useDocStore.getState();
       const doc = state.doc;
       if (!doc) return;
       const mod = e.metaKey || e.ctrlKey;
@@ -353,7 +353,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       italic: false,
       border: style.fill !== 'transparent',
     };
-    useGita.getState().addElement(el);
+    useDocStore.getState().addElement(el);
     setTool('select');
     setEditingId(el.id);
   };
@@ -374,7 +374,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       radius: 12,
       sides: style.shape === 'star' ? 5 : 6,
     };
-    useGita.getState().addElement(el);
+    useDocStore.getState().addElement(el);
     setTool('select');
   };
 
@@ -393,7 +393,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       endArrow: style.arrowEnd,
       curve: 0,
     };
-    useGita.getState().addElement(el);
+    useDocStore.getState().addElement(el);
     setTool('select');
   };
 
@@ -418,7 +418,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         fill: p.background,
         stroke: p.ink,
       };
-      useGita.getState().addElement(el);
+      useDocStore.getState().addElement(el);
     } else if (kind === 'code') {
       const el: CodeElement = {
         id: uid('k_'),
@@ -427,13 +427,13 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         y: c.y - 90,
         w: 400,
         h: 180,
-        code: '// Gita · Code\nexport function idee() {\n  return "Platz für Gedanken";\n}',
+        code: '// Doc · Code\nexport function idee() {\n  return "Platz für Gedanken";\n}',
         language: 'typescript',
         fontSize: 12.5,
         fill: '#111111',
         color: '#e8e8e8',
       };
-      useGita.getState().addElement(el);
+      useDocStore.getState().addElement(el);
     } else {
       createNote(c);
     }
@@ -442,7 +442,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
 
   /* eraser -------------------------------------------------- */
   const eraseAt = (point: Point, ids: Set<string>) => {
-    const doc = useGita.getState().doc!;
+    const doc = useDocStore.getState().doc!;
     const threshold = 12 + style.penSize;
     for (const el of doc.elements) {
       if (el.type !== 'stroke') continue;
@@ -473,7 +473,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     const target = e.target as HTMLElement;
     if (target.closest('[contenteditable="true"]')) return;
     if (target.closest('button,input,select')) return;
-    const state = useGita.getState();
+    const state = useDocStore.getState();
     const d = state.doc;
     if (!d) return;
     const world = toWorld(e.clientX, e.clientY);
@@ -577,7 +577,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const g = gesture.current;
-    const state = useGita.getState();
+    const state = useDocStore.getState();
     const world = toWorld(e.clientX, e.clientY);
 
     if (state.tool === 'connect' && state.connectingFrom) {
@@ -697,7 +697,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     const g = gesture.current;
     gesture.current = null;
     if (!g) return;
-    const state = useGita.getState();
+    const state = useDocStore.getState();
     const doc = state.doc!;
 
     switch (g.kind) {
@@ -767,10 +767,10 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       .closest('[data-el-id]')
       ?.getAttribute('data-el-id');
     if (!targetId) return;
-    const el = useGita.getState().doc!.elements.find((x) => x.id === targetId);
+    const el = useDocStore.getState().doc!.elements.find((x) => x.id === targetId);
     if (el?.type === 'note') {
-      useGita.getState().pushHistory();
-      useGita.getState().select([el.id]);
+      useDocStore.getState().pushHistory();
+      useDocStore.getState().select([el.id]);
       setEditingId(el.id);
     }
   };
@@ -781,7 +781,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       .closest('[data-el-id]')
       ?.getAttribute('data-el-id');
     if (targetId) {
-      const state = useGita.getState();
+      const state = useDocStore.getState();
       if (!state.selected.includes(targetId)) state.select([targetId]);
       if (state.doc) {
         const el = state.doc.elements.find((x) => x.id === targetId);
@@ -792,9 +792,9 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   };
 
   const commitNote = (id: string, text: string, scrollHeight: number) => {
-    const el = useGita.getState().doc?.elements.find((x) => x.id === id);
+    const el = useDocStore.getState().doc?.elements.find((x) => x.id === id);
     if (!el || el.type !== 'note') return;
-    useGita.getState().updateElement(id, {
+    useDocStore.getState().updateElement(id, {
       text,
       h: Math.max(el.h, scrollHeight + (el as NoteElement).padding * 2),
     });
@@ -819,8 +819,8 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           src,
           radius: 12,
         };
-        useGita.getState().addElement(el);
-        useGita.getState().setTool('select');
+        useDocStore.getState().addElement(el);
+        useDocStore.getState().setTool('select');
       };
       img.src = src;
     };
@@ -859,7 +859,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     : null;
 
   return (
-    <div className="gita-body">
+    <div className="doc-body">
       <div
         className={`canvas-stage grid ${tool === 'hand' || space ? 'panning' : ''}`}
         ref={stageRef}
@@ -1109,7 +1109,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                     }}
                     onPointerDown={(e) => {
                       e.stopPropagation();
-                      const state = useGita.getState();
+                      const state = useDocStore.getState();
                       state.pushHistory();
                       stageRef.current?.setPointerCapture(e.pointerId);
                       gesture.current = {
@@ -1145,7 +1145,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                         }}
                         onPointerDown={(e) => {
                           e.stopPropagation();
-                          const state = useGita.getState();
+                          const state = useDocStore.getState();
                           state.pushHistory();
                           stageRef.current?.setPointerCapture(e.pointerId);
                           gesture.current = {
@@ -1269,7 +1269,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           <button
             className="iconbtn"
             onClick={() => {
-              const state = useGita.getState();
+              const state = useDocStore.getState();
               state.setView({ zoom: state.doc!.view.zoom / 1.2 });
             }}
             title="Herauszoomen"
@@ -1280,7 +1280,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           <button
             className="iconbtn"
             onClick={() => {
-              const state = useGita.getState();
+              const state = useDocStore.getState();
               state.setView({ zoom: state.doc!.view.zoom * 1.2 });
             }}
             title="Hineinzoomen"
@@ -1395,7 +1395,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               <button
                 className="menu-item"
                 onClick={() => {
-                  useGita.getState().duplicateSelected();
+                  useDocStore.getState().duplicateSelected();
                   setContextMenu(null);
                 }}
               >
@@ -1404,7 +1404,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               <button
                 className="menu-item"
                 onClick={() => {
-                  useGita.getState().reorderSelected('front');
+                  useDocStore.getState().reorderSelected('front');
                   setContextMenu(null);
                 }}
               >
@@ -1413,7 +1413,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               <button
                 className="menu-item"
                 onClick={() => {
-                  useGita.getState().reorderSelected('back');
+                  useDocStore.getState().reorderSelected('back');
                   setContextMenu(null);
                 }}
               >
@@ -1423,7 +1423,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               <button
                 className="menu-item danger"
                 onClick={() => {
-                  useGita.getState().deleteSelected();
+                  useDocStore.getState().deleteSelected();
                   setContextMenu(null);
                 }}
               >
@@ -1435,7 +1435,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               <button
                 className="menu-item"
                 onClick={() => {
-                  useGita.getState().selectAll();
+                  useDocStore.getState().selectAll();
                   setContextMenu(null);
                 }}
               >
@@ -1449,16 +1449,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                 }}
               >
                 <Maximize /> Einpassen
-              </button>
-              <div className="menu-sep" />
-              <button
-                className="menu-item"
-                onClick={() => {
-                  useGita.getState().toggleTerminal();
-                  setContextMenu(null);
-                }}
-              >
-                <Code2 /> Terminal
               </button>
             </>
           )}

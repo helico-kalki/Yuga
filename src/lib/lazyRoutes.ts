@@ -5,14 +5,17 @@ import { lazy } from 'react';
  * the navigation is about to need.
  */
 
-export const NotesEditor = lazy(() =>
-  import('../routes/GitaEditor').then((m) => ({ default: m.GitaEditor })),
+export const TextEditor = lazy(() =>
+  import('../routes/DocEditor').then((m) => ({ default: m.TextEditor })),
+);
+export const CanvasEditor = lazy(() =>
+  import('../routes/DocEditor').then((m) => ({ default: m.CanvasEditor })),
 );
 export const StageEditor = lazy(() =>
   import('../routes/StageEditor').then((m) => ({ default: m.StageEditor })),
 );
 export const MathApp = lazy(() =>
-  import('../routes/RamaPage').then((m) => ({ default: m.RamaPage })),
+  import('../routes/MathPage').then((m) => ({ default: m.MathPage })),
 );
 export const PicsApp = lazy(() =>
   import('../routes/PicsPage').then((m) => ({ default: m.PicsPage })),
@@ -22,9 +25,10 @@ export const VectorApp = lazy(() =>
 );
 
 const loaders: { test: RegExp; load: () => Promise<unknown> }[] = [
-  { test: /^\/notes(\/|$)/, load: () => import('../routes/GitaEditor') },
+  { test: /^\/text(\/|$)/, load: () => import('../routes/DocEditor') },
+  { test: /^\/canvas(\/|$)/, load: () => import('../routes/DocEditor') },
   { test: /^\/stage(\/|$)/, load: () => import('../routes/StageEditor') },
-  { test: /^\/math(\/|$)/, load: () => import('../routes/RamaPage') },
+  { test: /^\/math(\/|$)/, load: () => import('../routes/MathPage') },
   { test: /^\/pics(\/|$)/, load: () => import('../routes/PicsPage') },
   { test: /^\/vector(\/|$)/, load: () => import('../routes/VectorPage') },
 ];

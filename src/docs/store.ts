@@ -6,9 +6,9 @@ import { clamp, uid } from '../lib/utils';
 import type {
   CanvasView,
   Connection,
-  GitaDoc,
-  GitaElement,
-  GitaMode,
+  Doc,
+  DocElement,
+  DocMode,
   ShapeKind,
 } from './types';
 
@@ -43,29 +43,27 @@ const clone = <T,>(value: T): T =>
     ? structuredClone(value)
     : JSON.parse(JSON.stringify(value));
 
-interface GitaStore {
-  file: WorkspaceFile<GitaDoc> | null;
-  doc: GitaDoc | null;
+interface DocStore {
+  file: WorkspaceFile<Doc> | null;
+  doc: Doc | null;
   title: string;
   dirty: boolean;
   tool: Tool;
   selected: string[];
   connectingFrom: string | null;
-  past: GitaDoc[];
-  future: GitaDoc[];
+  past: Doc[];
+  future: Doc[];
   style: CanvasStyle;
   leftPanel: 'tool' | 'doc';
   inspectorOpen: boolean;
-  terminalOpen: boolean;
   loading: boolean;
   notFound: boolean;
 
-  init: (file: WorkspaceFile<GitaDoc>) => void;
+  init: (file: WorkspaceFile<Doc>) => void;
   clear: () => void;
   setLoading: (loading: boolean) => void;
   setNotFound: (v: boolean) => void;
   setTitle: (title: string) => void;
-  setMode: (mode: GitaMode) => void;
   setPage: (page: JSONContent) => void;
   setPalette: (id: string) => void;
   setTool: (tool: Tool) => void;
@@ -76,8 +74,8 @@ interface GitaStore {
   pushHistory: () => void;
   undo: () => void;
   redo: () => void;
-  addElement: (element: GitaElement) => void;
-  updateElement: (id: string, patch: Partial<GitaElement>, record?: boolean) => void;
+  addElement: (element: DocElement) => void;
+  updateElement: (id: string, patch: Partial<DocElement>, record?: boolean) => void;
   deleteSelected: () => void;
   deleteElements: (ids: string[]) => void;
   duplicateSelected: () => void;
@@ -85,7 +83,6 @@ interface GitaStore {
   addConnection: (from: string, to: string) => void;
   removeConnection: (id: string) => void;
   setView: (view: Partial<CanvasView>) => void;
-  toggleTerminal: () => void;
   toggleInspector: () => void;
 }
 
@@ -103,9 +100,9 @@ const defaultStyle: CanvasStyle = {
   arrowEnd: true,
 };
 
-const trimHistory = (list: GitaDoc[]) => list.slice(-60);
+const trimHistory = (list: Doc[]) => list.slice(-60);
 
-export const useGita = create<GitaStore>((set, get) => ({
+export const useDocStore = create<DocStore>((set, get) => ({
   file: null,
   doc: null,
   title: '',
@@ -118,7 +115,6 @@ export const useGita = create<GitaStore>((set, get) => ({
   style: defaultStyle,
   leftPanel: 'tool',
   inspectorOpen: typeof window !== 'undefined' ? window.innerWidth > 960 : true,
-  terminalOpen: false,
   loading: true,
   notFound: false,
 
@@ -176,17 +172,6 @@ export const useGita = create<GitaStore>((set, get) => ({
     const { doc } = get();
     if (!doc) return;
     set({ doc: { ...doc, page }, dirty: true });
-  },
-
-  setMode: (mode) => {
-    const { doc, file } = get();
-    if (!doc || !file) return;
-    if (doc.mode === mode) return;
-    set({
-      doc: { ...doc, mode },
-      dirty: true,
-      file: { ...file, kind: mode === 'page' ? 'gita.page' : 'gita.canvas' },
-    });
   },
 
   setPalette: (id) => {
@@ -273,7 +258,7 @@ export const useGita = create<GitaStore>((set, get) => ({
       doc: {
         ...doc,
         elements: doc.elements.map((el) =>
-          el.id === id ? ({ ...el, ...patch } as GitaElement) : el,
+          el.id === id ? ({ ...el, ...patch } as DocElement) : el,
         ),
       },
       past: record ? trimHistory([...past, clone(doc)]) : past,
@@ -400,6 +385,5 @@ export const useGita = create<GitaStore>((set, get) => ({
     set({ doc: { ...doc, view: next } });
   },
 
-  toggleTerminal: () => set({ terminalOpen: !get().terminalOpen }),
   toggleInspector: () => set({ inspectorOpen: !get().inspectorOpen }),
 }));

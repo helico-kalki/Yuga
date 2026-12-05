@@ -21,10 +21,10 @@ import {
 } from 'lucide-react';
 import { FONTS, FONT_SIZES } from '../lib/fonts';
 import { PALETTES, SWATCHES, paletteById } from '../lib/palettes';
-import { useGita } from './store';
+import { useDocStore } from './store';
 import type {
   CodeElement,
-  GitaElement,
+  DocElement,
   ImageElement,
   LineElement,
   NoteElement,
@@ -117,8 +117,8 @@ function SizeFields({
   el,
   onChange,
 }: {
-  el: GitaElement;
-  onChange: (patch: Partial<GitaElement>) => void;
+  el: DocElement;
+  onChange: (patch: Partial<DocElement>) => void;
 }) {
   return (
     <div className="number-duo">
@@ -128,7 +128,7 @@ function SizeFields({
           className="field"
           type="number"
           value={Math.round(el.x)}
-          onChange={(e) => onChange({ x: Number(e.target.value) } as Partial<GitaElement>)}
+          onChange={(e) => onChange({ x: Number(e.target.value) } as Partial<DocElement>)}
           style={{ width: 64 }}
         />
       </label>
@@ -138,7 +138,7 @@ function SizeFields({
           className="field"
           type="number"
           value={Math.round(el.y)}
-          onChange={(e) => onChange({ y: Number(e.target.value) } as Partial<GitaElement>)}
+          onChange={(e) => onChange({ y: Number(e.target.value) } as Partial<DocElement>)}
           style={{ width: 64 }}
         />
       </label>
@@ -148,7 +148,7 @@ function SizeFields({
           className="field"
           type="number"
           value={Math.round(el.w)}
-          onChange={(e) => onChange({ w: Math.max(8, Number(e.target.value)) } as Partial<GitaElement>)}
+          onChange={(e) => onChange({ w: Math.max(8, Number(e.target.value)) } as Partial<DocElement>)}
           style={{ width: 64 }}
         />
       </label>
@@ -158,7 +158,7 @@ function SizeFields({
           className="field"
           type="number"
           value={Math.round(el.h)}
-          onChange={(e) => onChange({ h: Math.max(8, Number(e.target.value)) } as Partial<GitaElement>)}
+          onChange={(e) => onChange({ h: Math.max(8, Number(e.target.value)) } as Partial<DocElement>)}
           style={{ width: 64 }}
         />
       </label>
@@ -168,13 +168,13 @@ function SizeFields({
 
 export function Inspector() {
   const { doc, selected, select, updateElement, style, setStyle, setPalette, inspectorOpen } =
-    useGita();
+    useDocStore();
   if (!doc || !inspectorOpen) return null;
   const els = doc.elements.filter((e) => selected.includes(e.id));
   const el = els.length === 1 ? els[0] : null;
   const p = paletteById(doc.palette);
 
-  const patchEl = (patch: Partial<GitaElement>, record = false) => {
+  const patchEl = (patch: Partial<DocElement>, record = false) => {
     if (!el) return;
     updateElement(el.id, patch, record);
   };
@@ -203,14 +203,14 @@ export function Inspector() {
               <button
                 className="btn sm"
                 style={{ flex: 1 }}
-                onClick={() => useGita.getState().reorderSelected('front')}
+                onClick={() => useDocStore.getState().reorderSelected('front')}
               >
                 <ArrowUp /> Nach vorn
               </button>
               <button
                 className="btn sm"
                 style={{ flex: 1 }}
-                onClick={() => useGita.getState().reorderSelected('back')}
+                onClick={() => useDocStore.getState().reorderSelected('back')}
               >
                 <ArrowDown /> Nach hinten
               </button>
@@ -219,13 +219,13 @@ export function Inspector() {
               <button
                 className="btn sm"
                 style={{ flex: 1 }}
-                onClick={() => useGita.getState().duplicateSelected()}
+                onClick={() => useDocStore.getState().duplicateSelected()}
               >
                 Duplizieren
               </button>
               <button
                 className="btn sm danger"
-                onClick={() => useGita.getState().deleteSelected()}
+                onClick={() => useDocStore.getState().deleteSelected()}
               >
                 <Trash2 /> Löschen
               </button>
@@ -385,7 +385,7 @@ export function Inspector() {
                         <button
                           className="x iconbtn"
                           style={{ width: 18, height: 18 }}
-                          onClick={() => useGita.getState().removeConnection(c.id)}
+                          onClick={() => useDocStore.getState().removeConnection(c.id)}
                         >
                           <X size={11} />
                         </button>
@@ -416,7 +416,7 @@ export function Inspector() {
                 className="field"
                 value={doc.defaultFontSize}
                 onChange={(e) =>
-                  useGita.setState({
+                  useDocStore.setState({
                     doc: { ...doc, defaultFontSize: Number(e.target.value) },
                     dirty: true,
                   })
@@ -435,7 +435,7 @@ export function Inspector() {
                 className="field"
                 value={doc.defaultFont}
                 onChange={(e) =>
-                  useGita.setState({
+                  useDocStore.setState({
                     doc: { ...doc, defaultFont: e.target.value },
                     dirty: true,
                   })
@@ -459,8 +459,8 @@ function ElementControls({
   el,
   patchEl,
 }: {
-  el: GitaElement;
-  patchEl: (patch: Partial<GitaElement>, record?: boolean) => void;
+  el: DocElement;
+  patchEl: (patch: Partial<DocElement>, record?: boolean) => void;
 }) {
   if (el.type === 'note') {
     const note = el as NoteElement;
@@ -472,14 +472,14 @@ function ElementControls({
             className="field"
             rows={4}
             value={note.text}
-            onChange={(e) => patchEl({ text: e.target.value } as Partial<GitaElement>)}
+            onChange={(e) => patchEl({ text: e.target.value } as Partial<DocElement>)}
             style={{ fontSize: 11.5, lineHeight: 1.5 }}
           />
           <div className="row" style={{ marginTop: 6 }}>
             <select
               className="field"
               value={note.fontFamily}
-              onChange={(e) => patchEl({ fontFamily: e.target.value } as Partial<GitaElement>, true)}
+              onChange={(e) => patchEl({ fontFamily: e.target.value } as Partial<DocElement>, true)}
             >
               {FONTS.map((f) => (
                 <option key={f.family} value={f.family}>
@@ -493,7 +493,7 @@ function ElementControls({
               value={note.fontSize}
               style={{ width: 62 }}
               onChange={(e) =>
-                patchEl({ fontSize: Number(e.target.value) } as Partial<GitaElement>, true)
+                patchEl({ fontSize: Number(e.target.value) } as Partial<DocElement>, true)
               }
             />
           </div>
@@ -501,31 +501,31 @@ function ElementControls({
             <div className="mini-seg">
               <button
                 className={note.bold ? 'on' : ''}
-                onClick={() => patchEl({ bold: !note.bold } as Partial<GitaElement>, true)}
+                onClick={() => patchEl({ bold: !note.bold } as Partial<DocElement>, true)}
               >
                 <Bold />
               </button>
               <button
                 className={note.italic ? 'on' : ''}
-                onClick={() => patchEl({ italic: !note.italic } as Partial<GitaElement>, true)}
+                onClick={() => patchEl({ italic: !note.italic } as Partial<DocElement>, true)}
               >
                 <Italic />
               </button>
               <button
                 className={note.align === 'left' ? 'on' : ''}
-                onClick={() => patchEl({ align: 'left' } as Partial<GitaElement>, true)}
+                onClick={() => patchEl({ align: 'left' } as Partial<DocElement>, true)}
               >
                 <AlignLeft />
               </button>
               <button
                 className={note.align === 'center' ? 'on' : ''}
-                onClick={() => patchEl({ align: 'center' } as Partial<GitaElement>, true)}
+                onClick={() => patchEl({ align: 'center' } as Partial<DocElement>, true)}
               >
                 <AlignCenter />
               </button>
               <button
                 className={note.align === 'right' ? 'on' : ''}
-                onClick={() => patchEl({ align: 'right' } as Partial<GitaElement>, true)}
+                onClick={() => patchEl({ align: 'right' } as Partial<DocElement>, true)}
               >
                 <AlignRight />
               </button>
@@ -537,22 +537,22 @@ function ElementControls({
           <ColorField
             label="Text"
             value={note.color}
-            onChange={(v) => patchEl({ color: v } as Partial<GitaElement>)}
+            onChange={(v) => patchEl({ color: v } as Partial<DocElement>)}
           />
-          <Swatches onPick={(c) => patchEl({ color: c } as Partial<GitaElement>)} />
+          <Swatches onPick={(c) => patchEl({ color: c } as Partial<DocElement>)} />
           <div style={{ height: 8 }} />
           <ColorField
             label="Fläche"
             value={note.fill}
             allowTransparent
-            onChange={(v) => patchEl({ fill: v } as Partial<GitaElement>)}
+            onChange={(v) => patchEl({ fill: v } as Partial<DocElement>)}
           />
           <div className="insp-field">
             <span>Rahmen</span>
             <button
               className={`btn sm ${note.border ? 'primary' : ''}`}
               style={{ height: 25 }}
-              onClick={() => patchEl({ border: !note.border } as Partial<GitaElement>, true)}
+              onClick={() => patchEl({ border: !note.border } as Partial<DocElement>, true)}
             >
               {note.border ? <Check size={12} /> : null}
               {note.border ? 'An' : 'Aus'}
@@ -567,7 +567,7 @@ function ElementControls({
                 max={40}
                 value={note.radius}
                 onChange={(e) =>
-                  patchEl({ radius: Number(e.target.value) } as Partial<GitaElement>)
+                  patchEl({ radius: Number(e.target.value) } as Partial<DocElement>)
                 }
               />
               <span className="val">{note.radius}</span>
@@ -582,7 +582,7 @@ function ElementControls({
                 max={56}
                 value={note.padding}
                 onChange={(e) =>
-                  patchEl({ padding: Number(e.target.value) } as Partial<GitaElement>)
+                  patchEl({ padding: Number(e.target.value) } as Partial<DocElement>)
                 }
               />
               <span className="val">{note.padding}</span>
@@ -605,7 +605,7 @@ function ElementControls({
                 key={s.id}
                 className={shape.shape === s.id ? 'on' : ''}
                 title={s.label}
-                onClick={() => patchEl({ shape: s.id } as Partial<GitaElement>, true)}
+                onClick={() => patchEl({ shape: s.id } as Partial<DocElement>, true)}
               >
                 <svg viewBox="0 0 20 20" width="16" height="16">
                   <path d={s.path} fill="none" stroke="currentColor" strokeWidth="1.3" />
@@ -623,7 +623,7 @@ function ElementControls({
                 max={20}
                 value={shape.sides}
                 onChange={(e) =>
-                  patchEl({ sides: Math.max(3, Number(e.target.value)) } as Partial<GitaElement>, true)
+                  patchEl({ sides: Math.max(3, Number(e.target.value)) } as Partial<DocElement>, true)
                 }
                 style={{ width: 64 }}
               />
@@ -639,7 +639,7 @@ function ElementControls({
                   max={60}
                   value={shape.radius}
                   onChange={(e) =>
-                    patchEl({ radius: Number(e.target.value) } as Partial<GitaElement>)
+                    patchEl({ radius: Number(e.target.value) } as Partial<DocElement>)
                   }
                 />
                 <span className="val">{shape.radius}</span>
@@ -653,14 +653,14 @@ function ElementControls({
             label="Füllung"
             value={shape.fill}
             allowTransparent
-            onChange={(v) => patchEl({ fill: v } as Partial<GitaElement>)}
+            onChange={(v) => patchEl({ fill: v } as Partial<DocElement>)}
           />
-          <Swatches onPick={(c) => patchEl({ fill: c } as Partial<GitaElement>)} />
+          <Swatches onPick={(c) => patchEl({ fill: c } as Partial<DocElement>)} />
           <div style={{ height: 8 }} />
           <ColorField
             label="Kontur"
             value={shape.stroke}
-            onChange={(v) => patchEl({ stroke: v } as Partial<GitaElement>)}
+            onChange={(v) => patchEl({ stroke: v } as Partial<DocElement>)}
           />
           <div className="insp-field">
             <span>Stärke</span>
@@ -672,7 +672,7 @@ function ElementControls({
                 step={0.5}
                 value={shape.strokeWidth}
                 onChange={(e) =>
-                  patchEl({ strokeWidth: Number(e.target.value) } as Partial<GitaElement>)
+                  patchEl({ strokeWidth: Number(e.target.value) } as Partial<DocElement>)
                 }
               />
               <span className="val">{shape.strokeWidth}</span>
@@ -683,7 +683,7 @@ function ElementControls({
             <button
               className={`btn sm ${shape.dashed ? 'primary' : ''}`}
               style={{ height: 25, padding: '0 9px' }}
-              onClick={() => patchEl({ dashed: !shape.dashed } as Partial<GitaElement>, true)}
+              onClick={() => patchEl({ dashed: !shape.dashed } as Partial<DocElement>, true)}
             >
               <svg width="26" height="6">
                 <path d="M0 3h26" stroke="currentColor" strokeWidth="1.4" strokeDasharray={shape.dashed ? '0' : '4 3'} />
@@ -703,7 +703,7 @@ function ElementControls({
         <ColorField
           label="Farbe"
           value={line.color}
-          onChange={(v) => patchEl({ color: v } as Partial<GitaElement>)}
+          onChange={(v) => patchEl({ color: v } as Partial<DocElement>)}
         />
         <div className="insp-field">
           <span>Stärke</span>
@@ -715,7 +715,7 @@ function ElementControls({
               step={0.5}
               value={line.width}
               onChange={(e) =>
-                patchEl({ width: Number(e.target.value) } as Partial<GitaElement>)
+                patchEl({ width: Number(e.target.value) } as Partial<DocElement>)
               }
             />
             <span className="val">{line.width}</span>
@@ -726,13 +726,13 @@ function ElementControls({
           <div className="mini-seg" style={{ width: 126 }}>
             <button
               className={line.startArrow ? 'on' : ''}
-              onClick={() => patchEl({ startArrow: !line.startArrow } as Partial<GitaElement>, true)}
+              onClick={() => patchEl({ startArrow: !line.startArrow } as Partial<DocElement>, true)}
             >
               ←
             </button>
             <button
               className={line.endArrow ? 'on' : ''}
-              onClick={() => patchEl({ endArrow: !line.endArrow } as Partial<GitaElement>, true)}
+              onClick={() => patchEl({ endArrow: !line.endArrow } as Partial<DocElement>, true)}
             >
               →
             </button>
@@ -748,7 +748,7 @@ function ElementControls({
               step={0.1}
               value={line.curve}
               onChange={(e) =>
-                patchEl({ curve: Number(e.target.value) } as Partial<GitaElement>)
+                patchEl({ curve: Number(e.target.value) } as Partial<DocElement>)
               }
             />
             <span className="val">{line.curve.toFixed(1)}</span>
@@ -759,7 +759,7 @@ function ElementControls({
           <button
             className={`btn sm ${line.dashed ? 'primary' : ''}`}
             style={{ height: 25, padding: '0 9px' }}
-            onClick={() => patchEl({ dashed: !line.dashed } as Partial<GitaElement>, true)}
+            onClick={() => patchEl({ dashed: !line.dashed } as Partial<DocElement>, true)}
           >
             <Minus size={13} />
             {line.dashed ? 'gestrichelt' : 'durchgezogen'}
@@ -777,7 +777,7 @@ function ElementControls({
         <ColorField
           label="Farbe"
           value={stroke.color}
-          onChange={(v) => patchEl({ color: v } as Partial<GitaElement>)}
+          onChange={(v) => patchEl({ color: v } as Partial<DocElement>)}
         />
         <div className="insp-field">
           <span>Stärke</span>
@@ -788,7 +788,7 @@ function ElementControls({
               max={40}
               value={stroke.size}
               onChange={(e) =>
-                patchEl({ size: Number(e.target.value) } as Partial<GitaElement>)
+                patchEl({ size: Number(e.target.value) } as Partial<DocElement>)
               }
             />
             <span className="val">{stroke.size}</span>
@@ -804,7 +804,7 @@ function ElementControls({
               step={0.05}
               value={stroke.alpha}
               onChange={(e) =>
-                patchEl({ alpha: Number(e.target.value) } as Partial<GitaElement>)
+                patchEl({ alpha: Number(e.target.value) } as Partial<DocElement>)
               }
             />
             <span className="val">{Math.round(stroke.alpha * 100)}</span>
@@ -834,7 +834,7 @@ function ElementControls({
               max={80}
               value={image.radius}
               onChange={(e) =>
-                patchEl({ radius: Number(e.target.value) } as Partial<GitaElement>)
+                patchEl({ radius: Number(e.target.value) } as Partial<DocElement>)
               }
             />
             <span className="val">{image.radius}</span>
@@ -857,7 +857,7 @@ function ElementControls({
           <button
             className={`btn sm ${table.header ? 'primary' : ''}`}
             style={{ height: 25 }}
-            onClick={() => patchEl({ header: !table.header } as Partial<GitaElement>, true)}
+            onClick={() => patchEl({ header: !table.header } as Partial<DocElement>, true)}
           >
             {table.header ? 'An' : 'Aus'}
           </button>
@@ -870,7 +870,7 @@ function ElementControls({
             value={table.fontSize}
             style={{ width: 64 }}
             onChange={(e) =>
-              patchEl({ fontSize: Number(e.target.value) } as Partial<GitaElement>, true)
+              patchEl({ fontSize: Number(e.target.value) } as Partial<DocElement>, true)
             }
           />
         </div>
@@ -878,12 +878,12 @@ function ElementControls({
           label="Fläche"
           value={table.fill}
           allowTransparent
-          onChange={(v) => patchEl({ fill: v } as Partial<GitaElement>)}
+          onChange={(v) => patchEl({ fill: v } as Partial<DocElement>)}
         />
         <ColorField
           label="Text"
           value={table.color}
-          onChange={(v) => patchEl({ color: v } as Partial<GitaElement>)}
+          onChange={(v) => patchEl({ color: v } as Partial<DocElement>)}
         />
       </div>
     );
@@ -897,30 +897,30 @@ function ElementControls({
         className="field"
         value={code.language}
         placeholder="Sprache"
-        onChange={(e) => patchEl({ language: e.target.value } as Partial<GitaElement>)}
+        onChange={(e) => patchEl({ language: e.target.value } as Partial<DocElement>)}
       />
       <textarea
         className="field"
         rows={6}
         value={code.code}
-        onChange={(e) => patchEl({ code: e.target.value } as Partial<GitaElement>)}
+        onChange={(e) => patchEl({ code: e.target.value } as Partial<DocElement>)}
         style={{ marginTop: 6, fontFamily: 'var(--mono)', fontSize: 10.5 }}
       />
       <ColorField
         label="Fläche"
         value={code.fill}
-        onChange={(v) => patchEl({ fill: v } as Partial<GitaElement>)}
+        onChange={(v) => patchEl({ fill: v } as Partial<DocElement>)}
       />
       <ColorField
         label="Text"
         value={code.color}
-        onChange={(v) => patchEl({ color: v } as Partial<GitaElement>)}
+        onChange={(v) => patchEl({ color: v } as Partial<DocElement>)}
       />
     </div>
   );
 }
 
-function labelFor(el: GitaElement) {
+function labelFor(el: DocElement) {
   switch (el.type) {
     case 'note':
       return 'Notiz';
@@ -939,7 +939,7 @@ function labelFor(el: GitaElement) {
   }
 }
 
-function preview(el: GitaElement): string {
+function preview(el: DocElement): string {
   if (el.type === 'note') return el.text.split('\n')[0].slice(0, 26) || 'Notiz';
   if (el.type === 'code') return el.code.split('\n')[0].slice(0, 26) || 'Code';
   if (el.type === 'line') return 'Linie';
@@ -949,7 +949,7 @@ function preview(el: GitaElement): string {
   return 'Strich';
 }
 
-function ElementIcon({ el }: { el: GitaElement }) {
+function ElementIcon({ el }: { el: DocElement }) {
   const size = 12;
   if (el.type === 'note') return <Type size={size} />;
   if (el.type === 'shape') return <Square size={size} />;

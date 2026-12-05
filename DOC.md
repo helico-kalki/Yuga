@@ -1,6 +1,6 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 5. Dezember 2026 · Version 0.5.0
+Stand: 5. Dezember 2026 · Version 0.6.0
 
 ## 1. Was gebaut wurde
 
@@ -15,12 +15,14 @@ Workspace-Speicher, Dateimanager und Command-Palette.
 Neu in 0.5: **Yuga** ist als echter Workspace live (Dashboard mit
 angepinnten Dateien, Kalender, Tasks, Datenbankansicht und lokale
 Mail-Entwürfe), die Topbar-Links sind durch eine automatisch einblendende
-**Taskleiste** am unteren Rand ersetzt, und ein **Fenster-Manager** öffnet
-beliebige Apps als 1er-, 2er- oder 4er-Aufteilung. Neue Dokumente starten
-vollständig leer – ohne Seed-Elemente oder Beispielinhalte.
+**Taskleiste** am unteren Rand ersetzt. Ein **Fenster-Manager** mit
+Browser-Tabs öffnet Apps als frei platzierbare Fenster: Ein Tab aus der Leiste
+ziehen, Ziel wählen (links, rechts, ganz oder eine Viertelfläche), fertig.
+Neue Dokumente starten vollständig leer – ohne Seed-Elemente oder
+Beispielinhalte. Dokument-Terminal und Quellcode-Button wurden entfernt.
 
-Die internen App-IDs der ersten Version (`gita`, `rama`, `vac`, `kalki`,
-`surya`) bleiben in Registry, Speicher und Datenmodellen erhalten, damit
+Die internen App-IDs der ersten Version (`doc`, `math`, `files`, `pics`,
+`vector`) bleiben in Registry, Speicher und Datenmodellen erhalten, damit
 bestehende Workspace-Dateien weiter funktionieren; sichtbar sind nur die
 neuen Namen und Slugs.
 
@@ -43,10 +45,10 @@ Die Website besteht aus:
 | `/yuga/tasks` | Aufgabenliste mit Offen/Alle-Filter |
 | `/yuga/databases` | Workspace-Datenbank: alle Dateien als filterbare Tabelle |
 | `/yuga/mail` | Lokale Mail-Entwürfe (kein Versand) |
-| `/desk` | Fenster-Manager: 1, 2 oder 4 App-Panes nebeneinander |
-| `/gita`, `/rama`, `/vac`, `/kalki`, `/surya` | Legacy-Redirects auf die neuen Pfade |
+| `/desk` | Fenster-Manager: Tabs, mehrere Fenster und Snap-Platzierung |
+| `/doc`, `/math`, `/files`, `/pics`, `/vector` | Legacy-Redirects auf die neuen Pfade |
 
-### Notes — implementiert (intern `gita`)
+### Notes — implementiert (intern `doc`)
 
 **Dokumentmodell**
 - Zwei Dokumenttypen bei der Erstellung: **Textdokument** (Text first) und
@@ -87,12 +89,6 @@ Die Website besteht aus:
   Kopieren/Einfügen, Nudge mit Pfeiltasten.
 - Vollständiges Canvas-Undo/Redo (Snapshot-Historie, 60 Schritte).
 - Tastatur: V/H/P/M/E/L/R/T/I/C, Entf, ⌘A, ⌘D, ⌘C/⌘V, ⌘Z/⇧⌘Z, ⌘0, +/-.
-
-**Dokument-Terminal**
-- Befehle: `help`, `ls`, `rm <index>`, `search`, `replace alt -> neu`,
-  `mode page|canvas`, `palette <id>`, `title`, `zoom`, `export
-  html|md|json|svg|png|pdf`, `undo`, `redo`, `clear`.
-- Befehlshistorie mit ↑/↓, farbige Ausgaben, direkte Wirkung auf das Dokument.
 
 **Export**
 - Text: HTML (eigenständig, Inline-Styles), Markdown, JSON, PDF (Druckdialog).
@@ -162,9 +158,9 @@ Die Website besteht aus:
 - **JSON**: vollständiges Deck inklusive Notizen, Theme und Folien zu
   Wiederimport (auch über Files).
 
-### Math — implementiert (intern `rama`)
+### Math — implementiert (intern `math`)
 
-**Engine (`src/rama/engine.ts`, ohne Abhängigkeiten)**
+**Engine (`src/math/engine.ts`, ohne Abhängigkeiten)**
 - Eigener Tokenizer und Recursive-Descent-Parser.
 - Operatoren `+ - * / % ^`, Vorzeichen, Klammern, implizite Multiplikation
   (`2x`, `3(x+1)`, `2sin(x)`).
@@ -185,8 +181,8 @@ Die Website besteht aus:
   Löschen (Auswahl wird ersetzt).
 - Verlauf (bis 100 Einträge) mit Klick zum Wiederverwenden, Variablenchips zum
   Einfügen/Entfernen, „Verlauf leeren“ inklusive Variablen.
-- Mehrere Sheets in der gemeinsamen Workspace-Ablage (`app: 'rama'`,
-  `kind: 'rama.sheet'`): Rail mit Wechsel und Löschen, editierbarer Name,
+- Mehrere Sheets in der gemeinsamen Workspace-Ablage (`app: 'math'`,
+  `kind: 'math.sheet'`): Rail mit Wechsel und Löschen, editierbarer Name,
   JSON-Export, Autosave (600 ms) und Flush beim Verlassen.
 
 **Plotter**
@@ -200,7 +196,7 @@ Die Website besteht aus:
 **Grenzen:** kein Gleichungslöser mit Rechenweg, kein Einheiten-Umrechner,
 keine Tabellen/Regression/CSV, kein Touch-Pinch im Plot.
 
-### Pics — implementiert (intern `kalki`)
+### Pics — implementiert (intern `pics`)
 
 **Editor `/pics/:id`**
 - Bild per Klick oder Drag-and-drop wählen; die Quelle liegt als Data-URL im
@@ -214,7 +210,7 @@ keine Tabellen/Regression/CSV, kein Touch-Pinch im Plot.
 - Autosave (650 ms Debounce) mit Speicherstatus und Flush beim Verlassen.
 - Ohne Bild zeigt der Editor eine Drop-Fläche; die Filter bleiben deaktiviert.
 
-### Vector — implementiert (intern `surya`)
+### Vector — implementiert (intern `vector`)
 
 **Editor `/vector/:id`**
 - Eigene Zeichenfläche (1280 × 800) mit Rechteck, Ellipse, Linie und Text;
@@ -263,14 +259,18 @@ keine Tabellen/Regression/CSV, kein Touch-Pinch im Plot.
   Neue Datei (öffnet das Files-Neu-Menü).
 
 **Fenster `/desk`**
-- 1er-, 2er- (Split Screen) und 4er-Aufteilung; jede Pane lädt ihre App in
-  einem eingebetteten iframe ohne doppelte Topbar/Taskleiste.
-- Pro Pane: App/Datei-Auswahl (Kernseiten plus zuletzt genutzte Dateien),
-  Reload, „voll öffnen“.
-- Shortcuts: **Strg/Cmd+Alt+1/2/4** öffnet die Aufteilung, **Strg/Cmd+Alt+0**
-  schließt sie und kehrt zur ersten Pane zurück.
-- Terminal: `window 1|2|4` (Alias `split 1|2|4`) im Notes-Dokument-Terminal
-  öffnet den Fenster-Manager mit dem aktuellen Dokument als erster Pane.
+- **Tabs pro Fenster**: Jedes Fenster hat eine Tab-Leiste mit Plus-Menü
+  (Kernseiten und zuletzt genutzte Dateien), Tab-Schließen, Reload,
+  „Fenster füllen“ und Fenster-Schließen.
+- **Tab herausziehen**: Ein Tab lässt sich aus der Leiste ziehen; ein
+  Snap-Overlay zeigt „Ganz“, „Links“, „Rechts“ und die vier Viertel. Nach dem
+  Ablegen wird daraus ein eigenes Fenster; der Rest-Tab bleibt im Quellfenster
+  und rückt in die komplementäre Hälfte.
+- Jedes Fenster lädt seinen aktiven Tab in einem eingebetteten iframe ohne
+  doppelte Topbar/Taskleiste.
+- Shortcuts: **Strg/Cmd+Alt+1/2/4** öffnen 1/2/4 Fenster als Startlayout,
+  **Strg/Cmd+Alt+0** kehrt zur ersten Pane zurück.
+- Kein Dokument-Terminal und kein Quellcode-Button mehr in der Oberfläche.
 
 ### UI-Skalierung
 
@@ -372,8 +372,8 @@ src/
     toast.ts              Toast-Event
   yuga/
     types.ts              Tasks, Termine, Mail-Entwürfe, Pref-Keys
-  gita/
-    types.ts              GitaDoc, Elements, Connections
+  doc/
+    types.ts              Doc, Elements, Connections
     model.ts              neue leere Dokumente, Markdown
     store.ts              Zustand-Editor-Store + Canvas-Historie
     geometry.ts           Formen, Linien, Verbindungen, Bounds
@@ -381,9 +381,8 @@ src/
     PageEditor.tsx        Tiptap-Workspace + Format-Toolbar
     CanvasEditor.tsx      Canvas-Engine, Werkzeuge, Gesten
     Inspector.tsx         Eigenschaften, Palette, Ebenen, Verbindungen
-    Terminal.tsx          Dokument-Terminal
     export.ts             HTML/Markdown/SVG/PNG/Druck
-    editorBridge.ts       Editor-Referenz für Terminal/Status
+    editorBridge.ts       Editor-Referenz für Status
   stage/
     types.ts              StageDeck, StageSlide, 16:9-Konstanten
     model.ts              neue leere Decks, Excerpt
@@ -392,9 +391,9 @@ src/
     StageInspector.tsx    Objekt-, Folien- und Deck-Eigenschaften
     Presenter.tsx         Vollbild-Präsentation mit Tastatursteuerung
     export.ts             HTML/Druck und JSON
-  rama/
+  math/
     engine.ts             Tokenizer, Parser, Evaluator, Zahlformat, Sampling
-    types.ts              RamaSheet, RamaFunction, RamaView, RamaEntry
+    types.ts              MathSheet, MathFunction, MathView, MathEntry
     model.ts              neue Sheets, Workspace-Datei, Excerpt
     Plot.tsx              SVG-Plot mit Raster, Achsen, Hover-Readout
   pics/
@@ -404,35 +403,35 @@ src/
     types.ts              VectorDoc, Rect/Ellipse/Line/Text
     model.ts              neues leeres Dokument, SVG-Export
   routes/
-    VacPage.tsx            Files-Landing, Dateimanager, Pins, Anlegen/Öffnen
-    GitaEditor.tsx         Notes-Editor (interner Name)
+    FilesPage.tsx            Files-Landing, Dateimanager, Pins, Anlegen/Öffnen
+    DocEditor.tsx         Notes-Editor (interner Name)
     StageEditor.tsx
-    RamaPage.tsx           Math-App (interner Name)
+    MathPage.tsx           Math-App (interner Name)
     PicsPage.tsx           Canvas-Filtereditor, PNG-Export
     VectorPage.tsx         SVG-Editor, Inspector, SVG-Export
     YugaPage.tsx           Dashboard, Kalender, Tasks, Datenbank, Mail
-    DeskPage.tsx           Fenster-Manager mit 1/2/4 iframe-Panes
+    DeskPage.tsx           Tab-Fenster, Drag-out und Snap-Platzierung
   styles/
     global.css            Basis, Shell, App-Seiten, UI-Zoom, Embed-Modus
-    gita.css              Notes-Editor, Tiptap, Canvas, Terminal
+    doc.css              Notes-Editor, Tiptap, Canvas
     stage.css             Stage-Rail, Bühne, Inspector, Presenter
-    rama.css              Rechner, Keypad, Verlauf, Plot, Sheet-Rail
+    math.css              Rechner, Keypad, Verlauf, Plot, Sheet-Rail
     pics.css              Bildbühne, Slider-Panel, Drop-Fläche
     vector.css            Werkzeugleiste, SVG-Bühne, Inspector
     yuga.css              Dashboard, Kalender, Tasks, Tabelle, Mail
     dock.css              untere Taskleiste
-    desk.css              Fensterraster und Pane-Leisten
+    desk.css              Tab-Leisten, Fenster, Snap-Overlay
 ```
 
 ### Datenmodell (Auszug)
 
 ```ts
-GitaDoc = {
+Doc = {
   version: 1,
   mode: 'page' | 'canvas',
   palette: string,          // paper, ink, mono, cobalt, …
   page: JSONContent,        // Tiptap
-  elements: GitaElement[],  // note | shape | stroke | line | image | table | code
+  elements: DocElement[],  // note | shape | stroke | line | image | table | code
   connections: { id, from, to }[],
   view: { x, y, zoom },
   defaultFont, defaultFontSize
@@ -448,13 +447,13 @@ StageDeck = {
     id: string,
     background?: string,    // optionaler Folienhintergrund
     notes?: string,         // Sprechernotizen
-    elements: GitaElement[] // dieselben Typen wie Notes
+    elements: DocElement[] // dieselben Typen wie Notes
   }]
 }
 ```
 
 ```ts
-RamaSheet = {
+MathSheet = {
   version: 1,
   vars: Record<string, number>,   // a = 3, ans
   history: { id, expression, result, ok, at }[],
@@ -495,10 +494,10 @@ neues Dokumentobjekt (Immutabilität), was Undo/Redo und Autosave vereinfacht.
 ### Speicherung
 
 `WorkspaceFile` ist die gemeinsame Einheit aller Apps. Notes legt dort
-`app: 'gita'`, `kind: 'gita.page' | 'gita.canvas'` und `data: GitaDoc` ab;
+`app: 'doc'`, `kind: 'doc.page' | 'doc.canvas'` und `data: Doc` ab;
 Stage nutzt `app: 'stage'`, `kind: 'stage.deck'` und `data: StageDeck`; Math
-`app: 'rama'`, `kind: 'rama.sheet'` und `data: RamaSheet`; Pics `app: 'kalki'`,
-`kind: 'pics.image'` und `data: PicsDoc`; Vector `app: 'surya'`,
+`app: 'math'`, `kind: 'math.sheet'` und `data: MathSheet`; Pics `app: 'pics'`,
+`kind: 'pics.image'` und `data: PicsDoc`; Vector `app: 'vector'`,
 `kind: 'vector.drawing'` und `data: VectorDoc`. Files listet dieselben
 Datensätze, zeigt Größe/App/Typ, öffnet alle Editoren und importiert die
 JSON-Formate. Die internen IDs bleiben trotz neuer sichtbarer Namen stabil.
@@ -515,37 +514,36 @@ Ausgeführt:
 - `npm run build` — erfolgreich (Vite 6; Initial-Bundle ~334 kB / 104 kB gzip,
   Notes-Chunk ~559 kB, Stage ~46 kB, Math ~23 kB, Pics ~8 kB, Vector ~12 kB;
   die Vite-Warnung für Chunks > 500 kB bleibt).
-- Headless-Chrome-Smoke-Test über das DevTools-Protokoll (frisches Profil,
-  Dev-Server auf Port 5173, 27 Checks):
-  - Die alten Topbar-Links fehlen; die Taskleiste existiert zunächst
-    geschlossen, öffnet per Klick auf den Griff, per Annäherung an den unteren
-    Rand und per Tastatur.
-  - Taskleiste enthält Dashboard, Dateien, Kalender, Tasks, Datenbanken,
-    E-Mail und Neue Datei; „Neue Datei“ öffnet das Files-Neu-Menü.
-  - **Yuga**: Dashboard mit sechs Tabs; Task anlegen und nach Reload weiterhin
-    vorhanden; Termin anlegen; Mail-Entwurf speichern; Datenbankansicht listet
-    die Workspace-Dateien.
+- Headless-Chrome-Smoke-Test 0.5 (27 Checks, frisches Profil):
+  - Taskleiste geschlossen/offen, per Griff, Annäherung und Tastatur;
+    alle sieben Einträge; „Neue Datei“ öffnet das Files-Neu-Menü.
+  - **Yuga**: Dashboard, Tasks mit Reload-Persistenz, Termin, Mail-Entwurf,
+    Datenbankansicht; Pin erscheint auf dem Dashboard.
   - **Leere neue Dokumente**: Vector 0 Objekte, Stage 1 Folie ohne Elemente,
-    Notes-Canvas 0 Elemente, Math ohne Funktionen/Verlauf (per IndexedDB
-    geprüft).
-  - Pin in Files setzen; der Pin erscheint auf dem Dashboard.
-  - **Fenster**: Strg+Alt+2 erzeugt zwei Panes, Strg+Alt+4 vier; eingebettete
-    Panes rendern ohne Topbar und ohne Taskleiste; Strg+Alt+0 kehrt zurück.
-  - **Terminal**: `window 2` in einem Notes-Dokument öffnet den Fenster-
-    Manager mit genau diesem Dokument als erster Pane.
-  - Kein horizontaler Overflow im mobilen Fenster (390 × 844, Desk-Ansicht);
-    keine Konsolen-Exceptions in diesem Lauf.
+    Notes-Canvas 0 Elemente, Math ohne Funktionen/Verlauf (per IndexedDB).
+  - Eingebettete Fenster ohne Topbar/Taskleiste; Strg+Alt+2/4; Strg+Alt+0.
+- Headless-Chrome-Smoke-Test 0.6 (15 Checks, frisches Profil):
+  - Kein GitHub-Link und kein Terminal-Button mehr.
+  - Zwei Startfenster; Fenster schließen; Tab über das Plus-Menü hinzufügen.
+  - Tab per synthetischem Drag aus der Leiste auf „Links“ ziehen: neues
+    Fenster, Quellfenster rückt in die rechte Hälfte, Tabs bleiben erhalten.
+  - Einzeltab eines Fensters nach „Rechts oben“ ziehen: Quellfenster
+    verschwindet, das neue Fenster übernimmt die Viertelfläche; Snap-Vorschau
+    erscheint beim Überfahren.
+  - Mobiler Overflow-Check (390 × 844) und keine Konsolen-Exceptions.
   - Frühere Läufe deckten Notes, Stage, Math, Pics, Vector und den
-    Ladebalken ab; diese Feindetails wurden in 0.5 nicht erneut durchgeklickt.
+    Ladebalken ab; diese Feindetails wurden in 0.6 nicht erneut durchgeklickt.
 
 Nicht geprüft:
 - Visuelle Detailabnahme (es wurde kein Screenshot-Review durchgeführt).
 - Echte Downloads/PDF-Druck (inkl. Pics-PNG und Vector-SVG) in verschiedenen
   Browsern.
 - Yuga auf Mobilgeräten im Detail (nur Overflow-Check für Desk).
-- Interaktion zwischen mehreren Panes (z. B. dieselbe Datei in zwei Fenstern)
-  und iframe-Fokus/Tastaturführung.
-- Legacy-Redirects (`/gita`, `/rama`, `/vac`, `/kalki`, `/surya`) wurden
+- Interaktion zwischen mehreren Fenstern (z. B. dieselbe Datei doppelt) und
+  iframe-Fokus/Tastaturführung.
+- Touch-Variante des Tab-Herausziehens und freies Verschieben/Skalieren von
+  Fenstern.
+- Legacy-Redirects (`/doc`, `/math`, `/files`, `/pics`, `/vector`) wurden
   nicht separat durchgeklickt.
 - Pics mit großen Fotos, Vector mit vielen Objekten (Performance-Benchmark
   fehlt).
@@ -599,17 +597,18 @@ Nicht geprüft:
   Datenbankansicht ist read-only (keine eigenen Objekttypen/Felder), der
   Kalender kennt keine Wiederholungen und Tasks keine Projekte/Unteraufgaben.
   Alles liegt im Prefs-Store, nicht als Workspace-Datei.
-- **Fenster** sind ein iframe-Raster, keine frei verschiebbaren/resizierbaren
-  Fenster; Layout und Pane-Auswahl stehen in der URL, werden aber nicht als
-  Sitzung gespeichert. Panes teilen sich dieselbe IndexedDB, aber nicht ihren
-  React-Zustand.
+- **Fenster** sind tabbasierte iframe-Fenster; sie lassen sich per Snap-Raster
+  platzieren und füllen, aber (noch) nicht frei mit der Maus verschieben oder
+  an Kanten skalieren. Die Anordnung wird nicht als Sitzung gespeichert; die
+  URL trägt nur das Startlayout. Fenster teilen sich dieselbe IndexedDB, aber
+  nicht ihren React-Zustand.
+- **Tab-Drag** nutzt native HTML5-Drag-and-Drop; auf Touch-Geräten gibt es
+  dafür noch keine eigene Geste.
 - **Taskleiste** öffnet per Annäherung an den unteren Rand, Klick auf den
   Griff oder Shortcut; sie ist keine native OS-Taskleiste und zeigt keine
   laufenden Fenster.
 - Bereits vorhandene Workspace-Dateien behalten ihre früheren Beispielinhalte;
   nur neu angelegte Dokumente sind leer.
-- Der GitHub-Link in der Topbar ist ein Platzhalter, solange kein
-  Repository-Ziel feststeht.
 
 ## 6. Starten und Deployment
 
@@ -640,13 +639,13 @@ mit SPA-Fallback ausliefern. Kein Server, keine Datenbank, keine Secrets nötig.
    First-Write-Ablage und Konfliktstrategie.
 5. **Canvas-Feinschliff**: Lasso, Objekt-Radierer, Verbinden per Drag,
    Touch-Pinch, Export mit echten Fonts, Auto-Layout für Notizen.
-6. **Fenster & Yuga vertiefen**: frei verschiebbare Panes, Sitzungswieder-
-   herstellung, echte Datenbank-Objekte, Kalender-Wiederholungen und optionaler
-   Mail-Versand über einen Provider.
+6. **Fenster & Yuga vertiefen**: frei verschiebbare/skalierbare Fenster,
+   Sitzungswiederherstellung, Touch-Tab-Drag, echte Datenbank-Objekte,
+   Kalender-Wiederholungen und optionaler Mail-Versand über einen Provider.
 6. **Qualität**: Tastatur-Fokusführung, ARIA für Toolbar/Canvas, Tests für
    Store-Historie, Geometrie und Math-Engine, Cross-Browser-Checks.
 
 ---
 
 Gebaut aus den Fragmenten in `Inspo/` (Stage-Paletten und Chrome-Sprache,
-Yuga-Themes, Rama-Aufbau, Surya/Flutter-Struktur) — ohne Flutter zu übernehmen.
+Yuga-Themes, Math-Aufbau, Vector/Flutter-Struktur) — ohne Flutter zu übernehmen.

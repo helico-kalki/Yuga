@@ -20,15 +20,15 @@ import {
 import { download, formatDate, slugify, uid } from '../lib/utils';
 import { toast } from '../lib/toast';
 import { useProgressTask } from '../lib/progress';
-import { createRamaFile, sheetExcerpt } from '../rama/model';
-import { evaluate, formatNumber } from '../rama/engine';
-import { RamaPlot } from '../rama/Plot';
+import { createMathFile, sheetExcerpt } from '../math/model';
+import { evaluate, formatNumber } from '../math/engine';
+import { MathPlot } from '../math/Plot';
 import {
   CURVE_COLORS,
-  type RamaEntry,
-  type RamaFunction,
-  type RamaSheet,
-} from '../rama/types';
+  type MathEntry,
+  type MathFunction,
+  type MathSheet,
+} from '../math/types';
 
 type SaveState = 'saved' | 'saving' | 'dirty';
 
@@ -59,13 +59,13 @@ const KEYS: { label: string; value: string; kind?: 'op' | 'fn' | 'clear' }[] = [
   { label: 'ans', value: 'ans' },
 ];
 
-export function RamaPage() {
+export function MathPage() {
   const { id } = useParams<{ id?: string }>();
   const navigate = useNavigate();
 
-  const [files, setFiles] = useState<WorkspaceFile<RamaSheet>[] | null>(null);
-  const [file, setFile] = useState<WorkspaceFile<RamaSheet> | null>(null);
-  const [sheet, setSheet] = useState<RamaSheet | null>(null);
+  const [files, setFiles] = useState<WorkspaceFile<MathSheet>[] | null>(null);
+  const [file, setFile] = useState<WorkspaceFile<MathSheet> | null>(null);
+  const [sheet, setSheet] = useState<MathSheet | null>(null);
   const [title, setTitle] = useState('');
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -77,18 +77,18 @@ export function RamaPage() {
   const inputRef = useRef<HTMLInputElement>(null);
   const readyRef = useRef<string | null>(null);
   const dirtyRef = useRef(false);
-  const latestRef = useRef<{ file: WorkspaceFile<RamaSheet> | null; sheet: RamaSheet | null; title: string }>({
+  const latestRef = useRef<{ file: WorkspaceFile<MathSheet> | null; sheet: MathSheet | null; title: string }>({
     file: null,
     sheet: null,
     title: '',
   });
 
-  useProgressTask('rama-sheet', loading);
+  useProgressTask('math-sheet', loading);
 
   useEffect(() => {
     let cancelled = false;
-    listFiles('rama').then((rows) => {
-      if (!cancelled) setFiles(rows as WorkspaceFile<RamaSheet>[]);
+    listFiles('math').then((rows) => {
+      if (!cancelled) setFiles(rows as WorkspaceFile<MathSheet>[]);
     });
     return () => {
       cancelled = true;
@@ -104,15 +104,15 @@ export function RamaPage() {
 
     if (!id) {
       (async () => {
-        const rows = (await listFiles('rama')) as WorkspaceFile<RamaSheet>[];
+        const rows = (await listFiles('math')) as WorkspaceFile<MathSheet>[];
         if (cancelled) return;
         if (rows.length > 0) {
           navigate(`/math/${rows[0].id}`, { replace: true });
           return;
         }
-        const created = await createRamaFile();
+        const created = await createMathFile();
         if (cancelled) return;
-        setFiles((await listFiles('rama')) as WorkspaceFile<RamaSheet>[]);
+        setFiles((await listFiles('math')) as WorkspaceFile<MathSheet>[]);
         navigate(`/math/${created.id}`, { replace: true });
       })();
       return () => {
@@ -120,7 +120,7 @@ export function RamaPage() {
       };
     }
 
-    getFile<RamaSheet>(id).then((f) => {
+    getFile<MathSheet>(id).then((f) => {
       if (cancelled) return;
       if (!f) {
         setNotFound(true);
@@ -163,7 +163,7 @@ export function RamaPage() {
       });
       dirtyRef.current = false;
       setSaveState('saved');
-      setFiles((await listFiles('rama')) as WorkspaceFile<RamaSheet>[]);
+      setFiles((await listFiles('math')) as WorkspaceFile<MathSheet>[]);
     }, 600);
     return () => window.clearTimeout(timer);
   }, [sheet, title, file]);
@@ -253,7 +253,7 @@ export function RamaPage() {
     if (!src) return;
     try {
       const result = evaluate(src, { vars: sheet.vars, degrees: sheet.degrees });
-      const entry: RamaEntry = {
+      const entry: MathEntry = {
         id: uid('e_'),
         expression: src,
         result: formatNumber(result.value),
@@ -277,7 +277,7 @@ export function RamaPage() {
     }
   };
 
-  const patchFunction = (fnId: string, patch: Partial<RamaFunction>) => {
+  const patchFunction = (fnId: string, patch: Partial<MathFunction>) => {
     setSheet((current) =>
       current
         ? {
@@ -331,7 +331,7 @@ export function RamaPage() {
     });
   };
 
-  const patchView = (key: keyof RamaSheet['view'], value: string) => {
+  const patchView = (key: keyof MathSheet['view'], value: string) => {
     const parsed = Number(value.replace(',', '.'));
     if (!Number.isFinite(parsed)) return;
     setSheet((current) =>
@@ -340,17 +340,17 @@ export function RamaPage() {
   };
 
   const newSheet = async () => {
-    const count = (await listFiles('rama')).length + 1;
-    const created = await createRamaFile(`Math Sheet ${count}`);
-    setFiles((await listFiles('rama')) as WorkspaceFile<RamaSheet>[]);
+    const count = (await listFiles('math')).length + 1;
+    const created = await createMathFile(`Math Sheet ${count}`);
+    setFiles((await listFiles('math')) as WorkspaceFile<MathSheet>[]);
     navigate(`/math/${created.id}`);
   };
 
-  const removeSheet = async (target: WorkspaceFile<RamaSheet>) => {
+  const removeSheet = async (target: WorkspaceFile<MathSheet>) => {
     if (!window.confirm(`„${target.name}“ löschen?`)) return;
     dirtyRef.current = false;
     await deleteFile(target.id);
-    setFiles((await listFiles('rama')) as WorkspaceFile<RamaSheet>[]);
+    setFiles((await listFiles('math')) as WorkspaceFile<MathSheet>[]);
     toast('Sheet gelöscht');
     if (target.id === id) navigate('/math', { replace: true });
   };
@@ -358,15 +358,15 @@ export function RamaPage() {
   const exportJson = () => {
     if (!sheet) return;
     download(
-      slugify(title || 'rama-sheet') + '.json',
-      JSON.stringify({ app: 'rama', name: title, kind: 'rama.sheet', data: sheet }, null, 2),
+      slugify(title || 'math-sheet') + '.json',
+      JSON.stringify({ app: 'math', name: title, kind: 'math.sheet', data: sheet }, null, 2),
       'application/json',
     );
   };
 
   if (notFound) {
     return (
-      <main className="rama rama-empty-page">
+      <main className="math math-empty-page">
         <span className="eyebrow">Math</span>
         <h1>Sheet nicht gefunden</h1>
         <p>Es wurde gelöscht oder liegt in einem anderen Browser-Profil.</p>
@@ -379,7 +379,7 @@ export function RamaPage() {
 
   if (loading || !sheet) {
     return (
-      <main className="rama rama-empty-page" aria-busy="true">
+      <main className="math math-empty-page" aria-busy="true">
         <span className="eyebrow">Math · Rechner</span>
         <h1>Sheet wird geladen</h1>
         <div className="page-loading-dots" aria-hidden>
@@ -396,20 +396,20 @@ export function RamaPage() {
     saveState === 'saved' ? 'gespeichert' : saveState === 'saving' ? 'speichert …' : 'ungespeichert';
 
   return (
-    <main className="rama">
-      <div className="rama-head">
-        <div className="rama-head-main">
+    <main className="math">
+      <div className="math-head">
+        <div className="math-head-main">
           <span className="eyebrow">Math · Rechner</span>
           <input
-            className="rama-title"
+            className="math-title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Unbenanntes Sheet"
             aria-label="Sheet-Name"
           />
         </div>
-        <div className="rama-head-actions">
-          <span className={`rama-save mono ${saveState}`}>{statusLabel}</span>
+        <div className="math-head-actions">
+          <span className={`math-save mono ${saveState}`}>{statusLabel}</span>
           <button className="btn ghost sm" onClick={exportJson} title="Als JSON exportieren">
             <Download size={13} /> JSON
           </button>
@@ -419,24 +419,24 @@ export function RamaPage() {
         </div>
       </div>
 
-      <div className="rama-body">
-        <aside className="rama-rail">
-          <div className="rama-rail-label mono">
+      <div className="math-body">
+        <aside className="math-rail">
+          <div className="math-rail-label mono">
             Sheets <span>{files?.length ?? 0}</span>
           </div>
-          <div className="rama-sheet-list">
+          <div className="math-sheet-list">
             {(files ?? []).map((f) => (
               <button
                 key={f.id}
-                className={`rama-sheet ${f.id === id ? 'active' : ''}`}
+                className={`math-sheet ${f.id === id ? 'active' : ''}`}
                 onClick={() => navigate(`/math/${f.id}`)}
               >
-                <span className="rama-sheet-name truncate">{f.name}</span>
-                <span className="rama-sheet-meta mono">
+                <span className="math-sheet-name truncate">{f.name}</span>
+                <span className="math-sheet-meta mono">
                   {sheetExpressionCount(f)} Ausdr. · {formatDate(f.updatedAt)}
                 </span>
                 <span
-                  className="rama-sheet-del"
+                  className="math-sheet-del"
                   role="button"
                   tabIndex={0}
                   title="Löschen"
@@ -456,21 +456,21 @@ export function RamaPage() {
                 </span>
               </button>
             ))}
-            {files === null && <div className="rama-rail-loading mono">lädt …</div>}
+            {files === null && <div className="math-rail-loading mono">lädt …</div>}
           </div>
-          <div className="rama-rail-foot mono">
+          <div className="math-rail-foot mono">
             lokal · IndexedDB
             <br />
             Variablen und Kurven bleiben im Sheet.
           </div>
         </aside>
 
-        <div className="rama-work">
-          <section className="rama-panel rama-calc">
-            <div className="rama-panel-head">
+        <div className="math-work">
+          <section className="math-panel math-calc">
+            <div className="math-panel-head">
               <span className="mono">Rechner</span>
               <button
-                className="rama-linkbtn mono"
+                className="math-linkbtn mono"
                 onClick={() => setSheet({ ...sheet, history: [], vars: {} })}
               >
                 Verlauf leeren
@@ -478,7 +478,7 @@ export function RamaPage() {
             </div>
 
             <form
-              className="rama-input-row"
+              className="math-input-row"
               onSubmit={(e) => {
                 e.preventDefault();
                 submit();
@@ -486,7 +486,7 @@ export function RamaPage() {
             >
               <input
                 ref={inputRef}
-                className="rama-input"
+                className="math-input"
                 value={expr}
                 onChange={(e) => {
                   setExpr(e.target.value);
@@ -498,44 +498,44 @@ export function RamaPage() {
                 inputMode="text"
                 aria-label="Ausdruck"
               />
-              <button className="rama-submit" type="submit" aria-label="Berechnen">
+              <button className="math-submit" type="submit" aria-label="Berechnen">
                 =
               </button>
             </form>
 
-            <div className={`rama-preview ${error || preview?.error ? 'has-error' : ''}`}>
+            <div className={`math-preview ${error || preview?.error ? 'has-error' : ''}`}>
               {error || preview?.error ? (
-                <span className="rama-error">{error ?? preview?.error}</span>
+                <span className="math-error">{error ?? preview?.error}</span>
               ) : preview ? (
                 <>
-                  <span className="rama-preview-value">{preview.text}</span>
+                  <span className="math-preview-value">{preview.text}</span>
                   {preview.assigned && (
-                    <span className="rama-preview-note mono">{preview.assigned} gesetzt</span>
+                    <span className="math-preview-note mono">{preview.assigned} gesetzt</span>
                   )}
                 </>
               ) : (
-                <span className="rama-preview-note mono">
+                <span className="math-preview-note mono">
                   Enter berechnet · Zuweisungen gelten im ganzen Sheet
                 </span>
               )}
             </div>
 
-            <div className="rama-keypad">
+            <div className="math-keypad">
               {KEYS.map((key) => (
                 <button
                   key={key.label}
-                  className={`rama-key ${key.kind ?? ''}`}
+                  className={`math-key ${key.kind ?? ''}`}
                   onClick={() => insert(key.value)}
                   type="button"
                 >
                   {key.label}
                 </button>
               ))}
-              <button className="rama-key fn" onClick={backspace} type="button" title="Löschen">
+              <button className="math-key fn" onClick={backspace} type="button" title="Löschen">
                 ⌫
               </button>
               <button
-                className="rama-key clear"
+                className="math-key clear"
                 onClick={() => {
                   setExpr('');
                   setError(null);
@@ -548,16 +548,16 @@ export function RamaPage() {
             </div>
 
             {vars.length > 0 && (
-              <div className="rama-vars">
-                <span className="rama-vars-label mono">Variablen</span>
-                <div className="rama-chips">
+              <div className="math-vars">
+                <span className="math-vars-label mono">Variablen</span>
+                <div className="math-chips">
                   {vars.map(([name, value]) => (
-                    <span className="rama-chip" key={name}>
+                    <span className="math-chip" key={name}>
                       <button onClick={() => insert(name)} title="Einfügen">
                         {name} = {formatNumber(value)}
                       </button>
                       <button
-                        className="rama-chip-x"
+                        className="math-chip-x"
                         onClick={() =>
                           setSheet((current) => {
                             if (!current) return current;
@@ -576,53 +576,53 @@ export function RamaPage() {
               </div>
             )}
 
-            <div className="rama-history">
-              <div className="rama-history-head">
+            <div className="math-history">
+              <div className="math-history-head">
                 <span className="mono">Verlauf</span>
                 <span className="mono">{sheet.history.length}</span>
               </div>
               {sheet.history.length === 0 && (
-                <p className="rama-history-empty">
+                <p className="math-history-empty">
                   Noch nichts gerechnet. Tippe eine Formel ein oder nutze die Tasten.
                 </p>
               )}
               {sheet.history.map((entry) => (
                 <button
                   key={entry.id}
-                  className="rama-history-row"
+                  className="math-history-row"
                   onClick={() => {
                     setExpr(entry.expression);
                     inputRef.current?.focus();
                   }}
                   title="In den Rechner übernehmen"
                 >
-                  <span className="rama-history-expr mono truncate">{entry.expression}</span>
-                  <span className="rama-history-eq">=</span>
-                  <span className="rama-history-result mono">{entry.result}</span>
+                  <span className="math-history-expr mono truncate">{entry.expression}</span>
+                  <span className="math-history-eq">=</span>
+                  <span className="math-history-result mono">{entry.result}</span>
                 </button>
               ))}
             </div>
           </section>
 
-          <section className="rama-panel rama-plot">
-            <div className="rama-panel-head">
+          <section className="math-panel math-plot">
+            <div className="math-panel-head">
               <span className="mono">Graph</span>
-              <div className="rama-plot-tools">
+              <div className="math-plot-tools">
                 <button
-                  className={`rama-tool ${sheet.degrees ? 'active' : ''}`}
+                  className={`math-tool ${sheet.degrees ? 'active' : ''}`}
                   onClick={() => setSheet({ ...sheet, degrees: !sheet.degrees })}
                   title="Winkelmaß umschalten"
                 >
                   {sheet.degrees ? 'DEG' : 'RAD'}
                 </button>
-                <button className="rama-tool" onClick={() => zoomPlot(0.7)} title="Hineinzoomen">
+                <button className="math-tool" onClick={() => zoomPlot(0.7)} title="Hineinzoomen">
                   <ZoomIn size={14} />
                 </button>
-                <button className="rama-tool" onClick={() => zoomPlot(1 / 0.7)} title="Herauszoomen">
+                <button className="math-tool" onClick={() => zoomPlot(1 / 0.7)} title="Herauszoomen">
                   <ZoomOut size={14} />
                 </button>
                 <button
-                  className="rama-tool"
+                  className="math-tool"
                   onClick={() =>
                     setSheet({
                       ...sheet,
@@ -636,20 +636,20 @@ export function RamaPage() {
               </div>
             </div>
 
-            <RamaPlot
+            <MathPlot
               functions={sheet.functions}
               view={sheet.view}
               degrees={sheet.degrees}
               vars={sheet.vars}
             />
 
-            <div className="rama-funcs">
+            <div className="math-funcs">
               {sheet.functions.map((fn) => (
-                <div className="rama-func-row" key={fn.id}>
-                  <span className="rama-func-swatch" style={{ background: fn.color }} />
-                  <span className="rama-func-label mono">f(x)</span>
+                <div className="math-func-row" key={fn.id}>
+                  <span className="math-func-swatch" style={{ background: fn.color }} />
+                  <span className="math-func-label mono">f(x)</span>
                   <input
-                    className="rama-func-input mono"
+                    className="math-func-input mono"
                     value={fn.expression}
                     onChange={(e) => patchFunction(fn.id, { expression: e.target.value })}
                     placeholder="sin(x)"
@@ -657,14 +657,14 @@ export function RamaPage() {
                     aria-label="Funktionsterm"
                   />
                   <button
-                    className="rama-tool"
+                    className="math-tool"
                     onClick={() => patchFunction(fn.id, { visible: !fn.visible })}
                     title={fn.visible ? 'Ausblenden' : 'Einblenden'}
                   >
                     {fn.visible ? <Eye size={13} /> : <EyeOff size={13} />}
                   </button>
                   <button
-                    className="rama-tool"
+                    className="math-tool"
                     onClick={() => removeFunction(fn.id)}
                     title="Kurve entfernen"
                   >
@@ -672,23 +672,23 @@ export function RamaPage() {
                   </button>
                 </div>
               ))}
-              <button className="rama-add-fn mono" onClick={addFunction}>
+              <button className="math-add-fn mono" onClick={addFunction}>
                 <Plus size={12} /> Kurve
               </button>
             </div>
 
-            <div className="rama-range">
+            <div className="math-range">
               <button
-                className="rama-linkbtn mono"
+                className="math-linkbtn mono"
                 onClick={() => setRangeOpen((open) => !open)}
                 aria-expanded={rangeOpen}
               >
                 Bereich {rangeOpen ? '−' : '+'}
               </button>
               {rangeOpen && (
-                <div className="rama-range-fields">
+                <div className="math-range-fields">
                   {(['xmin', 'xmax', 'ymin', 'ymax'] as const).map((key) => (
-                    <label key={key} className="rama-range-field mono">
+                    <label key={key} className="math-range-field mono">
                       {key}
                       <input
                         type="number"
@@ -707,6 +707,6 @@ export function RamaPage() {
   );
 }
 
-function sheetExpressionCount(file: WorkspaceFile<RamaSheet>) {
+function sheetExpressionCount(file: WorkspaceFile<MathSheet>) {
   return file.data.history.length;
 }
