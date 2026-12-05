@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.local
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+
+# Logs and temp files
+*.log
+npm-debug.log*
+.tmp-*
+
+# Old Flutter projects used only as design reference (~4.4 GB)
+Inspo/

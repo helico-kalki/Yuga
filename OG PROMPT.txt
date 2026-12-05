@@ -1,0 +1,108 @@
+# Project Yuga
+OpenSource, kostenlos
+Terminalfunktionen
+gut designt
+interconnected
+Website
+Host über Cloudflare oder self-hosted
+
+## Gita
+Multimedialer Texteditor bzw. Notizenprogramm, ähnlich zu Google Docs, Notion und OneNote
+
+Datei erstellen: entscheiden zwischen Infinite-Canvas (Zeichnen first, Text-Elemente) und Text-Dokument (Text first, Zeichnungs-Elemente (die aber auch Infinite Canvas haben))
+
+
+- [ ] Text
+	- [ ] B, I, U, S, Farbe, Font-Weight
+	- [ ] Größe, Font (Google Fonts, mind. bestfonts.txt), Stile (H1, H2, Text, ...)
+	- [ ] Zeilenabstand, Tab, Bullet List, Bündigkeit
+- [ ] Zeichnen
+	- [ ] Stift (klassische Funktionen)
+		- [ ] Farbe (auch Pipette), Alpha
+		- [ ] Stiftstärke, Punktung/Strichelung
+		- [ ] mehrere Profile
+	- [ ] Radierer
+		- [ ] Objekt-Radierer
+		- [ ] Teil-Radierer
+	- [ ] Geometrie
+		- [ ] Zirkel (kombiniert mit Winkeltool)
+		- [ ] Lineal
+- [ ] Formen/Linien
+	- [ ] Formen sind Nodes (Kombination mit Linien, Mindmap-artig, Text drin möglich, aber auch Zeichnung, einklappbar)
+		- [ ] Farbe (auch Pipette), Alpha
+		- [ ] Abrundung
+		- [ ] Umriss ja/nein, Umrissstärke, Füllung, Punktung/Strichelung des Umrisses
+		- [ ] Rechteck, Dreieck, Ellipse
+		- [ ] Stern, n-Eck
+			- [ ] Spitzen/Ecken-Zahl
+	- [ ] Linien
+		- [ ] Pfeilspitzen (0, 1, 2)
+		- [ ] Farbe (auch Pipette), Alpha
+		- [ ] Stiftstärke, Punktung/Strichelung
+- [ ] Element hinzufügen (Element ist dann verbunden in Vāc bzw. Yuga)
+	- [ ] Link-Chip
+	- [ ] Tabelle
+	- [ ] Datei-Link
+	- [ ] Bild / Gif
+	- [ ] Datei-Ausdruck (z.B. PDF-Datei als Ausdruck
+	- [ ] Code
+	- [ ] Datum bzw. Termin
+	- [ ] Kontakt
+	- [ ] Diagramm
+	- [ ] Emoji
+	- [ ] Symbol
+	- [ ] Ort
+	- [ ] Flashcard
+	- [ ] Glücksrad
+	- [ ] Einheitsumrechner
+	- [ ] Taschenrechner
+	- [ ] Gleichungslöser
+	- [ ] Funktionsgraph
+	- [ ] Wetter
+	- [ ] Website-Integration
+	- [ ] Audio
+	- [ ] Video
+	- [ ] Zitat
+	- [ ] Aufgabe
+	- [ ] (Interval-)Timer
+	- [ ] Stopwatch
+	- [ ] Wecker
+	- [ ] Weltuhr
+	- [ ] Metronom
+- [ ] Auswahl
+	- [ ] Text
+	- [ ] Lasso
+	- [ ] Rechteck
+- [ ] Klassische Funktionen
+	- [ ] Pan / Zoom
+	- [ ] Undo / Redo
+	- [ ] Copy / Cut / Paste / Dupe
+	- [ ] Export (HTML / PDF / DOCX / ODT / MD, je nach Möglichkeit, ggf. mit limitierten Funktionen)
+- [ ] App/Dokument-Terminal
+	- [ ] Commands (help, search, replace, <- sollen klassischen Linux-Terminal Commands entsprechen)
+
+## Stage
+Präsentationsprogramm, designorientiert (ähnlicher zu Figma als zu Powerpoint)
+
+## Rama
+Mathematikengine
+
+## Vāc
+Cloud, Dateienmanager und -viewer
+
+## Yuga
+Organisations-/All-In-One-Programm
+
+- [ ] Dashboard
+- [ ] Kalender
+- [ ] Datenbanken
+- [ ] Tasks
+- [ ] Uhrfunktionen
+- [ ] Gita, Rama, Stage, Vac, Wörterbuch & Übersetzer Integration
+- [ ] Screentime Monitoring & 
+
+## Kalki
+Bildmanipulationsprogramm
+
+## Surya
+Vektorprogramm

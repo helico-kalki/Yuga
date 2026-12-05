@@ -1,0 +1,371 @@
+import type { JSONContent } from '@tiptap/react';
+import { paletteById } from '../lib/palettes';
+import { escapeHtml } from '../lib/utils';
+import {
+  arrowHead,
+  connectionGeometry,
+  elementBounds,
+  lineControls,
+  linePath,
+  shapePath,
+  strokePath,
+} from './geometry';
+import type { GitaDoc, GitaElement, NoteElement } from './types';
+
+/* ------------------------------- HTML page ------------------------------- */
+
+function inlineHtml(node: JSONContent): string {
+  if (node.type === 'text') {
+    let t = escapeHtml(node.text ?? '');
+    for (const mark of node.marks ?? []) {
+      switch (mark.type) {
+        case 'bold':
+          t = `<strong>${t}</strong>`;
+          break;
+        case 'italic':
+          t = `<em>${t}</em>`;
+          break;
+        case 'strike':
+          t = `<s>${t}</s>`;
+          break;
+        case 'underline':
+          t = `<u>${t}</u>`;
+          break;
+        case 'code':
+          t = `<code>${t}</code>`;
+          break;
+        case 'link':
+          t = `<a href="${escapeHtml(String(mark.attrs?.href ?? ''))}">${t}</a>`;
+          break;
+        case 'highlight':
+          t = `<mark style="background:${escapeHtml(String(mark.attrs?.color ?? '#ffe58a'))}">${t}</mark>`;
+          break;
+        case 'textStyle': {
+          const styles: string[] = [];
+          if (mark.attrs?.color) styles.push(`color:${escapeHtml(String(mark.attrs.color))}`);
+          if (mark.attrs?.fontFamily)
+            styles.push(`font-family:${escapeHtml(String(mark.attrs.fontFamily))}`);
+          if (mark.attrs?.fontSize) styles.push(`font-size:${mark.attrs.fontSize}px`);
+          if (styles.length) t = `<span style="${styles.join(';')}">${t}</span>`;
+          break;
+        }
+      }
+    }
+    return t;
+  }
+  if (node.type === 'hardBreak') return '<br />';
+  if (node.type === 'image') {
+    return `<img src="${escapeHtml(String(node.attrs?.src ?? ''))}" alt="${escapeHtml(
+      String(node.attrs?.alt ?? ''),
+    )}" />`;
+  }
+  const inner = (node.content ?? []).map(inlineHtml).join('');
+  if (node.type === 'paragraph') {
+    const lh = node.attrs?.lineHeight ? ` style="line-height:${node.attrs.lineHeight}"` : '';
+    return `<p${lh}>${inner || '<br />'}</p>`;
+  }
+  return inner;
+}
+
+function blockHtml(node: JSONContent): string {
+  const kids = node.content ?? [];
+  switch (node.type) {
+    case 'doc':
+      return kids.map(blockHtml).join('\n');
+    case 'heading': {
+      const level = Number(node.attrs?.level ?? 1);
+      const lh = node.attrs?.lineHeight ? ` style="line-height:${node.attrs.lineHeight}"` : '';
+      return `<h${level}${lh}>${inlineHtml(node)}</h${level}>`;
+    }
+    case 'paragraph':
+      return inlineHtml(node);
+    case 'bulletList':
+      return `<ul>${kids.map(blockHtml).join('')}</ul>`;
+    case 'orderedList':
+      return `<ol>${kids.map(blockHtml).join('')}</ol>`;
+    case 'taskList':
+      return `<ul data-type="taskList">${kids.map(blockHtml).join('')}</ul>`;
+    case 'listItem':
+      return `<li>${kids.map(blockHtml).join('')}</li>`;
+    case 'taskItem': {
+      const checked = node.attrs?.checked ? ' checked' : '';
+      return `<li><input type="checkbox" disabled${checked} />${kids.map(blockHtml).join('')}</li>`;
+    }
+    case 'blockquote':
+      return `<blockquote>${kids.map(blockHtml).join('')}</blockquote>`;
+    case 'codeBlock': {
+      const text = kids.map((c) => escapeHtml(c.text ?? '')).join('');
+      return `<pre><code>${text}</code></pre>`;
+    }
+    case 'horizontalRule':
+      return '<hr />';
+    case 'image':
+      return inlineHtml(node);
+    case 'table':
+      return `<table>${kids.map(blockHtml).join('')}</table>`;
+    case 'tableRow':
+      return `<tr>${kids.map(blockHtml).join('')}</tr>`;
+    case 'tableHeader':
+      return `<th>${kids.map(blockHtml).join('')}</th>`;
+    case 'tableCell':
+      return `<td>${kids.map(blockHtml).join('')}</td>`;
+    default:
+      return kids.map(blockHtml).join('');
+  }
+}
+
+export function docTitle(doc: GitaDoc, fallback: string) {
+  return fallback || 'Gita';
+}
+
+export function pageHtml(doc: GitaDoc, title: string): string {
+  const p = paletteById(doc.palette);
+  return `<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${escapeHtml(title)}</title>
+<style>
+  :root { color-scheme: ${p.dark ? 'dark' : 'light'}; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: ${p.background}; color: ${p.ink}; font-family: 'Inter', system-ui, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 72px 28px 120px; }
+  .kicker { font-family: ui-monospace, monospace; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; opacity: .5; margin-bottom: 32px; display: flex; justify-content: space-between; border-bottom: 1px solid ${p.ink}22; padding-bottom: 14px; }
+  h1, h2, h3 { font-family: 'Space Grotesk', 'Inter', sans-serif; letter-spacing: -.035em; line-height: 1.1; margin: 1.5em 0 .5em; }
+  h1 { font-size: 2.5em; margin-top: .2em; }
+  h2 { font-size: 1.7em; }
+  h3 { font-size: 1.3em; }
+  p { line-height: 1.7; margin: .7em 0; font-size: 17px; }
+  blockquote { border-left: 2px solid ${p.accent}; margin: 1.6em 0; padding-left: 18px; font-family: Georgia, serif; font-style: italic; font-size: 1.2em; opacity: .9; }
+  code { font-family: ui-monospace, monospace; background: ${p.ink}12; padding: .12em .35em; border-radius: 4px; }
+  pre { background: ${p.ink}; color: ${p.background}; padding: 20px; border-radius: 8px; overflow: auto; }
+  pre code { background: none; padding: 0; color: inherit; }
+  img { max-width: 100%; border-radius: 6px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid ${p.ink}33; padding: 7px 10px; text-align: left; }
+  th { background: ${p.ink}0d; }
+  mark { padding: 0 .15em; border-radius: 2px; }
+  ul[data-type="taskList"] { list-style: none; padding-left: 0; }
+  ul[data-type="taskList"] li { display: flex; gap: 8px; align-items: baseline; }
+  hr { border: none; border-top: 1px solid ${p.ink}22; margin: 2em 0; }
+  @media print { body { background: #fff; color: #111; } main { padding: 0; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="kicker"><span>Gita · Yuga</span><span>${new Date().toLocaleDateString('de-DE')}</span></div>
+  ${blockHtml(doc.page)}
+</main>
+</body>
+</html>`;
+}
+
+/* ------------------------------- Canvas SVG ------------------------------ */
+
+function wrapText(text: string, width: number, fontSize: number): string[] {
+  const max = Math.max(4, Math.floor(width / (fontSize * 0.54)));
+  const out: string[] = [];
+  for (const paragraph of text.split('\n')) {
+    if (!paragraph) {
+      out.push('');
+      continue;
+    }
+    let line = '';
+    for (const word of paragraph.split(' ')) {
+      const next = line ? line + ' ' + word : word;
+      if (next.length > max && line) {
+        out.push(line);
+        line = word;
+      } else {
+        line = next;
+      }
+    }
+    if (line) out.push(line);
+  }
+  return out;
+}
+
+function noteSvg(el: NoteElement): string {
+  const parts: string[] = [];
+  const r = el.radius;
+  if (el.fill !== 'transparent')
+    parts.push(
+      `<rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${r}" fill="${el.fill}" />`,
+    );
+  if (el.border)
+    parts.push(
+      `<rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${r}" fill="none" stroke="${el.color}" stroke-opacity=".18" />`,
+    );
+  const lines = wrapText(
+    el.text || 'Jetzt schreiben …',
+    el.w - el.padding * 2,
+    el.fontSize,
+  );
+  const lineHeight = el.fontSize * 1.32;
+  const weight = el.bold ? 700 : 400;
+  const style = el.italic ? 'italic' : 'normal';
+  const anchor = el.align === 'center' ? 'middle' : el.align === 'right' ? 'end' : 'start';
+  const tx =
+    el.align === 'center'
+      ? el.x + el.w / 2
+      : el.align === 'right'
+        ? el.x + el.w - el.padding
+        : el.x + el.padding;
+  const tspans = lines
+    .map(
+      (line, i) =>
+        `<tspan x="${tx}" dy="${i === 0 ? 0 : lineHeight}">${escapeHtml(line) || ' '}</tspan>`,
+    )
+    .join('');
+  parts.push(
+    `<text x="${tx}" y="${el.y + el.padding + el.fontSize * 0.95}" fill="${el.color}" font-family="'${el.fontFamily}', Inter, sans-serif" font-size="${el.fontSize}" font-weight="${weight}" font-style="${style}" text-anchor="${anchor}">${tspans}</text>`,
+  );
+  return parts.join('');
+}
+
+function elementSvg(el: GitaElement): string {
+  switch (el.type) {
+    case 'note':
+      return noteSvg(el);
+    case 'shape': {
+      const d = shapePath(el.shape, el.w, el.h, el.radius, el.sides);
+      return `<g transform="translate(${el.x} ${el.y})"><path d="${d}" fill="${el.fill}" stroke="${el.stroke}" stroke-width="${el.strokeWidth}" ${el.dashed ? 'stroke-dasharray="7 6"' : ''} stroke-linejoin="round" /></g>`;
+    }
+    case 'stroke': {
+      const pts = el.points.map(([x, y]) => [x + el.x, y + el.y] as [number, number]);
+      return `<path d="${strokePath(pts)}" fill="none" stroke="${el.color}" stroke-opacity="${el.alpha}" stroke-width="${el.size}" stroke-linecap="round" stroke-linejoin="round" />`;
+    }
+    case 'line': {
+      const { x1, y1, x2, y2, cx, cy } = lineControls(el);
+      const endAngle = Math.atan2(y2 - cy, x2 - cx);
+      const startAngle = Math.atan2(cy - y1, cx - x1);
+      let out = `<path d="${linePath(el)}" fill="none" stroke="${el.color}" stroke-width="${el.width}" ${el.dashed ? 'stroke-dasharray="7 6"' : ''} stroke-linecap="round" />`;
+      if (el.endArrow)
+        out += `<path d="${arrowHead(x2, y2, endAngle, 8 + el.width * 1.4)}" fill="${el.color}" />`;
+      if (el.startArrow)
+        out += `<path d="${arrowHead(x1, y1, startAngle, 8 + el.width * 1.4)}" fill="${el.color}" />`;
+      return out;
+    }
+    case 'image':
+      return `<image href="${el.src}" x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" preserveAspectRatio="xMidYMid slice" />`;
+    case 'table': {
+      const cellW = el.w / Math.max(1, el.rows[0]?.length ?? 1);
+      const cellH = el.h / Math.max(1, el.rows.length);
+      const parts = [
+        `<rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" fill="${el.fill}" />`,
+      ];
+      el.rows.forEach((row, ri) =>
+        row.forEach((cell, ci) => {
+          parts.push(
+            `<rect x="${el.x + ci * cellW}" y="${el.y + ri * cellH}" width="${cellW}" height="${cellH}" fill="${ri === 0 && el.header ? el.fill : 'none'}" stroke="${el.stroke}" stroke-opacity=".4" />`,
+          );
+          parts.push(
+            `<text x="${el.x + ci * cellW + 8}" y="${el.y + ri * cellH + 17}" fill="${el.color}" font-family="Inter, sans-serif" font-size="${el.fontSize}" font-weight="${ri === 0 && el.header ? 600 : 400}">${escapeHtml(cell)}</text>`,
+          );
+        }),
+      );
+      return parts.join('');
+    }
+    case 'code': {
+      const lines = (el.code || '').split('\n');
+      return `<g><rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="10" fill="${el.fill}" /><text fill="${el.color}" font-family="JetBrains Mono, monospace" font-size="${el.fontSize}">${lines
+        .map(
+          (l, i) =>
+            `<tspan x="${el.x + 16}" y="${el.y + 24 + i * el.fontSize * 1.55}">${escapeHtml(l) || ' '}</tspan>`,
+        )
+        .join('')}</text></g>`;
+    }
+    default:
+      return '';
+  }
+}
+
+export function canvasSvg(doc: GitaDoc): { svg: string; width: number; height: number } {
+  const p = paletteById(doc.palette);
+  const pad = 80;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const el of doc.elements) {
+    const b = elementBounds(el);
+    minX = Math.min(minX, b.x);
+    minY = Math.min(minY, b.y);
+    maxX = Math.max(maxX, b.x + b.w);
+    maxY = Math.max(maxY, b.y + b.h);
+  }
+  if (!doc.elements.length) {
+    minX = 0;
+    minY = 0;
+    maxX = 960;
+    maxY = 640;
+  }
+  const x = minX - pad;
+  const y = minY - pad;
+  const width = Math.max(320, maxX - minX + pad * 2);
+  const height = Math.max(220, maxY - minY + pad * 2);
+
+  const byId = new Map(doc.elements.map((e) => [e.id, e]));
+  const connections = doc.connections
+    .map((c) => {
+      const a = byId.get(c.from);
+      const b = byId.get(c.to);
+      if (!a || !b) return '';
+      const g = connectionGeometry(a, b);
+      return `<path d="${g.d}" fill="none" stroke="${p.muted}" stroke-opacity=".55" stroke-width="1.4" stroke-dasharray="5 5" /><circle cx="${g.ax}" cy="${g.ay}" r="3" fill="${p.accent}" /><circle cx="${g.bx}" cy="${g.by}" r="3" fill="${p.accent}" />`;
+    })
+    .join('');
+
+  const body = doc.elements.map(elementSvg).join('\n');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+<rect width="${width}" height="${height}" fill="${p.background}" />
+<g transform="translate(${-x} ${-y})">
+${connections}
+${body}
+</g>
+</svg>`;
+  return { svg, width, height };
+}
+
+export async function svgToPng(svg: string, width: number, height: number): Promise<Blob> {
+  const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    img.decoding = 'sync';
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = reject;
+      img.src = url;
+    });
+    const scale = 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    const ctx = canvas.getContext('2d')!;
+    ctx.scale(scale, scale);
+    ctx.drawImage(img, 0, 0);
+    return await new Promise((resolve) =>
+      canvas.toBlob((b) => resolve(b!), 'image/png'),
+    );
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export function printHtml(html: string) {
+  const w = window.open('', '_blank', 'width=900,height=1000');
+  if (!w) return false;
+  w.document.write(html);
+  w.document.close();
+  setTimeout(() => {
+    w.focus();
+    w.print();
+  }, 350);
+  return true;
+}
+
+export function pageJson(doc: GitaDoc) {
+  return JSON.stringify({ app: 'gita', version: 1, document: doc }, null, 2);
+}
