@@ -1,0 +1,10 @@
+^F:\CODE\FLUTTER\YUGA\BUILD\WINDOWS\X64\CMAKEFILES\D934954CC14C2789060EE356B2181C69\GENERATE.STAMP.RULE
+setlocal
+"C:\Program Files\Microsoft Visual Studio\18\Insiders\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -SF:/Code/Flutter/Yuga/windows -BF:/Code/Flutter/Yuga/build/windows/x64 --check-stamp-list CMakeFiles/generate.stamp.list --vs-solution-file F:/Code/Flutter/Yuga/build/windows/x64/yuga.slnx
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd

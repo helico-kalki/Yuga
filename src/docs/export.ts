@@ -1,6 +1,8 @@
 import type { JSONContent } from '@tiptap/react';
 import { paletteById } from '../lib/palettes';
 import { escapeHtml } from '../lib/utils';
+import { docPages } from './model';
+import { DEFAULT_PAGE_SETUP, pageMetrics } from './types';
 import {
   arrowHead,
   connectionGeometry,
@@ -120,6 +122,10 @@ export function docTitle(doc: Doc, fallback: string) {
 
 export function pageHtml(doc: Doc, title: string): string {
   const p = paletteById(doc.palette);
+  const metrics = pageMetrics(doc.pageSetup ?? DEFAULT_PAGE_SETUP);
+  const pages = docPages(doc)
+    .map((page) => `<section class="sheet">${blockHtml(page)}</section>`)
+    .join('\n<div class="page-break"></div>\n');
   return `<!doctype html>
 <html lang="de">
 <head>
@@ -149,13 +155,20 @@ export function pageHtml(doc: Doc, title: string): string {
   ul[data-type="taskList"] { list-style: none; padding-left: 0; }
   ul[data-type="taskList"] li { display: flex; gap: 8px; align-items: baseline; }
   hr { border: none; border-top: 1px solid ${p.ink}22; margin: 2em 0; }
-  @media print { body { background: #fff; color: #111; } main { padding: 0; } }
+  .page-break { height: 0; }
+  @media print {
+    body { background: #fff; color: #111; }
+    main { padding: 0; max-width: none; }
+    .kicker { margin-bottom: 18px; }
+    .page-break { break-after: page; page-break-after: always; }
+  }
+  @page { size: ${metrics.width}px ${metrics.height}px; margin: 15mm; }
 </style>
 </head>
 <body>
 <main>
   <div class="kicker"><span>Doc · Yuga</span><span>${new Date().toLocaleDateString('de-DE')}</span></div>
-  ${blockHtml(doc.page)}
+  ${pages}
 </main>
 </body>
 </html>`;

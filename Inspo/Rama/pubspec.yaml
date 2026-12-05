@@ -1,0 +1,26 @@
+name: rama
+description: "A feature-rich math app with scientific calculator, unit converter, equation solver, graph maker, and spreadsheet."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  google_fonts: ^6.2.1
+  provider: ^6.1.2
+  intl: ^0.20.2
+  http: ^1.2.2
+  math_expressions: ^2.6.0
+  flutter_math_fork: ^0.7.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

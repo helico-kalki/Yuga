@@ -99,7 +99,7 @@ export const APPS: AppMeta[] = [
     name: 'Pics',
     tagline: 'Bilder bearbeiten',
     description:
-      'Bilder lokal anpassen: Helligkeit, Kontrast, Sättigung, Weichzeichnen, Drehen und als PNG exportieren.',
+      'Rasterbilder lokal bearbeiten: malen, Formen, Text, Auswahl und Zuschnitt, Effekte, Undo sowie PNG/JPG-Export.',
     accent: '#E0679A',
     accentSoft: 'rgba(224, 103, 154, 0.14)',
     path: '/pics',

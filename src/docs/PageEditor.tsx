@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
+import { TextSelection } from '@tiptap/pm/state';
 import type { JSONContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { TextStyle } from '@tiptap/extension-text-style';
@@ -44,9 +45,138 @@ import { Pop } from '../components/Pop';
 import { setPageEditor } from './editorBridge';
 import { FontSize, LineHeight } from './pageExtensions';
 import { Inspector } from './Inspector';
-import { useDocStore } from './store';
+import { textOfNode } from './model';
+import {
+  DEFAULT_PAGE_SETUP,
+  pageMetrics,
+  type PageSetup,
+} from './types';
 
 const HIGHLIGHTS = ['#FFE58A', '#C7F0D8', '#CDE2FF', '#FFD6E0', '#EADCFF', '#FFE0C2'];
+
+const countWords = (text: string) => {
+  const trimmed = text.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+};
+
+const isEmptyPage = (page: JSONContent) =>
+  (page.content ?? []).every(
+    (block) => block.type === 'paragraph' && !(block.content ?? []).length,
+  );
+
+/** Height available for the editor inside a page sheet. */
+const usableHeight = (editor: Editor, pageHeight: number, padY: number) => {
+  const dom = editor.view.dom;
+  const sheet = dom.closest('.page-paper') as HTMLElement | null;
+  if (!sheet) return 0;
+  const top = dom.getBoundingClientRect().top - sheet.getBoundingClientRect().top;
+  return Math.max(60, pageHeight - top - padY);
+};
+
+/**
+ * Split a top-level paragraph at the last line that still fits on the page,
+ * so long paragraphs continue on the next sheet instead of overflowing.
+ * Returns true when the transaction was applied.
+ */
+const splitParagraphAtLine = (
+  editor: Editor,
+  blockEl: HTMLElement,
+  blockIndex: number,
+  avail: number,
+) => {
+  const domTop = editor.view.dom.getBoundingClientRect().top;
+  const block = editor.state.doc.child(blockIndex);
+  if (!block || block.type.name !== 'paragraph') return false;
+  const walker = document.createTreeWalker(blockEl, NodeFilter.SHOW_TEXT);
+  const runs: { node: Text; start: number }[] = [];
+  let total = 0;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node as Text;
+    runs.push({ node: text, start: total });
+    total += text.data.length;
+  }
+  if (!total) return false;
+
+  const locate = (index: number) => {
+    let run = runs[0];
+    for (const item of runs) {
+      if (item.start <= index) run = item;
+      else break;
+    }
+    return { run, offset: Math.min(index - run.start, run.node.data.length - 1) };
+  };
+  const rectAt = (index: number) => {
+    const { run, offset } = locate(Math.max(0, Math.min(index, total - 1)));
+    const range = document.createRange();
+    range.setStart(run.node, offset);
+    range.setEnd(run.node, offset + 1);
+    return range.getBoundingClientRect();
+  };
+
+  if (rectAt(0).top - domTop > avail) return false;
+  let lo = 0;
+  let hi = total;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (rectAt(mid).bottom - domTop > avail) hi = mid;
+    else lo = mid + 1;
+  }
+  let cut = lo;
+  if (cut <= 0 || cut >= total) return false;
+
+  /* Keep whole words: back up to the previous space when it is close by. */
+  const flat = blockEl.textContent ?? '';
+  const space = flat.lastIndexOf(' ', cut);
+  if (space > 0 && cut - space < 40) cut = space + 1;
+  if (cut <= 0 || cut >= total) return false;
+
+  /* Map the flattened character offset onto a ProseMirror position. */
+  let blockStart = 0;
+  for (let i = 0; i < blockIndex; i += 1) blockStart += editor.state.doc.child(i).nodeSize;
+  let pos = blockStart + 1;
+  let remaining = cut;
+  block.forEach((child) => {
+    if (remaining <= 0) return;
+    if (child.isText) {
+      const length = child.text?.length ?? 0;
+      pos += Math.min(remaining, length);
+      remaining -= Math.min(remaining, length);
+    } else {
+      pos += child.nodeSize;
+      remaining -= child.nodeSize;
+    }
+  });
+  if (remaining > 0 || pos <= blockStart || pos >= blockStart + block.nodeSize) return false;
+  const $pos = editor.state.doc.resolve(pos);
+  if ($pos.depth !== 1 || $pos.parent.type.name !== 'paragraph') return false;
+  try {
+    editor.view.dispatch(editor.state.tr.split(pos, 1).setMeta('addToHistory', false));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+function createExtensions() {
+  return [
+    StarterKit.configure({
+      heading: { levels: [1, 2, 3] },
+      link: { openOnClick: false, autolink: true },
+    }),
+    TextStyle,
+    Color,
+    FontFamily,
+    FontSize,
+    LineHeight,
+    TextAlign.configure({ types: ['heading', 'paragraph'] }),
+    Highlight.configure({ multicolor: true }),
+    TableKit.configure({ table: { resizable: false } }),
+    TaskList,
+    TaskItem.configure({ nested: true }),
+    Image.configure({ inline: false }),
+    Placeholder.configure({ placeholder: 'Schreibe los …' }),
+  ];
+}
 
 function useEditorTick(editor: Editor | null) {
   const [, setTick] = useState(0);
@@ -77,67 +207,345 @@ function applyLineHeight(editor: Editor, value: string) {
   editor.chain().focus().run();
 }
 
-export function PageWorkspace({
-  page,
+function PageSheet({
+  index,
+  content,
+  pageSetup,
   paletteId,
-  docTitle,
   defaultFont,
-  onPageChange,
+  docTitle,
   savedLabel,
+  totalPages,
+  registerEditor,
+  onUpdate,
+  onFocus,
 }: {
-  page: JSONContent;
+  index: number;
+  content: JSONContent;
+  pageSetup: PageSetup;
   paletteId: string;
-  docTitle: string;
   defaultFont: string;
-  onPageChange: (page: JSONContent) => void;
+  docTitle: string;
   savedLabel: string;
+  totalPages: number;
+  registerEditor: (index: number, editor: Editor | null) => void;
+  onUpdate: (index: number, page: JSONContent) => void;
+  onFocus: (index: number, editor: Editor) => void;
 }) {
-  const fileInput = useRef<HTMLInputElement>(null);
   const p = paletteById(paletteId);
-  const [wordCount, setWordCount] = useState(0);
+  const metrics = pageMetrics(pageSetup);
+  const extensions = useMemo(() => createExtensions(), []);
+  const onUpdateRef = useRef(onUpdate);
+  onUpdateRef.current = onUpdate;
+  const onFocusRef = useRef(onFocus);
+  onFocusRef.current = onFocus;
 
-  const editor = useEditor({
-    extensions: [
-      StarterKit.configure({
-        heading: { levels: [1, 2, 3] },
-        link: { openOnClick: false, autolink: true },
-      }),
-      TextStyle,
-      Color,
-      FontFamily,
-      FontSize,
-      LineHeight,
-      TextAlign.configure({ types: ['heading', 'paragraph'] }),
-      Highlight.configure({ multicolor: true }),
-      TableKit.configure({ table: { resizable: false } }),
-      TaskList,
-      TaskItem.configure({ nested: true }),
-      Image.configure({ inline: false }),
-      Placeholder.configure({ placeholder: 'Schreibe los …' }),
-    ],
-    content: page,
-    autofocus: false,
-    editorProps: {
-      attributes: { class: 'tiptap', spellcheck: 'false' },
+  const editor = useEditor(
+    {
+      extensions,
+      content,
+      autofocus: false,
+      editorProps: {
+        attributes: { class: 'tiptap', spellcheck: 'false' },
+      },
+      onUpdate: ({ editor: instance }) => onUpdateRef.current(index, instance.getJSON()),
+      onFocus: ({ editor: instance }) => onFocusRef.current(index, instance),
     },
-    onUpdate: ({ editor }) => {
-      onPageChange(editor.getJSON());
-      setWordCount(editor.getText().trim().split(/\s+/).filter(Boolean).length);
-    },
-  });
-
-  useEditorTick(editor);
+    [],
+  );
 
   useEffect(() => {
     if (!editor) return;
-    setPageEditor(editor);
-    setWordCount(editor.getText().trim().split(/\s+/).filter(Boolean).length);
-    return () => setPageEditor(null);
-  }, [editor]);
+    registerEditor(index, editor);
+    return () => registerEditor(index, null);
+  }, [editor, index, registerEditor]);
 
-  if (!editor) return <div className="doc-body" />;
+  if (!editor) return null;
+
+  const text = textOfNode(content);
+
+  return (
+    <div
+      className="page-paper"
+      data-page={index + 1}
+      style={{
+        width: metrics.width,
+        minHeight: metrics.height,
+        maxWidth: '100%',
+        padding: `${metrics.padY}px ${metrics.padX}px`,
+        background: p.background,
+        color: p.ink,
+        ['--doc-bg' as string]: p.background,
+        ['--doc-surface' as string]: p.surface,
+        ['--doc-ink' as string]: p.ink,
+        ['--doc-muted' as string]: p.muted,
+        ['--doc-accent' as string]: p.accent,
+        fontFamily: fontStack(defaultFont),
+      }}
+    >
+      <div className="paper-rule" />
+      <div className="paper-head">
+        <span>Doc · {p.name}</span>
+        <span>
+          Seite {index + 1} / {totalPages}
+        </span>
+      </div>
+      <EditorContent editor={editor} />
+      <div className="page-status">
+        <span>
+          {docTitle || 'Dokument'} · {countWords(text)} Wörter · {text.length} Zeichen
+        </span>
+        <span>{savedLabel}</span>
+      </div>
+    </div>
+  );
+}
+
+export function PageWorkspace({
+  pages,
+  pageSetup = DEFAULT_PAGE_SETUP,
+  paletteId,
+  docTitle,
+  defaultFont,
+  onPagesChange,
+  savedLabel,
+}: {
+  pages: JSONContent[];
+  pageSetup?: PageSetup;
+  paletteId: string;
+  docTitle: string;
+  defaultFont: string;
+  onPagesChange: (pages: JSONContent[]) => void;
+  savedLabel: string;
+}) {
+  const metrics = pageMetrics(pageSetup);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const editorsRef = useRef(new Map<number, Editor>());
+  const sheetRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [activeEditor, setActiveEditor] = useState<Editor | null>(null);
+  const pagesRef = useRef(pages);
+  pagesRef.current = pages;
+  const rebalancing = useRef(false);
+  const pendingFocus = useRef<{ page: number; pos: number } | null>(null);
+  const paginateRef = useRef<(() => void) | null>(null);
+
+  const registerEditor = useCallback((index: number, editor: Editor | null) => {
+    if (editor) editorsRef.current.set(index, editor);
+    else editorsRef.current.delete(index);
+    if (editor) setActiveEditor((current) => current ?? editor);
+  }, []);
+
+  /* After structural changes remount the sheets, then pick the active editor. */
+  useEffect(() => {
+    const next =
+      editorsRef.current.get(activeIndex) ??
+      [...editorsRef.current.values()][0] ??
+      null;
+    setActiveEditor(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pages.length]);
+
+  useEffect(() => {
+    const index = Math.min(activeIndex, pages.length - 1);
+    if (index !== activeIndex) setActiveIndex(index);
+  }, [pages.length, activeIndex]);
+
+  useEffect(() => {
+    setPageEditor(activeEditor);
+    return () => setPageEditor(null);
+  }, [activeEditor]);
+
+  const updatePage = (index: number, page: JSONContent) => {
+    if (rebalancing.current || !pages[index]) return;
+    onPagesChange(pages.map((item, i) => (i === index ? page : item)));
+  };
+
+  const scrollToPage = (index: number) => {
+    requestAnimationFrame(() =>
+      sheetRefs.current[index]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }),
+    );
+  };
+
+  const focusPage = (index: number) => {
+    setActiveIndex(index);
+    editorsRef.current.get(index)?.commands.focus('end');
+    scrollToPage(index);
+  };
+
+  /*
+   * Automatic pagination: the top-level blocks of each page are measured and
+   * whole blocks move forward into the next sheet when they no longer fit,
+   * or back when a page has room again. One structural change per pass, so
+   * the DOM can settle before the next measurement.
+   */
+  const paginate = () => {
+    if (rebalancing.current) return;
+    const list = pagesRef.current;
+    if (!list.length) return;
+    const { height, padY } = pageMetrics(pageSetup);
+
+    for (let i = 0; i < list.length; i += 1) {
+      const source = editorsRef.current.get(i);
+      if (!source) continue;
+      const avail = usableHeight(source, height, padY);
+      if (!avail) continue;
+      const dom = source.view.dom;
+      const blocks = [...dom.children] as HTMLElement[];
+      if (!blocks.length) continue;
+      const domTop = dom.getBoundingClientRect().top;
+      let split = -1;
+      for (let b = 0; b < blocks.length; b += 1) {
+        if (blocks[b].getBoundingClientRect().bottom - domTop > avail - 4) {
+          split = b;
+          break;
+        }
+      }
+      if (split === -1) continue;
+      const splitEl = blocks[split];
+      if (splitEl && splitEl.getBoundingClientRect().top - domTop < avail - 4) {
+        rebalancing.current = true;
+        const didSplit = splitParagraphAtLine(source, splitEl, split, avail);
+        rebalancing.current = false;
+        if (didSplit) split += 1;
+      }
+      if (split <= 0) continue;
+
+      const pageJson = source.getJSON();
+      const content = pageJson.content ?? [];
+      if (split >= content.length) continue;
+      const moved = content.slice(split);
+      if (!moved.length) continue;
+
+      /* Only move complete blocks past the split; remember the caret if it travels. */
+      const selection = source.state.selection;
+      let splitPos = 0;
+      for (let b = 0; b < split; b += 1) splitPos += source.state.doc.child(b).nodeSize;
+      const caretInside = selection.from >= splitPos ? selection.from - splitPos : null;
+
+      rebalancing.current = true;
+      source.view.dispatch(
+        source.state.tr
+          .delete(splitPos, source.state.doc.content.size)
+          .setMeta('addToHistory', false),
+      );
+      const trimmed = source.getJSON();
+      rebalancing.current = false;
+
+      const next = [...list];
+      next[i] = trimmed;
+      const target = editorsRef.current.get(i + 1);
+      if (target) {
+        rebalancing.current = true;
+        const insertAt = target.state.doc.content.size;
+        const tr = target.state.tr;
+        let pos = insertAt;
+        for (const json of moved) {
+          const node = target.state.schema.nodeFromJSON(json);
+          tr.insert(pos, node);
+          pos += node.nodeSize;
+        }
+        tr.setMeta('addToHistory', false);
+        tr.setSelection(
+          TextSelection.near(tr.doc.resolve(Math.min(target.state.selection.from, insertAt))),
+        );
+        target.view.dispatch(tr);
+        rebalancing.current = false;
+        next[i + 1] = target.getJSON();
+        if (caretInside !== null) {
+          target.chain().focus().setTextSelection(insertAt + caretInside).run();
+          setActiveIndex(i + 1);
+        }
+      } else {
+        next.push({ type: 'doc', content: moved });
+        if (caretInside !== null) {
+          pendingFocus.current = { page: i + 1, pos: caretInside };
+        }
+      }
+      onPagesChange(next);
+      return;
+    }
+
+    /* Pull the next page's first block back while it fits. */
+    for (let i = 0; i < list.length - 1; i += 1) {
+      const current = editorsRef.current.get(i);
+      const following = editorsRef.current.get(i + 1);
+      if (!current || !following) continue;
+      const avail = usableHeight(current, height, padY);
+      if (!avail) continue;
+      const curDom = current.view.dom;
+      const curBlocks = [...curDom.children] as HTMLElement[];
+      const bottom = curBlocks.length
+        ? curBlocks[curBlocks.length - 1].getBoundingClientRect().bottom -
+          curDom.getBoundingClientRect().top
+        : 0;
+      if (!following.state.doc.childCount) continue;
+      const first = following.state.doc.child(0);
+      if (isEmptyPage({ type: 'doc', content: [first.toJSON()] })) continue;
+      const firstEl = following.view.dom.children[0] as HTMLElement | undefined;
+      if (!firstEl) continue;
+      if (bottom + firstEl.getBoundingClientRect().height + 14 > avail) continue;
+
+      rebalancing.current = true;
+      const deleteTr = following.state.tr.delete(0, first.nodeSize);
+      if (following.state.doc.childCount === 1) {
+        deleteTr.insert(0, following.state.schema.nodes.paragraph.create());
+      }
+      deleteTr.setMeta('addToHistory', false);
+      deleteTr.setSelection(
+        TextSelection.near(deleteTr.doc.resolve(Math.min(following.state.selection.from, deleteTr.doc.content.size))),
+      );
+      following.view.dispatch(deleteTr);
+
+      const insertAt = current.state.doc.content.size;
+      const insertTr = current.state.tr.insert(insertAt, first).setMeta('addToHistory', false);
+      insertTr.setSelection(
+        TextSelection.near(insertTr.doc.resolve(Math.min(current.state.selection.from, insertAt))),
+      );
+      current.view.dispatch(insertTr);
+      rebalancing.current = false;
+
+      const next = [...list];
+      next[i] = current.getJSON();
+      const shifted = following.getJSON();
+      next[i + 1] = shifted;
+      if (
+        i + 1 === next.length - 1 &&
+        next.length > 1 &&
+        isEmptyPage(shifted) &&
+        !following.isFocused
+      ) {
+        next.pop();
+      }
+      onPagesChange(next);
+      return;
+    }
+  };
+  paginateRef.current = paginate;
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => paginateRef.current?.(), 140);
+    return () => window.clearTimeout(timer);
+  }, [pages, pageSetup]);
+
+  useEffect(() => {
+    const pending = pendingFocus.current;
+    if (!pending) return;
+    const next = editorsRef.current.get(pending.page);
+    if (!next) return;
+    pendingFocus.current = null;
+    setActiveIndex(pending.page);
+    next.commands.focus();
+    next.commands.setTextSelection(Math.min(pending.pos, next.state.doc.content.size));
+  }, [pages.length]);
+
+  const totalWords = pages.reduce((sum, page) => sum + countWords(textOfNode(page)), 0);
+  const editor = activeEditor;
+
+  useEditorTick(editor);
 
   const insertImage = (file: File) => {
+    if (!editor) return;
     const reader = new FileReader();
     reader.onload = () => {
       editor.chain().focus().setImage({ src: String(reader.result) }).run();
@@ -145,31 +553,44 @@ export function PageWorkspace({
     reader.readAsDataURL(file);
   };
 
-  const activeBlock = editor.isActive('heading', { level: 1 })
-    ? 'h1'
-    : editor.isActive('heading', { level: 2 })
-      ? 'h2'
-      : editor.isActive('heading', { level: 3 })
-        ? 'h3'
-        : editor.isActive('blockquote')
-          ? 'quote'
-          : editor.isActive('codeBlock')
-            ? 'code'
-            : 'p';
+  const activeBlock = !editor
+    ? 'p'
+    : editor.isActive('heading', { level: 1 })
+      ? 'h1'
+      : editor.isActive('heading', { level: 2 })
+        ? 'h2'
+        : editor.isActive('heading', { level: 3 })
+          ? 'h3'
+          : editor.isActive('blockquote')
+            ? 'quote'
+            : editor.isActive('codeBlock')
+              ? 'code'
+              : 'p';
 
-  const textStyle = editor.getAttributes('textStyle');
-  const lineHeight =
-    editor.getAttributes('paragraph').lineHeight ??
-    editor.getAttributes('heading').lineHeight ??
-    '1.7';
+  const textStyle = editor ? editor.getAttributes('textStyle') : {};
+  const lineHeight = editor
+    ? (editor.getAttributes('paragraph').lineHeight ??
+      editor.getAttributes('heading').lineHeight ??
+      '1.7')
+    : '1.7';
 
   return (
     <>
       <div className="format-bar">
-        <button className="fb-btn" title="Rückgängig (⌘Z)" onClick={() => editor.chain().focus().undo().run()}>
+        <button
+          className="fb-btn"
+          title="Rückgängig (⌘Z)"
+          onClick={() => editor?.chain().focus().undo().run()}
+          disabled={!editor}
+        >
           <Undo2 />
         </button>
-        <button className="fb-btn" title="Wiederholen (⇧⌘Z)" onClick={() => editor.chain().focus().redo().run()}>
+        <button
+          className="fb-btn"
+          title="Wiederholen (⇧⌘Z)"
+          onClick={() => editor?.chain().focus().redo().run()}
+          disabled={!editor}
+        >
           <Redo2 />
         </button>
         <span className="sep-v" />
@@ -177,7 +598,9 @@ export function PageWorkspace({
           className="fb-select"
           style={{ width: 98 }}
           value={activeBlock}
+          disabled={!editor}
           onChange={(e) => {
+            if (!editor) return;
             const v = e.target.value;
             const chain = editor.chain().focus();
             if (v === 'p') chain.setParagraph().run();
@@ -199,11 +622,13 @@ export function PageWorkspace({
           className="fb-select"
           style={{ width: 108 }}
           value={textStyle.fontFamily ?? ''}
-          onChange={(e) =>
-            e.target.value
-              ? editor.chain().focus().setFontFamily(e.target.value).run()
-              : editor.chain().focus().unsetFontFamily().run()
-          }
+          disabled={!editor}
+          onChange={(e) => {
+            if (!editor) return;
+            if (e.target.value)
+              editor.chain().focus().setFontFamily(e.target.value).run();
+            else editor.chain().focus().unsetFontFamily().run();
+          }}
         >
           <option value="">Schrift</option>
           {FONTS.map((f) => (
@@ -216,9 +641,16 @@ export function PageWorkspace({
           className="fb-select"
           style={{ width: 58 }}
           value={textStyle.fontSize ?? ''}
+          disabled={!editor}
           onChange={(e) => {
+            if (!editor) return;
             if (!e.target.value) {
-              editor.chain().focus().setMark('textStyle', { fontSize: null }).removeEmptyTextStyle().run();
+              editor
+                .chain()
+                .focus()
+                .setMark('textStyle', { fontSize: null })
+                .removeEmptyTextStyle()
+                .run();
             } else {
               editor.chain().focus().setMark('textStyle', { fontSize: e.target.value }).run();
             }
@@ -233,42 +665,43 @@ export function PageWorkspace({
         </select>
         <span className="sep-v" />
         <button
-          className={`fb-btn ${editor.isActive('bold') ? 'on' : ''}`}
-          onClick={() => editor.chain().focus().toggleBold().run()}
+          className={`fb-btn ${editor?.isActive('bold') ? 'on' : ''}`}
+          onClick={() => editor?.chain().focus().toggleBold().run()}
           title="Fett"
+          disabled={!editor}
         >
           <Bold />
         </button>
         <button
-          className={`fb-btn ${editor.isActive('italic') ? 'on' : ''}`}
-          onClick={() => editor.chain().focus().toggleItalic().run()}
+          className={`fb-btn ${editor?.isActive('italic') ? 'on' : ''}`}
+          onClick={() => editor?.chain().focus().toggleItalic().run()}
           title="Kursiv"
+          disabled={!editor}
         >
           <Italic />
         </button>
         <button
-          className={`fb-btn ${editor.isActive('underline') ? 'on' : ''}`}
-          onClick={() => editor.chain().focus().toggleUnderline().run()}
+          className={`fb-btn ${editor?.isActive('underline') ? 'on' : ''}`}
+          onClick={() => editor?.chain().focus().toggleUnderline().run()}
           title="Unterstrichen"
+          disabled={!editor}
         >
           <UnderlineIcon />
         </button>
         <button
-          className={`fb-btn ${editor.isActive('strike') ? 'on' : ''}`}
-          onClick={() => editor.chain().focus().toggleStrike().run()}
+          className={`fb-btn ${editor?.isActive('strike') ? 'on' : ''}`}
+          onClick={() => editor?.chain().focus().toggleStrike().run()}
           title="Durchgestrichen"
+          disabled={!editor}
         >
           <Strikethrough />
         </button>
 
         <Pop
           trigger={() => (
-            <button className="fb-color" title="Textfarbe">
+            <button className="fb-color" title="Textfarbe" disabled={!editor}>
               <Palette size={14} />
-              <span
-                className="bar"
-                style={{ background: textStyle.color ?? 'var(--accent)' }}
-              />
+              <span className="bar" style={{ background: textStyle.color ?? 'var(--accent)' }} />
             </button>
           )}
         >
@@ -282,7 +715,7 @@ export function PageWorkspace({
                     className="swatch"
                     style={{ background: c }}
                     onClick={() => {
-                      editor.chain().focus().setColor(c).run();
+                      editor?.chain().focus().setColor(c).run();
                       close();
                     }}
                   />
@@ -292,7 +725,7 @@ export function PageWorkspace({
               <button
                 className="menu-item"
                 onClick={() => {
-                  editor.chain().focus().unsetColor().run();
+                  editor?.chain().focus().unsetColor().run();
                   close();
                 }}
               >
@@ -304,13 +737,13 @@ export function PageWorkspace({
 
         <Pop
           trigger={() => (
-            <button className="fb-color" title="Markieren" style={{ fontSize: 11 }}>
+            <button className="fb-color" title="Markieren" style={{ fontSize: 11 }} disabled={!editor}>
               <span
                 style={{
                   width: 13,
                   height: 13,
                   borderRadius: 3,
-                  background: editor.getAttributes('highlight').color ?? '#FFE58A',
+                  background: editor?.getAttributes('highlight').color ?? '#FFE58A',
                 }}
               />
             </button>
@@ -326,7 +759,7 @@ export function PageWorkspace({
                     className="swatch"
                     style={{ background: c }}
                     onClick={() => {
-                      editor.chain().focus().toggleHighlight({ color: c }).run();
+                      editor?.chain().focus().toggleHighlight({ color: c }).run();
                       close();
                     }}
                   />
@@ -336,7 +769,7 @@ export function PageWorkspace({
               <button
                 className="menu-item"
                 onClick={() => {
-                  editor.chain().focus().unsetHighlight().run();
+                  editor?.chain().focus().unsetHighlight().run();
                   close();
                 }}
               >
@@ -348,30 +781,34 @@ export function PageWorkspace({
 
         <span className="sep-v" />
         <button
-          className={`fb-btn ${editor.isActive({ textAlign: 'left' }) ? 'on' : ''}`}
-          onClick={() => editor.chain().focus().setTextAlign('left').run()}
+          className={`fb-btn ${editor?.isActive({ textAlign: 'left' }) ? 'on' : ''}`}
+          onClick={() => editor?.chain().focus().setTextAlign('left').run()}
           title="Linksbündig"
+          disabled={!editor}
         >
           <AlignLeft />
         </button>
         <button
-          className={`fb-btn ${editor.isActive({ textAlign: 'center' }) ? 'on' : ''}`}
-          onClick={() => editor.chain().focus().setTextAlign('center').run()}
+          className={`fb-btn ${editor?.isActive({ textAlign: 'center' }) ? 'on' : ''}`}
+          onClick={() => editor?.chain().focus().setTextAlign('center').run()}
           title="Zentriert"
+          disabled={!editor}
         >
           <AlignCenter />
         </button>
         <button
-          className={`fb-btn ${editor.isActive({ textAlign: 'right' }) ? 'on' : ''}`}
-          onClick={() => editor.chain().focus().setTextAlign('right').run()}
+          className={`fb-btn ${editor?.isActive({ textAlign: 'right' }) ? 'on' : ''}`}
+          onClick={() => editor?.chain().focus().setTextAlign('right').run()}
           title="Rechtsbündig"
+          disabled={!editor}
         >
           <AlignRight />
         </button>
         <button
-          className={`fb-btn ${editor.isActive({ textAlign: 'justify' }) ? 'on' : ''}`}
-          onClick={() => editor.chain().focus().setTextAlign('justify').run()}
+          className={`fb-btn ${editor?.isActive({ textAlign: 'justify' }) ? 'on' : ''}`}
+          onClick={() => editor?.chain().focus().setTextAlign('justify').run()}
           title="Blocksatz"
+          disabled={!editor}
         >
           <AlignJustify />
         </button>
@@ -380,7 +817,8 @@ export function PageWorkspace({
           style={{ width: 74 }}
           title="Zeilenabstand"
           value={lineHeight}
-          onChange={(e) => applyLineHeight(editor, e.target.value)}
+          disabled={!editor}
+          onChange={(e) => editor && applyLineHeight(editor, e.target.value)}
         >
           <option value="1.2">1,2</option>
           <option value="1.45">1,45</option>
@@ -390,30 +828,34 @@ export function PageWorkspace({
         </select>
         <span className="sep-v" />
         <button
-          className={`fb-btn ${editor.isActive('bulletList') ? 'on' : ''}`}
-          onClick={() => editor.chain().focus().toggleBulletList().run()}
+          className={`fb-btn ${editor?.isActive('bulletList') ? 'on' : ''}`}
+          onClick={() => editor?.chain().focus().toggleBulletList().run()}
           title="Aufzählung"
+          disabled={!editor}
         >
           <List />
         </button>
         <button
-          className={`fb-btn ${editor.isActive('orderedList') ? 'on' : ''}`}
-          onClick={() => editor.chain().focus().toggleOrderedList().run()}
+          className={`fb-btn ${editor?.isActive('orderedList') ? 'on' : ''}`}
+          onClick={() => editor?.chain().focus().toggleOrderedList().run()}
           title="Nummerierte Liste"
+          disabled={!editor}
         >
           <ListOrdered />
         </button>
         <button
-          className={`fb-btn ${editor.isActive('taskList') ? 'on' : ''}`}
-          onClick={() => editor.chain().focus().toggleTaskList().run()}
+          className={`fb-btn ${editor?.isActive('taskList') ? 'on' : ''}`}
+          onClick={() => editor?.chain().focus().toggleTaskList().run()}
           title="Aufgabenliste"
+          disabled={!editor}
         >
           <ListChecks />
         </button>
         <button
-          className={`fb-btn ${editor.isActive('code') ? 'on' : ''}`}
-          onClick={() => editor.chain().focus().toggleCode().run()}
+          className={`fb-btn ${editor?.isActive('code') ? 'on' : ''}`}
+          onClick={() => editor?.chain().focus().toggleCode().run()}
           title="Inline-Code"
+          disabled={!editor}
         >
           <Code2 />
         </button>
@@ -421,7 +863,7 @@ export function PageWorkspace({
         <Pop
           align="right"
           trigger={() => (
-            <button className="fb-btn wide" title="Einfügen">
+            <button className="fb-btn wide" title="Einfügen" disabled={!editor}>
               <Plus />
               <ChevronDown style={{ width: 9, marginLeft: -4 }} />
             </button>
@@ -432,7 +874,11 @@ export function PageWorkspace({
               <button
                 className="menu-item"
                 onClick={() => {
-                  editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+                  editor
+                    ?.chain()
+                    .focus()
+                    .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+                    .run();
                   close();
                 }}
               >
@@ -441,7 +887,7 @@ export function PageWorkspace({
               <button
                 className="menu-item"
                 onClick={() => {
-                  editor.chain().focus().addRowAfter().run();
+                  editor?.chain().focus().addRowAfter().run();
                   close();
                 }}
               >
@@ -450,7 +896,7 @@ export function PageWorkspace({
               <button
                 className="menu-item"
                 onClick={() => {
-                  editor.chain().focus().addColumnAfter().run();
+                  editor?.chain().focus().addColumnAfter().run();
                   close();
                 }}
               >
@@ -459,7 +905,7 @@ export function PageWorkspace({
               <button
                 className="menu-item"
                 onClick={() => {
-                  editor.chain().focus().deleteTable().run();
+                  editor?.chain().focus().deleteTable().run();
                   close();
                 }}
               >
@@ -478,7 +924,7 @@ export function PageWorkspace({
               <button
                 className="menu-item"
                 onClick={() => {
-                  editor.chain().focus().setHorizontalRule().run();
+                  editor?.chain().focus().setHorizontalRule().run();
                   close();
                 }}
               >
@@ -487,7 +933,7 @@ export function PageWorkspace({
               <button
                 className="menu-item"
                 onClick={() => {
-                  editor.chain().focus().selectAll().run();
+                  editor?.chain().focus().selectAll().run();
                   close();
                 }}
               >
@@ -500,47 +946,67 @@ export function PageWorkspace({
         <Pop
           align="right"
           trigger={() => (
-            <button
-              className={`fb-btn ${editor.isActive('link') ? 'on' : ''}`}
-              title="Link"
-            >
+            <button className={`fb-btn ${editor?.isActive('link') ? 'on' : ''}`} title="Link" disabled={!editor}>
               <Link2 />
             </button>
           )}
         >
-          {(close) => <LinkForm editor={editor} close={close} />}
+          {(close) => (editor ? <LinkForm editor={editor} close={close} /> : null)}
         </Pop>
-
       </div>
 
       <div className="doc-body">
-        <div className="page-scroll">
-          <div
-            className="page-paper"
-            style={{
-              background: p.background,
-              color: p.ink,
-              ['--doc-bg' as string]: p.background,
-              ['--doc-surface' as string]: p.surface,
-              ['--doc-ink' as string]: p.ink,
-              ['--doc-muted' as string]: p.muted,
-              ['--doc-accent' as string]: p.accent,
-              fontFamily: fontStack(defaultFont),
-            }}
-          >
-            <div className="paper-rule" />
-            <div className="paper-head">
-              <span>Doc · {p.name}</span>
-              <span>{docTitle}</span>
-            </div>
-            <EditorContent editor={editor} />
-            <div className="page-status">
-              <span>
-                {wordCount} Wörter · {editor.getText().length} Zeichen
-              </span>
-              <span>{savedLabel}</span>
-            </div>
+        <nav className="page-rail" aria-label="Seiten">
+          <div className="page-rail-head mono">Seiten</div>
+          <div className="page-rail-list">
+            {pages.map((page, index) => (
+              <button
+                key={index}
+                className={`page-chip ${index === activeIndex ? 'on' : ''}`}
+                onClick={() => focusPage(index)}
+                title={`Seite ${index + 1}`}
+              >
+                <span className="page-chip-num">{index + 1}</span>
+                <span className="page-chip-words mono">
+                  {countWords(textOfNode(page))} W.
+                </span>
+              </button>
+            ))}
           </div>
+          <div className="page-rail-meta mono">
+            {metrics.label}
+            <br />
+            {pages.length} {pages.length === 1 ? 'Seite' : 'Seiten'} · {totalWords} Wörter
+          </div>
+        </nav>
+
+        <div className="page-scroll sheets">
+          {pages.map((content, index) => (
+            <div
+              key={index}
+              ref={(node) => {
+                sheetRefs.current[index] = node;
+              }}
+              className="page-sheet"
+            >
+              <PageSheet
+                index={index}
+                content={content}
+                pageSetup={pageSetup}
+                paletteId={paletteId}
+                defaultFont={defaultFont}
+                docTitle={docTitle}
+                savedLabel={savedLabel}
+                totalPages={pages.length}
+                registerEditor={registerEditor}
+                onUpdate={updatePage}
+                onFocus={(i, instance) => {
+                  setActiveIndex(i);
+                  setActiveEditor(instance);
+                }}
+              />
+            </div>
+          ))}
         </div>
         <Inspector />
       </div>
@@ -574,7 +1040,8 @@ function LinkForm({ editor, close }: { editor: Editor; close: () => void }) {
         onChange={(e) => setUrl(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
-            if (url.trim()) editor.chain().focus().extendMarkRange('link').setLink({ href: url.trim() }).run();
+            if (url.trim())
+              editor.chain().focus().extendMarkRange('link').setLink({ href: url.trim() }).run();
             close();
           }
         }}
@@ -584,7 +1051,8 @@ function LinkForm({ editor, close }: { editor: Editor; close: () => void }) {
           className="btn sm primary"
           style={{ flex: 1 }}
           onClick={() => {
-            if (url.trim()) editor.chain().focus().extendMarkRange('link').setLink({ href: url.trim() }).run();
+            if (url.trim())
+              editor.chain().focus().extendMarkRange('link').setLink({ href: url.trim() }).run();
             close();
           }}
         >

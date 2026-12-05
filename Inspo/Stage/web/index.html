@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Stage is a quiet editor for slides that look designed. Every Google Font, every Flutter icon, curated palettes — no templates.">
+  <meta name="theme-color" content="#070707">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Stage">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon: the Stage mark -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0a0a'/%3E%3Crect x='15' y='15' width='34' height='34' rx='9' fill='none' stroke='%23ffffff' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='5.5' fill='%23ffffff'/%3E%3C/svg%3E"/>
+
+  <title>Stage — slides that look designed</title>
+  <link rel="manifest" href="manifest.json">
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #070707;
+      color: #ededed;
+      height: 100%;
+      overscroll-behavior: none;
+    }
+    #loading {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 22px;
+      font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+      transition: opacity 0.45s ease;
+    }
+    #loading.done {
+      opacity: 0;
+      pointer-events: none;
+    }
+    #loading .mark {
+      width: 44px;
+      height: 44px;
+      border: 1.6px solid #ededed;
+      border-radius: 11px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: mark-in 0.7s cubic-bezier(0.2, 0.9, 0.25, 1.2) both;
+    }
+    #loading .mark::after {
+      content: '';
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #ededed;
+      animation: dot-pulse 1.6s ease-in-out infinite;
+    }
+    #loading .word {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: #ededed;
+      animation: rise 0.6s ease 0.1s both;
+    }
+    #loading .bar {
+      width: 148px;
+      height: 2px;
+      border-radius: 2px;
+      background: #1b1b1b;
+      overflow: hidden;
+      animation: rise 0.6s ease 0.2s both;
+    }
+    #loading .bar::after {
+      content: '';
+      display: block;
+      width: 40%;
+      height: 100%;
+      border-radius: 2px;
+      background: #ededed;
+      animation: slide 1.1s ease-in-out infinite;
+    }
+    @keyframes mark-in {
+      from { transform: scale(0.8); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+    @keyframes dot-pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(0.72); opacity: 0.55; }
+    }
+    @keyframes rise {
+      from { transform: translateY(6px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    @keyframes slide {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(380%); }
+    }
+  </style>
+</head>
+<body>
+  <div id="loading" role="status" aria-label="Loading Stage">
+    <div class="mark"></div>
+    <div class="word">Stage</div>
+    <div class="bar"></div>
+  </div>
+  <script src="flutter_bootstrap.js" async></script>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var el = document.getElementById('loading');
+      if (!el) return;
+      el.classList.add('done');
+      setTimeout(function () { el.remove(); }, 500);
+    });
+  </script>
+</body>
+</html>

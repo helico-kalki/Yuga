@@ -1,0 +1,15 @@
+# Target labels
+ nuget-populate
+# Source files and their labels
+F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/CMakeFiles/nuget-populate
+F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/CMakeFiles/a16f4166070569f8bdd31943978ba594/nuget-populate.rule
+F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/CMakeFiles/64f0020bb5908d39f0851aefe7bf1706/nuget-populate-complete.rule
+F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/CMakeFiles/dc07d0d74193e3442db6bba07deb0c31/nuget-populate-build.rule
+F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/CMakeFiles/dc07d0d74193e3442db6bba07deb0c31/nuget-populate-configure.rule
+F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/CMakeFiles/dc07d0d74193e3442db6bba07deb0c31/nuget-populate-copyfile.rule
+F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/CMakeFiles/dc07d0d74193e3442db6bba07deb0c31/nuget-populate-download.rule
+F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/CMakeFiles/dc07d0d74193e3442db6bba07deb0c31/nuget-populate-install.rule
+F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/CMakeFiles/dc07d0d74193e3442db6bba07deb0c31/nuget-populate-mkdir.rule
+F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/CMakeFiles/dc07d0d74193e3442db6bba07deb0c31/nuget-populate-patch.rule
+F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/CMakeFiles/dc07d0d74193e3442db6bba07deb0c31/nuget-populate-test.rule
+F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/CMakeFiles/dc07d0d74193e3442db6bba07deb0c31/nuget-populate-update.rule

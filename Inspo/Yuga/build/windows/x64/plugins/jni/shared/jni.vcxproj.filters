@@ -1,0 +1,22 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="18.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClCompile Include="F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\jni\src\dartjni.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\jni\src\third_party\global_jni_env.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\jni\src\include\dart_api_dl.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\jni\src\CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{FFA65C6B-FA56-3611-A7A4-D422FFE939AE}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

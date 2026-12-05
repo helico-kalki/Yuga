@@ -1,0 +1,10 @@
+^F:\CODE\FLUTTER\YUGA\BUILD\WINDOWS\X64\_DEPS\NUGET-SUBBUILD\CMAKEFILES\A16F4166070569F8BDD31943978BA594\GENERATE.STAMP.RULE
+setlocal
+"C:\Program Files\Microsoft Visual Studio\18\Insiders\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -SF:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild -BF:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild --check-stamp-list CMakeFiles/generate.stamp.list --vs-solution-file F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate.slnx
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd

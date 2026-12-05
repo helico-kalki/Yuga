@@ -3,13 +3,15 @@ import type { JSONContent } from '@tiptap/react';
 import type { WorkspaceFile } from '../lib/storage';
 import { paletteById } from '../lib/palettes';
 import { clamp, uid } from '../lib/utils';
-import type {
-  CanvasView,
-  Connection,
-  Doc,
-  DocElement,
-  DocMode,
-  ShapeKind,
+import {
+  DEFAULT_PAGE_SETUP,
+  type CanvasView,
+  type Connection,
+  type Doc,
+  type DocElement,
+  type DocMode,
+  type PageSetup,
+  type ShapeKind,
 } from './types';
 
 export type Tool =
@@ -64,7 +66,8 @@ interface DocStore {
   setLoading: (loading: boolean) => void;
   setNotFound: (v: boolean) => void;
   setTitle: (title: string) => void;
-  setPage: (page: JSONContent) => void;
+  setPages: (pages: JSONContent[]) => void;
+  setPageSetup: (setup: PageSetup) => void;
   setPalette: (id: string) => void;
   setTool: (tool: Tool) => void;
   setStyle: (patch: Partial<CanvasStyle>) => void;
@@ -121,7 +124,14 @@ export const useDocStore = create<DocStore>((set, get) => ({
   init: (file) =>
     set({
       file,
-      doc: clone(file.data),
+      doc: (() => {
+        const data = clone(file.data);
+        if (data.mode === 'page') {
+          if (!data.pages || !data.pages.length) data.pages = [data.page];
+          if (!data.pageSetup) data.pageSetup = { ...DEFAULT_PAGE_SETUP };
+        }
+        return data;
+      })(),
       title: file.name,
       dirty: false,
       tool: 'select',
@@ -168,10 +178,16 @@ export const useDocStore = create<DocStore>((set, get) => ({
     });
   },
 
-  setPage: (page) => {
+  setPages: (pages) => {
+    const { doc } = get();
+    if (!doc || !pages.length) return;
+    set({ doc: { ...doc, pages, page: pages[0] }, dirty: true });
+  },
+
+  setPageSetup: (pageSetup) => {
     const { doc } = get();
     if (!doc) return;
-    set({ doc: { ...doc, page }, dirty: true });
+    set({ doc: { ...doc, pageSetup }, dirty: true });
   },
 
   setPalette: (id) => {

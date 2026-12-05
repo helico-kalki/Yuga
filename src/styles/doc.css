@@ -703,6 +703,114 @@
   opacity: 0.38;
 }
 
+/* multi-page text ------------------------------------------- */
+.page-scroll.sheets {
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 30px;
+  padding: 30px 24px 90px;
+}
+.page-sheet {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+.page-sheet .page-paper {
+  flex: none;
+}
+.page-rail {
+  flex: none;
+  width: 88px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 8px;
+  border-right: 1px solid var(--line);
+  background: var(--bg-soft);
+}
+.page-rail-head {
+  font-size: 8px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.page-rail-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  scrollbar-width: thin;
+}
+.page-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  padding: 5px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--dim);
+  text-align: left;
+}
+.page-chip:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.page-chip.on {
+  border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--fg);
+}
+.page-chip-num {
+  font-family: var(--display);
+  font-size: 13px;
+  line-height: 1;
+}
+.page-chip-words {
+  font-size: 7px;
+  letter-spacing: 0.04em;
+  opacity: 0.6;
+  white-space: nowrap;
+}
+.page-rail-actions {
+  display: flex;
+  gap: 5px;
+}
+.page-rail-btn {
+  flex: 1;
+  height: 27px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--dim);
+}
+.page-rail-btn:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--fg);
+}
+.page-rail-btn:disabled {
+  opacity: 0.3;
+}
+.page-rail-btn .lucide {
+  width: 13px;
+  height: 13px;
+}
+.page-rail-meta {
+  font-size: 7.5px;
+  line-height: 1.55;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+
 /* canvas --------------------------------------------------- */
 .canvas-stage {
   flex: 1;
@@ -798,6 +906,23 @@
   white-space: pre-wrap;
   font-family: var(--mono);
   line-height: 1.55;
+  outline: none;
+  cursor: default;
+}
+.el.code-el.editing,
+.el.table-el.editing {
+  cursor: text;
+  user-select: text;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--doc-accent) 55%, transparent);
+}
+.el.table-el.editing td,
+.el.table-el.editing th {
+  outline: none;
+  min-width: 24px;
+}
+.el.table-el.editing td:focus,
+.el.table-el.editing th:focus {
+  background: color-mix(in srgb, var(--doc-accent) 14%, transparent);
 }
 .sel-box {
   position: absolute;

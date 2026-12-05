@@ -1,6 +1,6 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 5. Dezember 2026 · Version 0.7.4
+Stand: 5. Dezember 2026 · Version 0.9.0
 
 ## 1. Was gebaut wurde
 
@@ -53,6 +53,38 @@ entfernt.
 In 0.7.4 lassen sich Fenster an allen vier Kanten und Ecken skalieren
 (Mindestgröße 220 × 120 px). Die Größe wird relativ zum Desk gespeichert;
 „Fenster füllen“ stellt das randlose Vollbild wieder her.
+
+In 0.8 wurde **Pics zu einem echten Rasterbild-Editor** nach dem Vorbild von
+Kalki (und mit PixiEditor als Anregung): Werkzeugleiste mit Mal-, Form-, Text-,
+Auswahl- und Füllwerkzeugen, Pipette, Verlauf, Zuschneiden, Kopieren/Einfügen
+von Auswahlen, Leinwandgröße, Bild drehen/spiegeln, 15 Pixel-Effekte,
+Undo/Redo, Zoom/Pan, neue leere Leinwand sowie PNG-/JPG-Export. Die
+Anpassungsregler bleiben live und lassen sich ins Bild backen. Außerdem wird
+**Text in Canvas-Elementen direkt im Element bearbeitet** – Notizen,
+Tabellenzellen und Codeblöcke öffnen per Doppelklick oder Enter; die
+Seitenleiste enthält nur noch Stil- und Formoptionen. Ein dabei gefundener
+Fehler ist behoben: Pointer-Capture auf der Canvas-Bühne leitete den nativen
+Doppelklick auf die Bühne um, sodass Inline-Bearbeitung nie öffnete; der
+Treffer wird jetzt über die Zeigerposition ermittelt.
+
+In 0.8.1 öffnet das **Plus in der Tab-Leiste** direkt einen Dateien-Tab, statt
+ein Menü mit Kernseiten und zuletzt genutzten Dateien aufzuklappen. Die
+**Taskleiste** bleibt auf den Arbeitsseiten (Dateien, Dashboard, Kalender,
+Tasks, Datenbanken, E-Mail) dauerhaft sichtbar und blendet sich nur bei
+Dokument-Tabs automatisch aus. **Text** besteht seitdem aus einem echten
+**Seitensystem**: mehrere Seitenblätter mit Kopf-/Fußzeile, Seitenleiste,
+Seitengröße (A4/Letter/A5, Hoch-/Querformat, Ränder) und Seitenzählung. Der
+Seitenumbruch zwischen den Blättern fließt in HTML-, Druck- und Markdown-Export
+ein.
+
+In 0.9 paginiert Text wie eine Textverarbeitung. Beim Tippen wird der Inhalt
+jeder Seite gemessen: Was nicht mehr auf das Blatt passt, rutscht auf die
+nächste Seite, überlange Absätze werden an der letzten vollständig passenden
+Zeile am Wortende geteilt. Wird Platz frei, zieht der Text wieder nach oben und
+überzählige leere Seiten verschwinden. Neue Seiten entstehen automatisch,
+Seitenzahlen, Wortzahlen und Seitenleiste folgen, der Cursor wandert mit auf
+die neue Seite. Die manuellen Aktionen „Neue Seite“ und „Zusammenführen“
+entfallen.
 
 Die Website besteht aus:
 
@@ -112,6 +144,15 @@ Die Website besteht aus:
   Ausrichtung, Rahmen, Radius, Innenabstand; Doppelklick/Enter zum Schreiben,
   automatische Höhe beim Verlassen.
 - Tabellen- und Code-Elemente; Bilder per Dateiauswahl (Data-URL, lokal).
+- **Text wird im Element selbst bearbeitet, nicht in der Seitenleiste:**
+  Notizen, Tabellenzellen und Codeblöcke werden per Doppelklick oder Enter
+  contenteditable und übernehmen ihren Inhalt beim Verlassen (Blur); Esc
+  bricht ab, bei Notizen wächst die Höhe automatisch. Der Doppelklick wird
+  per `elementFromPoint` auf das Element unter dem Zeiger aufgelöst, weil
+  Pointer-Capture das native Ziel sonst auf die Bühne umleitet.
+- Der Inspector zeigt für Text nur noch Schrift, Größe, Ausrichtung, Farben
+  und Form – kein Textfeld mehr; bei Tabellen bleiben Kopfzeile, Schriftgröße
+  und Farben, bei Code die Sprache.
 - Verbindungen zwischen Elementen (gestrichelte Bezier-Kurven, Punkte).
 - Auswahl per Klick, Shift-Klick, Rechteck-Marquee; gemeinsames Verschieben;
   Resize-Griffe an Ecken; Linien-Endpunkte ziehbar.
@@ -124,6 +165,34 @@ Die Website besteht aus:
 - Text: HTML (eigenständig, Inline-Styles), Markdown, JSON, PDF (Druckdialog).
 - Canvas: SVG (echte Vektorausgabe), PNG (2× Rasterung), JSON, PDF (Druck).
 - Import: JSON im Files-Dateimanager.
+
+**Seiten (Text)**
+- Ein Textdokument besteht aus `pages` (eine Tiptap-Seite pro Blatt) und
+  `pageSetup`; `page` spiegelt die erste Seite für alte Exportpfade.
+- Jede Seite ist ein eigenes Blatt mit Kopf („Doc · Palette“ und
+  „Seite n / m“) und Fuß (Titel, Wörter, Zeichen, Speicherstatus).
+- **Automatische Paginierung:** 140 ms nach der letzten Änderung werden die
+  Top-Level-Blöcke jeder Seite gegen die nutzbare Höhe gemessen. Blöcke, die
+  nicht mehr passen, wandern geschlossen auf die nächste Seite. Ist ein Absatz
+  höher als der freie Platz, wird er an der letzten vollständig passenden
+  Zeile geteilt – an einer Wortgrenze – und auf der Folgeseite fortgesetzt.
+  Die Folgeseite wird genauso geprüft, bis alles passt.
+- **Rückfluss:** Wird durch Löschen Platz frei, holt sich eine Seite die ersten
+  Blöcke der Folgeseite zurück; eine leer gewordene letzte Seite wird entfernt.
+- **Cursor:** Wandert der Block mit dem Cursor auf die nächste Seite, folgt die
+  Auswahl mit. Neue Seiten entstehen ohne Unterbrechung des Tippens.
+- **Seitenleiste** links: Seitenzahlen mit Wortzahl; ein Klick springt zur
+  Seite. Ein manuelles Anlegen oder Zusammenführen von Seiten gibt es nicht
+  mehr, weil der Umbruch automatisch entsteht.
+- **Seiteneinrichtung** im Inspector: Format A4, Letter oder A5,
+  Hoch-/Querformat und Ränder (schmal/normal/breit). Die Geometrie nutzt
+  CSS-Pixel bei 96 dpi (A4 794 × 1123); auf schmalen Fenstern bleiben die
+  Blätter bei maximal 100 % Breite. Änderungen paginieren sofort neu.
+- Alte Dokumente ohne `pages` werden beim Öffnen als einseitig geladen; neue
+  Textdateien starten mit einer leeren A4-Seite.
+- Tabellen, Listen, Zitate und Bilder wandern als ganze Blöcke; nur Absätze
+  werden zeilenweise geteilt. Eine Seite wächst über die Seitengröße hinaus
+  nur dann, wenn ein einzelner nicht teilbarer Block höher als das Blatt ist.
 
 **Persistenz**
 - Autosave mit 650 ms Debounce in IndexedDB, Speicherstatus in der Leiste
@@ -227,17 +296,59 @@ keine Tabellen/Regression/CSV, kein Touch-Pinch im Plot.
 
 ### Pics — implementiert (intern `pics`)
 
-**Editor `/pics/:id`**
-- Bild per Klick oder Drag-and-drop wählen; die Quelle liegt als Data-URL im
-  Workspace, das Original bleibt unangetastet.
-- Echtzeit-Anpassungen auf einem Canvas: Helligkeit, Kontrast, Sättigung,
-  Weichzeichnen (0–20 px), Graustufen und Sepia.
-- Ausrichtung: 90°-Drehungen in beide Richtungen, horizontales und vertikales
-  Spiegeln; die Canvas-Größe folgt der Drehung.
-- Zurücksetzen auf die Standardwerte, Bild ersetzen, PNG-Export in Original-
-  auflösung.
-- Autosave (650 ms Debounce) mit Speicherstatus und Flush beim Verlassen.
-- Ohne Bild zeigt der Editor eine Drop-Fläche; die Filter bleiben deaktiviert.
+**Editor `/pics/:id` — Rasterbildbearbeitung nach Kalki-Vorbild**
+- **Werkzeugleiste** links: Hand/Verschieben, Auswahl (Rechteck, Ellipse,
+  Lasso), Rechteck, Ellipse, Dreieck, rechtwinkliges Dreieck, Linie, Text,
+  Stift, Pinsel, Marker, Radierer, Pipette, Füllen und Verlauf.
+- **Malen auf dem Raster**: runde Pinselspitzen, Deckkraft 5–100 %, Marker mit
+  transparenter Farbe, Radierer löscht nach Transparenz. Formen wahlweise als
+  Kontur oder gefüllt, mit Stärke und durchgezogenem, gestricheltem oder
+  gepunktetem Rand; Linien werden frei gezogen. Vorschau während des Zugs
+  über einen Snapshot des Arbeitsbilds.
+- **Text**: Klick setzt eine Inline-Eingabe direkt auf die Leinwand, Enter
+  übernimmt (Shift+Enter für Zeilen), Esc verwirft; 22 Fonts, 8–128 px, fett,
+  Farbe und Deckkraft. Der Text wird ins Raster gebacken.
+- **Pipette** liest die Pixelfarbe unter dem Cursor, **Füllen** flutet
+  zusammenhängende Flächen (Toleranz 40), **Verlauf** zieht einen linearen
+  Verlauf von Vorder- zu Hintergrundfarbe über die ganze Fläche.
+- **Auswahl**: Rechteck, Ellipse oder Lasso mit Marching-Ants-Overlay in
+  konstanter Bildschirmstärke; Zuschneiden auf die Auswahl, Kopieren und
+  Einfügen über eine interne Zwischenablage, Löschen der Auswahl (Entf) bzw.
+  der ganzen Fläche ohne Auswahl.
+- **Farben**: 42-Farben-Palette aus Kalki, Vorder- und Hintergrundfarbe mit
+  Tausch und freien Farbwählern; Rechtsklick auf ein Feld setzt die
+  Hintergrundfarbe.
+- **Bildoperationen**: 90°-Drehungen in beide Richtungen, horizontales und
+  vertikales Spiegeln, Leinwandgröße ändern, neue leere Leinwand (1280 × 800,
+  weiß oder transparent), Bild öffnen/ersetzen per Datei oder Drag-and-drop.
+  Alle Operationen arbeiten zerstörend auf dem Arbeitsbild; **Undo/Redo**
+  führt bis zu 24 Raster-Snapshots zurück.
+- **Effekte** (Menü „Effekte“): Invertieren, Graustufen, Sepia, Weichzeichnen,
+  Glätten, stark Glätten, Schärfen, Unscharf maskieren, Detail, Relief,
+  Kanten finden, Kontur, Kanten betonen, wärmer, kälter – eigene Pixel- und
+  Faltungsroutinen (Box-Blur, Sobel, Kernel) ohne Bibliothek.
+- **Anpassungen** bleiben live als Canvas-Filter (Helligkeit, Kontrast,
+  Sättigung, Weichzeichnen, Graustufen, Sepia) und lassen sich mit
+  „übernehmen“ ins Bild backen.
+- **Ansicht**: Zoom 5–800 % (Buttons, Strg/Meta+Mausrad, Einpassen mit
+  ⌘/Strg+0), Pan per Handwerkzeug, Leertaste, Mitteltaste oder Mausrad;
+  karierter Transparenz-Hintergrund, Bild in Bildschirmkoordinaten zentriert.
+- **Scharfe Darstellung**: Die sichtbare Leinwand rendert in Geräteauflösung
+  (`Anzeigebreite × devicePixelRatio`, also inklusive UI-Zoom), sodass das
+  Bitmap nicht durch CSS-Skalierung verwischt. Bei extremem Zoom wird die
+  Backing-Größe auf 2× bzw. 12 Megapixel gedeckelt und dann pixelgenau
+  (`image-rendering: pixelated`) statt weichgezeichnet dargestellt.
+  Zeigerkoordinaten werden auf Bildpixel umgerechnet; Inline-Text sitzt auch
+  bei jedem Zoom exakt an der Klickposition.
+- **Export**: PNG in voller Auflösung inklusive Anpassungen, JPG auf Weiß
+  geflattet; Autosave (700 ms Debounce) in IndexedDB, Speicherstatus in der
+  Leiste, Flush beim Verlassen.
+- Alte Datensätze mit `rotate`/`flipX`/`flipY` werden beim Öffnen einmalig ins
+  Raster gebacken und auf 0 zurückgesetzt; `src` ist danach das Arbeitsbild.
+- Ohne Bild zeigt der Editor eine Drop-Fläche mit „Bild wählen“ und „Neue
+  Leinwand“; die Werkzeuge sind dann deaktiviert.
+- Kurzbefehle: V/H/P/B/M/E/T/R/O/L/G/F/K, ⌘/Strg+Z und ⇧⌘/Strg+Z,
+  ⌘/Strg+C/V, Entf, ⌘/Strg+0, +/−, Esc hebt die Auswahl auf.
 
 ### Vector — implementiert (intern `vector`)
 
@@ -286,6 +397,11 @@ keine Tabellen/Regression/CSV, kein Touch-Pinch im Plot.
 - Shortcut: **Strg/Cmd+Shift+Leertaste** schaltet sie um, Esc schließt sie.
 - Einträge: Dashboard, Dateien, Kalender, Tasks, Datenbanken, E-Mail und
   Neue Datei. Im Desk öffnen sie jeweils einen Tab im obersten Fenster.
+- **Dauerhaft sichtbar** auf den Arbeitsseiten Dateien, Dashboard, Kalender,
+  Tasks, Datenbanken und E-Mail: Solange der oberste Tab eine dieser Seiten
+  ist, blendet die Leiste nicht aus. Bei Dokument-Tabs (Text, Canvas, Stage,
+  Math, Pics, Vector) greift wieder das automatische Ausblenden. Der Desk
+  meldet die aktive Route über `yuga:desk-active` an die Shell.
 
 **Fenster `/desk` — Standardmodus**
 - Die App startet direkt hier; Topbar und Desk-Kopf sind entfernt. Ohne `p0`
@@ -293,9 +409,10 @@ keine Tabellen/Regression/CSV, kein Touch-Pinch im Plot.
 - Jede top-level Route (`/text/:id`, `/yuga/tasks`, …) wird automatisch zu
   `/desk?p0=…` und damit zu einem Tab; iframes behalten den eingebetteten
   Modus auch nach interner Navigation.
-- **Tabs pro Fenster**: Jedes Fenster hat eine Tab-Leiste mit Plus-Menü
-  (Kernseiten und zuletzt genutzte Dateien), Tab-Schließen, „Fenster füllen“
-  und Fenster-Schließen.
+- **Tabs pro Fenster**: Jedes Fenster hat eine Tab-Leiste mit Plus-Button,
+  der direkt einen neuen **Dateien**-Tab öffnet, Tab-Schließen,
+  „Fenster füllen“ und Fenster-Schließen. Ein Auswahlmenü für Kernseiten und
+  zuletzt genutzte Dateien gibt es nicht mehr.
 - **Tab herausziehen**: Ein Tab lässt sich aus der Leiste ziehen; ein
   Snap-Overlay zeigt „Ganz“, „Links“, „Rechts“ und die vier Viertel. Nach dem
   Ablegen wird daraus ein eigenes Fenster; der Rest-Tab bleibt im Quellfenster
@@ -379,7 +496,7 @@ Begründung:
   Tiptap — im Web ist das reifer und barriereärmer als eine Flutter-Web-App.
 - Vite liefert schnelle Builds und Code-Splitting; Editoren und Apps werden
   lazy geladen und bei Hover vorgewärmt (Initial-Bundle ca. 340 kB,
-  DocEditor ca. 550 kB, Stage ca. 46 kB, Math ca. 23 kB, Pics ca. 8 kB,
+  DocEditor ca. 550 kB, Stage ca. 46 kB, Math ca. 23 kB, Pics ca. 40 kB,
   Vector ca. 12 kB separat). Damit bleibt der Einstieg leichtgewichtig.
 - Das Design-System profitiert von CSS (Custom Properties, `color-mix`,
   Grid, Print-Styles) — passend zu Stage/Inspo.
@@ -417,12 +534,13 @@ src/
   yuga/
     types.ts              Tasks, Termine, Mail-Entwürfe, Pref-Keys
   doc/
-    types.ts              Doc, Elements, Connections
-    model.ts              neue leere Dokumente, Markdown
+    types.ts              Doc, Seitenformate/-geometrie, Elements, Connections
+    model.ts              neue leere Dokumente/Seiten, Markdown
     store.ts              Zustand-Editor-Store + Canvas-Historie
     geometry.ts           Formen, Linien, Verbindungen, Bounds
     pageExtensions.ts     FontSize/LineHeight für Tiptap
-    PageEditor.tsx        Tiptap-Workspace + Format-Toolbar
+    PageEditor.tsx        mehrseitiger Tiptap-Workspace, Format-Toolbar,
+                          Seitenleiste, Seiteneinrichtung, Auto-Paginierung
     CanvasEditor.tsx      Canvas-Engine, Werkzeuge, Gesten
     Inspector.tsx         Eigenschaften, Palette, Ebenen, Verbindungen
     export.ts             HTML/Markdown/SVG/PNG/Druck
@@ -443,6 +561,8 @@ src/
   pics/
     types.ts              PicsDoc, Filter-Defaults
     model.ts              neue Bilder, Workspace-Datei, Excerpt
+    ops.ts                Auswahl, Zuschnitt, Drehen/Spiegeln, Füllen,
+                          Filter-Backen, 15 Pixel-Effekte, Farbpalette
   vector/
     types.ts              VectorDoc, Rect/Ellipse/Line/Text
     model.ts              neues leeres Dokument, SVG-Export
@@ -451,7 +571,7 @@ src/
     DocEditor.tsx         Text-/Canvas-Editor (gemeinsamer Code)
     StageEditor.tsx
     MathPage.tsx           Math-App (interner Name)
-    PicsPage.tsx           Canvas-Filtereditor, PNG-Export
+    PicsPage.tsx           Raster-Editor: Werkzeuge, Auswahl, Effekte, Export
     VectorPage.tsx         SVG-Editor, Inspector, SVG-Export
     YugaPage.tsx           Dashboard, Kalender, Tasks, Datenbank, Mail
     DeskPage.tsx           Tab-Fenster, Drag-out und Snap-Platzierung
@@ -474,7 +594,11 @@ Doc = {
   version: 1,
   mode: 'page' | 'canvas',
   palette: string,          // paper, ink, mono, cobalt, …
-  page: JSONContent,        // Tiptap
+  page: JSONContent,        // Tiptap (Text: erste Seite)
+  pages?: JSONContent[],    // Text: ein Eintrag pro Seitenblatt
+  pageSetup?: {             // Text: a4 | letter | a5, Hoch-/Querformat, Ränder
+    format, orientation, margin
+  },
   elements: DocElement[],  // note | shape | stroke | line | image | table | code
   connections: { id, from, to }[],
   view: { x, y, zoom },
@@ -510,10 +634,10 @@ MathSheet = {
 ```ts
 PicsDoc = {
   version: 1,
-  src: string,                    // Data-URL der Quelle
+  src: string,                    // Data-URL des aktuellen Arbeitsbilds
   width: number, height: number,
-  rotate: 0 | 90 | 180 | 270,
-  flipX: boolean, flipY: boolean,
+  rotate: 0 | 90 | 180 | 270,     // nur noch Altbestand, beim Öffnen gebacken
+  flipX: boolean, flipY: boolean, // dito
   brightness, contrast, saturation, blur, grayscale, sepia: number
 }
 ```
@@ -634,6 +758,45 @@ Ausgeführt:
     Kante bei.
   - „Fenster füllen“ stellt das randlose 100-%-Fenster wieder her.
   - Keine Konsolen-Exceptions.
+- Headless-Chrome-Smoke-Test 0.8 (12 Checks, frisches Profil):
+  - Pics lädt mit 15 Werkzeugen; „Neue Leinwand“ legt 1280 × 800 an.
+  - Ein Pinselstrich per echter Maus landet auf der Leinwand (schwarzer
+    Pixel an der Strichposition).
+  - Rückgängig entfernt den Strich wieder (weißer Pixel).
+  - Der Effekt „Invertieren“ dreht eine weiße Leinwand auf Schwarz.
+  - Nach dem Autosave liegt das bearbeitete Bild als PNG-Data-URL mit
+    1280 × 800 in IndexedDB.
+  - Doppelklick öffnet Tabellenzellen inline (contenteditable); getippter
+    Text wird beim Blur in `rows` übernommen.
+  - Doppelklick öffnet auch den Codeblock inline; getippter Code wird beim
+    Blur übernommen.
+  - Keine Konsolen-Exceptions in diesem Lauf.
+- Pics-Scharfzeichnungs-Test (3 Checks):
+  - Backing-Store der Leinwand entspricht exakt Anzeigebreite ×
+    devicePixelRatio, sowohl beim Einpassen (79 %) als auch bei 136 % Zoom;
+    das Auswahl-Overlay hat dieselbe Auflösung.
+  - Ein Pinselstrich bei 136 % trifft die geklickte Bildstelle (schwarzer
+    Pixel), der Nachbarbereich bleibt weiß.
+  - Die Inline-Text-Eingabe sitzt bei Zoom exakt an der Klickposition
+    (Abweichung < 2 %).
+- Headless-Chrome-Smoke-Test 0.9 (automatische Paginierung, frisches Profil):
+  - 46 Absätze (1748 Wörter) auf einer A5-Seite ergeben 12 Seiten; Wortzahl
+    exakt erhalten, alle Blätter 794 px hoch, kein Überlauf, Kopfzeilen
+    „Seite n / 12“.
+  - Ein einzelner Absatz mit 120 Sätzen (2640 Wörter) ergibt 18 Seiten; der
+    Absatz wird an Zeilengrenzen geteilt, Wortzahl exakt erhalten, kein Blatt
+    läuft über.
+  - 14 weitere Absätze am Ende eintippen erzeugt zwei neue Seiten; der Cursor
+    steht danach auf der letzten Seite (14/14).
+  - Taskleiste ist auf dem Dateien-Tab offen und bleibt nach Wegziehen des
+    Zeigers offen.
+  - `+` in der Tab-Leiste legt direkt einen aktiven „Dateien“-Tab an, ohne
+    Auswahlmenü.
+  - Öffnen eines Textdokuments aus Dateien löst die Pin-Bindung, danach
+    blendet die Taskleiste beim Wegziehen wieder aus.
+  - Keine Konsolen-Exceptions.
+- `npx tsc --noEmit` und `npm run build` nach 0.9 erfolgreich
+  (Pics-Chunk ca. 40 kB, Initial-Bundle unverändert ~343 kB).
 
 Nicht geprüft:
 - Visuelle Detailabnahme (es wurde kein Screenshot-Review durchgeführt).
@@ -657,7 +820,14 @@ Nicht geprüft:
   erhalten, wird aber nicht angezeigt.
 - **DOCX/ODT-Export** fehlt; vorhanden sind HTML, Markdown, PDF, JSON, SVG, PNG.
 - **Lasso-Auswahl**, Objekt-Radierer, Zirkel/Lineal, Form-Verbinden per Drag,
-  Füllung/Muster, Bild-Zuschnitt und Seitengrößen fehlen noch.
+  Füllung/Muster, Bild-Zuschnitt und Seitengrößen auf dem Canvas fehlen noch.
+- **Text-Paginierung** arbeitet auf Blockebene: Absätze werden an
+  Zeilengrenzen und Wortenden geteilt, Listen, Tabellen, Zitate und Bilder
+  wandern jedoch als Ganzes und können eine Seite überlaufen, wenn sie höher
+  als das Blatt sind. Harte Seitenumbrüche, Spalten, unterschiedliche Formate
+  pro Seite und editierbare Kopf-/Fußzeilentexte fehlen. Jede Seite hat einen
+  eigenen ProseMirror-Undo-Verlauf; automatische Umbrüche landen nicht in der
+  Historie.
 - **Kollaboration/Cloud** ist nicht implementiert. Alles ist lokal; es gibt
   keine Konten, kein Sync, keine Server-API. Der statische Build ist aber
   Cloudflare-/Self-host-ready.
@@ -678,9 +848,14 @@ Nicht geprüft:
 - **Stage mobil** zeigt die Folien als horizontale Leiste; Touch-Pinch und
   Pinch-Zoom fehlen, wie in Canvas. Der Inspector wird dort als Overlay
   eingeblendet.
-- **Pics** speichert das Quellbild als Data-URL im Workspace; sehr große
-  Bilder treiben die IndexedDB-Größe entsprechend hoch. Es gibt noch keine
-  Zuschneide-, Auswahl- oder Ebenenfunktionen und keinen JPEG/WebP-Export.
+- **Pics** speichert das Arbeitsbild als PNG-Data-URL im Workspace; jede
+  Änderung schreibt das komplette Bild neu, sehr große Bilder treiben damit
+  die IndexedDB-Größe und die Undo-Snapshots (max. 24) hoch. Es gibt keine
+  Ebenen, Masken, Zauberstab-Auswahl, Zuschneidegriffe, weichen Pinsel mit
+  Druck, Farbverlaufs-Editor oder nachträgliche Textbearbeitung – Text wird
+  beim Setzen gerastert. Die Auswahl-Zwischenablage ist intern, nicht die
+  System-Zwischenablage; Effekte wirken immer auf das ganze Bild. WebP- und
+  SVG-Export fehlen.
 - **Vector** kennt nur Rechteck, Ellipse, Linie und Text; keine Pfade,
   Stiftwerkzeug,Gruppierung, Rotation, Farbverläufe oder Import bestehender
   SVGs. Text wird nicht umgebrochen, das SVG nutzt System-/Webfonts ohne
@@ -746,6 +921,11 @@ mit SPA-Fallback ausliefern. Kein Server, keine Datenbank, keine Secrets nötig.
    Kalender-Wiederholungen und optionaler Mail-Versand über einen Provider.
 7. **Qualität**: Tastatur-Fokusführung, ARIA für Toolbar/Canvas, Tests für
    Store-Historie, Geometrie und Math-Engine, Cross-Browser-Checks.
+8. **Pics vertiefen**: Ebenen und Masken, Zauberstab, weiche Pinsel mit
+   Stiftdruck, nachträgliche Textbearbeitung, WebP/SVG-Export und Anbindung
+   an die System-Zwischenablage.
+9. **Text-Feinschliff**: harte Seitenumbrüche am Cursor, Spalten, freie
+   Kopf-/Fußzeilen und Seitenvorlagen.
 
 ---
 

@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Maha - a modern multi-timer interval app.">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Maha">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>Maha</title>
+  <link rel="manifest" href="manifest.json">
+</head>
+<body>
+  <!--
+    You can customize the "flutter_bootstrap.js" script.
+    This is useful to provide a custom configuration to the Flutter loader
+    or to give the user feedback during the initialization process.
+
+    For more details:
+    * https://docs.flutter.dev/platform-integration/web/initialization
+  -->
+  <script>
+    // Document Picture-in-Picture helper used by lib/desktop_services_web.dart.
+    window.mahaPip = (function () {
+      var PLAY = 'M8 5v14l11-7z';
+      var PAUSE = 'M6 5h4v14H6zM14 5h4v14h-4z';
+      var win = null;
+      var pending = false;
+      var refs = null;
+      var commands = [];
+      var lastRunning = null;
+
+      function icon(path, size) {
+        return '<svg width="' + size + '" height="' + size +
+          '" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' +
+          path + '"/></svg>';
+      }
+
+      function button(doc, path, title, command, primary) {
+        var b = doc.createElement('button');
+        b.type = 'button';
+        b.tabIndex = -1;
+        b.title = title;
+        b.dataset.cmd = command;
+        b.className = primary ? 'primary' : '';
+        b.innerHTML = icon(path, primary ? 22 : 18);
+        return b;
+      }
+
+      function build(doc) {
+        var style = doc.createElement('style');
+        style.textContent = [
+          'html,body{margin:0;height:100%;background:#1e1e1e;color:#eee;',
+          'font-family:Inter,system-ui,sans-serif;overflow:hidden;user-select:none}',
+          '.wrap{height:100%;box-sizing:border-box;display:flex;flex-direction:column;padding:8px 12px 6px}',
+          '.top{display:flex;align-items:center;gap:6px;font-size:12px}',
+          '.name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;opacity:.8}',
+          '.count{font-size:11px;opacity:.6;font-variant-numeric:tabular-nums}',
+          '.center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center}',
+          '.clock{font-size:46px;line-height:1.05;font-weight:700;font-variant-numeric:tabular-nums}',
+          '.phase{font-size:12px;opacity:.6}',
+          '.bar{height:4px;background:#444;border-radius:2px;overflow:hidden}',
+          '.fill{height:100%;width:0%}',
+          '.controls{display:flex;justify-content:space-evenly;align-items:center;margin-top:6px;opacity:.35;transition:opacity .15s}',
+          'body:hover .controls,.controls:focus-within{opacity:1}',
+          'button{background:none;border:0;color:#ddd;cursor:pointer;padding:4px;border-radius:50%;display:inline-flex}',
+          'button:hover{background:#333}',
+          'button.primary{width:44px;height:44px;color:#fff;justify-content:center;align-items:center}',
+          'button.primary:hover{background:none;opacity:.85}'
+        ].join('');
+        doc.head.appendChild(style);
+        doc.title = 'Maha';
+
+        var wrap = doc.createElement('div');
+        wrap.className = 'wrap';
+
+        var top = doc.createElement('div');
+        top.className = 'top';
+        var name = doc.createElement('div');
+        name.className = 'name';
+        var count = doc.createElement('div');
+        count.className = 'count';
+        var ret = button(doc, 'M14 3h7v7h-2V6.4l-9.3 9.3-1.4-1.4L17.6 5H14zM5 5h6v2H5v12h12v-6h2v8H3V5z',
+          'Return to app', 'exit', false);
+        top.append(name, count, ret);
+
+        var center = doc.createElement('div');
+        center.className = 'center';
+        var clock = doc.createElement('div');
+        clock.className = 'clock';
+        var phase = doc.createElement('div');
+        phase.className = 'phase';
+        center.append(clock, phase);
+
+        var bar = doc.createElement('div');
+        bar.className = 'bar';
+        var fill = doc.createElement('div');
+        fill.className = 'fill';
+        bar.appendChild(fill);
+
+        var controls = doc.createElement('div');
+        controls.className = 'controls';
+        var primary = button(doc, PLAY, 'Start (Space)', 'toggle', true);
+        controls.append(
+          button(doc, 'M6 6h2v12H6zM9.5 12L18 6v12z', 'Previous timer (Left)', 'prev', false),
+          button(doc, 'M12 5V2L7 7l5 5V8a4 4 0 1 1-4 4H6a6 6 0 1 0 6-7z', 'Reset (R)', 'reset', false),
+          primary,
+          button(doc, 'M4 5l8 7-8 7zM12 5l8 7-8 7z', 'Skip phase (S)', 'skip', false),
+          button(doc, 'M16 6h2v12h-2zM6 18V6l8.5 6z', 'Next timer (Right)', 'next', false)
+        );
+
+        wrap.append(top, center, bar, controls);
+        doc.body.appendChild(wrap);
+
+        wrap.addEventListener('click', function (e) {
+          var b = e.target.closest('button');
+          if (b && b.dataset.cmd) commands.push(b.dataset.cmd);
+        });
+        var keys = {
+          ' ': 'toggle', s: 'skip', S: 'skip', r: 'reset', R: 'reset',
+          ArrowLeft: 'prev', ArrowRight: 'next'
+        };
+        doc.addEventListener('keydown', function (e) {
+          var cmd = keys[e.key];
+          if (!cmd) return;
+          e.preventDefault();
+          commands.push(cmd);
+        });
+
+        refs = {
+          name: name, count: count, clock: clock, phase: phase,
+          fill: fill, primary: primary
+        };
+        lastRunning = null;
+      }
+
+      return {
+        supported: function () {
+          return 'documentPictureInPicture' in window;
+        },
+        open: function () {
+          if (!('documentPictureInPicture' in window)) return false;
+          if (pending || (win && !win.closed)) return true;
+          pending = true;
+          documentPictureInPicture
+            .requestWindow({ width: 320, height: 190 })
+            .then(function (w) {
+              pending = false;
+              win = w;
+              build(w.document);
+              w.addEventListener('pagehide', function () {
+                win = null;
+                refs = null;
+                commands = [];
+              });
+            })
+            .catch(function () {
+              pending = false;
+              win = null;
+            });
+          return true;
+        },
+        isOpen: function () {
+          return pending || !!(win && !win.closed);
+        },
+        update: function (json) {
+          if (!refs) return;
+          var s = JSON.parse(json);
+          refs.name.textContent = s.name;
+          refs.count.textContent = s.count > 1 ? s.index + '/' + s.count : '';
+          refs.clock.textContent = s.clock;
+          refs.clock.style.color = s.color;
+          refs.phase.textContent = s.phase;
+          refs.fill.style.width = Math.round(s.progress * 100) + '%';
+          refs.fill.style.background = s.color;
+          if (s.running !== lastRunning) {
+            lastRunning = s.running;
+            refs.primary.innerHTML = icon(s.running ? PAUSE : PLAY, 22);
+            refs.primary.title = s.running ? 'Pause (Space)' : 'Start (Space)';
+          }
+          refs.primary.style.background = s.color;
+        },
+        close: function () {
+          if (win && !win.closed) win.close();
+          win = null;
+          refs = null;
+          commands = [];
+        },
+        takeCommand: function () {
+          return commands.length ? commands.shift() : '';
+        }
+      };
+    })();
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

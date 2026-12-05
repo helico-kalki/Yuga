@@ -10,6 +10,17 @@ import {
   Mail,
 } from 'lucide-react';
 
+/** Pages that should keep the dock visible while they are the active tab. */
+const WORKSPACE_PATHS = new Set([
+  '/',
+  '/files',
+  '/yuga',
+  '/yuga/calendar',
+  '/yuga/tasks',
+  '/yuga/databases',
+  '/yuga/mail',
+]);
+
 const ITEMS = [
   { id: 'dashboard', label: 'Dashboard', path: '/yuga', icon: LayoutDashboard },
   { id: 'files', label: 'Dateien', path: '/', icon: FolderOpen },
@@ -28,8 +39,14 @@ export function Dock() {
   const location = useLocation();
   const onDesk = location.pathname === '/desk';
   const [open, setOpen] = useState(false);
+  const [deskPath, setDeskPath] = useState(
+    () => (typeof document !== 'undefined' && document.documentElement.dataset.deskPath) || '',
+  );
   const hoverRef = useRef(false);
   const hideTimer = useRef<number | null>(null);
+  const pinned = onDesk && WORKSPACE_PATHS.has(deskPath);
+  const pinnedRef = useRef(pinned);
+  pinnedRef.current = pinned;
 
   const reveal = () => {
     if (hideTimer.current !== null) {
@@ -40,12 +57,37 @@ export function Dock() {
   };
 
   const scheduleHide = (delay = 420) => {
-    if (hoverRef.current) return;
+    if (hoverRef.current || pinnedRef.current) return;
     if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
     hideTimer.current = window.setTimeout(() => {
       if (!hoverRef.current) setOpen(false);
     }, delay);
   };
+
+  useEffect(() => {
+    const onActive = (event: Event) => {
+      const detail = (event as CustomEvent<{ path?: string }>).detail;
+      if (typeof detail?.path === 'string') setDeskPath(detail.path);
+    };
+    window.addEventListener('yuga:desk-active', onActive);
+    const initial = document.documentElement.dataset.deskPath;
+    if (initial) setDeskPath(initial);
+    return () => window.removeEventListener('yuga:desk-active', onActive);
+  }, []);
+
+  /* Workspace pages keep the dock open; document tabs fall back to auto-hide. */
+  useEffect(() => {
+    if (hideTimer.current !== null) {
+      window.clearTimeout(hideTimer.current);
+      hideTimer.current = null;
+    }
+    if (pinned) {
+      setOpen(true);
+      return;
+    }
+    scheduleHide(650);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pinned, deskPath]);
 
   useEffect(() => {
     const onPointerMove = (event: PointerEvent) => {

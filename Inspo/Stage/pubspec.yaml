@@ -1,0 +1,30 @@
+name: stage
+description: "Stage — a quiet editor for slides that look designed."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  google_fonts: ^8.2.1
+  pdf: ^3.13.1
+  printing: ^5.15.1
+  shared_preferences: ^2.5.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Geist UI
+      fonts:
+        - asset: assets/fonts/Geist.ttf
+    - family: Geist Mono UI
+      fonts:
+        - asset: assets/fonts/GeistMono.ttf

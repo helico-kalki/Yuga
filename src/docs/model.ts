@@ -1,6 +1,6 @@
 import type { JSONContent } from '@tiptap/react';
 import { createFile, type WorkspaceFile } from '../lib/storage';
-import type { Doc, DocMode, NoteElement } from './types';
+import { DEFAULT_PAGE_SETUP, type Doc, type DocMode, type NoteElement } from './types';
 
 export const DOC_FONT = 'Inter';
 
@@ -23,7 +23,17 @@ export function createDoc(mode: DocMode): Doc {
     defaultFont: DOC_FONT,
     defaultFontSize: 17,
   };
+  if (mode === 'page') {
+    base.pages = [base.page];
+    base.pageSetup = { ...DEFAULT_PAGE_SETUP };
+  }
   return base;
+}
+
+/** Sheets of a text document; old docs without `pages` get their one page. */
+export function docPages(doc: Doc): JSONContent[] {
+  if (doc.pages && doc.pages.length) return doc.pages;
+  return [doc.page];
 }
 
 export async function createDocFile(
@@ -51,7 +61,11 @@ export function textOfNode(node: JSONContent): string {
 
 export function docExcerpt(doc: Doc, limit = 180): string {
   if (doc.mode === 'page') {
-    const text = textOfNode(doc.page).replace(/\n+/g, ' ').trim();
+    const text = docPages(doc)
+      .map((page) => textOfNode(page))
+      .join('\n')
+      .replace(/\n+/g, ' ')
+      .trim();
     return text.slice(0, limit);
   }
   return doc.elements
@@ -64,7 +78,7 @@ export function docExcerpt(doc: Doc, limit = 180): string {
 }
 
 export function pageWords(doc: Doc): number {
-  const text = textOfNode(doc.page).trim();
+  const text = docPages(doc).map((page) => textOfNode(page)).join(' ').trim();
   if (!text) return 0;
   return text.split(/\s+/).length;
 }

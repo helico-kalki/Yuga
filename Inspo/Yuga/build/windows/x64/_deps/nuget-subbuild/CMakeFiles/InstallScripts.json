@@ -1,0 +1,7 @@
+{
+	"InstallScripts" : 
+	[
+		"F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

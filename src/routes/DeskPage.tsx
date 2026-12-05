@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ExternalLink,
@@ -118,7 +118,6 @@ export function DeskPage() {
   const [drag, setDrag] = useState<{ windowId: string; tabId: string } | null>(null);
   const [snapHover, setSnapHover] = useState<SnapZone | null>(null);
   const [dropWindowId, setDropWindowId] = useState<string | null>(null);
-  const [menuWindow, setMenuWindow] = useState<string | null>(null);
   const [move, setMove] = useState<{
     windowId: string;
     pointerId: number;
@@ -167,7 +166,6 @@ export function DeskPage() {
           : win,
       );
     });
-    setMenuWindow(null);
   }, []);
 
   const applyLayout = useCallback((layout: DeskLayout) => {
@@ -260,38 +258,20 @@ export function DeskPage() {
     return () => window.removeEventListener('yuga:files-changed', onChange);
   }, []);
 
+  /* Tell the shell which page the topmost window shows, so the dock can stay
+     visible on the workspace pages (Files, Dashboard, Kalender, …). */
   useEffect(() => {
-    if (!menuWindow) return;
-    const close = () => setMenuWindow(null);
-    window.addEventListener('pointerdown', close);
-    return () => window.removeEventListener('pointerdown', close);
-  }, [menuWindow]);
-
-  const fileOptions = useMemo(
-    () =>
-      files.slice(0, 12).map((file) => {
-        const base =
-          file.app === 'text'
-            ? `/text/${file.id}`
-            : file.app === 'canvas'
-              ? `/canvas/${file.id}`
-              : file.app === 'stage'
-              ? `/stage/${file.id}`
-              : file.app === 'math'
-                ? `/math/${file.id}`
-                : file.app === 'pics'
-                  ? `/pics/${file.id}`
-                  : file.app === 'vector'
-                    ? `/vector/${file.id}`
-                    : '/';
-        return {
-          label: `${appById(file.app)?.name ?? file.app} · ${file.name}`,
-          path: base,
-          title: file.name,
-        };
-      }),
-    [files],
-  );
+    const top = windows.reduce<DeskWindow | null>(
+      (best, win) => (!best || win.z > best.z ? win : best),
+      null,
+    );
+    const tab = top ? (top.tabs.find((item) => item.id === top.active) ?? top.tabs[0]) : null;
+    const path = (tab?.displayPath ?? tab?.path ?? '/').split('?')[0];
+    document.documentElement.dataset.deskPath = path;
+    window.dispatchEvent(
+      new CustomEvent('yuga:desk-active', { detail: { path } }),
+    );
+  }, [windows]);
 
   const labelFor = (path: string, stored?: string) => {
     if (stored) return stored;
@@ -447,7 +427,6 @@ export function DeskPage() {
       ),
     );
     focusWindow(windowId);
-    setMenuWindow(null);
   };
 
   const closeTab = (windowId: string, tabId: string) => {
@@ -471,7 +450,6 @@ export function DeskPage() {
     zRef.current += 1;
     const next = makeWindow(path, rect, zRef.current);
     setWindows((current) => [...current, next]);
-    setMenuWindow(null);
   };
 
   const placeTab = (zone: SnapZone) => {
@@ -617,7 +595,6 @@ export function DeskPage() {
                         event.dataTransfer.setData('text/plain', tab.id);
                         setDrag({ windowId: win.id, tabId: tab.id });
                         setDropWindowId(null);
-                        setMenuWindow(null);
                       }}
                       onDragEnd={() => {
                         setDrag(null);
@@ -654,12 +631,11 @@ export function DeskPage() {
                   ))}
                   <button
                     className="desk-tab-add"
-                    title="Tab öffnen"
+                    title="Neuer Tab · Dateien"
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={(event) => {
                       event.stopPropagation();
-                      setMenuWindow((current) => (current === win.id ? null : win.id));
-                      focusWindow(win.id);
+                      addTab(win.id, '/', 'Dateien');
                     }}
                   >
                     <Plus />
@@ -684,33 +660,6 @@ export function DeskPage() {
                   </button>
                 </div>
 
-                {menuWindow === win.id && (
-                  <div
-                    className="desk-tab-menu"
-                    onPointerDown={(event) => event.stopPropagation()}
-                  >
-                    <div className="desk-tab-menu-head mono">Tab öffnen</div>
-                    {CORE.map((item) => (
-                      <button
-                        key={item.path}
-                        className="menu-item"
-                        onClick={() => addTab(win.id, item.path, item.label)}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                    {fileOptions.length > 0 && <div className="menu-sep" />}
-                    {fileOptions.map((item) => (
-                      <button
-                        key={item.path + item.label}
-                        className="menu-item"
-                        onClick={() => addTab(win.id, item.path, item.title)}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
               </header>
 
               {drag && (

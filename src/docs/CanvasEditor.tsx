@@ -26,6 +26,7 @@ import { paletteById } from '../lib/palettes';
 import { clamp, uid } from '../lib/utils';
 import { Inspector } from './Inspector';
 import { useDocStore, type Tool } from './store';
+import { isTextual } from './types';
 import type {
   CodeElement,
   DocElement,
@@ -281,7 +282,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       }
       if (key === 'enter' && state.selected.length === 1) {
         const el = doc.elements.find((x) => x.id === state.selected[0]);
-        if (el?.type === 'note') {
+        if (el && isTextual(el)) {
           e.preventDefault();
           state.pushHistory();
           setEditingId(el.id);
@@ -763,12 +764,16 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   };
 
   const onDoubleClick = (e: React.MouseEvent) => {
-    const targetId = (e.target as HTMLElement)
+    // Pointer capture retargets the native dblclick to the stage, so hit-test
+    // by pointer position instead of trusting the event target.
+    const pointHit =
+      (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null) ?? null;
+    const targetId = (pointHit ?? (e.target as HTMLElement))
       .closest('[data-el-id]')
       ?.getAttribute('data-el-id');
     if (!targetId) return;
     const el = useDocStore.getState().doc!.elements.find((x) => x.id === targetId);
-    if (el?.type === 'note') {
+    if (el && isTextual(el) && editingId !== el.id) {
       useDocStore.getState().pushHistory();
       useDocStore.getState().select([el.id]);
       setEditingId(el.id);
@@ -798,6 +803,20 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       text,
       h: Math.max(el.h, scrollHeight + (el as NoteElement).padding * 2),
     });
+    setEditingId((current) => (current === id ? null : current));
+  };
+
+  const commitText = (id: string, text: string) => {
+    const el = useDocStore.getState().doc?.elements.find((x) => x.id === id);
+    if (!el) return;
+    if (el.type === 'code') {
+      if (el.code !== text) useDocStore.getState().updateElement(id, { code: text });
+    }
+    setEditingId((current) => (current === id ? null : current));
+  };
+
+  const commitTable = (id: string, rows: string[][]) => {
+    useDocStore.getState().updateElement(id, { rows });
     setEditingId((current) => (current === id ? null : current));
   };
 
@@ -1021,60 +1040,23 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
             }
             if (el.type === 'table') {
               return (
-                <div
+                <TableView
                   key={el.id}
-                  className="el table-el"
-                  data-el-id={el.id}
-                  style={{
-                    left: el.x,
-                    top: el.y,
-                    width: el.w,
-                    height: el.h,
-                    color: el.color,
-                    fontSize: el.fontSize,
-                    background: el.fill === 'transparent' ? p.background : el.fill,
-                  }}
-                >
-                  <table>
-                    <tbody>
-                      {el.rows.map((row, ri) => (
-                        <tr key={ri}>
-                          {row.map((cell, ci) =>
-                            el.header && ri === 0 ? (
-                              <th key={ci} style={{ borderColor: `${el.stroke}55` }}>
-                                {cell}
-                              </th>
-                            ) : (
-                              <td key={ci} style={{ borderColor: `${el.stroke}55` }}>
-                                {cell}
-                              </td>
-                            ),
-                          )}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                  el={el}
+                  editing={editingId === el.id}
+                  background={p.background}
+                  onCommit={(rows) => commitTable(el.id, rows)}
+                />
               );
             }
             if (el.type === 'code') {
               return (
-                <div
+                <CodeView
                   key={el.id}
-                  className="el code-el"
-                  data-el-id={el.id}
-                  style={{
-                    left: el.x,
-                    top: el.y,
-                    width: el.w,
-                    height: el.h,
-                    background: el.fill,
-                    color: el.color,
-                    fontSize: el.fontSize,
-                  }}
-                >
-                  {el.code}
-                </div>
+                  el={el}
+                  editing={editingId === el.id}
+                  onCommit={(code) => commitText(el.id, code)}
+                />
               );
             }
             return null;
@@ -1540,6 +1522,144 @@ function NoteView({
       }}
     >
       {editing ? null : el.text}
+    </div>
+  );
+}
+
+function TableView({
+  el,
+  editing,
+  background,
+  onCommit,
+}: {
+  el: TableElement;
+  editing: boolean;
+  background: string;
+  onCommit: (rows: string[][]) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!ref.current || !editing) return;
+    const first = ref.current.querySelector<HTMLElement>('[contenteditable="true"]');
+    first?.focus();
+  }, [editing]);
+
+  const commit = (node: HTMLDivElement) => {
+    const rows = [...node.querySelectorAll('tr')].map((tr) =>
+      [...tr.children].map((cell) => (cell as HTMLElement).innerText),
+    );
+    onCommit(rows);
+  };
+
+  return (
+    <div
+      ref={ref}
+      className={`el table-el ${editing ? 'editing' : ''}`}
+      data-el-id={el.id}
+      style={{
+        left: el.x,
+        top: el.y,
+        width: el.w,
+        height: el.h,
+        color: el.color,
+        fontSize: el.fontSize,
+        background: el.fill === 'transparent' ? background : el.fill,
+        zIndex: editing ? 30 : undefined,
+      }}
+      onBlur={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+        commit(event.currentTarget);
+      }}
+    >
+      <table>
+        <tbody>
+          {el.rows.map((row, ri) => (
+            <tr key={ri}>
+              {row.map((cell, ci) => {
+                const Cell = el.header && ri === 0 ? 'th' : 'td';
+                return (
+                  <Cell
+                    key={ci}
+                    style={{ borderColor: `${el.stroke}55` }}
+                    contentEditable={editing}
+                    suppressContentEditableWarning
+                    spellCheck={false}
+                    onKeyDown={(event: React.KeyboardEvent<HTMLElement>) => {
+                      if (event.key === 'Escape') {
+                        event.preventDefault();
+                        event.currentTarget.blur();
+                      }
+                    }}
+                  >
+                    {cell}
+                  </Cell>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function CodeView({
+  el,
+  editing,
+  onCommit,
+}: {
+  el: CodeElement;
+  editing: boolean;
+  onCommit: (code: string) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || !editing) return;
+    node.textContent = el.code;
+    node.focus();
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    range.collapse(false);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing]);
+
+  return (
+    <div
+      ref={ref}
+      className={`el code-el ${editing ? 'editing' : ''}`}
+      data-el-id={el.id}
+      contentEditable={editing}
+      suppressContentEditableWarning
+      spellCheck={false}
+      onBlur={(event) => onCommit(event.currentTarget.innerText)}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+      }}
+      style={{
+        left: el.x,
+        top: el.y,
+        width: el.w,
+        height: el.h,
+        background: el.fill,
+        color: el.color,
+        fontSize: el.fontSize,
+        zIndex: editing ? 30 : undefined,
+      }}
+    >
+      {editing ? null : el.code}
     </div>
   );
 }

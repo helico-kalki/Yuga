@@ -22,6 +22,14 @@ import {
 import { FONTS, FONT_SIZES } from '../lib/fonts';
 import { PALETTES, SWATCHES, paletteById } from '../lib/palettes';
 import { useDocStore } from './store';
+import { docPages } from './model';
+import {
+  DEFAULT_PAGE_SETUP,
+  PAGE_GEOMETRY,
+  PAGE_MARGINS,
+  type PageFormat,
+  type PageMargin,
+} from './types';
 import type {
   CodeElement,
   DocElement,
@@ -167,8 +175,17 @@ function SizeFields({
 }
 
 export function Inspector() {
-  const { doc, selected, select, updateElement, style, setStyle, setPalette, inspectorOpen } =
-    useDocStore();
+  const {
+    doc,
+    selected,
+    select,
+    updateElement,
+    style,
+    setStyle,
+    setPalette,
+    setPageSetup,
+    inspectorOpen,
+  } = useDocStore();
   if (!doc || !inspectorOpen) return null;
   const els = doc.elements.filter((e) => selected.includes(e.id));
   const el = els.length === 1 ? els[0] : null;
@@ -270,6 +287,84 @@ export function Inspector() {
             </div>
             <div className="palette-name">{p.name} · {p.dark ? 'dunkel' : 'hell'}</div>
           </div>
+
+          {doc.mode === 'page' && (
+            <div className="insp-sec">
+              <div className="insp-sec-title">
+                <span>Seite</span>
+                <span>{docPages(doc).length}</span>
+              </div>
+              <div className="insp-field">
+                <span>Format</span>
+                <select
+                  className="field"
+                  value={(doc.pageSetup ?? DEFAULT_PAGE_SETUP).format}
+                  onChange={(e) =>
+                    setPageSetup({
+                      ...(doc.pageSetup ?? DEFAULT_PAGE_SETUP),
+                      format: e.target.value as PageFormat,
+                    })
+                  }
+                >
+                  {(Object.keys(PAGE_GEOMETRY) as PageFormat[]).map((format) => (
+                    <option key={format} value={format}>
+                      {PAGE_GEOMETRY[format].label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="insp-field">
+                <span>Ausrichtung</span>
+                <div className="mini-seg" style={{ width: 126 }}>
+                  <button
+                    className={(doc.pageSetup ?? DEFAULT_PAGE_SETUP).orientation === 'portrait' ? 'on' : ''}
+                    onClick={() =>
+                      setPageSetup({
+                        ...(doc.pageSetup ?? DEFAULT_PAGE_SETUP),
+                        orientation: 'portrait',
+                      })
+                    }
+                  >
+                    hoch
+                  </button>
+                  <button
+                    className={(doc.pageSetup ?? DEFAULT_PAGE_SETUP).orientation === 'landscape' ? 'on' : ''}
+                    onClick={() =>
+                      setPageSetup({
+                        ...(doc.pageSetup ?? DEFAULT_PAGE_SETUP),
+                        orientation: 'landscape',
+                      })
+                    }
+                  >
+                    quer
+                  </button>
+                </div>
+              </div>
+              <div className="insp-field">
+                <span>Ränder</span>
+                <select
+                  className="field"
+                  value={(doc.pageSetup ?? DEFAULT_PAGE_SETUP).margin}
+                  onChange={(e) =>
+                    setPageSetup({
+                      ...(doc.pageSetup ?? DEFAULT_PAGE_SETUP),
+                      margin: e.target.value as PageMargin,
+                    })
+                  }
+                >
+                  {(Object.keys(PAGE_MARGINS) as PageMargin[]).map((margin) => (
+                    <option key={margin} value={margin}>
+                      {PAGE_MARGINS[margin].label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <p className="insp-empty" style={{ padding: 0 }}>
+                Neue Seiten legst du in der Seitenleiste links an; ⌘/Strg+Enter
+                hängt eine Seite an.
+              </p>
+            </div>
+          )}
 
           <div className="insp-sec">
             <div className="insp-sec-title">Standard für neue Elemente</div>
@@ -468,13 +563,9 @@ function ElementControls({
       <>
         <div className="insp-sec">
           <div className="insp-sec-title">Text</div>
-          <textarea
-            className="field"
-            rows={4}
-            value={note.text}
-            onChange={(e) => patchEl({ text: e.target.value } as Partial<DocElement>)}
-            style={{ fontSize: 11.5, lineHeight: 1.5 }}
-          />
+          <div className="insp-empty" style={{ padding: '0 0 4px' }}>
+            Text direkt im Element bearbeiten: Doppelklick oder Enter.
+          </div>
           <div className="row" style={{ marginTop: 6 }}>
             <select
               className="field"
@@ -891,7 +982,7 @@ function ElementControls({
 
   const code = el as CodeElement;
   return (
-    <div className="insp-sec">
+        <div className="insp-sec">
       <div className="insp-sec-title">Code</div>
       <input
         className="field"
@@ -899,13 +990,9 @@ function ElementControls({
         placeholder="Sprache"
         onChange={(e) => patchEl({ language: e.target.value } as Partial<DocElement>)}
       />
-      <textarea
-        className="field"
-        rows={6}
-        value={code.code}
-        onChange={(e) => patchEl({ code: e.target.value } as Partial<DocElement>)}
-        style={{ marginTop: 6, fontFamily: 'var(--mono)', fontSize: 10.5 }}
-      />
+      <div className="insp-empty" style={{ padding: '8px 0 0' }}>
+        Code direkt im Element bearbeiten: Doppelklick oder Enter.
+      </div>
       <ColorField
         label="Fläche"
         value={code.fill}

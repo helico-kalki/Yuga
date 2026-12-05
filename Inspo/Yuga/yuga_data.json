@@ -1,0 +1,67 @@
+{
+  "contacts": [],
+  "appointments": [
+    {
+      "id": "ec5818d1-18a9-4dd5-89ad-2fb3a365ff4f",
+      "createdAt": "2026-07-14T21:26:28.386515",
+      "modifiedAt": "2026-07-14T21:26:28.386515",
+      "title": "efgwfg",
+      "startTime": "2026-07-14T21:00:00.000",
+      "endTime": "2026-07-14T22:00:00.000",
+      "isAllDay": false,
+      "colorValue": 4278228223,
+      "notificationsEnabled": false,
+      "calendarId": "9ab9a3e8-bdd3-42e5-9c6d-42ffc55189b6",
+      "recurrence": null,
+      "location": null,
+      "timeZone": "Mitteleuropäische Sommerzeit",
+      "symbol": null,
+      "isPinned": false,
+      "connections": [],
+      "deletedAt": null
+    }
+  ],
+  "tasks": [],
+  "notes": [],
+  "dictionaries": [
+    {
+      "id": "08a38ee0-c019-4a38-b90c-c0ce3dfad9f8",
+      "createdAt": "2026-07-14T21:26:09.538500",
+      "modifiedAt": "2026-07-14T21:26:09.538500",
+      "name": "Default",
+      "parentDictionaryId": null,
+      "deletedAt": null
+    }
+  ],
+  "dictionaryEntries": [],
+  "calendars": [
+    {
+      "id": "9ab9a3e8-bdd3-42e5-9c6d-42ffc55189b6",
+      "createdAt": "2026-07-14T21:26:09.538500",
+      "modifiedAt": "2026-07-14T21:26:09.538500",
+      "name": "Default",
+      "colorValue": 4278228223,
+      "timeZone": "UTC",
+      "deletedAt": null
+    }
+  ],
+  "noteFolders": [],
+  "taskFolders": [],
+  "timeElementFolders": [],
+  "timers": [],
+  "stopwatches": [],
+  "worldClocks": [],
+  "alarmClocks": [],
+  "settings": {
+    "fontScale": 1.0,
+    "themeMode": "dark",
+    "defaultCalendarId": null,
+    "defaultDictionaryId": null,
+    "defaultApptDuration": 60,
+    "defaultTimeZone": "Mitteleuropäische Sommerzeit",
+    "defaultFieldDefs": "Name, Phone, Email, Address",
+    "dateFormat": "EEE, MMM d",
+    "showTooltips": true,
+    "shortcuts": "{}"
+  }
+}

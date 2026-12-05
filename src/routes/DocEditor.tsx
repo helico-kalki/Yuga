@@ -17,7 +17,7 @@ import {
   printHtml,
   svgToPng,
 } from '../docs/export';
-import { docExcerpt, pageToMarkdown } from '../docs/model';
+import { docExcerpt, docPages, pageToMarkdown } from '../docs/model';
 import { useDocStore } from '../docs/store';
 import type { Doc, DocMode } from '../docs/types';
 import { getFile, putFile, type WorkspaceFile } from '../lib/storage';
@@ -40,7 +40,7 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
   const undo = useDocStore((s) => s.undo);
   const redo = useDocStore((s) => s.redo);
   const setTitle = useDocStore((s) => s.setTitle);
-  const setPage = useDocStore((s) => s.setPage);
+  const setPages = useDocStore((s) => s.setPages);
   const inspectorOpen = useDocStore((s) => s.inspectorOpen);
   const toggleInspector = useDocStore((s) => s.toggleInspector);
 
@@ -206,11 +206,12 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
 
       {doc.mode === 'page' ? (
         <PageWorkspace
-          page={doc.page}
+          pages={docPages(doc)}
+          pageSetup={doc.pageSetup}
           paletteId={doc.palette}
           docTitle={title}
           defaultFont={doc.defaultFont}
-          onPageChange={setPage}
+          onPagesChange={setPages}
           savedLabel={saveState === 'saving' ? 'Speichert …' : 'Lokal gespeichert'}
         />
       ) : (
@@ -231,7 +232,9 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
               } else if (fmt === 'md' && d.mode === 'page') {
                 download(
                   base + '.md',
-                  `# ${state.title}\n\n${pageToMarkdown(d.page)}`,
+                  `# ${state.title}\n\n${docPages(d)
+                    .map((page) => pageToMarkdown(page))
+                    .join('\n\n---\n\n')}`,
                   'text/markdown',
                 );
               } else if (fmt === 'json') {

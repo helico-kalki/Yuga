@@ -1,0 +1,2209 @@
+
+---
+events:
+  -
+    kind: "message-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineSystem.cmake:212 (message)"
+      - "CMakeLists.txt:3 (project)"
+    message: |
+      The system is: Windows - 10.0.26300 - AMD64
+  -
+    kind: "find-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCompilerId.cmake:468 (find_file)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCompilerId.cmake:506 (CMAKE_DETERMINE_COMPILER_ID_WRITE)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCompilerId.cmake:8 (CMAKE_DETERMINE_COMPILER_ID_BUILD)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCompilerId.cmake:64 (__determine_compiler_id_test)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCXXCompiler.cmake:125 (CMAKE_DETERMINE_COMPILER_ID)"
+      - "CMakeLists.txt:3 (project)"
+    mode: "file"
+    variable: "src_in"
+    description: "Path to a file."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: true
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "CMakeCXXCompilerId.cpp.in"
+    candidate_directories:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/"
+    found: "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeCXXCompilerId.cpp.in"
+    search_context:
+      ENV{PATH}:
+        - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
+        - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
+        - "C:\\WINDOWS\\system32"
+        - "C:\\WINDOWS"
+        - "C:\\WINDOWS\\System32\\Wbem"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
+        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
+        - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
+        - "C:\\Program Files\\dotnet\\"
+        - "C:\\Program Files\\Tailscale\\"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\Git\\cmd"
+        - "C:\\Program Files\\nodejs\\"
+        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\ProgramData\\chocolatey\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Microsoft VS Code\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\GitHubDesktop\\bin"
+        - "C:\\flutter\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
+        - "C:\\Users\\schle\\AppData\\Roaming\\npm"
+        - "C:\\Program Files\\Java\\jdk-26.0.2\\bin\\keytool.exe"
+  -
+    kind: "message-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCompilerId.cmake:17 (message)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCompilerId.cmake:64 (__determine_compiler_id_test)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCXXCompiler.cmake:125 (CMAKE_DETERMINE_COMPILER_ID)"
+      - "CMakeLists.txt:3 (project)"
+    message: |
+      Compiling the CXX compiler identification source file "CMakeCXXCompilerId.cpp" succeeded.
+      Compiler:  
+      Build flags: 
+      Id flags:  
+      
+      The output was:
+      0
+      MSBuild-Version 18.13.1-1.26561.2+ed0dd0e9b f├╝r .NET Framework
+      Der Buildvorgang wurde am 28.11.2026 22:12:17 gestartet.
+      
+      Projekt "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\4.3.1-msvc1\\CompilerIdCXX\\CompilerIdCXX.vcxproj" auf Knoten "1" (Standardziele).
+      PrepareForBuild:
+        Das Verzeichnis "Debug\\" wird erstellt.
+        Die strukturierte Ausgabe ist aktiviert. Die Formatierung der Compilerdiagnose spiegelt die Fehlerhierarchie wider. Weitere Informationen finden Sie unter https://aka.ms/cpp/structured-output.
+        Das Verzeichnis "Debug\\CompilerIdCXX.tlog\\" wird erstellt.
+      InitializeBuildStatus:
+        "Debug\\CompilerIdCXX.tlog\\unsuccessfulbuild" wird erstellt, da "AlwaysCreate" angegeben wurde.
+        Aktualisieren des Timestamps von "Debug\\CompilerIdCXX.tlog\\unsuccessfulbuild".
+      ClCompile:
+        C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\HostX64\\x64\\CL.exe /c /nologo /W0 /WX- /diagnostics:column /Od /D _MBCS /Gm- /EHsc /RTC1 /MDd /GS /fp:precise /Zc:wchar_t /Zc:forScope /Zc:inline /Fo"Debug\\\\" /Fd"Debug\\vc145.pdb" /external:W0 /Gd /TP /FC /errorReport:queue CMakeCXXCompilerId.cpp
+        CMakeCXXCompilerId.cpp
+      Link:
+        C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\HostX64\\x64\\link.exe /ERRORREPORT:QUEUE /OUT:".\\CompilerIdCXX.exe" /INCREMENTAL:NO /NOLOGO kernel32.lib user32.lib gdi32.lib winspool.lib comdlg32.lib advapi32.lib shell32.lib ole32.lib oleaut32.lib uuid.lib odbc32.lib odbccp32.lib /MANIFEST /MANIFESTUAC:"level='asInvoker' uiAccess='false'" /manifest:embed /PDB:".\\CompilerIdCXX.pdb" /SUBSYSTEM:CONSOLE /TLBID:1 /DYNAMICBASE /NXCOMPAT /IMPLIB:".\\CompilerIdCXX.lib" /MACHINE:X64 Debug\\CMakeCXXCompilerId.obj
+        CompilerIdCXX.vcxproj -> F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\4.3.1-msvc1\\CompilerIdCXX\\CompilerIdCXX.exe
+      PostBuildEvent:
+        for %%i in (cl.exe) do @echo CMAKE_CXX_COMPILER=%%~$PATH:i
+        :VCEnd
+        CMAKE_CXX_COMPILER=C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\Hostx64\\x64\\cl.exe
+      FinalizeBuildStatus:
+        Die Datei "Debug\\CompilerIdCXX.tlog\\unsuccessfulbuild" wird gel├Âscht.
+        Aktualisieren des Timestamps von "Debug\\CompilerIdCXX.tlog\\CompilerIdCXX.lastbuildstate".
+      Die Erstellung von Projekt "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\4.3.1-msvc1\\CompilerIdCXX\\CompilerIdCXX.vcxproj" ist abgeschlossen (Standardziele).
+      
+      Der Buildvorgang wurde erfolgreich ausgef├╝hrt.
+          0 Warnung(en)
+          0 Fehler
+      
+      Verstrichene Zeit 00:00:00.86
+      
+      
+      Compilation of the CXX compiler identification source "CMakeCXXCompilerId.cpp" produced "CompilerIdCXX.exe"
+      
+      Compilation of the CXX compiler identification source "CMakeCXXCompilerId.cpp" produced "CompilerIdCXX.vcxproj"
+      
+      The CXX compiler identification is MSVC, found in:
+        F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/4.3.1-msvc1/CompilerIdCXX/CompilerIdCXX.exe
+      
+  -
+    kind: "find-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeFindBinUtils.cmake:37 (find_program)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeFindBinUtils.cmake:65 (__resolve_tool_path)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeFindBinUtils.cmake:103 (__resolve_linker_path)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCXXCompiler.cmake:206 (include)"
+      - "CMakeLists.txt:3 (project)"
+    mode: "program"
+    variable: "_CMAKE_TOOL_WITH_PATH"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "link"
+    candidate_directories:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/"
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/"
+      - "C:/Windows/System32/"
+      - "C:/Windows/"
+      - "C:/Windows/System32/wbem/"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/"
+      - "C:/Windows/System32/OpenSSH/"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/"
+      - "C:/Program Files/dotnet/"
+      - "C:/Program Files/Tailscale/"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/"
+      - "C:/Program Files/Git/cmd/"
+      - "C:/Program Files/nodejs/"
+      - "C:/Program Files/GitHub CLI/"
+      - "C:/ProgramData/chocolatey/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/"
+      - "C:/Users/schle/AppData/Local/Python/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/"
+      - "C:/flutter/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/"
+      - "C:/Users/schle/AppData/Roaming/npm/"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/"
+    searched_directories:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/link.com"
+    found: "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/link.exe"
+    search_context:
+      ENV{PATH}:
+        - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
+        - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
+        - "C:\\WINDOWS\\system32"
+        - "C:\\WINDOWS"
+        - "C:\\WINDOWS\\System32\\Wbem"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
+        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
+        - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
+        - "C:\\Program Files\\dotnet\\"
+        - "C:\\Program Files\\Tailscale\\"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\Git\\cmd"
+        - "C:\\Program Files\\nodejs\\"
+        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\ProgramData\\chocolatey\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Microsoft VS Code\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\GitHubDesktop\\bin"
+        - "C:\\flutter\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
+        - "C:\\Users\\schle\\AppData\\Roaming\\npm"
+        - "C:\\Program Files\\Java\\jdk-26.0.2\\bin\\keytool.exe"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeFindBinUtils.cmake:37 (find_program)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeFindBinUtils.cmake:65 (__resolve_tool_path)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeFindBinUtils.cmake:104 (__resolve_linker_path)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCXXCompiler.cmake:206 (include)"
+      - "CMakeLists.txt:3 (project)"
+    mode: "program"
+    variable: "_CMAKE_TOOL_WITH_PATH"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "lld-link"
+    candidate_directories:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/"
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/"
+      - "C:/Windows/System32/"
+      - "C:/Windows/"
+      - "C:/Windows/System32/wbem/"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/"
+      - "C:/Windows/System32/OpenSSH/"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/"
+      - "C:/Program Files/dotnet/"
+      - "C:/Program Files/Tailscale/"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/"
+      - "C:/Program Files/Git/cmd/"
+      - "C:/Program Files/nodejs/"
+      - "C:/Program Files/GitHub CLI/"
+      - "C:/ProgramData/chocolatey/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/"
+      - "C:/Users/schle/AppData/Local/Python/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/"
+      - "C:/flutter/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/"
+      - "C:/Users/schle/AppData/Roaming/npm/"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/"
+    searched_directories:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/lld-link.com"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/lld-link.exe"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/lld-link"
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/lld-link.com"
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/lld-link.exe"
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/lld-link"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/lld-link.com"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/lld-link.exe"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/lld-link"
+      - "C:/Windows/System32/lld-link.com"
+      - "C:/Windows/System32/lld-link.exe"
+      - "C:/Windows/System32/lld-link"
+      - "C:/Windows/lld-link.com"
+      - "C:/Windows/lld-link.exe"
+      - "C:/Windows/lld-link"
+      - "C:/Windows/System32/wbem/lld-link.com"
+      - "C:/Windows/System32/wbem/lld-link.exe"
+      - "C:/Windows/System32/wbem/lld-link"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/lld-link.com"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/lld-link.exe"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/lld-link"
+      - "C:/Windows/System32/OpenSSH/lld-link.com"
+      - "C:/Windows/System32/OpenSSH/lld-link.exe"
+      - "C:/Windows/System32/OpenSSH/lld-link"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/lld-link.com"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/lld-link.exe"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/lld-link"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/lld-link.com"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/lld-link.exe"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/lld-link"
+      - "C:/Program Files/dotnet/lld-link.com"
+      - "C:/Program Files/dotnet/lld-link.exe"
+      - "C:/Program Files/dotnet/lld-link"
+      - "C:/Program Files/Tailscale/lld-link.com"
+      - "C:/Program Files/Tailscale/lld-link.exe"
+      - "C:/Program Files/Tailscale/lld-link"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/lld-link.com"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/lld-link.exe"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/lld-link"
+      - "C:/Program Files/Git/cmd/lld-link.com"
+      - "C:/Program Files/Git/cmd/lld-link.exe"
+      - "C:/Program Files/Git/cmd/lld-link"
+      - "C:/Program Files/nodejs/lld-link.com"
+      - "C:/Program Files/nodejs/lld-link.exe"
+      - "C:/Program Files/nodejs/lld-link"
+      - "C:/Program Files/GitHub CLI/lld-link.com"
+      - "C:/Program Files/GitHub CLI/lld-link.exe"
+      - "C:/Program Files/GitHub CLI/lld-link"
+      - "C:/ProgramData/chocolatey/bin/lld-link.com"
+      - "C:/ProgramData/chocolatey/bin/lld-link.exe"
+      - "C:/ProgramData/chocolatey/bin/lld-link"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/lld-link.com"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/lld-link"
+      - "C:/Users/schle/AppData/Local/Python/bin/lld-link.com"
+      - "C:/Users/schle/AppData/Local/Python/bin/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/Python/bin/lld-link"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/lld-link.com"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/lld-link"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/lld-link.com"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/lld-link"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/lld-link.com"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/lld-link"
+      - "C:/flutter/bin/lld-link.com"
+      - "C:/flutter/bin/lld-link.exe"
+      - "C:/flutter/bin/lld-link"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/lld-link.com"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/lld-link"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/lld-link.com"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/lld-link"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/lld-link.com"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/lld-link"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/lld-link.com"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/lld-link"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/lld-link.com"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/lld-link"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/lld-link.com"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/lld-link"
+      - "C:/Users/schle/AppData/Roaming/npm/lld-link.com"
+      - "C:/Users/schle/AppData/Roaming/npm/lld-link.exe"
+      - "C:/Users/schle/AppData/Roaming/npm/lld-link"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/lld-link.com"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/lld-link.exe"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/lld-link"
+    found: false
+    search_context:
+      ENV{PATH}:
+        - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
+        - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
+        - "C:\\WINDOWS\\system32"
+        - "C:\\WINDOWS"
+        - "C:\\WINDOWS\\System32\\Wbem"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
+        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
+        - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
+        - "C:\\Program Files\\dotnet\\"
+        - "C:\\Program Files\\Tailscale\\"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\Git\\cmd"
+        - "C:\\Program Files\\nodejs\\"
+        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\ProgramData\\chocolatey\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Microsoft VS Code\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\GitHubDesktop\\bin"
+        - "C:\\flutter\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
+        - "C:\\Users\\schle\\AppData\\Roaming\\npm"
+        - "C:\\Program Files\\Java\\jdk-26.0.2\\bin\\keytool.exe"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeFindBinUtils.cmake:243 (find_program)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCXXCompiler.cmake:206 (include)"
+      - "CMakeLists.txt:3 (project)"
+    mode: "program"
+    variable: "CMAKE_LINKER"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "link"
+    candidate_directories:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/"
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/"
+      - "C:/Windows/System32/"
+      - "C:/Windows/"
+      - "C:/Windows/System32/wbem/"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/"
+      - "C:/Windows/System32/OpenSSH/"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/"
+      - "C:/Program Files/dotnet/"
+      - "C:/Program Files/Tailscale/"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/"
+      - "C:/Program Files/Git/cmd/"
+      - "C:/Program Files/nodejs/"
+      - "C:/Program Files/GitHub CLI/"
+      - "C:/ProgramData/chocolatey/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/"
+      - "C:/Users/schle/AppData/Local/Python/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/"
+      - "C:/flutter/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/"
+      - "C:/Users/schle/AppData/Roaming/npm/"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/"
+    searched_directories:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/link.com"
+    found: "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/link.exe"
+    search_context:
+      ENV{PATH}:
+        - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
+        - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
+        - "C:\\WINDOWS\\system32"
+        - "C:\\WINDOWS"
+        - "C:\\WINDOWS\\System32\\Wbem"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
+        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
+        - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
+        - "C:\\Program Files\\dotnet\\"
+        - "C:\\Program Files\\Tailscale\\"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\Git\\cmd"
+        - "C:\\Program Files\\nodejs\\"
+        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\ProgramData\\chocolatey\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Microsoft VS Code\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\GitHubDesktop\\bin"
+        - "C:\\flutter\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
+        - "C:\\Users\\schle\\AppData\\Roaming\\npm"
+        - "C:\\Program Files\\Java\\jdk-26.0.2\\bin\\keytool.exe"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeFindBinUtils.cmake:243 (find_program)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCXXCompiler.cmake:206 (include)"
+      - "CMakeLists.txt:3 (project)"
+    mode: "program"
+    variable: "CMAKE_MT"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "mt"
+    candidate_directories:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/"
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/"
+      - "C:/Windows/System32/"
+      - "C:/Windows/"
+      - "C:/Windows/System32/wbem/"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/"
+      - "C:/Windows/System32/OpenSSH/"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/"
+      - "C:/Program Files/dotnet/"
+      - "C:/Program Files/Tailscale/"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/"
+      - "C:/Program Files/Git/cmd/"
+      - "C:/Program Files/nodejs/"
+      - "C:/Program Files/GitHub CLI/"
+      - "C:/ProgramData/chocolatey/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/"
+      - "C:/Users/schle/AppData/Local/Python/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/"
+      - "C:/flutter/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/"
+      - "C:/Users/schle/AppData/Roaming/npm/"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/"
+    searched_directories:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/mt.com"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/mt.exe"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/mt"
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/mt.com"
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/mt.exe"
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/mt"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/mt.com"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/mt.exe"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/mt"
+      - "C:/Windows/System32/mt.com"
+      - "C:/Windows/System32/mt.exe"
+      - "C:/Windows/System32/mt"
+      - "C:/Windows/mt.com"
+      - "C:/Windows/mt.exe"
+      - "C:/Windows/mt"
+      - "C:/Windows/System32/wbem/mt.com"
+      - "C:/Windows/System32/wbem/mt.exe"
+      - "C:/Windows/System32/wbem/mt"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/mt.com"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/mt.exe"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/mt"
+      - "C:/Windows/System32/OpenSSH/mt.com"
+      - "C:/Windows/System32/OpenSSH/mt.exe"
+      - "C:/Windows/System32/OpenSSH/mt"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/mt.com"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/mt.exe"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/mt"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/mt.com"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/mt.exe"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/mt"
+      - "C:/Program Files/dotnet/mt.com"
+      - "C:/Program Files/dotnet/mt.exe"
+      - "C:/Program Files/dotnet/mt"
+      - "C:/Program Files/Tailscale/mt.com"
+      - "C:/Program Files/Tailscale/mt.exe"
+      - "C:/Program Files/Tailscale/mt"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/mt.com"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/mt.exe"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/mt"
+      - "C:/Program Files/Git/cmd/mt.com"
+      - "C:/Program Files/Git/cmd/mt.exe"
+      - "C:/Program Files/Git/cmd/mt"
+      - "C:/Program Files/nodejs/mt.com"
+      - "C:/Program Files/nodejs/mt.exe"
+      - "C:/Program Files/nodejs/mt"
+      - "C:/Program Files/GitHub CLI/mt.com"
+      - "C:/Program Files/GitHub CLI/mt.exe"
+      - "C:/Program Files/GitHub CLI/mt"
+      - "C:/ProgramData/chocolatey/bin/mt.com"
+      - "C:/ProgramData/chocolatey/bin/mt.exe"
+      - "C:/ProgramData/chocolatey/bin/mt"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/mt.com"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/mt.exe"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/mt"
+      - "C:/Users/schle/AppData/Local/Python/bin/mt.com"
+      - "C:/Users/schle/AppData/Local/Python/bin/mt.exe"
+      - "C:/Users/schle/AppData/Local/Python/bin/mt"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/mt.com"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/mt.exe"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/mt"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/mt.com"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/mt.exe"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/mt"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/mt.com"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/mt.exe"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/mt"
+      - "C:/flutter/bin/mt.com"
+      - "C:/flutter/bin/mt.exe"
+      - "C:/flutter/bin/mt"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/mt.com"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/mt.exe"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/mt"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/mt.com"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/mt.exe"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/mt"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/mt.com"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/mt.exe"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/mt"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/mt.com"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/mt.exe"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/mt"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/mt.com"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/mt.exe"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/mt"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/mt.com"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/mt.exe"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/mt"
+      - "C:/Users/schle/AppData/Roaming/npm/mt.com"
+      - "C:/Users/schle/AppData/Roaming/npm/mt.exe"
+      - "C:/Users/schle/AppData/Roaming/npm/mt"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/mt.com"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/mt.exe"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/mt"
+    found: false
+    search_context:
+      ENV{PATH}:
+        - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
+        - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
+        - "C:\\WINDOWS\\system32"
+        - "C:\\WINDOWS"
+        - "C:\\WINDOWS\\System32\\Wbem"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
+        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
+        - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
+        - "C:\\Program Files\\dotnet\\"
+        - "C:\\Program Files\\Tailscale\\"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\Git\\cmd"
+        - "C:\\Program Files\\nodejs\\"
+        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\ProgramData\\chocolatey\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Microsoft VS Code\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\GitHubDesktop\\bin"
+        - "C:\\flutter\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
+        - "C:\\Users\\schle\\AppData\\Roaming\\npm"
+        - "C:\\Program Files\\Java\\jdk-26.0.2\\bin\\keytool.exe"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeFindBinUtils.cmake:243 (find_program)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCXXCompiler.cmake:206 (include)"
+      - "CMakeLists.txt:3 (project)"
+    mode: "program"
+    variable: "CMAKE_AR"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "lib"
+    candidate_directories:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/"
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/"
+      - "C:/Windows/System32/"
+      - "C:/Windows/"
+      - "C:/Windows/System32/wbem/"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/"
+      - "C:/Windows/System32/OpenSSH/"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/"
+      - "C:/Program Files/dotnet/"
+      - "C:/Program Files/Tailscale/"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/"
+      - "C:/Program Files/Git/cmd/"
+      - "C:/Program Files/nodejs/"
+      - "C:/Program Files/GitHub CLI/"
+      - "C:/ProgramData/chocolatey/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/"
+      - "C:/Users/schle/AppData/Local/Python/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/"
+      - "C:/flutter/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/"
+      - "C:/Users/schle/AppData/Roaming/npm/"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/"
+    searched_directories:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/lib.com"
+    found: "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/lib.exe"
+    search_context:
+      ENV{PATH}:
+        - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
+        - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
+        - "C:\\WINDOWS\\system32"
+        - "C:\\WINDOWS"
+        - "C:\\WINDOWS\\System32\\Wbem"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
+        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
+        - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
+        - "C:\\Program Files\\dotnet\\"
+        - "C:\\Program Files\\Tailscale\\"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\Git\\cmd"
+        - "C:\\Program Files\\nodejs\\"
+        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\ProgramData\\chocolatey\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Microsoft VS Code\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\GitHubDesktop\\bin"
+        - "C:\\flutter\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
+        - "C:\\Users\\schle\\AppData\\Roaming\\npm"
+        - "C:\\Program Files\\Java\\jdk-26.0.2\\bin\\keytool.exe"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineRCCompiler.cmake:40 (find_program)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/Platform/Windows-MSVC.cmake:596 (enable_language)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/Platform/Windows-MSVC.cmake:569 (__windows_compiler_msvc_enable_rc)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/Platform/Windows-MSVC-CXX.cmake:6 (__windows_compiler_msvc)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeCXXInformation.cmake:48 (include)"
+      - "CMakeLists.txt:3 (project)"
+    mode: "program"
+    variable: "CMAKE_RC_COMPILER"
+    description: "RC compiler"
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: true
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "rc"
+    candidate_directories:
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/"
+      - "C:/Windows/System32/"
+      - "C:/Windows/"
+      - "C:/Windows/System32/wbem/"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/"
+      - "C:/Windows/System32/OpenSSH/"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/"
+      - "C:/Program Files/dotnet/"
+      - "C:/Program Files/Tailscale/"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/"
+      - "C:/Program Files/Git/cmd/"
+      - "C:/Program Files/nodejs/"
+      - "C:/Program Files/GitHub CLI/"
+      - "C:/ProgramData/chocolatey/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/"
+      - "C:/Users/schle/AppData/Local/Python/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/"
+      - "C:/flutter/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/"
+      - "C:/Users/schle/AppData/Roaming/npm/"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/"
+      - "C:/Program Files/bin/"
+      - "C:/Program Files/sbin/"
+      - "C:/Program Files/"
+      - "C:/Program Files (x86)/bin/"
+      - "C:/Program Files (x86)/sbin/"
+      - "C:/Program Files (x86)/"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/sbin/"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/"
+      - "C:/Program Files/yuga/bin/"
+      - "C:/Program Files/yuga/sbin/"
+      - "C:/Program Files/yuga/"
+    searched_directories:
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/rc.com"
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/rc.exe"
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/rc"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/rc.com"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/rc.exe"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/rc"
+      - "C:/Windows/System32/rc.com"
+      - "C:/Windows/System32/rc.exe"
+      - "C:/Windows/System32/rc"
+      - "C:/Windows/rc.com"
+      - "C:/Windows/rc.exe"
+      - "C:/Windows/rc"
+      - "C:/Windows/System32/wbem/rc.com"
+      - "C:/Windows/System32/wbem/rc.exe"
+      - "C:/Windows/System32/wbem/rc"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/rc.com"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/rc.exe"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/rc"
+      - "C:/Windows/System32/OpenSSH/rc.com"
+      - "C:/Windows/System32/OpenSSH/rc.exe"
+      - "C:/Windows/System32/OpenSSH/rc"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/rc.com"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/rc.exe"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/rc"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/rc.com"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/rc.exe"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/rc"
+      - "C:/Program Files/dotnet/rc.com"
+      - "C:/Program Files/dotnet/rc.exe"
+      - "C:/Program Files/dotnet/rc"
+      - "C:/Program Files/Tailscale/rc.com"
+      - "C:/Program Files/Tailscale/rc.exe"
+      - "C:/Program Files/Tailscale/rc"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/rc.com"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/rc.exe"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/rc"
+      - "C:/Program Files/Git/cmd/rc.com"
+      - "C:/Program Files/Git/cmd/rc.exe"
+      - "C:/Program Files/Git/cmd/rc"
+      - "C:/Program Files/nodejs/rc.com"
+      - "C:/Program Files/nodejs/rc.exe"
+      - "C:/Program Files/nodejs/rc"
+      - "C:/Program Files/GitHub CLI/rc.com"
+      - "C:/Program Files/GitHub CLI/rc.exe"
+      - "C:/Program Files/GitHub CLI/rc"
+      - "C:/ProgramData/chocolatey/bin/rc.com"
+      - "C:/ProgramData/chocolatey/bin/rc.exe"
+      - "C:/ProgramData/chocolatey/bin/rc"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/rc.com"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/rc.exe"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/rc"
+      - "C:/Users/schle/AppData/Local/Python/bin/rc.com"
+      - "C:/Users/schle/AppData/Local/Python/bin/rc.exe"
+      - "C:/Users/schle/AppData/Local/Python/bin/rc"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/rc.com"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/rc.exe"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/rc"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/rc.com"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/rc.exe"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/rc"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/rc.com"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/rc.exe"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/rc"
+      - "C:/flutter/bin/rc.com"
+      - "C:/flutter/bin/rc.exe"
+      - "C:/flutter/bin/rc"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/rc.com"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/rc.exe"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/rc"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/rc.com"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/rc.exe"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/rc"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/rc.com"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/rc.exe"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/rc"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/rc.com"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/rc.exe"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/rc"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/rc.com"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/rc.exe"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/rc"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/rc.com"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/rc.exe"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/rc"
+      - "C:/Users/schle/AppData/Roaming/npm/rc.com"
+      - "C:/Users/schle/AppData/Roaming/npm/rc.exe"
+      - "C:/Users/schle/AppData/Roaming/npm/rc"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/rc.com"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/rc.exe"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/rc"
+      - "C:/Program Files/bin/rc.com"
+      - "C:/Program Files/bin/rc.exe"
+      - "C:/Program Files/bin/rc"
+      - "C:/Program Files/sbin/rc.com"
+      - "C:/Program Files/sbin/rc.exe"
+      - "C:/Program Files/sbin/rc"
+      - "C:/Program Files/rc.com"
+      - "C:/Program Files/rc.exe"
+      - "C:/Program Files/rc"
+      - "C:/Program Files (x86)/bin/rc.com"
+      - "C:/Program Files (x86)/bin/rc.exe"
+      - "C:/Program Files (x86)/bin/rc"
+      - "C:/Program Files (x86)/sbin/rc.com"
+      - "C:/Program Files (x86)/sbin/rc.exe"
+      - "C:/Program Files (x86)/sbin/rc"
+      - "C:/Program Files (x86)/rc.com"
+      - "C:/Program Files (x86)/rc.exe"
+      - "C:/Program Files (x86)/rc"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/rc.com"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/rc.exe"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/rc"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/sbin/rc.com"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/sbin/rc.exe"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/sbin/rc"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/rc.com"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/rc.exe"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/rc"
+      - "C:/Program Files/yuga/bin/rc.com"
+      - "C:/Program Files/yuga/bin/rc.exe"
+      - "C:/Program Files/yuga/bin/rc"
+      - "C:/Program Files/yuga/sbin/rc.com"
+      - "C:/Program Files/yuga/sbin/rc.exe"
+      - "C:/Program Files/yuga/sbin/rc"
+      - "C:/Program Files/yuga/rc.com"
+      - "C:/Program Files/yuga/rc.exe"
+      - "C:/Program Files/yuga/rc"
+    found: false
+    search_context:
+      ENV{PATH}:
+        - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
+        - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
+        - "C:\\WINDOWS\\system32"
+        - "C:\\WINDOWS"
+        - "C:\\WINDOWS\\System32\\Wbem"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
+        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
+        - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
+        - "C:\\Program Files\\dotnet\\"
+        - "C:\\Program Files\\Tailscale\\"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\Git\\cmd"
+        - "C:\\Program Files\\nodejs\\"
+        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\ProgramData\\chocolatey\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Microsoft VS Code\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\GitHubDesktop\\bin"
+        - "C:\\flutter\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
+        - "C:\\Users\\schle\\AppData\\Roaming\\npm"
+        - "C:\\Program Files\\Java\\jdk-26.0.2\\bin\\keytool.exe"
+      CMAKE_INSTALL_PREFIX: "C:/Program Files/yuga"
+      CMAKE_SYSTEM_PREFIX_PATH:
+        - "C:/Program Files"
+        - "C:/Program Files (x86)"
+        - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake"
+        - "C:/Program Files/yuga"
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCompilerABI.cmake:83 (try_compile)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeTestCXXCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:3 (project)"
+    checks:
+      - "Detecting CXX compiler ABI info"
+    directories:
+      source: "F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-otm5rx"
+      binary: "F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-otm5rx"
+    cmakeVariables:
+      CMAKE_CXX_FLAGS: "/DWIN32 /D_WINDOWS /W3 /GR /EHsc"
+      CMAKE_CXX_FLAGS_DEBUG: "/MDd /Zi /Ob0 /Od /RTC1"
+      CMAKE_CXX_SCAN_FOR_MODULES: "OFF"
+      CMAKE_CXX_STDLIB_MODULES_JSON: ""
+      CMAKE_EXE_LINKER_FLAGS: "/machine:x64"
+    buildResult:
+      variable: "CMAKE_CXX_ABI_COMPILED"
+      cached: true
+      stdout: |
+        Change Dir: 'F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-otm5rx'
+        
+        Run Build Command(s): "C:/Program Files/Microsoft Visual Studio/18/Insiders/MSBuild/Current/Bin/amd64/MSBuild.exe" cmTC_309af.vcxproj /p:Configuration=Debug /p:Platform=x64 /p:VisualStudioVersion=18.0 /v:n
+        MSBuild-Version 18.13.1-1.26561.2+ed0dd0e9b f├╝r .NET Framework
+        Der Buildvorgang wurde am 28.11.2026 22:12:18 gestartet.
+        
+        Projekt "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-otm5rx\\cmTC_309af.vcxproj" auf Knoten "1" (Standardziele).
+        PrepareForBuild:
+          Die strukturierte Ausgabe ist aktiviert. Die Formatierung der Compilerdiagnose spiegelt die Fehlerhierarchie wider. Weitere Informationen finden Sie unter https://aka.ms/cpp/structured-output.
+          Das Verzeichnis "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-otm5rx\\Debug\\" wird erstellt.
+          Das Verzeichnis "cmTC_309af.dir\\Debug\\cmTC_309af.tlog\\" wird erstellt.
+        InitializeBuildStatus:
+          "cmTC_309af.dir\\Debug\\cmTC_309af.tlog\\unsuccessfulbuild" wird erstellt, da "AlwaysCreate" angegeben wurde.
+          Aktualisieren des Timestamps von "cmTC_309af.dir\\Debug\\cmTC_309af.tlog\\unsuccessfulbuild".
+        ClCompile:
+          C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\HostX64\\x64\\CL.exe /c /Zi /W3 /WX- /diagnostics:column /Od /Ob0 /D _MBCS /D WIN32 /D _WINDOWS /D _MBCS /D "CMAKE_INTDIR=\\"Debug\\"" /EHsc /RTC1 /MDd /GR /Fo"cmTC_309af.dir\\Debug\\\\" /Fd"cmTC_309af.dir\\Debug\\vc145.pdb" /external:W3 /TP /errorReport:queue "C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake\\share\\cmake-4.3\\Modules\\CMakeCXXCompilerABI.cpp"
+          Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64
+          Copyright (C) Microsoft Corporation. Alle Rechte vorbehalten.
+          cl /c /Zi /W3 /WX- /diagnostics:column /Od /Ob0 /D _MBCS /D WIN32 /D _WINDOWS /D _MBCS /D "CMAKE_INTDIR=\\"Debug\\"" /EHsc /RTC1 /MDd /GR /Fo"cmTC_309af.dir\\Debug\\\\" /Fd"cmTC_309af.dir\\Debug\\vc145.pdb" /external:W3 /TP /errorReport:queue "C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake\\share\\cmake-4.3\\Modules\\CMakeCXXCompilerABI.cpp"
+          CMakeCXXCompilerABI.cpp
+        Link:
+          C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\HostX64\\x64\\link.exe /OUT:"F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-otm5rx\\Debug\\cmTC_309af.exe" /INCREMENTAL /ILK:"cmTC_309af.dir\\Debug\\cmTC_309af.ilk" /NOLOGO kernel32.lib user32.lib gdi32.lib winspool.lib shell32.lib ole32.lib oleaut32.lib uuid.lib comdlg32.lib advapi32.lib /MANIFEST /MANIFESTUAC:"level='asInvoker' uiAccess='false'" /manifest:embed /DEBUG /PDB:"F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-otm5rx/Debug/cmTC_309af.pdb" /SUBSYSTEM:CONSOLE /TLBID:1 /IMPLIB:"F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-otm5rx/Debug/cmTC_309af.lib" /MACHINE:X64  /machine:x64 cmTC_309af.dir\\Debug\\CMakeCXXCompilerABI.obj
+          cmTC_309af.vcxproj -> F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-otm5rx\\Debug\\cmTC_309af.exe
+        FinalizeBuildStatus:
+          Die Datei "cmTC_309af.dir\\Debug\\cmTC_309af.tlog\\unsuccessfulbuild" wird gel├Âscht.
+          Aktualisieren des Timestamps von "cmTC_309af.dir\\Debug\\cmTC_309af.tlog\\cmTC_309af.lastbuildstate".
+        Die Erstellung von Projekt "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-otm5rx\\cmTC_309af.vcxproj" ist abgeschlossen (Standardziele).
+        
+        Der Buildvorgang wurde erfolgreich ausgef├╝hrt.
+            0 Warnung(en)
+            0 Fehler
+        
+        Verstrichene Zeit 00:00:00.75
+        
+      exitCode: 0
+  -
+    kind: "message-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCompilerABI.cmake:253 (message)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeTestCXXCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:3 (project)"
+    message: |
+      Parsed CXX implicit link information:
+        link line regex: [^( *|.*[/\\])(ld[0-9]*(|\\.[a-rt-z][a-z]*|\\.s[a-np-z][a-z]*|\\.so[a-z]+)|link\\.exe|lld-link(\\.exe)?|CMAKE_LINK_STARTFILE-NOTFOUND|([^/\\]+-)?ld|collect2)[^/\\]*( |$)]
+        linker tool regex: [^[ 	]*(->|"|[0-9]+>[ 	-]*Build:[ 	0-9]+ ms[ 	]*)?[ 	]*(([^"]*[/\\])?(ld[0-9]*(|\\.[a-rt-z][a-z]*|\\.s[a-np-z][a-z]*|\\.so[a-z]+)|link\\.exe|lld-link(\\.exe)?))("|,| |$)]
+        linker tool for 'CXX': C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/HostX64/x64/link.exe
+        implicit libs: []
+        implicit objs: []
+        implicit dirs: []
+        implicit fwks: []
+      
+      
+  -
+    kind: "message-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/Internal/CMakeDetermineLinkerId.cmake:38 (message)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCompilerABI.cmake:299 (cmake_determine_linker_id)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeTestCXXCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:3 (project)"
+    message: |
+      Running the CXX compiler's linker: "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/HostX64/x64/link.exe" "-v"
+      Microsoft (R) Incremental Linker Version 14.52.37032.0
+      Copyright (C) Microsoft Corporation.  All rights reserved.
+  -
+    kind: "find-v1"
+    backtrace:
+      - "flutter/ephemeral/.plugin_symlinks/audioplayers_windows/windows/CMakeLists.txt:18 (find_program)"
+    mode: "program"
+    variable: "NUGET"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: true
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "nuget"
+    candidate_directories:
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/"
+      - "C:/Windows/System32/"
+      - "C:/Windows/"
+      - "C:/Windows/System32/wbem/"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/"
+      - "C:/Windows/System32/OpenSSH/"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/"
+      - "C:/Program Files/dotnet/"
+      - "C:/Program Files/Tailscale/"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/"
+      - "C:/Program Files/Git/cmd/"
+      - "C:/Program Files/nodejs/"
+      - "C:/Program Files/GitHub CLI/"
+      - "C:/ProgramData/chocolatey/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/"
+      - "C:/Users/schle/AppData/Local/Python/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/"
+      - "C:/flutter/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/"
+      - "C:/Users/schle/AppData/Roaming/npm/"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/"
+      - "C:/Program Files/bin/"
+      - "C:/Program Files/sbin/"
+      - "C:/Program Files/"
+      - "C:/Program Files (x86)/bin/"
+      - "C:/Program Files (x86)/sbin/"
+      - "C:/Program Files (x86)/"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/sbin/"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/"
+      - "C:/Program Files/yuga/bin/"
+      - "C:/Program Files/yuga/sbin/"
+      - "C:/Program Files/yuga/"
+    searched_directories:
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/nuget.com"
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/nuget.exe"
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/nuget"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/nuget.com"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/nuget.exe"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/nuget"
+      - "C:/Windows/System32/nuget.com"
+      - "C:/Windows/System32/nuget.exe"
+      - "C:/Windows/System32/nuget"
+      - "C:/Windows/nuget.com"
+      - "C:/Windows/nuget.exe"
+      - "C:/Windows/nuget"
+      - "C:/Windows/System32/wbem/nuget.com"
+      - "C:/Windows/System32/wbem/nuget.exe"
+      - "C:/Windows/System32/wbem/nuget"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/nuget.com"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/nuget.exe"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/nuget"
+      - "C:/Windows/System32/OpenSSH/nuget.com"
+      - "C:/Windows/System32/OpenSSH/nuget.exe"
+      - "C:/Windows/System32/OpenSSH/nuget"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/nuget.com"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/nuget.exe"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/nuget"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/nuget.com"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/nuget.exe"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/nuget"
+      - "C:/Program Files/dotnet/nuget.com"
+      - "C:/Program Files/dotnet/nuget.exe"
+      - "C:/Program Files/dotnet/nuget"
+      - "C:/Program Files/Tailscale/nuget.com"
+      - "C:/Program Files/Tailscale/nuget.exe"
+      - "C:/Program Files/Tailscale/nuget"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/nuget.com"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/nuget.exe"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/nuget"
+      - "C:/Program Files/Git/cmd/nuget.com"
+      - "C:/Program Files/Git/cmd/nuget.exe"
+      - "C:/Program Files/Git/cmd/nuget"
+      - "C:/Program Files/nodejs/nuget.com"
+      - "C:/Program Files/nodejs/nuget.exe"
+      - "C:/Program Files/nodejs/nuget"
+      - "C:/Program Files/GitHub CLI/nuget.com"
+      - "C:/Program Files/GitHub CLI/nuget.exe"
+      - "C:/Program Files/GitHub CLI/nuget"
+      - "C:/ProgramData/chocolatey/bin/nuget.com"
+      - "C:/ProgramData/chocolatey/bin/nuget.exe"
+      - "C:/ProgramData/chocolatey/bin/nuget"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/nuget.com"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/nuget.exe"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/nuget"
+      - "C:/Users/schle/AppData/Local/Python/bin/nuget.com"
+      - "C:/Users/schle/AppData/Local/Python/bin/nuget.exe"
+      - "C:/Users/schle/AppData/Local/Python/bin/nuget"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/nuget.com"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/nuget.exe"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/nuget"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/nuget.com"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/nuget.exe"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/nuget"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/nuget.com"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/nuget.exe"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/nuget"
+      - "C:/flutter/bin/nuget.com"
+      - "C:/flutter/bin/nuget.exe"
+      - "C:/flutter/bin/nuget"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/nuget.com"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/nuget.exe"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/nuget"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/nuget.com"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/nuget.exe"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/nuget"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/nuget.com"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/nuget.exe"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/nuget"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/nuget.com"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/nuget.exe"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/nuget"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/nuget.com"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/nuget.exe"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/nuget"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/nuget.com"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/nuget.exe"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/nuget"
+      - "C:/Users/schle/AppData/Roaming/npm/nuget.com"
+      - "C:/Users/schle/AppData/Roaming/npm/nuget.exe"
+      - "C:/Users/schle/AppData/Roaming/npm/nuget"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/nuget.com"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/nuget.exe"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/nuget"
+      - "C:/Program Files/bin/nuget.com"
+      - "C:/Program Files/bin/nuget.exe"
+      - "C:/Program Files/bin/nuget"
+      - "C:/Program Files/sbin/nuget.com"
+      - "C:/Program Files/sbin/nuget.exe"
+      - "C:/Program Files/sbin/nuget"
+      - "C:/Program Files/nuget.com"
+      - "C:/Program Files/nuget.exe"
+      - "C:/Program Files/nuget"
+      - "C:/Program Files (x86)/bin/nuget.com"
+      - "C:/Program Files (x86)/bin/nuget.exe"
+      - "C:/Program Files (x86)/bin/nuget"
+      - "C:/Program Files (x86)/sbin/nuget.com"
+      - "C:/Program Files (x86)/sbin/nuget.exe"
+      - "C:/Program Files (x86)/sbin/nuget"
+      - "C:/Program Files (x86)/nuget.com"
+      - "C:/Program Files (x86)/nuget.exe"
+      - "C:/Program Files (x86)/nuget"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/nuget.com"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/nuget.exe"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/nuget"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/sbin/nuget.com"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/sbin/nuget.exe"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/sbin/nuget"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/nuget.com"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/nuget.exe"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/nuget"
+      - "C:/Program Files/yuga/bin/nuget.com"
+      - "C:/Program Files/yuga/bin/nuget.exe"
+      - "C:/Program Files/yuga/bin/nuget"
+      - "C:/Program Files/yuga/sbin/nuget.com"
+      - "C:/Program Files/yuga/sbin/nuget.exe"
+      - "C:/Program Files/yuga/sbin/nuget"
+      - "C:/Program Files/yuga/nuget.com"
+      - "C:/Program Files/yuga/nuget.exe"
+      - "C:/Program Files/yuga/nuget"
+    found: false
+    search_context:
+      ENV{PATH}:
+        - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
+        - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
+        - "C:\\WINDOWS\\system32"
+        - "C:\\WINDOWS"
+        - "C:\\WINDOWS\\System32\\Wbem"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
+        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
+        - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
+        - "C:\\Program Files\\dotnet\\"
+        - "C:\\Program Files\\Tailscale\\"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\Git\\cmd"
+        - "C:\\Program Files\\nodejs\\"
+        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\ProgramData\\chocolatey\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Microsoft VS Code\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\GitHubDesktop\\bin"
+        - "C:\\flutter\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
+        - "C:\\Users\\schle\\AppData\\Roaming\\npm"
+        - "C:\\Program Files\\Java\\jdk-26.0.2\\bin\\keytool.exe"
+      CMAKE_INSTALL_PREFIX: "C:/Program Files/yuga"
+      CMAKE_SYSTEM_PREFIX_PATH:
+        - "C:/Program Files"
+        - "C:/Program Files (x86)"
+        - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake"
+        - "C:/Program Files/yuga"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCompilerId.cmake:468 (find_file)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCompilerId.cmake:506 (CMAKE_DETERMINE_COMPILER_ID_WRITE)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCompilerId.cmake:8 (CMAKE_DETERMINE_COMPILER_ID_BUILD)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCompilerId.cmake:64 (__determine_compiler_id_test)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCCompiler.cmake:122 (CMAKE_DETERMINE_COMPILER_ID)"
+      - "flutter/ephemeral/.plugin_symlinks/jni/src/CMakeLists.txt:8 (project)"
+    mode: "file"
+    variable: "src_in"
+    description: "Path to a file."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: true
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "CMakeCCompilerId.c.in"
+    candidate_directories:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/"
+    found: "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeCCompilerId.c.in"
+    search_context:
+      ENV{PATH}:
+        - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
+        - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
+        - "C:\\WINDOWS\\system32"
+        - "C:\\WINDOWS"
+        - "C:\\WINDOWS\\System32\\Wbem"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
+        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
+        - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
+        - "C:\\Program Files\\dotnet\\"
+        - "C:\\Program Files\\Tailscale\\"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\Git\\cmd"
+        - "C:\\Program Files\\nodejs\\"
+        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\ProgramData\\chocolatey\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Microsoft VS Code\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\GitHubDesktop\\bin"
+        - "C:\\flutter\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
+        - "C:\\Users\\schle\\AppData\\Roaming\\npm"
+        - "C:\\Program Files\\Java\\jdk-26.0.2\\bin\\keytool.exe"
+      CMAKE_INSTALL_PREFIX: "C:/Program Files/yuga"
+      CMAKE_SYSTEM_PREFIX_PATH:
+        - "C:/Program Files"
+        - "C:/Program Files (x86)"
+        - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake"
+        - "C:/Program Files/yuga"
+  -
+    kind: "message-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCompilerId.cmake:17 (message)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCompilerId.cmake:64 (__determine_compiler_id_test)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCCompiler.cmake:122 (CMAKE_DETERMINE_COMPILER_ID)"
+      - "flutter/ephemeral/.plugin_symlinks/jni/src/CMakeLists.txt:8 (project)"
+    message: |
+      Compiling the C compiler identification source file "CMakeCCompilerId.c" succeeded.
+      Compiler:  
+      Build flags: 
+      Id flags:  
+      
+      The output was:
+      0
+      MSBuild-Version 18.13.1-1.26561.2+ed0dd0e9b f├╝r .NET Framework
+      Der Buildvorgang wurde am 28.11.2026 22:12:24 gestartet.
+      
+      Projekt "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\4.3.1-msvc1\\CompilerIdC\\CompilerIdC.vcxproj" auf Knoten "1" (Standardziele).
+      PrepareForBuild:
+        Das Verzeichnis "Debug\\" wird erstellt.
+        Die strukturierte Ausgabe ist aktiviert. Die Formatierung der Compilerdiagnose spiegelt die Fehlerhierarchie wider. Weitere Informationen finden Sie unter https://aka.ms/cpp/structured-output.
+        Das Verzeichnis "Debug\\CompilerIdC.tlog\\" wird erstellt.
+      InitializeBuildStatus:
+        "Debug\\CompilerIdC.tlog\\unsuccessfulbuild" wird erstellt, da "AlwaysCreate" angegeben wurde.
+        Aktualisieren des Timestamps von "Debug\\CompilerIdC.tlog\\unsuccessfulbuild".
+      ClCompile:
+        C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\HostX64\\x64\\CL.exe /c /nologo /W0 /WX- /diagnostics:column /Od /D _MBCS /Gm- /EHsc /RTC1 /MDd /GS /fp:precise /Zc:wchar_t /Zc:forScope /Zc:inline /Fo"Debug\\\\" /Fd"Debug\\vc145.pdb" /external:W0 /Gd /TC /FC /errorReport:queue CMakeCCompilerId.c
+        CMakeCCompilerId.c
+      Link:
+        C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\HostX64\\x64\\link.exe /ERRORREPORT:QUEUE /OUT:".\\CompilerIdC.exe" /INCREMENTAL:NO /NOLOGO kernel32.lib user32.lib gdi32.lib winspool.lib comdlg32.lib advapi32.lib shell32.lib ole32.lib oleaut32.lib uuid.lib odbc32.lib odbccp32.lib /MANIFEST /MANIFESTUAC:"level='asInvoker' uiAccess='false'" /manifest:embed /PDB:".\\CompilerIdC.pdb" /SUBSYSTEM:CONSOLE /TLBID:1 /DYNAMICBASE /NXCOMPAT /IMPLIB:".\\CompilerIdC.lib" /MACHINE:X64 Debug\\CMakeCCompilerId.obj
+        CompilerIdC.vcxproj -> F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\4.3.1-msvc1\\CompilerIdC\\CompilerIdC.exe
+      PostBuildEvent:
+        for %%i in (cl.exe) do @echo CMAKE_C_COMPILER=%%~$PATH:i
+        :VCEnd
+        CMAKE_C_COMPILER=C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\Hostx64\\x64\\cl.exe
+      FinalizeBuildStatus:
+        Die Datei "Debug\\CompilerIdC.tlog\\unsuccessfulbuild" wird gel├Âscht.
+        Aktualisieren des Timestamps von "Debug\\CompilerIdC.tlog\\CompilerIdC.lastbuildstate".
+      Die Erstellung von Projekt "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\4.3.1-msvc1\\CompilerIdC\\CompilerIdC.vcxproj" ist abgeschlossen (Standardziele).
+      
+      Der Buildvorgang wurde erfolgreich ausgef├╝hrt.
+          0 Warnung(en)
+          0 Fehler
+      
+      Verstrichene Zeit 00:00:00.78
+      
+      
+      Compilation of the C compiler identification source "CMakeCCompilerId.c" produced "CompilerIdC.exe"
+      
+      Compilation of the C compiler identification source "CMakeCCompilerId.c" produced "CompilerIdC.vcxproj"
+      
+      The C compiler identification is MSVC, found in:
+        F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/4.3.1-msvc1/CompilerIdC/CompilerIdC.exe
+      
+  -
+    kind: "find-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeFindBinUtils.cmake:37 (find_program)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeFindBinUtils.cmake:65 (__resolve_tool_path)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeFindBinUtils.cmake:104 (__resolve_linker_path)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCCompiler.cmake:200 (include)"
+      - "flutter/ephemeral/.plugin_symlinks/jni/src/CMakeLists.txt:8 (project)"
+    mode: "program"
+    variable: "_CMAKE_TOOL_WITH_PATH"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "lld-link"
+    candidate_directories:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/"
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/"
+      - "C:/Windows/System32/"
+      - "C:/Windows/"
+      - "C:/Windows/System32/wbem/"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/"
+      - "C:/Windows/System32/OpenSSH/"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/"
+      - "C:/Program Files/dotnet/"
+      - "C:/Program Files/Tailscale/"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/"
+      - "C:/Program Files/Git/cmd/"
+      - "C:/Program Files/nodejs/"
+      - "C:/Program Files/GitHub CLI/"
+      - "C:/ProgramData/chocolatey/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/"
+      - "C:/Users/schle/AppData/Local/Python/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/"
+      - "C:/flutter/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/"
+      - "C:/Users/schle/AppData/Roaming/npm/"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/"
+      - "C:/Program Files/bin/"
+      - "C:/Program Files/sbin/"
+      - "C:/Program Files/"
+      - "C:/Program Files (x86)/bin/"
+      - "C:/Program Files (x86)/sbin/"
+      - "C:/Program Files (x86)/"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/sbin/"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/"
+      - "C:/Program Files/yuga/bin/"
+      - "C:/Program Files/yuga/sbin/"
+      - "C:/Program Files/yuga/"
+    searched_directories:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/lld-link.com"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/lld-link.exe"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/lld-link"
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/lld-link.com"
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/lld-link.exe"
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/lld-link"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/lld-link.com"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/lld-link.exe"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/lld-link"
+      - "C:/Windows/System32/lld-link.com"
+      - "C:/Windows/System32/lld-link.exe"
+      - "C:/Windows/System32/lld-link"
+      - "C:/Windows/lld-link.com"
+      - "C:/Windows/lld-link.exe"
+      - "C:/Windows/lld-link"
+      - "C:/Windows/System32/wbem/lld-link.com"
+      - "C:/Windows/System32/wbem/lld-link.exe"
+      - "C:/Windows/System32/wbem/lld-link"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/lld-link.com"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/lld-link.exe"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/lld-link"
+      - "C:/Windows/System32/OpenSSH/lld-link.com"
+      - "C:/Windows/System32/OpenSSH/lld-link.exe"
+      - "C:/Windows/System32/OpenSSH/lld-link"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/lld-link.com"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/lld-link.exe"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/lld-link"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/lld-link.com"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/lld-link.exe"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/lld-link"
+      - "C:/Program Files/dotnet/lld-link.com"
+      - "C:/Program Files/dotnet/lld-link.exe"
+      - "C:/Program Files/dotnet/lld-link"
+      - "C:/Program Files/Tailscale/lld-link.com"
+      - "C:/Program Files/Tailscale/lld-link.exe"
+      - "C:/Program Files/Tailscale/lld-link"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/lld-link.com"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/lld-link.exe"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/lld-link"
+      - "C:/Program Files/Git/cmd/lld-link.com"
+      - "C:/Program Files/Git/cmd/lld-link.exe"
+      - "C:/Program Files/Git/cmd/lld-link"
+      - "C:/Program Files/nodejs/lld-link.com"
+      - "C:/Program Files/nodejs/lld-link.exe"
+      - "C:/Program Files/nodejs/lld-link"
+      - "C:/Program Files/GitHub CLI/lld-link.com"
+      - "C:/Program Files/GitHub CLI/lld-link.exe"
+      - "C:/Program Files/GitHub CLI/lld-link"
+      - "C:/ProgramData/chocolatey/bin/lld-link.com"
+      - "C:/ProgramData/chocolatey/bin/lld-link.exe"
+      - "C:/ProgramData/chocolatey/bin/lld-link"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/lld-link.com"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/lld-link"
+      - "C:/Users/schle/AppData/Local/Python/bin/lld-link.com"
+      - "C:/Users/schle/AppData/Local/Python/bin/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/Python/bin/lld-link"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/lld-link.com"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/lld-link"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/lld-link.com"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/lld-link"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/lld-link.com"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/lld-link"
+      - "C:/flutter/bin/lld-link.com"
+      - "C:/flutter/bin/lld-link.exe"
+      - "C:/flutter/bin/lld-link"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/lld-link.com"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/lld-link"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/lld-link.com"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/lld-link"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/lld-link.com"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/lld-link"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/lld-link.com"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/lld-link"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/lld-link.com"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/lld-link"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/lld-link.com"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/lld-link.exe"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/lld-link"
+      - "C:/Users/schle/AppData/Roaming/npm/lld-link.com"
+      - "C:/Users/schle/AppData/Roaming/npm/lld-link.exe"
+      - "C:/Users/schle/AppData/Roaming/npm/lld-link"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/lld-link.com"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/lld-link.exe"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/lld-link"
+      - "C:/Program Files/bin/lld-link.com"
+      - "C:/Program Files/bin/lld-link.exe"
+      - "C:/Program Files/bin/lld-link"
+      - "C:/Program Files/sbin/lld-link.com"
+      - "C:/Program Files/sbin/lld-link.exe"
+      - "C:/Program Files/sbin/lld-link"
+      - "C:/Program Files/lld-link.com"
+      - "C:/Program Files/lld-link.exe"
+      - "C:/Program Files/lld-link"
+      - "C:/Program Files (x86)/bin/lld-link.com"
+      - "C:/Program Files (x86)/bin/lld-link.exe"
+      - "C:/Program Files (x86)/bin/lld-link"
+      - "C:/Program Files (x86)/sbin/lld-link.com"
+      - "C:/Program Files (x86)/sbin/lld-link.exe"
+      - "C:/Program Files (x86)/sbin/lld-link"
+      - "C:/Program Files (x86)/lld-link.com"
+      - "C:/Program Files (x86)/lld-link.exe"
+      - "C:/Program Files (x86)/lld-link"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/lld-link.com"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/lld-link.exe"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/lld-link"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/sbin/lld-link.com"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/sbin/lld-link.exe"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/sbin/lld-link"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/lld-link.com"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/lld-link.exe"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/lld-link"
+      - "C:/Program Files/yuga/bin/lld-link.com"
+      - "C:/Program Files/yuga/bin/lld-link.exe"
+      - "C:/Program Files/yuga/bin/lld-link"
+      - "C:/Program Files/yuga/sbin/lld-link.com"
+      - "C:/Program Files/yuga/sbin/lld-link.exe"
+      - "C:/Program Files/yuga/sbin/lld-link"
+      - "C:/Program Files/yuga/lld-link.com"
+      - "C:/Program Files/yuga/lld-link.exe"
+      - "C:/Program Files/yuga/lld-link"
+    found: false
+    search_context:
+      ENV{PATH}:
+        - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
+        - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
+        - "C:\\WINDOWS\\system32"
+        - "C:\\WINDOWS"
+        - "C:\\WINDOWS\\System32\\Wbem"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
+        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
+        - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
+        - "C:\\Program Files\\dotnet\\"
+        - "C:\\Program Files\\Tailscale\\"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\Git\\cmd"
+        - "C:\\Program Files\\nodejs\\"
+        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\ProgramData\\chocolatey\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Microsoft VS Code\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\GitHubDesktop\\bin"
+        - "C:\\flutter\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
+        - "C:\\Users\\schle\\AppData\\Roaming\\npm"
+        - "C:\\Program Files\\Java\\jdk-26.0.2\\bin\\keytool.exe"
+      CMAKE_INSTALL_PREFIX: "C:/Program Files/yuga"
+      CMAKE_SYSTEM_PREFIX_PATH:
+        - "C:/Program Files"
+        - "C:/Program Files (x86)"
+        - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake"
+        - "C:/Program Files/yuga"
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCompilerABI.cmake:83 (try_compile)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeTestCCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "flutter/ephemeral/.plugin_symlinks/jni/src/CMakeLists.txt:8 (project)"
+    checks:
+      - "Detecting C compiler ABI info"
+    directories:
+      source: "F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-8d76v0"
+      binary: "F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-8d76v0"
+    cmakeVariables:
+      CMAKE_CXX_STDLIB_MODULES_JSON: ""
+      CMAKE_C_FLAGS: "/DWIN32 /D_WINDOWS /W3"
+      CMAKE_C_FLAGS_DEBUG: "/MDd /Zi /Ob0 /Od /RTC1"
+      CMAKE_EXE_LINKER_FLAGS: "/machine:x64"
+    buildResult:
+      variable: "CMAKE_C_ABI_COMPILED"
+      cached: true
+      stdout: |
+        Change Dir: 'F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-8d76v0'
+        
+        Run Build Command(s): "C:/Program Files/Microsoft Visual Studio/18/Insiders/MSBuild/Current/Bin/amd64/MSBuild.exe" cmTC_8a3ec.vcxproj /p:Configuration=Debug /p:Platform=x64 /p:VisualStudioVersion=18.0 /v:n
+        MSBuild-Version 18.13.1-1.26561.2+ed0dd0e9b f├╝r .NET Framework
+        Der Buildvorgang wurde am 28.11.2026 22:12:25 gestartet.
+        
+        Projekt "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-8d76v0\\cmTC_8a3ec.vcxproj" auf Knoten "1" (Standardziele).
+        PrepareForBuild:
+          Die strukturierte Ausgabe ist aktiviert. Die Formatierung der Compilerdiagnose spiegelt die Fehlerhierarchie wider. Weitere Informationen finden Sie unter https://aka.ms/cpp/structured-output.
+          Das Verzeichnis "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-8d76v0\\Debug\\" wird erstellt.
+          Das Verzeichnis "cmTC_8a3ec.dir\\Debug\\cmTC_8a3ec.tlog\\" wird erstellt.
+        InitializeBuildStatus:
+          "cmTC_8a3ec.dir\\Debug\\cmTC_8a3ec.tlog\\unsuccessfulbuild" wird erstellt, da "AlwaysCreate" angegeben wurde.
+          Aktualisieren des Timestamps von "cmTC_8a3ec.dir\\Debug\\cmTC_8a3ec.tlog\\unsuccessfulbuild".
+        ClCompile:
+          C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\HostX64\\x64\\CL.exe /c /Zi /W3 /WX- /diagnostics:column /Od /Ob0 /D _MBCS /D WIN32 /D _WINDOWS /D _MBCS /D "CMAKE_INTDIR=\\"Debug\\"" /RTC1 /MDd /Fo"cmTC_8a3ec.dir\\Debug\\\\" /Fd"cmTC_8a3ec.dir\\Debug\\vc145.pdb" /external:W3 /TC /errorReport:queue "C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake\\share\\cmake-4.3\\Modules\\CMakeCCompilerABI.c"
+          Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64
+          Copyright (C) Microsoft Corporation. Alle Rechte vorbehalten.
+          cl /c /Zi /W3 /WX- /diagnostics:column /Od /Ob0 /D _MBCS /D WIN32 /D _WINDOWS /D _MBCS /D "CMAKE_INTDIR=\\"Debug\\"" /RTC1 /MDd /Fo"cmTC_8a3ec.dir\\Debug\\\\" /Fd"cmTC_8a3ec.dir\\Debug\\vc145.pdb" /external:W3 /TC /errorReport:queue "C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake\\share\\cmake-4.3\\Modules\\CMakeCCompilerABI.c"
+          CMakeCCompilerABI.c
+        Link:
+          C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\HostX64\\x64\\link.exe /OUT:"F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-8d76v0\\Debug\\cmTC_8a3ec.exe" /INCREMENTAL /ILK:"cmTC_8a3ec.dir\\Debug\\cmTC_8a3ec.ilk" /NOLOGO kernel32.lib user32.lib gdi32.lib winspool.lib shell32.lib ole32.lib oleaut32.lib uuid.lib comdlg32.lib advapi32.lib /MANIFEST /MANIFESTUAC:"level='asInvoker' uiAccess='false'" /manifest:embed /DEBUG /PDB:"F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-8d76v0/Debug/cmTC_8a3ec.pdb" /SUBSYSTEM:CONSOLE /TLBID:1 /IMPLIB:"F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-8d76v0/Debug/cmTC_8a3ec.lib" /MACHINE:X64  /machine:x64 cmTC_8a3ec.dir\\Debug\\CMakeCCompilerABI.obj
+          cmTC_8a3ec.vcxproj -> F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-8d76v0\\Debug\\cmTC_8a3ec.exe
+        FinalizeBuildStatus:
+          Die Datei "cmTC_8a3ec.dir\\Debug\\cmTC_8a3ec.tlog\\unsuccessfulbuild" wird gel├Âscht.
+          Aktualisieren des Timestamps von "cmTC_8a3ec.dir\\Debug\\cmTC_8a3ec.tlog\\cmTC_8a3ec.lastbuildstate".
+        Die Erstellung von Projekt "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-8d76v0\\cmTC_8a3ec.vcxproj" ist abgeschlossen (Standardziele).
+        
+        Der Buildvorgang wurde erfolgreich ausgef├╝hrt.
+            0 Warnung(en)
+            0 Fehler
+        
+        Verstrichene Zeit 00:00:00.70
+        
+      exitCode: 0
+  -
+    kind: "message-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCompilerABI.cmake:253 (message)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeTestCCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "flutter/ephemeral/.plugin_symlinks/jni/src/CMakeLists.txt:8 (project)"
+    message: |
+      Parsed C implicit link information:
+        link line regex: [^( *|.*[/\\])(ld[0-9]*(|\\.[a-rt-z][a-z]*|\\.s[a-np-z][a-z]*|\\.so[a-z]+)|link\\.exe|lld-link(\\.exe)?|CMAKE_LINK_STARTFILE-NOTFOUND|([^/\\]+-)?ld|collect2)[^/\\]*( |$)]
+        linker tool regex: [^[ 	]*(->|"|[0-9]+>[ 	-]*Build:[ 	0-9]+ ms[ 	]*)?[ 	]*(([^"]*[/\\])?(ld[0-9]*(|\\.[a-rt-z][a-z]*|\\.s[a-np-z][a-z]*|\\.so[a-z]+)|link\\.exe|lld-link(\\.exe)?))("|,| |$)]
+        linker tool for 'C': C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/HostX64/x64/link.exe
+        implicit libs: []
+        implicit objs: []
+        implicit dirs: []
+        implicit fwks: []
+      
+      
+  -
+    kind: "message-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/Internal/CMakeDetermineLinkerId.cmake:38 (message)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeDetermineCompilerABI.cmake:299 (cmake_determine_linker_id)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeTestCCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "flutter/ephemeral/.plugin_symlinks/jni/src/CMakeLists.txt:8 (project)"
+    message: |
+      Running the C compiler's linker: "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/HostX64/x64/link.exe" "-v"
+      Microsoft (R) Incremental Linker Version 14.52.37032.0
+      Copyright (C) Microsoft Corporation.  All rights reserved.
+  -
+    kind: "find-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/FindJNI.cmake:538 (find_library)"
+      - "flutter/ephemeral/.plugin_symlinks/jni/src/CMakeLists.txt:20 (find_package)"
+    mode: "library"
+    variable: "JAVA_JVM_LIBRARY"
+    description: "Java Virtual Machine library"
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: true
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "jvm"
+    candidate_directories:
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/"
+      - "C:/Windows/System32/"
+      - "C:/Windows/"
+      - "C:/Windows/System32/wbem/"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/"
+      - "C:/Windows/System32/OpenSSH/"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/"
+      - "C:/Program Files/dotnet/"
+      - "C:/Program Files/Tailscale/"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/"
+      - "C:/Program Files/Git/cmd/"
+      - "C:/Program Files/nodejs/"
+      - "C:/Program Files/GitHub CLI/"
+      - "C:/ProgramData/chocolatey/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/"
+      - "C:/Users/schle/AppData/Local/Python/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/"
+      - "C:/flutter/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/"
+      - "C:/Users/schle/AppData/Roaming/npm/"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/"
+      - "C:/Program Files/lib/"
+      - "C:/Program Files/"
+      - "C:/Program Files (x86)/lib/"
+      - "C:/Program Files (x86)/"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/lib/"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/"
+      - "C:/Program Files/yuga/lib/"
+      - "C:/Program Files/yuga/"
+      - "C:/Program Files/yuga/bin/"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/"
+      - "/bin/"
+      - "C:/Program Files/Java/jdk-26.0.2/lib/"
+      - "C:/Program Files/Java/jdk-26.0.2/lib/client/"
+      - "C:/Program Files/Java/jdk-26.0.2/lib/minimal/"
+      - "C:/Program Files/Java/jdk-26.0.2/lib/server/"
+      - "C:/Program Files/Java/jdk-26.0.2/lib/zero/"
+      - "C:/Program Files/Java/jdk-26.0.2/lib/j9vm/"
+      - "C:/Program Files/Java/jdk-26.0.2/lib/default/"
+    searched_directories:
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/"
+      - "C:/Windows/System32/"
+      - "C:/Windows/"
+      - "C:/Windows/System32/wbem/"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/"
+      - "C:/Windows/System32/OpenSSH/"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/"
+      - "C:/Program Files/dotnet/"
+      - "C:/Program Files/Tailscale/"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/"
+      - "C:/Program Files/Git/cmd/"
+      - "C:/Program Files/nodejs/"
+      - "C:/Program Files/GitHub CLI/"
+      - "C:/ProgramData/chocolatey/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/"
+      - "C:/Users/schle/AppData/Local/Python/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/"
+      - "C:/flutter/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/"
+      - "C:/Users/schle/AppData/Roaming/npm/"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/"
+      - "C:/Program Files/lib/"
+      - "C:/Program Files/"
+      - "C:/Program Files (x86)/lib/"
+      - "C:/Program Files (x86)/"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/lib/"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/"
+      - "C:/Program Files/yuga/lib/"
+      - "C:/Program Files/yuga/"
+      - "C:/Program Files/yuga/bin/"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/"
+      - "/bin/"
+    found: "C:/Program Files/Java/jdk-26.0.2/lib/jvm.lib"
+    search_context:
+      ENV{PATH}:
+        - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
+        - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
+        - "C:\\WINDOWS\\system32"
+        - "C:\\WINDOWS"
+        - "C:\\WINDOWS\\System32\\Wbem"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
+        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
+        - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
+        - "C:\\Program Files\\dotnet\\"
+        - "C:\\Program Files\\Tailscale\\"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\Git\\cmd"
+        - "C:\\Program Files\\nodejs\\"
+        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\ProgramData\\chocolatey\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Microsoft VS Code\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\GitHubDesktop\\bin"
+        - "C:\\flutter\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
+        - "C:\\Users\\schle\\AppData\\Roaming\\npm"
+        - "C:\\Program Files\\Java\\jdk-26.0.2\\bin\\keytool.exe"
+      CMAKE_INSTALL_PREFIX: "C:/Program Files/yuga"
+      CMAKE_SYSTEM_PREFIX_PATH:
+        - "C:/Program Files"
+        - "C:/Program Files (x86)"
+        - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake"
+        - "C:/Program Files/yuga"
+      CMAKE_SYSTEM_LIBRARY_PATH:
+        - "C:/Program Files/yuga/bin"
+        - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin"
+        - "/bin"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/FindJNI.cmake:566 (find_path)"
+      - "flutter/ephemeral/.plugin_symlinks/jni/src/CMakeLists.txt:20 (find_package)"
+    mode: "path"
+    variable: "JAVA_INCLUDE_PATH"
+    description: "JNI include directory"
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: true
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "jni.h"
+    candidate_directories:
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/"
+      - "C:/Windows/System32/"
+      - "C:/Windows/"
+      - "C:/Windows/System32/wbem/"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/"
+      - "C:/Windows/System32/OpenSSH/"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/"
+      - "C:/Program Files/dotnet/"
+      - "C:/Program Files/Tailscale/"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/"
+      - "C:/Program Files/Git/cmd/"
+      - "C:/Program Files/nodejs/"
+      - "C:/Program Files/GitHub CLI/"
+      - "C:/ProgramData/chocolatey/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/"
+      - "C:/Users/schle/AppData/Local/Python/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/"
+      - "C:/flutter/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/"
+      - "C:/Users/schle/AppData/Roaming/npm/"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/"
+      - "C:/Program Files/include/"
+      - "C:/Program Files/"
+      - "C:/Program Files (x86)/include/"
+      - "C:/Program Files (x86)/"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/include/"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/"
+      - "C:/Program Files/yuga/include/"
+      - "C:/Program Files/yuga/"
+      - "C:/Program Files/Java/jdk-26.0.2/include/"
+    searched_directories:
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/jni.h"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/jni.h"
+      - "C:/Windows/System32/jni.h"
+      - "C:/Windows/jni.h"
+      - "C:/Windows/System32/wbem/jni.h"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/jni.h"
+      - "C:/Windows/System32/OpenSSH/jni.h"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/jni.h"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/jni.h"
+      - "C:/Program Files/dotnet/jni.h"
+      - "C:/Program Files/Tailscale/jni.h"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/jni.h"
+      - "C:/Program Files/Git/cmd/jni.h"
+      - "C:/Program Files/nodejs/jni.h"
+      - "C:/Program Files/GitHub CLI/jni.h"
+      - "C:/ProgramData/chocolatey/bin/jni.h"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/jni.h"
+      - "C:/Users/schle/AppData/Local/Python/bin/jni.h"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/jni.h"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/jni.h"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/jni.h"
+      - "C:/flutter/bin/jni.h"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/jni.h"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/jni.h"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/jni.h"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/jni.h"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/jni.h"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/jni.h"
+      - "C:/Users/schle/AppData/Roaming/npm/jni.h"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/jni.h"
+      - "C:/Program Files/include/jni.h"
+      - "C:/Program Files/jni.h"
+      - "C:/Program Files (x86)/include/jni.h"
+      - "C:/Program Files (x86)/jni.h"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/include/jni.h"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/jni.h"
+      - "C:/Program Files/yuga/include/jni.h"
+      - "C:/Program Files/yuga/jni.h"
+    found: "C:/Program Files/Java/jdk-26.0.2/include/"
+    search_context:
+      ENV{PATH}:
+        - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
+        - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
+        - "C:\\WINDOWS\\system32"
+        - "C:\\WINDOWS"
+        - "C:\\WINDOWS\\System32\\Wbem"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
+        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
+        - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
+        - "C:\\Program Files\\dotnet\\"
+        - "C:\\Program Files\\Tailscale\\"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\Git\\cmd"
+        - "C:\\Program Files\\nodejs\\"
+        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\ProgramData\\chocolatey\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Microsoft VS Code\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\GitHubDesktop\\bin"
+        - "C:\\flutter\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
+        - "C:\\Users\\schle\\AppData\\Roaming\\npm"
+        - "C:\\Program Files\\Java\\jdk-26.0.2\\bin\\keytool.exe"
+      CMAKE_INSTALL_PREFIX: "C:/Program Files/yuga"
+      CMAKE_SYSTEM_PREFIX_PATH:
+        - "C:/Program Files"
+        - "C:/Program Files (x86)"
+        - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake"
+        - "C:/Program Files/yuga"
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/Internal/CheckSourceCompiles.cmake:104 (try_compile)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CheckSourceCompiles.cmake:205 (cmake_check_source_compiles)"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/FindJNI.cmake:590 (check_source_compiles)"
+      - "flutter/ephemeral/.plugin_symlinks/jni/src/CMakeLists.txt:20 (find_package)"
+    directories:
+      source: "F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-2jql0d"
+      binary: "F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-2jql0d"
+    cmakeVariables:
+      CMAKE_CXX_STDLIB_MODULES_JSON: ""
+      CMAKE_C_FLAGS: "/DWIN32 /D_WINDOWS /W3"
+      CMAKE_C_FLAGS_DEBUG: "/MDd /Zi /Ob0 /Od /RTC1"
+      CMAKE_EXE_LINKER_FLAGS: "/machine:x64"
+    buildResult:
+      variable: "JNI_INCLUDE_PATH2_OPTIONAL"
+      cached: true
+      stdout: |
+        Change Dir: 'F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-2jql0d'
+        
+        Run Build Command(s): "C:/Program Files/Microsoft Visual Studio/18/Insiders/MSBuild/Current/Bin/amd64/MSBuild.exe" cmTC_4c9d6.vcxproj /p:Configuration=Debug /p:Platform=x64 /p:VisualStudioVersion=18.0 /v:n
+        MSBuild-Version 18.13.1-1.26561.2+ed0dd0e9b f├╝r .NET Framework
+        Der Buildvorgang wurde am 28.11.2026 22:12:26 gestartet.
+        
+        Projekt "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-2jql0d\\cmTC_4c9d6.vcxproj" auf Knoten "1" (Standardziele).
+        PrepareForBuild:
+          Die strukturierte Ausgabe ist aktiviert. Die Formatierung der Compilerdiagnose spiegelt die Fehlerhierarchie wider. Weitere Informationen finden Sie unter https://aka.ms/cpp/structured-output.
+          Das Verzeichnis "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-2jql0d\\Debug\\" wird erstellt.
+          Das Verzeichnis "cmTC_4c9d6.dir\\Debug\\cmTC_4c9d6.tlog\\" wird erstellt.
+        InitializeBuildStatus:
+          "cmTC_4c9d6.dir\\Debug\\cmTC_4c9d6.tlog\\unsuccessfulbuild" wird erstellt, da "AlwaysCreate" angegeben wurde.
+          Aktualisieren des Timestamps von "cmTC_4c9d6.dir\\Debug\\cmTC_4c9d6.tlog\\unsuccessfulbuild".
+        ClCompile:
+          C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\HostX64\\x64\\CL.exe /c /I"C:\\Program Files\\Java\\jdk-26.0.2\\include" /Zi /W3 /WX- /diagnostics:column /Od /Ob0 /D _MBCS /D WIN32 /D _WINDOWS /D JNI_INCLUDE_PATH2_OPTIONAL /D _MBCS /D "CMAKE_INTDIR=\\"Debug\\"" /RTC1 /MDd /Fo"cmTC_4c9d6.dir\\Debug\\\\" /Fd"cmTC_4c9d6.dir\\Debug\\vc145.pdb" /external:W3 /TC /errorReport:queue "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-2jql0d\\src.c"
+          Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64
+          Copyright (C) Microsoft Corporation. Alle Rechte vorbehalten.
+          cl /c /I"C:\\Program Files\\Java\\jdk-26.0.2\\include" /Zi /W3 /WX- /diagnostics:column /Od /Ob0 /D _MBCS /D WIN32 /D _WINDOWS /D JNI_INCLUDE_PATH2_OPTIONAL /D _MBCS /D "CMAKE_INTDIR=\\"Debug\\"" /RTC1 /MDd /Fo"cmTC_4c9d6.dir\\Debug\\\\" /Fd"cmTC_4c9d6.dir\\Debug\\vc145.pdb" /external:W3 /TC /errorReport:queue "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-2jql0d\\src.c"
+          src.c
+        C:\\Program Files\\Java\\jdk-26.0.2\\include\\jni.h(45,10): error C1083: Datei (Include) kann nicht ge├Âffnet werden: "jni_md.h": No such file or directory [F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-2jql0d\\cmTC_4c9d6.vcxproj]
+          (Quelldatei ÔÇ×src.cÔÇ£ wird kompiliert)
+          
+        Die Erstellung des Projekts "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-2jql0d\\cmTC_4c9d6.vcxproj" ist abgeschlossen (Standardziele) -- FEHLER.
+        
+        Fehler beim Buildvorgang.
+        
+        "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-2jql0d\\cmTC_4c9d6.vcxproj" (Standardziel) (1) ->
+        (ClCompile Ziel) -> 
+          C:\\Program Files\\Java\\jdk-26.0.2\\include\\jni.h(45,10): error C1083: Datei (Include) kann nicht ge├Âffnet werden: "jni_md.h": No such file or directory [F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-2jql0d\\cmTC_4c9d6.vcxproj]
+        
+            0 Warnung(en)
+            1 Fehler
+        
+        Verstrichene Zeit 00:00:00.39
+        
+      exitCode: 1
+  -
+    kind: "find-v1"
+    backtrace:
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/FindJNI.cmake:606 (find_path)"
+      - "flutter/ephemeral/.plugin_symlinks/jni/src/CMakeLists.txt:20 (find_package)"
+    mode: "path"
+    variable: "JAVA_INCLUDE_PATH2"
+    description: "jni_md.h jniport.h include directory"
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: true
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "jni_md.h"
+      - "jniport.h"
+    candidate_directories:
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/"
+      - "C:/Windows/System32/"
+      - "C:/Windows/"
+      - "C:/Windows/System32/wbem/"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/"
+      - "C:/Windows/System32/OpenSSH/"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/"
+      - "C:/Program Files/dotnet/"
+      - "C:/Program Files/Tailscale/"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/"
+      - "C:/Program Files/Git/cmd/"
+      - "C:/Program Files/nodejs/"
+      - "C:/Program Files/GitHub CLI/"
+      - "C:/ProgramData/chocolatey/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/"
+      - "C:/Users/schle/AppData/Local/Python/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/"
+      - "C:/flutter/bin/"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/"
+      - "C:/Users/schle/AppData/Roaming/npm/"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/"
+      - "C:/Program Files/include/"
+      - "C:/Program Files/"
+      - "C:/Program Files (x86)/include/"
+      - "C:/Program Files (x86)/"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/include/"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/"
+      - "C:/Program Files/yuga/include/"
+      - "C:/Program Files/yuga/"
+      - "C:/Program Files/Java/jdk-26.0.2/include/"
+      - "C:/Program Files/Java/jdk-26.0.2/include/darwin/"
+      - "C:/Program Files/Java/jdk-26.0.2/include/win32/"
+      - "C:/Program Files/Java/jdk-26.0.2/include/linux/"
+      - "C:/Program Files/Java/jdk-26.0.2/include/freebsd/"
+      - "C:/Program Files/Java/jdk-26.0.2/include/openbsd/"
+      - "C:/Program Files/Java/jdk-26.0.2/include/solaris/"
+      - "C:/Program Files/Java/jdk-26.0.2/include/hp-ux/"
+      - "C:/Program Files/Java/jdk-26.0.2/include/alpha/"
+      - "C:/Program Files/Java/jdk-26.0.2/include/aix/"
+    searched_directories:
+      - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/jni_md.h"
+      - "C:/Program Files/Common Files/Oracle/Java/javapath/jni_md.h"
+      - "C:/Windows/System32/jni_md.h"
+      - "C:/Windows/jni_md.h"
+      - "C:/Windows/System32/wbem/jni_md.h"
+      - "C:/Windows/System32/WindowsPowerShell/v1.0/jni_md.h"
+      - "C:/Windows/System32/OpenSSH/jni_md.h"
+      - "C:/Program Files/NVIDIA Corporation/NVIDIA App/NvDLISR/jni_md.h"
+      - "C:/Program Files (x86)/NVIDIA Corporation/PhysX/Common/jni_md.h"
+      - "C:/Program Files/dotnet/jni_md.h"
+      - "C:/Program Files/Tailscale/jni_md.h"
+      - "C:/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/jni_md.h"
+      - "C:/Program Files/Git/cmd/jni_md.h"
+      - "C:/Program Files/nodejs/jni_md.h"
+      - "C:/Program Files/GitHub CLI/jni_md.h"
+      - "C:/ProgramData/chocolatey/bin/jni_md.h"
+      - "C:/Users/schle/AppData/Local/Microsoft/WindowsApps/jni_md.h"
+      - "C:/Users/schle/AppData/Local/Python/bin/jni_md.h"
+      - "C:/Users/schle/AppData/Local/Programs/Microsoft VS Code/bin/jni_md.h"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe/jni_md.h"
+      - "C:/Users/schle/AppData/Local/GitHubDesktop/bin/jni_md.h"
+      - "C:/flutter/bin/jni_md.h"
+      - "C:/Users/schle/AppData/Local/Programs/Ollama/jni_md.h"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Packages/koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe/jni_md.h"
+      - "C:/Users/schle/AppData/Local/PowerToys/DSCModules/jni_md.h"
+      - "C:/Users/schle/AppData/Local/PowerToys/bin/jni_md.h"
+      - "C:/Users/schle/AppData/Local/Pub/Cache/bin/jni_md.h"
+      - "C:/Users/schle/AppData/Local/Microsoft/WinGet/Links/jni_md.h"
+      - "C:/Users/schle/AppData/Roaming/npm/jni_md.h"
+      - "C:/Program Files/Java/jdk-26.0.2/bin/keytool.exe/jni_md.h"
+      - "C:/Program Files/include/jni_md.h"
+      - "C:/Program Files/jni_md.h"
+      - "C:/Program Files (x86)/include/jni_md.h"
+      - "C:/Program Files (x86)/jni_md.h"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/include/jni_md.h"
+      - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/jni_md.h"
+      - "C:/Program Files/yuga/include/jni_md.h"
+      - "C:/Program Files/yuga/jni_md.h"
+      - "C:/Program Files/Java/jdk-26.0.2/include/jni_md.h"
+      - "C:/Program Files/Java/jdk-26.0.2/include/darwin/jni_md.h"
+    found: "C:/Program Files/Java/jdk-26.0.2/include/win32/"
+    search_context:
+      ENV{PATH}:
+        - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
+        - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
+        - "C:\\WINDOWS\\system32"
+        - "C:\\WINDOWS"
+        - "C:\\WINDOWS\\System32\\Wbem"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
+        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
+        - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
+        - "C:\\Program Files\\dotnet\\"
+        - "C:\\Program Files\\Tailscale\\"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\Git\\cmd"
+        - "C:\\Program Files\\nodejs\\"
+        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\ProgramData\\chocolatey\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
+        - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Microsoft VS Code\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\Fastfetch-cli.Fastfetch_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\GitHubDesktop\\bin"
+        - "C:\\flutter\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
+        - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
+        - "C:\\Users\\schle\\AppData\\Roaming\\npm"
+        - "C:\\Program Files\\Java\\jdk-26.0.2\\bin\\keytool.exe"
+      CMAKE_INSTALL_PREFIX: "C:/Program Files/yuga"
+      CMAKE_SYSTEM_PREFIX_PATH:
+        - "C:/Program Files"
+        - "C:/Program Files (x86)"
+        - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake"
+        - "C:/Program Files/yuga"
+...
