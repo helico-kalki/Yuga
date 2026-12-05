@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -27,6 +27,7 @@ import type { GitaDoc } from '../gita/types';
 import { getFile, putFile, type WorkspaceFile } from '../lib/storage';
 import { download, slugify } from '../lib/utils';
 import { toast } from '../lib/toast';
+import { useProgressTask } from '../lib/progress';
 
 type SaveState = 'saved' | 'saving' | 'dirty';
 
@@ -51,7 +52,8 @@ export function GitaEditor() {
 
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [exportOpen, setExportOpen] = useState(false);
-  const loadedRef = useRef<string | null>(null);
+
+  useProgressTask('gita-doc', loading);
 
   const saveNow = async () => {
     const state = useGita.getState();
@@ -78,8 +80,7 @@ export function GitaEditor() {
   };
 
   useEffect(() => {
-    if (!id || loadedRef.current === id) return;
-    loadedRef.current = id;
+    if (!id) return;
     useGita.getState().clear();
     let cancelled = false;
     getFile<GitaDoc>(id).then((f) => {
@@ -162,8 +163,8 @@ export function GitaEditor() {
           >
             Diese Seite ist leer.
           </h2>
-          <button className="btn primary" onClick={() => navigate('/gita')}>
-            Zur Bibliothek
+          <button className="btn primary" onClick={() => navigate('/?app=notes')}>
+            Zu den Dateien
           </button>
         </div>
       </div>
@@ -173,7 +174,7 @@ export function GitaEditor() {
   return (
     <div className="gita">
       <div className="gita-bar">
-        <button className="gita-back" onClick={() => navigate('/gita')} title="Bibliothek">
+        <button className="gita-back" onClick={() => navigate('/?app=notes')} title="Files · Dateien">
           <ArrowLeft size={16} />
         </button>
         <div className="gita-title">

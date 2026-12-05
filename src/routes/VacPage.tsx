@@ -1,13 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowUpRight,
+  Calculator,
   Database,
   Download,
   FilePlus2,
+  FileText,
   FolderOpen,
   HardDrive,
+  Image as ImageIcon,
+  PenLine,
+  Pin,
+  Presentation,
   Search,
+  Shapes,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -18,45 +25,120 @@ import {
   listFiles,
   putFile,
   type WorkspaceFile,
+  getPref,
+  setPref,
 } from '../lib/storage';
+import { filePath } from '../lib/fileRoutes';
 import { download, formatDate, slugify } from '../lib/utils';
 import { toast } from '../lib/toast';
-import { docExcerpt } from '../gita/model';
+import { createGitaFile, docExcerpt } from '../gita/model';
+import { createStageFile } from '../stage/model';
+import { createRamaFile } from '../rama/model';
+import { createPicsFile, picsExcerpt } from '../pics/model';
+import { createVectorFile, vectorExcerpt } from '../vector/model';
 import type { GitaDoc } from '../gita/types';
 import type { StageDeck } from '../stage/types';
+import type { RamaSheet } from '../rama/types';
+import type { PicsDoc } from '../pics/types';
+import type { VectorDoc } from '../vector/types';
+import { useProgressTask } from '../lib/progress';
+import { LibrarySkeleton } from '../components/PageFallback';
 
 export function VacPage() {
   const navigate = useNavigate();
-  const [files, setFiles] = useState<WorkspaceFile[]>([]);
+  const [params, setParams] = useSearchParams();
+  const [files, setFiles] = useState<WorkspaceFile[] | null>(null);
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('all');
+  const [newMenu, setNewMenu] = useState(false);
+  const [pins, setPins] = useState<string[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
+
+  const requested = params.get('app');
+  const requestedApp = requested ? appById(requested) : undefined;
+  const filter = requestedApp?.id ?? 'all';
+  const setFilter = (next: string) => {
+    setParams(next === 'all' ? {} : { app: next }, { replace: true });
+  };
 
   const reload = () => listFiles().then(setFiles);
   useEffect(() => {
     reload();
+    void getPref<string[]>('yuga:pins', []).then(setPins);
     const onChange = () => reload();
+    const onNewFile = () => setNewMenu(true);
     window.addEventListener('yuga:files-changed', onChange);
-    return () => window.removeEventListener('yuga:files-changed', onChange);
+    window.addEventListener('yuga:new-file', onNewFile);
+    return () => {
+      window.removeEventListener('yuga:files-changed', onChange);
+      window.removeEventListener('yuga:new-file', onNewFile);
+    };
   }, []);
+
+  useEffect(() => {
+    if (!params.get('new')) return;
+    setNewMenu(true);
+    const next = new URLSearchParams(params);
+    next.delete('new');
+    setParams(next, { replace: true });
+  }, [params, setParams]);
+
+  const togglePin = (id: string) => {
+    const next = pins.includes(id) ? pins.filter((pin) => pin !== id) : [...pins, id];
+    setPins(next);
+    void setPref('yuga:pins', next);
+    window.dispatchEvent(new CustomEvent('yuga:pins-changed'));
+  };
+
+  useEffect(() => {
+    if (!newMenu) return;
+    const close = () => setNewMenu(false);
+    window.addEventListener('click', close);
+    return () => window.removeEventListener('click', close);
+  }, [newMenu]);
+
+  const create = async (kind: 'page' | 'canvas' | 'stage' | 'math' | 'pics' | 'vector') => {
+    setNewMenu(false);
+    if (kind === 'stage') {
+      const file = await createStageFile();
+      navigate(`/stage/${file.id}`);
+      return;
+    }
+    if (kind === 'math') {
+      const file = await createRamaFile();
+      navigate(`/math/${file.id}`);
+      return;
+    }
+    if (kind === 'pics') {
+      const file = await createPicsFile();
+      navigate(`/pics/${file.id}`);
+      return;
+    }
+    if (kind === 'vector') {
+      const file = await createVectorFile();
+      navigate(`/vector/${file.id}`);
+      return;
+    }
+    const file = await createGitaFile(kind);
+    navigate(`/notes/${file.id}`);
+  };
+
+  useProgressTask('vac', files === null);
+  const rows = files ?? [];
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return files.filter(
+    return (files ?? []).filter(
       (f) =>
         (filter === 'all' || f.app === filter) &&
         (!q || f.name.toLowerCase().includes(q) || f.kind.toLowerCase().includes(q)),
     );
   }, [files, query, filter]);
 
-  const size = files.reduce((sum, f) => sum + JSON.stringify(f.data).length, 0);
+  const size = rows.reduce((sum, f) => sum + JSON.stringify(f.data).length, 0);
 
   const open = (file: WorkspaceFile) => {
-    const app = appById(file.app);
-    if (!app) return;
-    if (file.app === 'gita') navigate(`/gita/${file.id}`);
-    else if (file.app === 'stage') navigate(`/stage/${file.id}`);
-    else navigate(app.path);
+    const path = filePath(file);
+    if (path) navigate(path);
   };
 
   const remove = async (file: WorkspaceFile) => {
@@ -73,7 +155,7 @@ export function VacPage() {
           name?: string;
           kind?: string;
           document?: GitaDoc;
-          data?: GitaDoc;
+          data?: unknown;
           deck?: StageDeck;
           app?: string;
         };
@@ -92,7 +174,66 @@ export function VacPage() {
           navigate(`/stage/${created.id}`);
           return;
         }
-        const data = parsed.document ?? parsed.data;
+        if (
+          parsed.app === 'rama' &&
+          parsed.data &&
+          Array.isArray((parsed.data as RamaSheet).functions)
+        ) {
+          const created = await createFile<RamaSheet>({
+            app: 'rama',
+            name: (parsed.name || f.name.replace(/\.json$/i, '') || 'Import').replace(
+              / Kopie$/,
+              '',
+            ),
+            kind: 'rama.sheet',
+            data: parsed.data as RamaSheet,
+            meta: { imported: true },
+          });
+          toast('Math-Sheet importiert');
+          navigate(`/math/${created.id}`);
+          return;
+        }
+        if (
+          parsed.app === 'kalki' &&
+          parsed.data &&
+          typeof (parsed.data as PicsDoc).src === 'string'
+        ) {
+          const data = parsed.data as PicsDoc;
+          const created = await createFile<PicsDoc>({
+            app: 'kalki',
+            name: (parsed.name || f.name.replace(/\.json$/i, '') || 'Bild').replace(
+              / Kopie$/,
+              '',
+            ),
+            kind: 'pics.image',
+            data,
+            meta: { imported: true, excerpt: picsExcerpt(data) },
+          });
+          toast('Bild importiert');
+          navigate(`/pics/${created.id}`);
+          return;
+        }
+        if (
+          parsed.app === 'surya' &&
+          parsed.data &&
+          Array.isArray((parsed.data as VectorDoc).shapes)
+        ) {
+          const data = parsed.data as VectorDoc;
+          const created = await createFile<VectorDoc>({
+            app: 'surya',
+            name: (parsed.name || f.name.replace(/\.json$/i, '') || 'Grafik').replace(
+              / Kopie$/,
+              '',
+            ),
+            kind: 'vector.drawing',
+            data,
+            meta: { imported: true, excerpt: vectorExcerpt(data) },
+          });
+          toast('Grafik importiert');
+          navigate(`/vector/${created.id}`);
+          return;
+        }
+        const data = parsed.document ?? (parsed.data as GitaDoc | undefined);
         if (!data) throw new Error('no data');
         const created = await createFile({
           app: 'gita',
@@ -105,7 +246,7 @@ export function VacPage() {
           meta: { imported: true, mode: data.mode, excerpt: docExcerpt(data) },
         });
         toast('Dokument importiert');
-        navigate(`/gita/${created.id}`);
+        navigate(`/notes/${created.id}`);
       } catch {
         toast('Datei konnte nicht gelesen werden', 'error');
       }
@@ -118,21 +259,80 @@ export function VacPage() {
       <div className="fit-hero">
         <div>
           <span className="eyebrow" style={{ color: 'var(--accent)' }}>
-            Vāc · Dateien
+            Files · Dateien
           </span>
-          <h1>Alles an<br />einem Ort.</h1>
-          <p>
-            Der gemeinsame Workspace der Suite. Jede Datei, die Gita oder eine
-            andere App erzeugt, landet hier – lokal in diesem Browser.
-          </p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button className="btn" onClick={() => fileInput.current?.click()}>
             <Upload size={13} /> Importieren
           </button>
-          <button className="btn primary" onClick={() => navigate('/gita?new=page')}>
-            <FilePlus2 size={13} /> Neues Dokument
-          </button>
+          <div
+            style={{ position: 'relative' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex' }}>
+              <button
+                className="btn primary"
+                style={{ borderTopRightRadius: 0, borderBottomRightRadius: 0 }}
+                onClick={() => void create('page')}
+              >
+                <FilePlus2 size={13} /> Neu
+              </button>
+              <button
+                className="btn primary"
+                style={{
+                  padding: '0 7px',
+                  borderTopLeftRadius: 0,
+                  borderBottomLeftRadius: 0,
+                  borderLeft: '1px solid rgba(0,0,0,0.18)',
+                }}
+                onClick={() => setNewMenu((open) => !open)}
+                aria-label="Dateityp wählen"
+              >
+                ▾
+              </button>
+            </div>
+            {newMenu && (
+              <div className="popover" style={{ right: 0, top: 38, minWidth: 236 }}>
+                <button className="menu-item" onClick={() => void create('page')}>
+                  <FileText /> Textdokument
+                  <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
+                    Notes
+                  </span>
+                </button>
+                <button className="menu-item" onClick={() => void create('canvas')}>
+                  <PenLine /> Infinite Canvas
+                  <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
+                    Notes
+                  </span>
+                </button>
+                <button className="menu-item" onClick={() => void create('stage')}>
+                  <Presentation /> Deck
+                  <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
+                    Stage
+                  </span>
+                </button>
+                <button className="menu-item" onClick={() => void create('math')}>
+                  <Calculator /> Sheet
+                  <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
+                    Math
+                  </span>
+                </button>
+                <button className="menu-item" onClick={() => void create('pics')}>
+                  <ImageIcon /> Bild
+                  <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
+                    Pics
+                  </span>
+                </button>
+                <button className="menu-item" onClick={() => void create('vector')}>
+                  <Shapes /> Grafik
+                  <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
+                    Vector
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -142,10 +342,10 @@ export function VacPage() {
           style={filter === 'all' ? { color: 'var(--fg)', borderColor: '#3a3a3a' } : undefined}
           onClick={() => setFilter('all')}
         >
-          Alle <span style={{ color: 'var(--accent)' }}>{files.length}</span>
+          Alle <span style={{ color: 'var(--accent)' }}>{rows.length}</span>
         </button>
         {APPS.map((app) => {
-          const count = files.filter((f) => f.app === app.id).length;
+          const count = rows.filter((f) => f.app === app.id).length;
           return (
             <button
               key={app.id}
@@ -155,7 +355,7 @@ export function VacPage() {
                   ? { color: 'var(--fg)', borderColor: app.accent }
                   : undefined
               }
-              onClick={() => setFilter(app.id)}
+              onClick={() => setFilter(app.slug)}
             >
               <span className="dot" style={{ background: app.accent }} />
               {app.name} {count > 0 && <span style={{ opacity: 0.6 }}>{count}</span>}
@@ -189,12 +389,12 @@ export function VacPage() {
         </span>
       </div>
 
-      {shown.length === 0 ? (
+      {files === null ? (
+        <LibrarySkeleton count={5} />
+      ) : shown.length === 0 ? (
         <div className="lib-empty" style={{ marginTop: 10 }}>
           <FolderOpen size={20} style={{ margin: '0 auto 12px' }} />
-          {files.length === 0
-            ? 'Noch keine Dateien. Erstelle ein Gita-Dokument oder importiere JSON.'
-            : 'Keine Dateien für diesen Filter.'}
+          {rows.length === 0 ? 'Noch keine Dateien.' : 'Keine Dateien für diesen Filter.'}
         </div>
       ) : (
         <div style={{ marginTop: 4, borderTop: '1px solid var(--line)' }}>
@@ -206,7 +406,7 @@ export function VacPage() {
                 className="vac-row"
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: '34px minmax(0, 1fr) 100px 150px 92px',
+                  gridTemplateColumns: '34px minmax(0, 1fr) 100px 150px 124px',
                   gap: 12,
                   alignItems: 'center',
                   padding: '11px 4px',
@@ -245,7 +445,13 @@ export function VacPage() {
                         }`
                       : f.app === 'stage'
                         ? ` · ${(f.data as StageDeck).slides.length} Folien`
-                        : ''}
+                        : f.app === 'rama'
+                          ? ` · ${(f.data as RamaSheet).history.length} Ausdrücke`
+                          : f.app === 'kalki'
+                            ? ` · ${(f.data as PicsDoc).src ? `${(f.data as PicsDoc).width}×${(f.data as PicsDoc).height}` : 'ohne Bild'}`
+                            : f.app === 'surya'
+                              ? ` · ${(f.data as VectorDoc).shapes.length} Objekte`
+                              : ''}
                   </div>
                 </button>
                 <span
@@ -264,6 +470,14 @@ export function VacPage() {
                   className="vac-actions"
                   style={{ display: 'flex', gap: 2, justifyContent: 'flex-end' }}
                 >
+                  <button
+                    className={`iconbtn ${pins.includes(f.id) ? 'active' : ''}`}
+                    onClick={() => togglePin(f.id)}
+                    title={pins.includes(f.id) ? 'Loslösen' : 'Anpinnen'}
+                    aria-pressed={pins.includes(f.id)}
+                  >
+                    <Pin fill={pins.includes(f.id) ? 'currentColor' : 'none'} />
+                  </button>
                   <button className="iconbtn" onClick={() => open(f)} title="Öffnen">
                     <ArrowUpRight />
                   </button>
@@ -289,20 +503,6 @@ export function VacPage() {
           })}
         </div>
       )}
-
-      <div className="soon-banner" style={{ marginTop: 30, ['--app-soft' as string]: 'rgba(95,224,160,0.08)' }}>
-        <div style={{ flex: 1 }}>
-          <div className="big">Vāc als gemeinsamer Speicher</div>
-          <p>
-            Gita legt jedes Dokument als WorkspaceFile ab. Weitere Apps können
-            dieselbe Ablage nutzen – Dateien, Verweise und Suche inklusive.
-            Cloud-Sync (Cloudflare R2 / D1) ist vorbereitet, aber noch nicht aktiv.
-          </p>
-        </div>
-        <span className="chip">
-          <span className="dot" style={{ background: 'var(--accent)' }} /> lokal
-        </span>
-      </div>
 
       <input
         ref={fileInput}

@@ -1,54 +1,113 @@
-import { lazy, Suspense } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Suspense, type ReactNode } from 'react';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { Shell } from './components/Shell';
-import { Home } from './routes/Home';
-import { GitaLibrary } from './routes/GitaLibrary';
 import { VacPage } from './routes/VacPage';
-import { StageLibrary } from './routes/StageLibrary';
-import { AppPage } from './routes/AppPage';
+import { YugaPage } from './routes/YugaPage';
+import { DeskPage } from './routes/DeskPage';
+import { ProgressBar } from './components/ProgressBar';
+import { PageFallback } from './components/PageFallback';
+import { MathApp, NotesEditor, PicsApp, StageEditor, VectorApp } from './lib/lazyRoutes';
+import { useRouteProgress } from './lib/progress';
 
-// The editor (TipTap + canvas engine) is the heaviest part of the site.
-const GitaEditor = lazy(() =>
-  import('./routes/GitaEditor').then((m) => ({ default: m.GitaEditor })),
-);
-const StageEditor = lazy(() =>
-  import('./routes/StageEditor').then((m) => ({ default: m.StageEditor })),
-);
+/**
+ * Suspense sits inside the shell, so the topbar and navigation stay usable
+ * while an editor chunk loads instead of blanking the whole page.
+ */
+function Lazy({ children, label }: { children: ReactNode; label?: string }) {
+  return <Suspense fallback={<PageFallback label={label} />}>{children}</Suspense>;
+}
+
+/** Keeps old editor URLs working after the rename. */
+function LegacyEditor({ base }: { base: string }) {
+  const { id } = useParams<{ id?: string }>();
+  return <Navigate to={id ? `${base}/${id}` : base} replace />;
+}
 
 export function App() {
+  const location = useLocation();
+  useRouteProgress(location.pathname);
+
   return (
-    <Suspense
-      fallback={
-        <div
-          style={{
-            height: 'calc(100vh - 52px)',
-            display: 'grid',
-            placeItems: 'center',
-            fontFamily: 'var(--mono)',
-            fontSize: 10,
-            letterSpacing: '0.14em',
-            color: 'var(--muted)',
-          }}
-        >
-          GITA WIRD GELADEN …
-        </div>
-      }
-    >
-    <Routes>
-      <Route element={<Shell />}>
-        <Route path="/" element={<Home />} />
-        <Route path="/gita" element={<GitaLibrary />} />
-        <Route path="/gita/:id" element={<GitaEditor />} />
-        <Route path="/vac" element={<VacPage />} />
-        <Route path="/stage" element={<StageLibrary />} />
-        <Route path="/stage/:id" element={<StageEditor />} />
-        <Route path="/rama" element={<AppPage appId="rama" />} />
-        <Route path="/yuga" element={<AppPage appId="yuga" />} />
-        <Route path="/kalki" element={<AppPage appId="kalki" />} />
-        <Route path="/surya" element={<AppPage appId="surya" />} />
-        <Route path="*" element={<Home />} />
-      </Route>
-    </Routes>
-    </Suspense>
+    <>
+      <ProgressBar />
+      <Routes>
+        <Route element={<Shell />}>
+          <Route path="/" element={<VacPage />} />
+          <Route path="/files" element={<VacPage />} />
+
+          <Route path="/notes" element={<Navigate to="/?app=notes" replace />} />
+          <Route
+            path="/notes/:id"
+            element={
+              <Lazy label="Notes wird geöffnet">
+                <NotesEditor />
+              </Lazy>
+            }
+          />
+
+          <Route
+            path="/math"
+            element={
+              <Lazy label="Math wird geöffnet">
+                <MathApp />
+              </Lazy>
+            }
+          />
+          <Route
+            path="/math/:id"
+            element={
+              <Lazy label="Math wird geöffnet">
+                <MathApp />
+              </Lazy>
+            }
+          />
+
+          <Route path="/stage" element={<Navigate to="/?app=stage" replace />} />
+          <Route
+            path="/stage/:id"
+            element={
+              <Lazy label="Stage wird geöffnet">
+                <StageEditor />
+              </Lazy>
+            }
+          />
+
+          <Route path="/pics" element={<Navigate to="/?app=pics" replace />} />
+          <Route
+            path="/pics/:id"
+            element={
+              <Lazy label="Pics wird geöffnet">
+                <PicsApp />
+              </Lazy>
+            }
+          />
+
+          <Route path="/vector" element={<Navigate to="/?app=vector" replace />} />
+          <Route
+            path="/vector/:id"
+            element={
+              <Lazy label="Vector wird geöffnet">
+                <VectorApp />
+              </Lazy>
+            }
+          />
+
+          <Route path="/yuga" element={<YugaPage />} />
+          <Route path="/yuga/:section" element={<YugaPage />} />
+          <Route path="/desk" element={<DeskPage />} />
+
+          {/* Old URLs */}
+          <Route path="/gita" element={<Navigate to="/?app=notes" replace />} />
+          <Route path="/gita/:id" element={<LegacyEditor base="/notes" />} />
+          <Route path="/rama" element={<Navigate to="/math" replace />} />
+          <Route path="/rama/:id" element={<LegacyEditor base="/math" />} />
+          <Route path="/kalki" element={<Navigate to="/?app=pics" replace />} />
+          <Route path="/surya" element={<Navigate to="/?app=vector" replace />} />
+          <Route path="/vac" element={<Navigate to="/" replace />} />
+
+          <Route path="*" element={<VacPage />} />
+        </Route>
+      </Routes>
+    </>
   );
 }

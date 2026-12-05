@@ -2,15 +2,24 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
+  Calculator,
+  Columns2,
   FilePlus2,
   FolderOpen,
-  LayoutDashboard,
+  Image as ImageIcon,
   PenLine,
   Presentation,
   Search,
+  Shapes,
   Sparkles,
 } from 'lucide-react';
 import { APPS } from '../lib/apps';
+import { deskPath } from '../lib/desk';
+import { createGitaFile } from '../gita/model';
+import { createStageFile } from '../stage/model';
+import { createRamaFile } from '../rama/model';
+import { createPicsFile } from '../pics/model';
+import { createVectorFile } from '../vector/model';
 
 interface Command {
   id: string;
@@ -32,54 +41,101 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       {
         id: 'new-page',
         label: 'Neues Textdokument',
-        group: 'Gita',
+        group: 'Notes',
         hint: 'G',
         icon: <FilePlus2 />,
-        run: () => navigate('/gita?new=page'),
+        run: () => {
+          void createGitaFile('page').then((file) => navigate(`/notes/${file.id}`));
+        },
       },
       {
         id: 'new-canvas',
         label: 'Neuer Infinite Canvas',
-        group: 'Gita',
+        group: 'Notes',
         icon: <PenLine />,
-        run: () => navigate('/gita?new=canvas'),
-      },
-      {
-        id: 'library',
-        label: 'Dokumentenbibliothek',
-        group: 'Gita',
-        icon: <FolderOpen />,
-        run: () => navigate('/gita'),
+        run: () => {
+          void createGitaFile('canvas').then((file) => navigate(`/notes/${file.id}`));
+        },
       },
       {
         id: 'new-deck',
         label: 'Neues Deck',
         group: 'Stage',
         icon: <Presentation />,
-        run: () => navigate('/stage?new=1'),
+        run: () => {
+          void createStageFile().then((file) => navigate(`/stage/${file.id}`));
+        },
       },
       {
-        id: 'decks',
-        label: 'Deck-Bibliothek',
-        group: 'Stage',
-        icon: <FolderOpen />,
-        run: () => navigate('/stage'),
+        id: 'new-sheet',
+        label: 'Neues Math-Sheet',
+        group: 'Math',
+        icon: <Calculator />,
+        run: () => {
+          void createRamaFile().then((file) => navigate(`/math/${file.id}`));
+        },
+      },
+      {
+        id: 'new-image',
+        label: 'Neues Bild',
+        group: 'Pics',
+        icon: <ImageIcon />,
+        run: () => {
+          void createPicsFile().then((file) => navigate(`/pics/${file.id}`));
+        },
+      },
+      {
+        id: 'new-vector',
+        label: 'Neue Grafik',
+        group: 'Vector',
+        icon: <Shapes />,
+        run: () => {
+          void createVectorFile().then((file) => navigate(`/vector/${file.id}`));
+        },
+      },
+      {
+        id: 'math',
+        label: 'Math-Rechner öffnen',
+        group: 'Math',
+        hint: 'beta',
+        icon: <Calculator />,
+        run: () => navigate('/math'),
       },
       {
         id: 'vac',
-        label: 'Dateien öffnen (Vāc)',
+        label: 'Files öffnen',
         group: 'Suite',
         icon: <FolderOpen />,
-        run: () => navigate('/vac'),
-      },
-      {
-        id: 'home',
-        label: 'Yuga Startseite',
-        group: 'Suite',
-        icon: <LayoutDashboard />,
         run: () => navigate('/'),
       },
-      ...APPS.filter((a) => a.id !== 'gita').map<Command>((app) => ({
+      {
+        id: 'window-1',
+        label: 'Fenster: Einzelansicht',
+        group: 'Fenster',
+        hint: 'Ctrl+Alt+1',
+        icon: <Columns2 />,
+        run: () =>
+          navigate(deskPath(1, window.location.pathname + window.location.search)),
+      },
+      {
+        id: 'window-2',
+        label: 'Fenster: Split Screen',
+        group: 'Fenster',
+        hint: 'Ctrl+Alt+2',
+        icon: <Columns2 />,
+        run: () =>
+          navigate(deskPath(2, window.location.pathname + window.location.search)),
+      },
+      {
+        id: 'window-4',
+        label: 'Fenster: Vierer-Aufteilung',
+        group: 'Fenster',
+        hint: 'Ctrl+Alt+4',
+        icon: <Columns2 />,
+        run: () =>
+          navigate(deskPath(4, window.location.pathname + window.location.search)),
+      },
+      ...APPS.filter((a) => !['gita', 'stage', 'vac', 'rama', 'kalki', 'surya'].includes(a.id)).map<Command>((app) => ({
         id: 'app-' + app.id,
         label: `${app.name} öffnen`,
         group: 'Apps',
@@ -148,7 +204,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         <div className="cmdk-list">
           {filtered.length === 0 && (
             <div style={{ padding: 22, color: 'var(--muted)', fontSize: 12 }}>
-              Nichts gefunden. Versuche „neu“, „Gita“ oder „Dateien“.
+              Nichts gefunden. Versuche „neu“, „Notes“ oder „Files“.
             </div>
           )}
           {groups.map((group) => (

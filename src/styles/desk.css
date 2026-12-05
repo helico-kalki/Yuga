@@ -1,0 +1,147 @@
+/* ------------------------------------------------------------------ *
+ * Desk — multi-pane window layout (1 / 2 / 4 panes).
+ * ------------------------------------------------------------------ */
+
+.desk {
+  height: calc(100vh / var(--ui) - 52px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.desk-head {
+  flex: none;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.desk-head > div:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+.desk-title {
+  font-family: var(--display);
+  font-size: 14px;
+  letter-spacing: -0.02em;
+}
+.desk-head-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.desk-head-actions .btn.active {
+  color: var(--fg);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.desk-shortcut {
+  margin-left: 10px;
+  font-size: 8.5px;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+
+.desk-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  gap: 1px;
+  background: var(--line);
+}
+.desk-grid-1 {
+  grid-template-columns: 1fr;
+}
+.desk-grid-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.desk-grid-4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+
+.desk-pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.desk-pane-head {
+  flex: none;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-soft);
+}
+.desk-pane-index {
+  font-size: 8px;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+}
+.desk-select {
+  flex: 1;
+  min-width: 0;
+  height: 23px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 9px;
+  outline: none;
+  text-overflow: ellipsis;
+}
+.desk-select:hover,
+.desk-select:focus {
+  background: var(--field);
+  border-color: var(--line-strong);
+  color: var(--fg);
+}
+.desk-pane-head .iconbtn {
+  width: 22px;
+  height: 22px;
+}
+.desk-pane-head .iconbtn svg {
+  width: 12px;
+  height: 12px;
+}
+
+.desk-frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  background: var(--bg);
+  display: block;
+}
+
+@media (max-width: 900px) {
+  .desk {
+    height: auto;
+    min-height: calc(100vh / var(--ui) - 52px);
+    overflow: visible;
+  }
+  .desk-grid {
+    grid-template-columns: 1fr !important;
+    grid-template-rows: none;
+  }
+  .desk-shortcut {
+    display: none;
+  }
+  .desk-pane {
+    height: calc(100vh / var(--ui) - 130px);
+    min-height: 340px;
+    border-bottom: 1px solid var(--line);
+  }
+}

@@ -2,6 +2,7 @@ export type AppId = 'gita' | 'stage' | 'rama' | 'yuga' | 'vac' | 'kalki' | 'sury
 
 export interface AppMeta {
   id: AppId;
+  slug: string;
   name: string;
   tagline: string;
   description: string;
@@ -16,19 +17,35 @@ export interface AppMeta {
 export const APPS: AppMeta[] = [
   {
     id: 'gita',
-    name: 'Gita',
-    tagline: 'Denken in Text und Raum',
+    slug: 'notes',
+    name: 'Notes',
+    tagline: 'Schreiben und zeichnen',
     description:
-      'Multimedialer Texteditor und Infinite Canvas. Schreibe Dokumente, zeichne daneben, verbinde Gedanken zu einem Netz.',
+      'Textdokumente und Infinite Canvas in einem Workspace. Tippen, zeichnen, verbinden – lokal gespeichert.',
     accent: '#F5B23D',
     accentSoft: 'rgba(245, 178, 61, 0.14)',
-    path: '/gita',
+    path: '/notes',
     status: 'live',
-    glyph: 'G',
+    glyph: 'N',
     category: 'Schreiben & Denken',
   },
   {
+    id: 'rama',
+    slug: 'math',
+    name: 'Math',
+    tagline: 'Rechnen und plotten',
+    description:
+      'Ausdrucksrechner mit Variablen und Verlauf, dazu ein Funktionsplotter mit mehreren Kurven.',
+    accent: '#5B8CFF',
+    accentSoft: 'rgba(91, 140, 255, 0.14)',
+    path: '/math',
+    status: 'beta',
+    glyph: 'M',
+    category: 'Mathematik',
+  },
+  {
     id: 'stage',
+    slug: 'stage',
     name: 'Stage',
     tagline: 'Präsentieren wie Design',
     description:
@@ -41,70 +58,64 @@ export const APPS: AppMeta[] = [
     category: 'Präsentieren',
   },
   {
-    id: 'rama',
-    name: 'Rama',
-    tagline: 'Rechnen, plotten, verstehen',
-    description:
-      'Mathematikengine mit Taschenrechner, Umrechner, Gleichungslöser, Funktionsgraphen und Tabellen.',
-    accent: '#5B8CFF',
-    accentSoft: 'rgba(91, 140, 255, 0.14)',
-    path: '/rama',
-    status: 'planned',
-    glyph: 'R',
-    category: 'Mathematik',
-  },
-  {
-    id: 'yuga',
-    name: 'Yuga',
-    tagline: 'Der Ort für alles',
-    description:
-      'Organisation, Dashboard, Kalender, Tasks, Datenbanken und Screentime – der ruhige Mittelpunkt der Suite.',
-    accent: '#B08CFF',
-    accentSoft: 'rgba(176, 140, 255, 0.14)',
-    path: '/yuga',
-    status: 'planned',
-    glyph: 'Y',
-    category: 'Organisation',
-  },
-  {
     id: 'vac',
-    name: 'Vāc',
-    tagline: 'Deine Dateien, überall',
+    slug: 'files',
+    name: 'Files',
+    tagline: 'Deine Dateien',
     description:
-      'Cloud, Dateimanager und Viewer. Liest alles, was die Suite erzeugt, und verbindet Dokumente miteinander.',
+      'Der gemeinsame Speicher der Suite: Dateien anlegen, suchen, öffnen, importieren und exportieren.',
     accent: '#5FE0A0',
     accentSoft: 'rgba(95, 224, 160, 0.14)',
-    path: '/vac',
-    status: 'beta',
-    glyph: 'V',
+    path: '/',
+    status: 'live',
+    glyph: 'F',
     category: 'Dateien',
   },
   {
     id: 'kalki',
-    name: 'Kalki',
-    tagline: 'Bilder, die man formt',
+    slug: 'pics',
+    name: 'Pics',
+    tagline: 'Bilder bearbeiten',
     description:
-      'Bildmanipulation mit Ebenen, Masken und Filtern – lokal im Browser, ohne Upload.',
+      'Bilder lokal anpassen: Helligkeit, Kontrast, Sättigung, Weichzeichnen, Drehen und als PNG exportieren.',
     accent: '#E0679A',
     accentSoft: 'rgba(224, 103, 154, 0.14)',
-    path: '/kalki',
-    status: 'planned',
-    glyph: 'K',
+    path: '/pics',
+    status: 'beta',
+    glyph: 'P',
     category: 'Bild',
   },
   {
     id: 'surya',
-    name: 'Surya',
-    tagline: 'Vektoren ohne Ballast',
+    slug: 'vector',
+    name: 'Vector',
+    tagline: 'Vektoren zeichnen',
     description:
-      'Vektorprogramm mit Pfaden, Booleschen Operationen und präzisem Ausrichten. Export nach SVG.',
+      'Formen, Linien und Text auf einer Fläche, mit Inspector, Ebenen und sauberem SVG-Export.',
     accent: '#35D6C4',
     accentSoft: 'rgba(53, 214, 196, 0.14)',
-    path: '/surya',
-    status: 'planned',
-    glyph: 'S',
+    path: '/vector',
+    status: 'beta',
+    glyph: 'V',
     category: 'Vektor',
+  },
+  {
+    id: 'yuga',
+    slug: 'yuga',
+    name: 'Yuga',
+    tagline: 'Dashboard & Alltag',
+    description:
+      'Dashboard mit angepinnten Dateien, Kalender, Tasks, Datenbankansicht und lokale Mail-Entwürfe – der ruhige Mittelpunkt der Suite.',
+    accent: '#B08CFF',
+    accentSoft: 'rgba(176, 140, 255, 0.14)',
+    path: '/yuga',
+    status: 'live',
+    glyph: 'Y',
+    category: 'Organisation',
   },
 ];
 
-export const appById = (id: string) => APPS.find((a) => a.id === id);
+export const appById = (id: string) =>
+  APPS.find((a) => a.id === id || a.slug === id);
+
+export const appBySlug = (slug: string) => APPS.find((a) => a.slug === slug);

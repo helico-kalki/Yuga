@@ -249,7 +249,7 @@
 
 /* editor frame --------------------------------------------- */
 .gita {
-  height: calc(100vh - 52px);
+  height: calc(100vh / var(--ui) - 52px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1481,7 +1481,7 @@ input[type='color'].color-input {
 .toast-host {
   position: fixed;
   bottom: 22px;
-  left: 50%;
+  left: calc(50vw / var(--ui));
   transform: translateX(-50%);
   z-index: 200;
   display: flex;

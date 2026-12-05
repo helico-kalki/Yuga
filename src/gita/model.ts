@@ -1,7 +1,5 @@
 import type { JSONContent } from '@tiptap/react';
 import { createFile, type WorkspaceFile } from '../lib/storage';
-import { paletteById } from '../lib/palettes';
-import { uid } from '../lib/utils';
 import type { GitaDoc, GitaMode, NoteElement } from './types';
 
 export const GITA_FONT = 'Inter';
@@ -25,87 +23,6 @@ export function createGitaDoc(mode: GitaMode): GitaDoc {
     defaultFont: GITA_FONT,
     defaultFontSize: 17,
   };
-  if (mode === 'canvas') {
-    const p = paletteById('paper');
-    const a: NoteElement = {
-      id: uid('n_'),
-      type: 'note',
-      x: 120,
-      y: 150,
-      w: 330,
-      h: 168,
-      text: 'Ein Gedanke,\nder Platz bekommt.',
-      fontSize: 38,
-      fontFamily: 'Instrument Serif',
-      color: p.ink,
-      fill: p.surface,
-      radius: 18,
-      padding: 26,
-      align: 'left',
-      bold: false,
-      italic: false,
-      border: true,
-    };
-    const b: NoteElement = {
-      id: uid('n_'),
-      type: 'note',
-      x: 530,
-      y: 330,
-      w: 250,
-      h: 116,
-      text: 'Doppelklick zum Schreiben. Ziehen zum Ordnen. Verbinden für Zusammenhang.',
-      fontSize: 15,
-      fontFamily: GITA_FONT,
-      color: p.ink,
-      fill: 'transparent',
-      radius: 12,
-      padding: 12,
-      align: 'left',
-      bold: false,
-      italic: false,
-      border: false,
-    };
-    base.elements = [
-      a,
-      b,
-      {
-        id: uid('l_'),
-        type: 'line',
-        x: a.x + a.w,
-        y: a.y + a.h - 12,
-        w: b.x + 20 - (a.x + a.w),
-        h: b.y + 42 - (a.y + a.h - 12),
-        color: p.accent,
-        width: 1.6,
-        dashed: false,
-        startArrow: false,
-        endArrow: true,
-        curve: 0.4,
-      },
-      {
-        id: uid('s_'),
-        type: 'stroke',
-        x: 108,
-        y: 336,
-        w: 132,
-        h: 44,
-        color: p.accent,
-        size: 5,
-        mode: 'pen',
-        alpha: 1,
-        points: [
-          [0, 22],
-          [18, 8],
-          [34, 30],
-          [56, 10],
-          [78, 32],
-          [100, 6],
-          [126, 26],
-        ],
-      },
-    ];
-    base.connections = [];
-  }
   return base;
 }
 
@@ -218,5 +135,5 @@ export function pageToMarkdown(node: JSONContent, depth = 0): string {
 }
 
 export function docTitleFromFile(file: WorkspaceFile<GitaDoc>) {
-  return file.name || 'Gita';
+  return file.name || 'Notes';
 }

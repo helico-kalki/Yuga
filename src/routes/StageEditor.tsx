@@ -22,6 +22,7 @@ import { paletteById } from '../lib/palettes';
 import { getFile, putFile, type WorkspaceFile } from '../lib/storage';
 import { download, slugify } from '../lib/utils';
 import { toast } from '../lib/toast';
+import { useProgressTask } from '../lib/progress';
 import { elementBounds } from '../gita/geometry';
 import type {
   GitaElement,
@@ -106,6 +107,8 @@ export function StageEditor() {
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [exportOpen, setExportOpen] = useState(false);
   const [presenting, setPresenting] = useState(false);
+
+  useProgressTask('stage-deck', loading);
   const [zoom, setZoom] = useState(1);
   const [fitScale, setFitScale] = useState(0.6);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -113,7 +116,6 @@ export function StageEditor() {
   const [marquee, setMarquee] = useState<Rect | null>(null);
   const [guides, setGuides] = useState({ v: false, h: false });
 
-  const loadedRef = useRef<string | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
@@ -150,8 +152,7 @@ export function StageEditor() {
   };
 
   useEffect(() => {
-    if (!id || loadedRef.current === id) return;
-    loadedRef.current = id;
+    if (!id) return;
     useStage.getState().clear();
     let cancelled = false;
     getFile<StageDeck>(id).then((f) => {
@@ -347,7 +348,7 @@ export function StageEditor() {
     h: 84,
     text: '',
     fontSize: 44,
-    fontFamily: 'Instrument Serif',
+    fontFamily: 'Newsreader',
     color: p.ink,
     fill: 'transparent',
     radius: 0,
@@ -685,8 +686,8 @@ export function StageEditor() {
           >
             Diese Bühne ist leer.
           </h2>
-          <button className="btn primary" onClick={() => navigate('/stage')}>
-            Zur Bibliothek
+          <button className="btn primary" onClick={() => navigate('/?app=stage')}>
+            Zu den Dateien
           </button>
         </div>
       </div>
@@ -699,7 +700,7 @@ export function StageEditor() {
   return (
     <div className="stage-app">
       <div className="gita-bar stage-bar">
-        <button className="gita-back" onClick={() => navigate('/stage')} title="Bibliothek">
+        <button className="gita-back" onClick={() => navigate('/?app=stage')} title="Files · Dateien">
           <ArrowLeft size={16} />
         </button>
         <div className="gita-title">

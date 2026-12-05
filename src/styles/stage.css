@@ -3,7 +3,7 @@
  * ------------------------------------------------------------------ */
 
 .stage-app {
-  height: calc(100vh - 52px);
+  height: calc(100vh / var(--ui) - 52px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -675,7 +675,10 @@
 /* presenter ------------------------------------------------ */
 .stage-present {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: calc(100vw / var(--ui));
+  height: calc(100vh / var(--ui));
   z-index: 200;
   background: #050505;
   display: flex;

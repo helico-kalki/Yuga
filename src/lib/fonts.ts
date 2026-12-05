@@ -31,7 +31,6 @@ export const FONTS: FontDef[] = [
   s('Source Serif 4', 'Serif'),
   s('Newsreader', 'Serif'),
   s('Libre Baskerville', 'Serif'),
-  s('Instrument Serif', 'Display'),
   s('JetBrains Mono', 'Mono'),
   s('Space Mono', 'Mono'),
   s('DM Mono', 'Mono'),

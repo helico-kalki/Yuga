@@ -29,6 +29,7 @@ const HELP = [
   'title <name>             Dokument umbenennen',
   'zoom <prozent>           Canvas-Zoom setzen',
   'export html|md|json|svg|png|pdf',
+  'window 1|2|4            Fenster: einzeln, Split oder Vierer',
   'undo / redo              Verlauf',
   'clear                    Terminal leeren',
 ];
@@ -245,6 +246,24 @@ export function TerminalPanel() {
       case 'export':
         await doExport(arg.toLowerCase());
         break;
+      case 'window':
+      case 'split': {
+        const layout = Number(arg) as 1 | 2 | 4;
+        if (layout !== 1 && layout !== 2 && layout !== 4) {
+          out('Nutzung: window 1|2|4', 'err');
+          break;
+        }
+        window.dispatchEvent(
+          new CustomEvent('yuga:window', {
+            detail: { layout, path: window.location.pathname + window.location.search },
+          }),
+        );
+        out(
+          layout === 1 ? 'Einzelansicht geöffnet.' : `${layout}er-Fenster geöffnet.`,
+          'ok',
+        );
+        break;
+      }
       case 'undo':
         state.undo();
         out('Rückgängig.', 'ok');

@@ -1,0 +1,122 @@
+/* ------------------------------------------------------------------ *
+ * Bottom dock — auto-hides, opens near the bottom edge or via shortcut.
+ * ------------------------------------------------------------------ */
+
+.dock {
+  position: fixed;
+  left: 50%;
+  bottom: calc(14px / var(--ui));
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: rgba(13, 13, 13, 0.92);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(18px);
+  transform: translate(-50%, calc(100% + 28px));
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 220ms var(--ease),
+    opacity 180ms var(--ease);
+}
+.dock.open {
+  transform: translate(-50%, 0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.dock-peek {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  z-index: 79;
+  width: 84px;
+  height: 16px;
+  transform: translateX(-50%);
+  display: grid;
+  place-items: center;
+  transition: opacity 160ms var(--ease);
+}
+.dock-peek::after {
+  content: '';
+  width: 34px;
+  height: 3px;
+  border-radius: 3px;
+  background: #343434;
+  transition: background 160ms var(--ease);
+}
+.dock-peek:hover::after {
+  background: var(--accent);
+}
+.dock-peek.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.dock-item {
+  width: 60px;
+  height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: 9px;
+  color: var(--muted);
+  transition:
+    color 130ms var(--ease),
+    background 130ms var(--ease);
+}
+.dock-item svg {
+  width: 17px;
+  height: 17px;
+}
+.dock-item span {
+  font-size: 8.5px;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.dock-item:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.dock-item.active {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.dock-sep {
+  width: 1px;
+  height: 30px;
+  margin: 0 3px;
+  background: var(--line-strong);
+}
+.dock-new {
+  color: var(--fg);
+}
+.dock-new svg {
+  color: var(--accent);
+}
+
+@media (max-width: 640px) {
+  .dock {
+    gap: 0;
+    padding: 4px;
+    max-width: calc(100vw / var(--ui) - 16px);
+    overflow-x: auto;
+  }
+  .dock-item {
+    width: 42px;
+    height: 44px;
+  }
+  .dock-item span {
+    display: none;
+  }
+  .dock-sep {
+    margin: 0 1px;
+  }
+}
