@@ -10,7 +10,6 @@ import {
   Database,
   FilePlus2,
   FolderOpen,
-  LayoutDashboard,
   Mail,
   Pin,
   Plus,
@@ -37,13 +36,7 @@ import {
 
 type Section = 'dashboard' | 'calendar' | 'tasks' | 'databases' | 'mail';
 
-const SECTIONS: { id: Section; label: string; path: string; icon: React.ReactNode }[] = [
-  { id: 'dashboard', label: 'Dashboard', path: '/yuga', icon: <LayoutDashboard /> },
-  { id: 'calendar', label: 'Kalender', path: '/yuga/calendar', icon: <CalendarDays /> },
-  { id: 'tasks', label: 'Tasks', path: '/yuga/tasks', icon: <CheckSquare /> },
-  { id: 'databases', label: 'Datenbanken', path: '/yuga/databases', icon: <Database /> },
-  { id: 'mail', label: 'E-Mail', path: '/yuga/mail', icon: <Mail /> },
-];
+const SECTION_IDS: Section[] = ['dashboard', 'calendar', 'tasks', 'databases', 'mail'];
 
 function useStored<T>(key: string, initial: T) {
   const [value, setValue] = useState<T>(initial);
@@ -77,45 +70,16 @@ function useStored<T>(key: string, initial: T) {
 export function YugaPage() {
   const { section } = useParams<{ section?: string }>();
   const navigate = useNavigate();
-  const active = SECTIONS.find((s) => s.id === section) ?? SECTIONS[0];
+  const active = SECTION_IDS.includes(section as Section) ? (section as Section) : 'dashboard';
 
   return (
     <main className="yuga-page">
-      <header className="yuga-head">
-        <div>
-          <span className="eyebrow">Yuga · Workspace</span>
-          <h1>
-            {active.label}
-            <span className="yuga-dot">.</span>
-          </h1>
-        </div>
-        <button className="btn primary" onClick={() => navigate('/?new=1')}>
-          <Plus size={13} /> Neue Datei
-        </button>
-      </header>
-
-      <nav className="yuga-tabs" aria-label="Yuga-Bereiche">
-        {SECTIONS.map((s) => (
-          <button
-            key={s.id}
-            className={`yuga-tab ${active.id === s.id ? 'active' : ''}`}
-            onClick={() => navigate(s.path)}
-          >
-            {s.icon}
-            {s.label}
-          </button>
-        ))}
-        <button className="yuga-tab" onClick={() => navigate('/')}>
-          <FolderOpen /> Dateien
-        </button>
-      </nav>
-
       <div className="yuga-main">
-        {active.id === 'dashboard' && <Dashboard onNavigate={navigate} />}
-        {active.id === 'calendar' && <CalendarView />}
-        {active.id === 'tasks' && <TasksView />}
-        {active.id === 'databases' && <DatabasesView onNavigate={navigate} />}
-        {active.id === 'mail' && <MailView />}
+        {active === 'dashboard' && <Dashboard onNavigate={navigate} />}
+        {active === 'calendar' && <CalendarView />}
+        {active === 'tasks' && <TasksView />}
+        {active === 'databases' && <DatabasesView onNavigate={navigate} />}
+        {active === 'mail' && <MailView />}
       </div>
     </main>
   );

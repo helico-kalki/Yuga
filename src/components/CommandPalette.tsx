@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Calculator,
@@ -32,9 +32,33 @@ interface Command {
 
 export function CommandPalette({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const onDesk = location.pathname === '/desk';
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const openPath = useCallback(
+    (path: string, title?: string) => {
+      if (onDesk) {
+        window.dispatchEvent(new CustomEvent('yuga:open-tab', { detail: { path, title } }));
+      } else {
+        navigate(path);
+      }
+    },
+    [navigate, onDesk],
+  );
+
+  const openLayout = useCallback(
+    (layout: 1 | 2 | 4) => {
+      if (onDesk) {
+        window.dispatchEvent(new CustomEvent('yuga:desk-layout', { detail: { layout } }));
+      } else {
+        navigate(deskPath(layout, window.location.pathname + window.location.search));
+      }
+    },
+    [navigate, onDesk],
+  );
 
   const commands = useMemo<Command[]>(() => {
     const list: Command[] = [
@@ -45,7 +69,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         hint: 'T',
         icon: <FilePlus2 />,
         run: () => {
-          void createDocFile('page').then((file) => navigate(`/text/${file.id}`));
+          void createDocFile('page').then((file) => openPath(`/text/${file.id}`, file.name));
         },
       },
       {
@@ -54,7 +78,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         group: 'Canvas',
         icon: <PenLine />,
         run: () => {
-          void createDocFile('canvas').then((file) => navigate(`/canvas/${file.id}`));
+          void createDocFile('canvas').then((file) => openPath(`/canvas/${file.id}`, file.name));
         },
       },
       {
@@ -63,7 +87,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         group: 'Stage',
         icon: <Presentation />,
         run: () => {
-          void createStageFile().then((file) => navigate(`/stage/${file.id}`));
+          void createStageFile().then((file) => openPath(`/stage/${file.id}`, file.name));
         },
       },
       {
@@ -72,7 +96,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         group: 'Math',
         icon: <Calculator />,
         run: () => {
-          void createMathFile().then((file) => navigate(`/math/${file.id}`));
+          void createMathFile().then((file) => openPath(`/math/${file.id}`, file.name));
         },
       },
       {
@@ -81,7 +105,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         group: 'Pics',
         icon: <ImageIcon />,
         run: () => {
-          void createPicsFile().then((file) => navigate(`/pics/${file.id}`));
+          void createPicsFile().then((file) => openPath(`/pics/${file.id}`, file.name));
         },
       },
       {
@@ -90,7 +114,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         group: 'Vector',
         icon: <Shapes />,
         run: () => {
-          void createVectorFile().then((file) => navigate(`/vector/${file.id}`));
+          void createVectorFile().then((file) => openPath(`/vector/${file.id}`, file.name));
         },
       },
       {
@@ -99,14 +123,14 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         group: 'Math',
         hint: 'beta',
         icon: <Calculator />,
-        run: () => navigate('/math'),
+        run: () => openPath('/math', 'Math'),
       },
       {
         id: 'files',
         label: 'Files öffnen',
         group: 'Suite',
         icon: <FolderOpen />,
-        run: () => navigate('/'),
+        run: () => openPath('/', 'Dateien'),
       },
       {
         id: 'window-1',
@@ -114,8 +138,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         group: 'Fenster',
         hint: 'Ctrl+Alt+1',
         icon: <Columns2 />,
-        run: () =>
-          navigate(deskPath(1, window.location.pathname + window.location.search)),
+        run: () => openLayout(1),
       },
       {
         id: 'window-2',
@@ -123,8 +146,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         group: 'Fenster',
         hint: 'Ctrl+Alt+2',
         icon: <Columns2 />,
-        run: () =>
-          navigate(deskPath(2, window.location.pathname + window.location.search)),
+        run: () => openLayout(2),
       },
       {
         id: 'window-4',
@@ -132,8 +154,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         group: 'Fenster',
         hint: 'Ctrl+Alt+4',
         icon: <Columns2 />,
-        run: () =>
-          navigate(deskPath(4, window.location.pathname + window.location.search)),
+        run: () => openLayout(4),
       },
       ...APPS.filter((a) => !['text', 'canvas', 'stage', 'files', 'math', 'pics', 'vector'].includes(a.id)).map<Command>((app) => ({
         id: 'app-' + app.id,
@@ -141,11 +162,11 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         group: 'Apps',
         hint: app.status === 'planned' ? 'geplant' : app.status === 'beta' ? 'beta' : '',
         icon: <Sparkles />,
-        run: () => navigate(app.path),
+        run: () => openPath(app.path, app.name),
       })),
     ];
     return list;
-  }, [navigate]);
+  }, [openPath, openLayout]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

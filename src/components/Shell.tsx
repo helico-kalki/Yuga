@@ -1,13 +1,5 @@
 import { useEffect, useState } from 'react';
-import {
-  Link,
-  NavLink,
-  Outlet,
-  useLocation,
-  useNavigate,
-  useSearchParams,
-} from 'react-router-dom';
-import { Columns2, Command } from 'lucide-react';
+import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { appById } from '../lib/apps';
 import { deskPath, type DeskLayout } from '../lib/desk';
 import { CommandPalette } from './CommandPalette';
@@ -19,7 +11,7 @@ export function Shell() {
   const navigate = useNavigate();
   const [search] = useSearchParams();
   const [cmdkOpen, setCmdkOpen] = useState(false);
-  const embedded = search.get('embed') === '1';
+  const embedded = search.get('embed') === '1' || window.self !== window.top;
 
   const appId = location.pathname.split('/')[1] || 'files';
   const app = appById(appId);
@@ -28,6 +20,16 @@ export function Shell() {
     document.documentElement.classList.toggle('embed', embedded);
     return () => document.documentElement.classList.remove('embed');
   }, [embedded]);
+
+  useEffect(() => {
+    if (!embedded || window.parent === window) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('embed');
+    window.parent.postMessage(
+      { type: 'yuga:tab-route', path: url.pathname + url.search },
+      window.location.origin,
+    );
+  }, [embedded, location.pathname, location.search]);
 
   useEffect(() => {
     if (embedded) return;
@@ -49,12 +51,16 @@ export function Shell() {
       if (!(e.ctrlKey || e.metaKey) || !e.altKey) return;
       if (e.key === '1' || e.key === '2' || e.key === '4') {
         e.preventDefault();
-        openDesk(Number(e.key) as DeskLayout);
+        const layout = Number(e.key) as DeskLayout;
+        if (location.pathname === '/desk') {
+          window.dispatchEvent(new CustomEvent('yuga:desk-layout', { detail: { layout } }));
+        } else {
+          openDesk(layout);
+        }
       } else if (e.key === '0') {
         e.preventDefault();
         if (location.pathname === '/desk') {
-          const first = new URLSearchParams(location.search).get('p0') || '/';
-          navigate(first);
+          window.dispatchEvent(new CustomEvent('yuga:desk-layout', { detail: { layout: 1 } }));
         } else {
           navigate('/');
         }
@@ -64,7 +70,11 @@ export function Shell() {
     const onWindowCommand = (event: Event) => {
       const detail = (event as CustomEvent<{ layout?: DeskLayout; path?: string }>).detail;
       if (!detail?.layout) return;
-      openDesk(detail.layout, detail.path);
+      if (location.pathname === '/desk') {
+        window.dispatchEvent(new CustomEvent('yuga:desk-layout', { detail: { layout: detail.layout } }));
+      } else {
+        openDesk(detail.layout, detail.path);
+      }
       setCmdkOpen(false);
     };
 
@@ -85,44 +95,6 @@ export function Shell() {
       className={`shell ${embedded ? 'shell-embed' : ''}`}
       style={{ ['--accent' as string]: app?.accent ?? '#F5B23D' }}
     >
-      {!embedded && (
-        <header className="topbar">
-          <Link to="/" className="brand">
-            <span className="brand-mark" />
-            Yuga
-          </Link>
-          {app && (
-            <>
-              <span className="muted" style={{ opacity: 0.4 }}>
-                /
-              </span>
-              <NavLink to={app.path} className="app-switch">
-                <span className="dot" />
-                {app.name}
-              </NavLink>
-            </>
-          )}
-          <div className="spacer" />
-          <button
-            className="iconbtn"
-            onClick={() => navigate(deskPath(2, location.pathname + location.search))}
-            title="Fenster · Split Screen (Strg+Alt+2)"
-          >
-            <Columns2 />
-          </button>
-          <button
-            className="btn ghost sm"
-            onClick={() => setCmdkOpen(true)}
-            title="Befehlspalette"
-          >
-            <Command size={13} />
-            <span className="mono" style={{ fontSize: 10, letterSpacing: '0.06em' }}>
-              K
-            </span>
-          </button>
-        </header>
-      )}
-
       <Outlet />
 
       {!embedded && <Dock />}

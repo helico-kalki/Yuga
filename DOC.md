@@ -1,16 +1,17 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 5. Dezember 2026 · Version 0.6.0
+Stand: 5. Dezember 2026 · Version 0.7.4
 
 ## 1. Was gebaut wurde
 
-Eine lauffähige Website für die Yuga-Suite mit **Notes** (Text & Canvas),
-**Math** (Rechner & Plotter), **Stage** (Präsentationen), **Pics**
-(Bildbearbeitung) und **Vector** (SVG-Editor) als vollwertigen Werkzeugen.
-**Files** ist der gemeinsame Datei-Hub und die Landing Page. Die
-gemeinsame Infrastruktur für alle sieben Apps (Notes, Math, Stage, Yuga,
-Files, Pics, Vector) steht: Routing, App-Registry, Design-System, lokaler
-Workspace-Speicher, Dateimanager und Command-Palette.
+Eine lauffähige Website für die Yuga-Suite mit **Text** (Rich-Text-Dokumente),
+**Canvas** (Infinite Canvas), **Math** (Rechner & Plotter), **Stage**
+(Präsentationen), **Pics** (Bildbearbeitung) und **Vector** (SVG-Editor) als
+vollwertigen Werkzeugen. **Files** ist der gemeinsame Datei-Hub; die
+**Startseite ist ein Tab im Fenster-Manager**. Die gemeinsame Infrastruktur
+für alle acht Apps (Text, Canvas, Math, Stage, Files, Pics, Vector, Yuga)
+steht: Routing, App-Registry, Design-System, lokaler Workspace-Speicher,
+Dateimanager und Command-Palette.
 
 Neu in 0.5: **Yuga** ist als echter Workspace live (Dashboard mit
 angepinnten Dateien, Kalender, Tasks, Datenbankansicht und lokale
@@ -21,18 +22,47 @@ ziehen, Ziel wählen (links, rechts, ganz oder eine Viertelfläche), fertig.
 Neue Dokumente starten vollständig leer – ohne Seed-Elemente oder
 Beispielinhalte. Dokument-Terminal und Quellcode-Button wurden entfernt.
 
-Die internen App-IDs der ersten Version (`doc`, `math`, `files`, `pics`,
-`vector`) bleiben in Registry, Speicher und Datenmodellen erhalten, damit
-bestehende Workspace-Dateien weiter funktionieren; sichtbar sind nur die
-neuen Namen und Slugs.
+In 0.7 wurde die frühere kombinierte Dokument-App in **zwei eigenständige Apps getrennt**: Text und Canvas.
+Jede Datei gehört fest zu einer der beiden Apps; der Modus-Umschalter im
+Editor ist entfallen. Alte Workspace-Einträge werden beim Öffnen einmalig in
+das neue Modell migriert. Die früheren internen App-Bezeichnungen kommen in
+UI, Routen, Datensätzen und Quellcode nicht mehr vor; nur die Migrationsdatei
+kennt sie noch.
+
+In 0.7.1 ist der **Fenster-Manager der Standard**: Die App startet direkt mit
+Tabs und Fenstern, die Startseite liegt als erster Tab „Dateien“ darin. Jede
+top-level Route wird als Tab geöffnet; der separate Fenster-Button in der
+Topbar ist entfallen. Tabs lassen sich sofort aus der Leiste ziehen. Die
+Taskleiste und die Befehlspalette öffnen Ziele als neue Tabs im aktiven
+Fenster, statt den Desk zu verlassen.
+
+In 0.7.2 wurden redundante Leisten entfernt: Der Desk-Kopf („FENSTER · n
+Fenster · n Tabs“ samt „Neues Fenster“), die Topbar mit Yuga-Label und
+Befehlspalette-Button sowie die Yuga-Bereichsleiste (Dashboard, Kalender,
+Tasks, Datenbanken, E-Mail, Dateien). Neue Fenster entstehen durch
+Herausziehen eines Tabs; die Befehlspalette bleibt über **Strg/Cmd+K**
+erreichbar. Die großen Seitenüberschriften der Yuga-Bereiche sind ebenfalls
+entfernt.
+
+In 0.7.3 füllt ein einzelnes Fenster den gesamten Desk randlos aus (kein
+Rahmen, keine Rundung, kein Schatten); geteilte Fenster stoßen ohne Lücken
+aneinander. Tabs lassen sich auf ein anderes Fenster ziehen und werden dort
+als Tab übernommen. Der nutzlose Reload-Button in der Fensterleiste ist
+entfernt.
+
+In 0.7.4 lassen sich Fenster an allen vier Kanten und Ecken skalieren
+(Mindestgröße 220 × 120 px). Die Größe wird relativ zum Desk gespeichert;
+„Fenster füllen“ stellt das randlose Vollbild wieder her.
 
 Die Website besteht aus:
 
 | Route | Inhalt |
 | --- | --- |
-| `/`, `/files` | Files-Dateimanager als Landing Page (Einstieg in die Suite) |
-| `/notes` | leitet auf Files mit Notes-Filter um (keine eigene Bibliothek) |
-| `/notes/:id` | Notes-Editor (Rich-Text-Dokument oder Infinite Canvas) |
+| `/`, `/files` | öffnen den Desk mit Files als Tab (Startseite) |
+| `/text` | leitet auf Files mit Text-Filter um |
+| `/text/:id` | Text-Editor (Rich-Text-Dokument) |
+| `/canvas` | leitet auf Files mit Canvas-Filter um |
+| `/canvas/:id` | Canvas-Editor (Infinite Canvas) |
 | `/stage` | leitet auf Files mit Stage-Filter um (keine eigene Bibliothek) |
 | `/stage/:id` | Stage-Editor: Folien-Rail, Bühne, Inspector, Presenter |
 | `/math`, `/math/:id` | Math-Rechner und Plotter, öffnet das zuletzt genutzte Sheet |
@@ -45,16 +75,16 @@ Die Website besteht aus:
 | `/yuga/tasks` | Aufgabenliste mit Offen/Alle-Filter |
 | `/yuga/databases` | Workspace-Datenbank: alle Dateien als filterbare Tabelle |
 | `/yuga/mail` | Lokale Mail-Entwürfe (kein Versand) |
-| `/desk` | Fenster-Manager: Tabs, mehrere Fenster und Snap-Platzierung |
-| `/doc`, `/math`, `/files`, `/pics`, `/vector` | Legacy-Redirects auf die neuen Pfade |
+| `/desk` | Standard-Hülle: Fenster-Manager mit Tabs und Snap-Platzierung |
 
-### Notes — implementiert (intern `doc`)
+### Text & Canvas — implementiert
 
 **Dokumentmodell**
-- Zwei Dokumenttypen bei der Erstellung: **Textdokument** (Text first) und
-  **Infinite Canvas** (Draw first).
-- Beide Inhalte (Tiptap-Dokument + Canvas-Elemente) werden im selben Dokument
-  gespeichert; die Ansicht ist jederzeit umschaltbar, ohne Datenverlust.
+- Zwei getrennte Apps: **Text** für Rich-Text-Dokumente, **Canvas** für
+  Infinite Canvas. Beide teilen das `Doc`-Datenmodell und den Editor-Code,
+  aber jede Datei ist fest einer App zugeordnet.
+- Kein Umschalten zwischen Text und Canvas mehr: Der Editor lädt nur die
+  passende Ansicht und lehnt Dateien der anderen App ab.
 - Titel, Palette, Standard-Schrift und -Größe, Canvas-Viewport, Verbindungen.
 
 **Rich Text (Tiptap/ProseMirror)**
@@ -108,7 +138,7 @@ Die Website besteht aus:
 - Feste 16:9-Fläche (1280 × 720) als Koordinatenraum; alle Objekte sind frei
   positioniert. Ein neues Deck besteht aus **einer leeren Folie** – ohne
   Beispielinhalte. Frühere Versionen angelegte Decks bleiben unverändert.
-- Stage nutzt dieselben Elementtypen wie Notes (Notiz/Text, Form, Linie, Bild,
+- Stage nutzt dieselben Elementtypen wie Text und Canvas (Notiz/Text, Form, Linie, Bild,
   Tabelle, Code, Strich) und dieselbe Geometrie-Bibliothek.
 
 **Dateiverwaltung (Files)**
@@ -117,8 +147,7 @@ Die Website besteht aus:
 - Files bietet ein „Neu“-Menü für Textdokument, Infinite Canvas, Deck,
   Math-Sheet, Bild und Grafik; der Filter lässt sich per URL teilen
   (`/?app=stage`).
-- `/stage` und `/notes` leiten auf den passenden Files-Filter um, damit alte
-  Links weiter funktionieren.
+- `/stage`, `/text` und `/canvas` leiten auf die passenden Files-Filter um.
 
 **Editor `/stage/:id`**
 - **Folien-Rail** mit Live-Thumbnails, Folie hinzufügen (nach der aktuellen),
@@ -256,20 +285,35 @@ keine Tabellen/Regression/CSV, kein Touch-Pinch im Plot.
   heraus; ein kleiner Griff bleibt sichtbar.
 - Shortcut: **Strg/Cmd+Shift+Leertaste** schaltet sie um, Esc schließt sie.
 - Einträge: Dashboard, Dateien, Kalender, Tasks, Datenbanken, E-Mail und
-  Neue Datei (öffnet das Files-Neu-Menü).
+  Neue Datei. Im Desk öffnen sie jeweils einen Tab im obersten Fenster.
 
-**Fenster `/desk`**
+**Fenster `/desk` — Standardmodus**
+- Die App startet direkt hier; Topbar und Desk-Kopf sind entfernt. Ohne `p0`
+  enthält der Desk den Startseiten-Tab „Dateien“.
+- Jede top-level Route (`/text/:id`, `/yuga/tasks`, …) wird automatisch zu
+  `/desk?p0=…` und damit zu einem Tab; iframes behalten den eingebetteten
+  Modus auch nach interner Navigation.
 - **Tabs pro Fenster**: Jedes Fenster hat eine Tab-Leiste mit Plus-Menü
-  (Kernseiten und zuletzt genutzte Dateien), Tab-Schließen, Reload,
-  „Fenster füllen“ und Fenster-Schließen.
+  (Kernseiten und zuletzt genutzte Dateien), Tab-Schließen, „Fenster füllen“
+  und Fenster-Schließen.
 - **Tab herausziehen**: Ein Tab lässt sich aus der Leiste ziehen; ein
   Snap-Overlay zeigt „Ganz“, „Links“, „Rechts“ und die vier Viertel. Nach dem
   Ablegen wird daraus ein eigenes Fenster; der Rest-Tab bleibt im Quellfenster
   und rückt in die komplementäre Hälfte.
+- **Tab in ein anderes Fenster ziehen**: Beim Ziehen auf ein bestehendes
+  Fenster wird dieses hervorgehoben; beim Ablegen wandert der Tab dorthin und
+  wird aktiv. Ein leer gewordenes Quellfenster schließt sich.
+- **Randlos**: Ein einzelnes Full-Size-Fenster hat keinen Rahmen, keine
+  Rundung und keinen Schatten. Geteilte Fenster liegen exakt auf ihren
+  Rasterflächen, ohne 4-px-Lücken.
+- **Größe ändern**: Acht unsichtbare Griffe an Kanten und Ecken skalieren das
+  Fenster; Mindestgröße 220 × 120 px. Die Proportionen bleiben relativ zum
+  Desk, „Fenster füllen“ setzt wieder 100 % × 100 %.
 - Jedes Fenster lädt seinen aktiven Tab in einem eingebetteten iframe ohne
   doppelte Topbar/Taskleiste.
-- Shortcuts: **Strg/Cmd+Alt+1/2/4** öffnen 1/2/4 Fenster als Startlayout,
-  **Strg/Cmd+Alt+0** kehrt zur ersten Pane zurück.
+- Shortcuts: **Strg/Cmd+Alt+1/2/4** ordnen den Desk als 1/2/4-Fenster-Layout
+  neu an und behalten alle Tabs; **Strg/Cmd+Alt+0** führt dasselbe
+  Einzelansicht-Layout aus.
 - Kein Dokument-Terminal und kein Quellcode-Button mehr in der Oberfläche.
 
 ### UI-Skalierung
@@ -287,9 +331,9 @@ Overlays, Presenter, Scrims und der Fortschrittsbalken rechnen ebenfalls mit
   oder IndexedDB-Daten laden, springt dann auf 100 % und blendet aus. Seiten
   melden ihre Arbeit über `useProgressTask`; ein Watchdog verhindert, dass der
   Balken hängen bleibt.
-- **Suspense innerhalb der Shell**: Topbar und Taskleiste bleiben bedienbar,
-  während ein Editor-Chunk lädt, statt die ganze Seite zu ersetzen.
-- **Skeletons** für Notes-, Stage- und Files-Listen, solange IndexedDB liest.
+- **Suspense innerhalb der Shell**: Die Taskleiste bleibt bedienbar, während
+  ein Editor-Chunk lädt, statt die ganze Seite zu ersetzen.
+- **Skeletons** für Text-/Canvas-, Stage- und Files-Listen, solange IndexedDB liest.
 - **Schriften**: Das große Google-Fonts-Stylesheet wird nicht mehr
   render-blockierend geladen (`media="print"` + `onload`), sodass der erste
   Aufbau sofort mit gebündelten Fonts und System-Fallbacks erscheint.
@@ -299,7 +343,7 @@ Overlays, Presenter, Scrims und der Fortschrittsbalken rechnen ebenfalls mit
 ### Infrastruktur für die anderen Apps
 
 - **App-Registry** (`src/lib/apps.ts`): Name, Tagline, Beschreibung, Akzentfarbe,
-  Kategorie, Status, Route, Glyph — eine Quelle für Topbar, Command Palette,
+  Kategorie, Status, Route, Glyph — eine Quelle für Taskleiste, Command Palette,
   Files-Filter und App-Seiten.
 - **Gemeinsamer Workspace** (`src/lib/storage.ts`): IndexedDB `yuga-workspace`
   mit `files`-Store (`id`, `app`, `name`, `kind`, `createdAt`, `updatedAt`,
@@ -310,9 +354,9 @@ Overlays, Presenter, Scrims und der Fortschrittsbalken rechnen ebenfalls mit
 - **Design-System** (`src/styles/global.css`): Chromefarben aus der Stage-
   Inspiration, Hairline-Rahmen, Mono-Labels, Akzent pro App, Buttons, Chips,
   Popover, Dialoge, Toast, Command-Palette.
-- **Shell & Navigation** (`src/components/Shell.tsx`): schlanke Topbar,
-  App-Kontext, Taskleiste (`components/Dock.tsx`), Fenster-Shortcuts,
-  globale Befehlspalette (⌘/Strg+K), Toast-Host.
+- **Shell & Navigation** (`src/components/Shell.tsx`): App-Kontext ohne
+  Topbar, Taskleiste (`components/Dock.tsx`), Fenster-Shortcuts, globale
+  Befehlspalette (⌘/Strg+K), Toast-Host.
 - **Yuga-Daten** (`src/yuga/types.ts`): Tasks, Termine und Mail-Entwürfe liegen
   im `prefs`-Store (`yuga:tasks`, `yuga:calendar`, `yuga:mail`); Pins unter
   `yuga:pins`. Kein neues Dateiformat nötig.
@@ -331,12 +375,12 @@ Overlays, Presenter, Scrims und der Fortschrittsbalken rechnen ebenfalls mit
 **React 19 + TypeScript + Vite** statt Flutter Web.
 
 Begründung:
-- Notes braucht DOM-Textbearbeitung, echte Auswahl/Caret, Contenteditable und
+- Text braucht DOM-Textbearbeitung, echte Auswahl/Caret, Contenteditable und
   Tiptap — im Web ist das reifer und barriereärmer als eine Flutter-Web-App.
 - Vite liefert schnelle Builds und Code-Splitting; Editoren und Apps werden
-  lazy geladen und bei Hover vorgewärmt (Initial-Bundle ca. 318 kB, Notes ca.
-  559 kB, Stage ca. 46 kB, Math ca. 23 kB, Pics ca. 8 kB, Vector ca. 12 kB
-  separat). Damit bleibt der Einstieg leichtgewichtig.
+  lazy geladen und bei Hover vorgewärmt (Initial-Bundle ca. 340 kB,
+  DocEditor ca. 550 kB, Stage ca. 46 kB, Math ca. 23 kB, Pics ca. 8 kB,
+  Vector ca. 12 kB separat). Damit bleibt der Einstieg leichtgewichtig.
 - Das Design-System profitiert von CSS (Custom Properties, `color-mix`,
   Grid, Print-Styles) — passend zu Stage/Inspo.
 - Alles ist statisch hostbar (Cloudflare Pages/Workers oder eigener Webserver)
@@ -352,7 +396,7 @@ TableKit, TaskList, Image), lucide-react, @fontsource.
 src/
   App.tsx                 Routen, Lazy-Loading des Editors
   components/
-    Shell.tsx             Topbar, App-Shell, Fenster-Shortcuts
+    Shell.tsx             App-Shell, Fenster-Shortcuts, Toast
     Dock.tsx              untere Taskleiste mit Auto-Reveal
     CommandPalette.tsx    ⌘K-Navigation, Fenster und Aktionen
     ProgressBar.tsx       globaler Ladebalken
@@ -404,7 +448,7 @@ src/
     model.ts              neues leeres Dokument, SVG-Export
   routes/
     FilesPage.tsx            Files-Landing, Dateimanager, Pins, Anlegen/Öffnen
-    DocEditor.tsx         Notes-Editor (interner Name)
+    DocEditor.tsx         Text-/Canvas-Editor (gemeinsamer Code)
     StageEditor.tsx
     MathPage.tsx           Math-App (interner Name)
     PicsPage.tsx           Canvas-Filtereditor, PNG-Export
@@ -413,7 +457,7 @@ src/
     DeskPage.tsx           Tab-Fenster, Drag-out und Snap-Platzierung
   styles/
     global.css            Basis, Shell, App-Seiten, UI-Zoom, Embed-Modus
-    doc.css              Notes-Editor, Tiptap, Canvas
+    doc.css              Text-/Canvas-Editor, Tiptap, Canvas
     stage.css             Stage-Rail, Bühne, Inspector, Presenter
     math.css              Rechner, Keypad, Verlauf, Plot, Sheet-Rail
     pics.css              Bildbühne, Slider-Panel, Drop-Fläche
@@ -447,7 +491,7 @@ StageDeck = {
     id: string,
     background?: string,    // optionaler Folienhintergrund
     notes?: string,         // Sprechernotizen
-    elements: DocElement[] // dieselben Typen wie Notes
+    elements: DocElement[] // dieselben Typen wie Text/Canvas
   }]
 }
 ```
@@ -493,14 +537,16 @@ neues Dokumentobjekt (Immutabilität), was Undo/Redo und Autosave vereinfacht.
 
 ### Speicherung
 
-`WorkspaceFile` ist die gemeinsame Einheit aller Apps. Notes legt dort
-`app: 'doc'`, `kind: 'doc.page' | 'doc.canvas'` und `data: Doc` ab;
-Stage nutzt `app: 'stage'`, `kind: 'stage.deck'` und `data: StageDeck`; Math
+`WorkspaceFile` ist die gemeinsame Einheit aller Apps. Text legt dort
+`app: 'text'`, `kind: 'text.page'` und `data: Doc` ab; Canvas nutzt
+`app: 'canvas'`, `kind: 'canvas.doc'` und dasselbe `Doc`-Modell; Stage nutzt
+`app: 'stage'`, `kind: 'stage.deck'` und `data: StageDeck`; Math
 `app: 'math'`, `kind: 'math.sheet'` und `data: MathSheet`; Pics `app: 'pics'`,
 `kind: 'pics.image'` und `data: PicsDoc`; Vector `app: 'vector'`,
 `kind: 'vector.drawing'` und `data: VectorDoc`. Files listet dieselben
 Datensätze, zeigt Größe/App/Typ, öffnet alle Editoren und importiert die
-JSON-Formate. Die internen IDs bleiben trotz neuer sichtbarer Namen stabil.
+JSON-Formate. Einmalig migriert `src/lib/legacy.ts` alte Datensätze auf dieses
+Schema.
 
 Yuga legt seine kleinen Daten nicht als Dateien, sondern im `prefs`-Store ab:
 `yuga:pins` (Datei-IDs), `yuga:tasks`, `yuga:calendar` (Map `YYYY-MM-DD` →
@@ -511,8 +557,8 @@ Dateimanager auf und überleben trotzdem Reloads.
 
 Ausgeführt:
 - `npx tsc --noEmit` — erfolgreich.
-- `npm run build` — erfolgreich (Vite 6; Initial-Bundle ~334 kB / 104 kB gzip,
-  Notes-Chunk ~559 kB, Stage ~46 kB, Math ~23 kB, Pics ~8 kB, Vector ~12 kB;
+- `npm run build` — erfolgreich (Vite 6; Initial-Bundle ~340 kB / 105 kB gzip,
+  DocEditor-Chunk ~550 kB, Stage ~46 kB, Math ~23 kB, Pics ~8 kB, Vector ~12 kB;
   die Vite-Warnung für Chunks > 500 kB bleibt).
 - Headless-Chrome-Smoke-Test 0.5 (27 Checks, frisches Profil):
   - Taskleiste geschlossen/offen, per Griff, Annäherung und Tastatur;
@@ -520,7 +566,8 @@ Ausgeführt:
   - **Yuga**: Dashboard, Tasks mit Reload-Persistenz, Termin, Mail-Entwurf,
     Datenbankansicht; Pin erscheint auf dem Dashboard.
   - **Leere neue Dokumente**: Vector 0 Objekte, Stage 1 Folie ohne Elemente,
-    Notes-Canvas 0 Elemente, Math ohne Funktionen/Verlauf (per IndexedDB).
+    Text- und Canvas-Dokumente ohne Elemente, Math ohne Funktionen/Verlauf
+    (per IndexedDB).
   - Eingebettete Fenster ohne Topbar/Taskleiste; Strg+Alt+2/4; Strg+Alt+0.
 - Headless-Chrome-Smoke-Test 0.6 (15 Checks, frisches Profil):
   - Kein GitHub-Link und kein Terminal-Button mehr.
@@ -531,8 +578,62 @@ Ausgeführt:
     verschwindet, das neue Fenster übernimmt die Viertelfläche; Snap-Vorschau
     erscheint beim Überfahren.
   - Mobiler Overflow-Check (390 × 844) und keine Konsolen-Exceptions.
-  - Frühere Läufe deckten Notes, Stage, Math, Pics, Vector und den
+  - Frühere Läufe deckten Text/Canvas, Stage, Math, Pics, Vector und den
     Ladebalken ab; diese Feindetails wurden in 0.6 nicht erneut durchgeklickt.
+- Headless-Chrome-Smoke-Test 0.7 (16 Checks, frisches Profil):
+  - Neu-Menü enthält Text und Canvas getrennt, keine kombinierte Dokument-App mehr.
+  - Text legt `app: 'text'`, `kind: 'text.page'`, Modus `page` an; Canvas
+    `app: 'canvas'`, `kind: 'canvas.doc'`, Modus `canvas`.
+  - Der Editor hat keinen Modus-Umschalter mehr; die jeweilige Datei öffnet
+    nur in ihrer App.
+  - Files-Zeilen zeigen „Text · Dokument“ und „Canvas · Infinite Canvas“;
+    keine alten App-IDs sichtbar.
+  - Filter `?app=text` und `?app=canvas` funktionieren.
+  - Migrationstest: künstlich eingefügte Vor-Split-Datensätze werden beim
+    Öffnen auf Text/Canvas umgeschrieben und lassen sich im richtigen Editor
+    öffnen.
+  - Keine Konsolen-Exceptions in diesem Lauf.
+- Headless-Chrome-Smoke-Test 0.7.1 (19 Checks, frisches Profil):
+  - Start landet direkt auf `/desk?layout=1&p0=/`; ein Fenster, ein Tab
+    „Dateien“, Files rendert im eingebetteten Tab.
+  - Der frühere Fenster-Button ist aus der Topbar entfernt.
+  - Der Startseiten-Tab lässt sich sofort per Drag auf die rechte Hälfte
+    ziehen; Snap-Vorschau und Platzierung funktionieren ohne Vorbereitung.
+  - Ein Fenster lässt sich an seiner Titelleiste frei verschieben.
+  - Taskleiste öffnet Dashboard als Tab, ohne `/desk` zu verlassen.
+  - „Neue Datei“ öffnet einen weiteren Tab samt Neu-Menü.
+  - Strg+Alt+4 erzeugt vier Fenster, Strg+Alt+1 führt sie wieder zusammen,
+    ohne Tabs zu verlieren.
+  - Deep Link `/yuga/tasks` wird als Desk-Tab geöffnet; `/desk?p0=/yuga`
+    stellt den Tab nach Reload wieder her.
+  - Text-Anlage aus dem Files-Tab heraus bleibt im Desk; der Tab-Titel folgt
+    der internen Navigation.
+  - Keine Konsolen-Exceptions.
+- Headless-Chrome-Smoke-Test 0.7.2 (11 Checks, frisches Profil):
+  - Keine Topbar, kein Yuga-Label und kein Befehlspalette-Button mehr.
+  - Kein Desk-Kopf mit „FENSTER“, Fenster-/Tab-Zähler oder „Neues Fenster“.
+  - Startseiten-Tab und Taskleiste bleiben erhalten.
+  - Der Desk füllt die volle Viewport-Höhe.
+  - **Strg+K** öffnet die Befehlspalette weiterhin.
+  - Yuga-Bereichsleiste und Seitenüberschriften sind auf Dashboard und
+    Kalender entfernt; die Inhalte rendern normal.
+  - Keine Konsolen-Exceptions.
+- Headless-Chrome-Smoke-Test 0.7.3 (10 Checks, frisches Profil):
+  - Ein einzelnes Fenster füllt Breite und Höhe zu 100 %.
+  - Kein Rahmen, keine Rundung und kein Schatten am Einzelfenster.
+  - Zwei geteilte Fenster füllen exakt ihre 50-%-Hälften ohne Lücken.
+  - Ein Tab lässt sich per Drag auf ein anderes Fenster ziehen, wird dort
+    aktiver Tab und das leere Quellfenster verschwindet.
+  - Der Reload-Button ist nicht mehr vorhanden.
+  - Alte Top-/Desk-Leisten bleiben entfernt; keine Konsolen-Exceptions.
+- Headless-Chrome-Smoke-Test 0.7.4 (6 Checks, frisches Profil):
+  - Acht Resize-Griffe sind vorhanden.
+  - Ziehen an der rechten Kante verkleinert die Breite und stellt den Rahmen
+    wieder her.
+  - Ziehen an der linken Kante verschiebt die Position und behält die rechte
+    Kante bei.
+  - „Fenster füllen“ stellt das randlose 100-%-Fenster wieder her.
+  - Keine Konsolen-Exceptions.
 
 Nicht geprüft:
 - Visuelle Detailabnahme (es wurde kein Screenshot-Review durchgeführt).
@@ -543,17 +644,17 @@ Nicht geprüft:
   iframe-Fokus/Tastaturführung.
 - Touch-Variante des Tab-Herausziehens und freies Verschieben/Skalieren von
   Fenstern.
-- Legacy-Redirects (`/doc`, `/math`, `/files`, `/pics`, `/vector`) wurden
-  nicht separat durchgeklickt.
 - Pics mit großen Fotos, Vector mit vielen Objekten (Performance-Benchmark
   fehlt).
 - Safari/Firefox, Touch-/Pen-Eingabe, Barrierefreiheits-Audit.
 
 ## 5. Bewusste Grenzen / bekannte Lücken
 
-- **Textdokument + Zeichnung:** Canvas-Elemente werden im Textmodus nicht
-  angezeigt. Beide Daten existieren, die kombinierte Ansicht (Text first mit
-  eingebetteten Canvas-Elementen) ist der nächste große Schritt.
+- **Text und Canvas sind getrennt:** Eine Datei gehört fest zu einer App;
+  es gibt keine eingebetteten Canvas-Karten in Text oder Text-Auszüge auf dem
+  Canvas. Bestehende kombinierte Dokumente werden beim ersten Laden als Text
+  oder Canvas eingeordnet; die jeweils andere Hälfte bleibt im Datenobjekt
+  erhalten, wird aber nicht angezeigt.
 - **DOCX/ODT-Export** fehlt; vorhanden sind HTML, Markdown, PDF, JSON, SVG, PNG.
 - **Lasso-Auswahl**, Objekt-Radierer, Zirkel/Lineal, Form-Verbinden per Drag,
   Füllung/Muster, Bild-Zuschnitt und Seitengrößen fehlen noch.
@@ -575,7 +676,7 @@ Nicht geprüft:
   keine interaktive Navigation im HTML-Export (statische Folien bzw. Druck).
   Sprechernotizen sind nur im Editor sichtbar.
 - **Stage mobil** zeigt die Folien als horizontale Leiste; Touch-Pinch und
-  Pinch-Zoom fehlen, wie in Notes. Der Inspector wird dort als Overlay
+  Pinch-Zoom fehlen, wie in Canvas. Der Inspector wird dort als Overlay
   eingeblendet.
 - **Pics** speichert das Quellbild als Data-URL im Workspace; sehr große
   Bilder treiben die IndexedDB-Größe entsprechend hoch. Es gibt noch keine
@@ -591,15 +692,15 @@ Nicht geprüft:
 - **Stage-Export** bettet Schriften nicht ein; die HTML-Datei lädt Web-Fonts
   online und fällt offline auf Systemschriften zurück. Der Druckdialog öffnet
   nach 350 ms – bei langsamen Fonts kann ein zweiter Druck nötig sein.
-- JSON-Import in Files legt Notes-Dokumente, Stage-Decks, Math-Sheets, Bilder
+- JSON-Import in Files legt Text-/Canvas-Dokumente, Stage-Decks, Math-Sheets, Bilder
   und Grafiken an; Pics und Vector exportieren selbst noch kein JSON.
 - **Yuga** ist lokal und bewusst schlank: E-Mail hat keinen Versand, die
   Datenbankansicht ist read-only (keine eigenen Objekttypen/Felder), der
   Kalender kennt keine Wiederholungen und Tasks keine Projekte/Unteraufgaben.
   Alles liegt im Prefs-Store, nicht als Workspace-Datei.
-- **Fenster** sind tabbasierte iframe-Fenster; sie lassen sich per Snap-Raster
-  platzieren und füllen, aber (noch) nicht frei mit der Maus verschieben oder
-  an Kanten skalieren. Die Anordnung wird nicht als Sitzung gespeichert; die
+- **Fenster** sind tabbasierte iframe-Fenster; Tabs lassen sich per Snap-Raster
+  platzieren, Fenster an der Titelleiste frei verschieben, an Kanten/Ecken
+  skalieren und füllen. Die Anordnung wird nicht als Sitzung gespeichert; die
   URL trägt nur das Startlayout. Fenster teilen sich dieselbe IndexedDB, aber
   nicht ihren React-Zustand.
 - **Tab-Drag** nutzt native HTML5-Drag-and-Drop; auf Touch-Geräten gibt es
@@ -622,7 +723,7 @@ npm run preview
 
 **Cloudflare Pages:** Build-Command `npm run build`, Output `dist`. Die Datei
 `public/_redirects` (`/* /index.html 200`) liegt bei, damit direkte Routen wie
-`/notes/:id` funktionieren. Alternativ als statische Dateien hinter nginx/Caddy
+`/text/:id` funktionieren. Alternativ als statische Dateien hinter nginx/Caddy
 mit SPA-Fallback ausliefern. Kein Server, keine Datenbank, keine Secrets nötig.
 
 ## 7. Nächste Schritte
@@ -630,19 +731,20 @@ mit SPA-Fallback ausliefern. Kein Server, keine Datenbank, keine Secrets nötig.
 1. **Stage-Feinschliff**: Folien-Master und Komponenten, Übergänge,
    Presenter-Fenster mit Notizen/Timer, Rotation und Bild-Zuschnitt,
    PNG/SVG je Folie, Touch-Gesten.
-2. **Notes-Textmodus** um eingebettete Canvas-Karten und Link-Chips erweitern
-   (Text first, Zeichnung als Element).
+2. **Text und Canvas koppeln**: eingebettete Canvas-Karten in Text-Dokumenten
+   und verlinkte Text-Auszüge auf dem Canvas – ohne die Apps wieder zu
+   verschmelzen.
 3. **Math ausbauen**: Gleichungslöser mit Rechenweg, Einheiten-Umrechner,
    Wertetabellen mit Regression und CSV-Export, Ableitung/Integral numerisch,
-   Plot-Pinch und Einbettung von Math-Karten in Notes.
+   Plot-Pinch und Einbettung von Math-Karten in Text und Canvas.
 4. **Files/Cloud**: optionaler Sync über Cloudflare (D1/R2) mit lokaler
    First-Write-Ablage und Konfliktstrategie.
 5. **Canvas-Feinschliff**: Lasso, Objekt-Radierer, Verbinden per Drag,
    Touch-Pinch, Export mit echten Fonts, Auto-Layout für Notizen.
-6. **Fenster & Yuga vertiefen**: frei verschiebbare/skalierbare Fenster,
-   Sitzungswiederherstellung, Touch-Tab-Drag, echte Datenbank-Objekte,
+6. **Fenster & Yuga vertiefen**: Sitzungswiederherstellung, Snap an
+   Bildschirmkanten, Touch-Tab-Drag, echte Datenbank-Objekte,
    Kalender-Wiederholungen und optionaler Mail-Versand über einen Provider.
-6. **Qualität**: Tastatur-Fokusführung, ARIA für Toolbar/Canvas, Tests für
+7. **Qualität**: Tastatur-Fokusführung, ARIA für Toolbar/Canvas, Tests für
    Store-Historie, Geometrie und Math-Engine, Cross-Browser-Checks.
 
 ---

@@ -26,6 +26,7 @@ const ITEMS = [
 export function Dock() {
   const navigate = useNavigate();
   const location = useLocation();
+  const onDesk = location.pathname === '/desk';
   const [open, setOpen] = useState(false);
   const hoverRef = useRef(false);
   const hideTimer = useRef<number | null>(null);
@@ -69,6 +70,15 @@ export function Dock() {
     };
   }, []);
 
+  const openPath = (path: string, title: string) => {
+    setOpen(false);
+    if (onDesk) {
+      window.dispatchEvent(new CustomEvent('yuga:open-tab', { detail: { path, title } }));
+      return;
+    }
+    navigate(path);
+  };
+
   const isActive = (path: string) => {
     if (path === '/') return location.pathname === '/' || location.pathname === '/files';
     if (path === '/yuga') return location.pathname === '/yuga';
@@ -100,10 +110,7 @@ export function Dock() {
             <button
               key={item.id}
               className={`dock-item ${isActive(item.path) ? 'active' : ''}`}
-              onClick={() => {
-                setOpen(false);
-                navigate(item.path);
-              }}
+              onClick={() => openPath(item.path, item.label)}
               title={item.label}
             >
               <Icon />
@@ -115,11 +122,14 @@ export function Dock() {
         <button
           className="dock-item dock-new"
           onClick={() => {
-            setOpen(false);
-            if (location.pathname === '/') {
-              window.dispatchEvent(new CustomEvent('yuga:new-file'));
-            } else {
-              navigate('/?new=1');
+            if (onDesk) openPath(`/?new=${Date.now()}`, 'Neue Datei');
+            else {
+              setOpen(false);
+              if (location.pathname === '/') {
+                window.dispatchEvent(new CustomEvent('yuga:new-file'));
+              } else {
+                navigate('/?new=1');
+              }
             }
           }}
           title="Neue Datei"

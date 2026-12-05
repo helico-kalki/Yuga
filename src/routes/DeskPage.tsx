@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ExternalLink,
@@ -6,7 +6,6 @@ import {
   PanelLeft,
   PanelRight,
   Plus,
-  RefreshCw,
   Square,
   X,
 } from 'lucide-react';
@@ -23,10 +22,15 @@ interface Rect {
 }
 
 type SnapZone = 'full' | 'left' | 'right' | 'tl' | 'tr' | 'bl' | 'br';
+type ResizeHandle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+
+const RESIZE_HANDLES: ResizeHandle[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
 
 interface Tab {
   id: string;
   path: string;
+  /** Current in-frame route for labels; the iframe source stays at `path`. */
+  displayPath?: string;
   title?: string;
 }
 
@@ -113,10 +117,133 @@ export function DeskPage() {
   const [files, setFiles] = useState<WorkspaceFile[]>([]);
   const [drag, setDrag] = useState<{ windowId: string; tabId: string } | null>(null);
   const [snapHover, setSnapHover] = useState<SnapZone | null>(null);
-  const [reloads, setReloads] = useState<Record<string, number>>({});
+  const [dropWindowId, setDropWindowId] = useState<string | null>(null);
   const [menuWindow, setMenuWindow] = useState<string | null>(null);
+  const [move, setMove] = useState<{
+    windowId: string;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    rect: Rect;
+    width: number;
+    height: number;
+  } | null>(null);
+  const [resize, setResize] = useState<{
+    windowId: string;
+    pointerId: number;
+    handle: ResizeHandle;
+    startX: number;
+    startY: number;
+    rect: Rect;
+    width: number;
+    height: number;
+  } | null>(null);
   const zRef = useRef(10);
   const queryKey = params.toString();
+
+  const openPath = useCallback((path: string, title?: string) => {
+    setWindows((current) => {
+      for (const win of current) {
+        const existing = win.tabs.find((tab) => (tab.displayPath ?? tab.path) === path);
+        if (existing) {
+          zRef.current += 1;
+          const z = zRef.current;
+          return current.map((item) =>
+            item.id === win.id ? { ...item, active: existing.id, z } : item,
+          );
+        }
+      }
+      if (current.length === 0) {
+        zRef.current += 1;
+        const next = makeWindow(path, FULL, zRef.current);
+        if (title) next.tabs[0].title = title;
+        return [next];
+      }
+      const top = current.reduce((a, b) => (a.z > b.z ? a : b));
+      const tab: Tab = { ...makeTab(path), title };
+      return current.map((win) =>
+        win.id === top.id
+          ? { ...win, tabs: [...win.tabs, tab], active: tab.id }
+          : win,
+      );
+    });
+    setMenuWindow(null);
+  }, []);
+
+  const applyLayout = useCallback((layout: DeskLayout) => {
+    const rects = LAYOUT_RECTS[layout];
+    setWindows((current) => {
+      let groups = [...current].sort((a, b) => a.z - b.z);
+      if (groups.length === 0) {
+        return rects.map((rect, index) => {
+          zRef.current += 1;
+          const path = CORE[index]?.path ?? '/';
+          return makeWindow(path, rect, zRef.current);
+        });
+      }
+      const usedPaths = new Set(
+        groups.flatMap((win) => win.tabs.map((tab) => tab.displayPath ?? tab.path)),
+      );
+      while (groups.length < rects.length) {
+        const index = groups.length;
+        const path = CORE.find((item) => !usedPaths.has(item.path))?.path ?? '/';
+        usedPaths.add(path);
+        groups.push(makeWindow(path, rects[index], 0));
+      }
+      if (groups.length > rects.length) {
+        const kept = groups.slice(0, rects.length - 1);
+        const rest = groups.slice(rects.length - 1);
+        const primary = rest[0];
+        const tabs = rest.flatMap((win) => win.tabs);
+        kept.push({ ...primary, tabs, active: primary.active });
+        groups = kept;
+      }
+      return groups.map((win, index) => ({ ...win, rect: rects[index], z: index + 1 }));
+    });
+    setDrag(null);
+    setSnapHover(null);
+  }, []);
+
+  useEffect(() => {
+    const onOpenTab = (event: Event) => {
+      const detail = (event as CustomEvent<{ path?: string; title?: string }>).detail;
+      if (detail?.path) openPath(detail.path, detail.title);
+    };
+    const onLayout = (event: Event) => {
+      const detail = (event as CustomEvent<{ layout?: DeskLayout }>).detail;
+      if (detail?.layout) applyLayout(detail.layout);
+    };
+    const onTabRoute = (event: MessageEvent<{ type?: string; path?: string }>) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.type !== 'yuga:tab-route' || typeof event.data.path !== 'string') return;
+      const frame = [...document.querySelectorAll<HTMLIFrameElement>('.desk-frame')].find(
+        (item) => item.contentWindow === event.source,
+      );
+      const windowId = frame?.closest<HTMLElement>('[data-window-id]')?.dataset.windowId;
+      if (!windowId) return;
+      const path = event.data.path;
+      setWindows((current) =>
+        current.map((win) =>
+          win.id === windowId
+            ? {
+                ...win,
+                tabs: win.tabs.map((tab) =>
+                  tab.id === win.active ? { ...tab, displayPath: path, title: undefined } : tab,
+                ),
+              }
+            : win,
+        ),
+      );
+    };
+    window.addEventListener('yuga:open-tab', onOpenTab);
+    window.addEventListener('yuga:desk-layout', onLayout);
+    window.addEventListener('message', onTabRoute);
+    return () => {
+      window.removeEventListener('yuga:open-tab', onOpenTab);
+      window.removeEventListener('yuga:desk-layout', onLayout);
+      window.removeEventListener('message', onTabRoute);
+    };
+  }, [openPath, applyLayout]);
 
   useEffect(() => {
     setWindows(initialWindows(params));
@@ -185,6 +312,130 @@ export function DeskPage() {
     const z = zRef.current;
     setWindows((current) => current.map((win) => (win.id === id ? { ...win, z } : win)));
   };
+
+  const startMove = (event: React.PointerEvent<HTMLElement>, win: DeskWindow) => {
+    if (event.button !== 0) return;
+    if (
+      (event.target as HTMLElement).closest(
+        '.desk-tab, .desk-tab-add, .desk-window-actions, .desk-tab-menu',
+      )
+    ) {
+      return;
+    }
+    const workspace = event.currentTarget.closest('.desk-workspace') as HTMLElement | null;
+    if (!workspace) return;
+    const box = workspace.getBoundingClientRect();
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      /* synthetic pointers have no capture target */
+    }
+    setMove({
+      windowId: win.id,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      rect: win.rect,
+      width: box.width,
+      height: box.height,
+    });
+    focusWindow(win.id);
+  };
+
+  const dragMove = (event: React.PointerEvent<HTMLElement>) => {
+    if (!move || event.pointerId !== move.pointerId || move.width === 0 || move.height === 0) {
+      return;
+    }
+    const dx = ((event.clientX - move.startX) / move.width) * 100;
+    const dy = ((event.clientY - move.startY) / move.height) * 100;
+    const x = Math.max(0, Math.min(100 - move.rect.w, move.rect.x + dx));
+    const y = Math.max(0, Math.min(100 - move.rect.h, move.rect.y + dy));
+    setWindows((current) =>
+      current.map((win) =>
+        win.id === move.windowId ? { ...win, rect: { ...win.rect, x, y } } : win,
+      ),
+    );
+  };
+
+  const endMove = (event?: React.PointerEvent<HTMLElement>) => {
+    if (event && move && event.pointerId !== move.pointerId) return;
+    setMove(null);
+  };
+
+  const startResize = (
+    event: React.PointerEvent<HTMLElement>,
+    win: DeskWindow,
+    handle: ResizeHandle,
+  ) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const workspace = event.currentTarget.closest('.desk-workspace') as HTMLElement | null;
+    if (!workspace) return;
+    const box = workspace.getBoundingClientRect();
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      /* synthetic pointers have no capture target */
+    }
+    setResize({
+      windowId: win.id,
+      pointerId: event.pointerId,
+      handle,
+      startX: event.clientX,
+      startY: event.clientY,
+      rect: win.rect,
+      width: box.width,
+      height: box.height,
+    });
+    focusWindow(win.id);
+  };
+
+  useEffect(() => {
+    if (!resize) return;
+    const onMove = (event: PointerEvent) => {
+      if (event.pointerId !== resize.pointerId || resize.width === 0 || resize.height === 0) return;
+      const dx = ((event.clientX - resize.startX) / resize.width) * 100;
+      const dy = ((event.clientY - resize.startY) / resize.height) * 100;
+      const minW = (220 / resize.width) * 100;
+      const minH = (120 / resize.height) * 100;
+      let { x, y, w, h } = resize.rect;
+      const right = x + w;
+      const bottom = y + h;
+
+      if (resize.handle.includes('e')) {
+        w = Math.max(minW, Math.min(100 - x, w + dx));
+      }
+      if (resize.handle.includes('s')) {
+        h = Math.max(minH, Math.min(100 - y, h + dy));
+      }
+      if (resize.handle.includes('w')) {
+        x = Math.min(Math.max(0, x + dx), right - minW);
+        w = right - x;
+      }
+      if (resize.handle.includes('n')) {
+        y = Math.min(Math.max(0, y + dy), bottom - minH);
+        h = bottom - y;
+      }
+
+      setWindows((current) =>
+        current.map((win) =>
+          win.id === resize.windowId ? { ...win, rect: { x, y, w, h } } : win,
+        ),
+      );
+    };
+    const onEnd = (event: PointerEvent) => {
+      if (event.pointerId === resize.pointerId) setResize(null);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onEnd);
+    window.addEventListener('pointercancel', onEnd);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onEnd);
+      window.removeEventListener('pointercancel', onEnd);
+    };
+  }, [resize]);
 
   const addTab = (windowId: string, path: string, title?: string) => {
     const tab: Tab = { ...makeTab(path), title };
@@ -268,50 +519,93 @@ export function DeskPage() {
     });
     setDrag(null);
     setSnapHover(null);
+    setDropWindowId(null);
   };
 
-  const reloadTab = (tabId: string) => {
-    setReloads((current) => ({ ...current, [tabId]: (current[tabId] ?? 0) + 1 }));
-  };
+  const moveTabToWindow = (targetWindowId: string) => {
+    if (!drag || drag.windowId === targetWindowId) {
+      setDrag(null);
+      setDropWindowId(null);
+      return;
+    }
+    const z = ++zRef.current;
+    setWindows((current) => {
+      const source = current.find((win) => win.id === drag.windowId);
+      const target = current.find((win) => win.id === targetWindowId);
+      const tab = source?.tabs.find((item) => item.id === drag.tabId);
+      if (!source || !target || !tab) return current;
 
-  const tabCount = windows.reduce((sum, win) => sum + win.tabs.length, 0);
+      const index = source.tabs.findIndex((item) => item.id === tab.id);
+      const remaining = source.tabs.filter((item) => item.id !== tab.id);
+      const sourceActive =
+        source.active === tab.id && remaining.length > 0
+          ? remaining[Math.min(index, remaining.length - 1)].id
+          : source.active;
+
+      return current.flatMap((win) => {
+        if (win.id === source.id) {
+          return remaining.length === 0
+            ? []
+            : [{ ...win, tabs: remaining, active: sourceActive }];
+        }
+        if (win.id === target.id) {
+          return [{ ...win, tabs: [...win.tabs, tab], active: tab.id, z }];
+        }
+        return [win];
+      });
+    });
+    setDrag(null);
+    setDropWindowId(null);
+    setSnapHover(null);
+  };
 
   return (
     <main className="desk">
-      <header className="desk-head">
-        <div className="desk-head-main">
-          <span className="eyebrow">Fenster</span>
-          <span className="desk-title">
-            {windows.length} {windows.length === 1 ? 'Fenster' : 'Fenster'} · {tabCount}{' '}
-            {tabCount === 1 ? 'Tab' : 'Tabs'}
-          </span>
-        </div>
-        <div className="desk-head-actions">
-          <span className="desk-hint mono">Tab aus der Leiste ziehen → platzieren</span>
-          <button className="btn ghost sm" onClick={() => newWindow('/')}>
-            <Plus size={12} /> Neues Fenster
-          </button>
-        </div>
-      </header>
-
       <div className="desk-workspace">
         {windows.map((win) => {
           const activeTab = win.tabs.find((tab) => tab.id === win.active) ?? win.tabs[0];
           if (!activeTab) return null;
+          const isFull =
+            win.rect.x === 0 && win.rect.y === 0 && win.rect.w === 100 && win.rect.h === 100;
+          const canDrop = drag !== null && drag.windowId !== win.id;
           return (
             <section
-              className="desk-window"
+              className={`desk-window ${isFull ? 'desk-window-full' : ''} ${
+                dropWindowId === win.id && canDrop ? 'desk-window-drop' : ''
+              }`}
               key={win.id}
+              data-window-id={win.id}
               style={{
-                left: `calc(${win.rect.x}% + 4px)`,
-                top: `calc(${win.rect.y}% + 4px)`,
-                width: `calc(${win.rect.w}% - 8px)`,
-                height: `calc(${win.rect.h}% - 8px)`,
+                left: `${win.rect.x}%`,
+                top: `${win.rect.y}%`,
+                width: `${win.rect.w}%`,
+                height: `${win.rect.h}%`,
                 zIndex: win.z,
               }}
               onPointerDown={() => focusWindow(win.id)}
+              onDragOver={(event) => {
+                if (!drag || drag.windowId === win.id) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'move';
+                if (dropWindowId !== win.id) setDropWindowId(win.id);
+              }}
+              onDragLeave={(event) => {
+                if (event.currentTarget.contains(event.relatedTarget as Node)) return;
+                if (dropWindowId === win.id) setDropWindowId(null);
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                moveTabToWindow(win.id);
+              }}
             >
-              <header className="desk-window-bar">
+              <header
+                className="desk-window-bar"
+                onPointerDown={(event) => startMove(event, win)}
+                onPointerMove={dragMove}
+                onPointerUp={endMove}
+                onPointerCancel={endMove}
+              >
                 <div className="desk-tabs">
                   {win.tabs.map((tab) => (
                     <button
@@ -322,11 +616,13 @@ export function DeskPage() {
                         event.dataTransfer.effectAllowed = 'move';
                         event.dataTransfer.setData('text/plain', tab.id);
                         setDrag({ windowId: win.id, tabId: tab.id });
+                        setDropWindowId(null);
                         setMenuWindow(null);
                       }}
                       onDragEnd={() => {
                         setDrag(null);
                         setSnapHover(null);
+                        setDropWindowId(null);
                       }}
                       onClick={() => {
                         focusWindow(win.id);
@@ -337,7 +633,9 @@ export function DeskPage() {
                         );
                       }}
                     >
-                      <span className="desk-tab-label">{labelFor(tab.path, tab.title)}</span>
+                      <span className="desk-tab-label">
+                        {labelFor(tab.displayPath ?? tab.path, tab.title)}
+                      </span>
                       <span
                         className="desk-tab-close"
                         role="button"
@@ -368,13 +666,6 @@ export function DeskPage() {
                   </button>
                 </div>
                 <div className="desk-window-actions">
-                  <button
-                    className="iconbtn"
-                    title="Tab neu laden"
-                    onClick={() => reloadTab(activeTab.id)}
-                  >
-                    <RefreshCw />
-                  </button>
                   <button
                     className="iconbtn"
                     title="Fenster füllen"
@@ -422,12 +713,40 @@ export function DeskPage() {
                 )}
               </header>
 
+              {drag && (
+                <div
+                  className="desk-drop-shield"
+                  aria-hidden
+                  onDragOver={(event) => {
+                    if (drag.windowId === win.id) return;
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = 'move';
+                    setDropWindowId(win.id);
+                  }}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    moveTabToWindow(win.id);
+                  }}
+                />
+              )}
+
               <iframe
-                key={`${activeTab.id}-${reloads[activeTab.id] ?? 0}`}
+                key={activeTab.id}
                 className="desk-frame"
                 src={withEmbed(activeTab.path)}
-                title={labelFor(activeTab.path, activeTab.title)}
+                title={labelFor(activeTab.displayPath ?? activeTab.path, activeTab.title)}
               />
+
+              {RESIZE_HANDLES.map((handle) => (
+                <span
+                  key={handle}
+                  className={`desk-resize-handle desk-resize-${handle}`}
+                  data-resize={handle}
+                  aria-hidden
+                  onPointerDown={(event) => startResize(event, win, handle)}
+                />
+              ))}
             </section>
           );
         })}

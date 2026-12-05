@@ -1,5 +1,6 @@
 import { openDB, type IDBPDatabase } from 'idb';
 import type { AppId } from './apps';
+import { migrateLegacyFile } from './legacy';
 import { uid } from './utils';
 
 export interface WorkspaceFile<T = unknown> {
@@ -50,6 +51,19 @@ function open() {
         }
       } catch {
         /* ignore malformed legacy data */
+      }
+
+      // Keep workspaces from before the Text/Canvas split readable.
+      try {
+        const tx = db.transaction(FILES, 'readwrite');
+        const rows = (await tx.store.getAll()) as Parameters<typeof migrateLegacyFile>[0][];
+        for (const row of rows) {
+          const migrated = migrateLegacyFile(row);
+          if (migrated) await tx.store.put(migrated);
+        }
+        await tx.done;
+      } catch {
+        /* a failed migration must not block the workspace */
       }
       return db;
     } catch {
