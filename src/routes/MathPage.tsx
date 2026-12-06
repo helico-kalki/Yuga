@@ -19,10 +19,11 @@ import {
 } from '../lib/storage';
 import { download, formatDate, slugify, uid } from '../lib/utils';
 import { toast } from '../lib/toast';
-import { useProgressTask } from '../lib/progress';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { createMathFile, sheetExcerpt } from '../math/model';
 import { evaluate, formatNumber } from '../math/engine';
 import { MathPlot } from '../math/Plot';
+import { tr } from '../lib/i18n';
 import {
   CURVE_COLORS,
   type MathEntry,
@@ -64,6 +65,7 @@ export function MathPage() {
   const navigate = useNavigate();
 
   const [files, setFiles] = useState<WorkspaceFile<MathSheet>[] | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<WorkspaceFile<MathSheet> | null>(null);
   const [file, setFile] = useState<WorkspaceFile<MathSheet> | null>(null);
   const [sheet, setSheet] = useState<MathSheet | null>(null);
   const [title, setTitle] = useState('');
@@ -82,8 +84,6 @@ export function MathPage() {
     sheet: null,
     title: '',
   });
-
-  useProgressTask('math-sheet', loading);
 
   useEffect(() => {
     let cancelled = false;
@@ -206,7 +206,7 @@ export function MathPage() {
         assigned: result.assigned?.name,
       };
     } catch (e) {
-      return { error: e instanceof Error ? e.message : 'Ungültiger Ausdruck' };
+      return { error: e instanceof Error ? e.message : tr('Ungültiger Ausdruck') };
     }
   }, [expr, sheet]);
 
@@ -273,7 +273,7 @@ export function MathPage() {
       setError(null);
       inputRef.current?.focus();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Ungültiger Ausdruck');
+      setError(e instanceof Error ? e.message : tr('Ungültiger Ausdruck'));
     }
   };
 
@@ -347,11 +347,11 @@ export function MathPage() {
   };
 
   const removeSheet = async (target: WorkspaceFile<MathSheet>) => {
-    if (!window.confirm(`„${target.name}“ löschen?`)) return;
+    setPendingDelete(null);
     dirtyRef.current = false;
     await deleteFile(target.id);
     setFiles((await listFiles('math')) as WorkspaceFile<MathSheet>[]);
-    toast('Sheet gelöscht');
+    toast(tr('Sheet gelöscht'));
     if (target.id === id) navigate('/math', { replace: true });
   };
 
@@ -368,8 +368,8 @@ export function MathPage() {
     return (
       <main className="math math-empty-page">
         <span className="eyebrow">Math</span>
-        <h1>Sheet nicht gefunden</h1>
-        <p>Es wurde gelöscht oder liegt in einem anderen Browser-Profil.</p>
+        <h1>{tr('Sheet nicht gefunden')}</h1>
+        <p>{tr('Es wurde gelöscht oder liegt in einem anderen Browser-Profil.')}</p>
         <button className="btn primary" onClick={() => navigate('/math')}>
           Neues Sheet
         </button>
@@ -381,7 +381,7 @@ export function MathPage() {
     return (
       <main className="math math-empty-page" aria-busy="true">
         <span className="eyebrow">Math · Rechner</span>
-        <h1>Sheet wird geladen</h1>
+        <h1>{tr('Sheet wird geladen')}</h1>
         <div className="page-loading-dots" aria-hidden>
           <i />
           <i />
@@ -439,16 +439,16 @@ export function MathPage() {
                   className="math-sheet-del"
                   role="button"
                   tabIndex={0}
-                  title="Löschen"
+                  title={tr('Löschen')}
                   onClick={(e) => {
                     e.stopPropagation();
-                    void removeSheet(f);
+                    setPendingDelete(f);
                   }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
                       e.stopPropagation();
-                      void removeSheet(f);
+                      setPendingDelete(f);
                     }
                   }}
                 >
@@ -456,12 +456,12 @@ export function MathPage() {
                 </span>
               </button>
             ))}
-            {files === null && <div className="math-rail-loading mono">lädt …</div>}
+            {files === null && <div className="math-rail-loading mono">{tr('lädt …')}</div>}
           </div>
           <div className="math-rail-foot mono">
-            lokal · IndexedDB
+            {tr('lokal · IndexedDB')}
             <br />
-            Variablen und Kurven bleiben im Sheet.
+            {tr('Variablen und Kurven bleiben im Sheet.')}
           </div>
         </aside>
 
@@ -496,7 +496,7 @@ export function MathPage() {
                 spellCheck={false}
                 autoComplete="off"
                 inputMode="text"
-                aria-label="Ausdruck"
+                aria-label={tr('Ausdruck')}
               />
               <button className="math-submit" type="submit" aria-label="Berechnen">
                 =
@@ -505,7 +505,7 @@ export function MathPage() {
 
             <div className={`math-preview ${error || preview?.error ? 'has-error' : ''}`}>
               {error || preview?.error ? (
-                <span className="math-error">{error ?? preview?.error}</span>
+                <span className="math-error">{tr(error ?? preview?.error ?? '')}</span>
               ) : preview ? (
                 <>
                   <span className="math-preview-value">{preview.text}</span>
@@ -531,7 +531,7 @@ export function MathPage() {
                   {key.label}
                 </button>
               ))}
-              <button className="math-key fn" onClick={backspace} type="button" title="Löschen">
+              <button className="math-key fn" onClick={backspace} type="button" title={tr('Löschen')}>
                 ⌫
               </button>
               <button
@@ -553,7 +553,7 @@ export function MathPage() {
                 <div className="math-chips">
                   {vars.map(([name, value]) => (
                     <span className="math-chip" key={name}>
-                      <button onClick={() => insert(name)} title="Einfügen">
+                      <button onClick={() => insert(name)} title={tr('Einfügen')}>
                         {name} = {formatNumber(value)}
                       </button>
                       <button
@@ -583,7 +583,7 @@ export function MathPage() {
               </div>
               {sheet.history.length === 0 && (
                 <p className="math-history-empty">
-                  Noch nichts gerechnet. Tippe eine Formel ein oder nutze die Tasten.
+                  {tr('Noch nichts gerechnet. Tippe eine Formel ein oder nutze die Tasten.')}
                 </p>
               )}
               {sheet.history.map((entry) => (
@@ -594,7 +594,7 @@ export function MathPage() {
                     setExpr(entry.expression);
                     inputRef.current?.focus();
                   }}
-                  title="In den Rechner übernehmen"
+                  title={tr('In den Rechner übernehmen')}
                 >
                   <span className="math-history-expr mono truncate">{entry.expression}</span>
                   <span className="math-history-eq">=</span>
@@ -611,14 +611,14 @@ export function MathPage() {
                 <button
                   className={`math-tool ${sheet.degrees ? 'active' : ''}`}
                   onClick={() => setSheet({ ...sheet, degrees: !sheet.degrees })}
-                  title="Winkelmaß umschalten"
+                  title={tr('Winkelmaß umschalten')}
                 >
                   {sheet.degrees ? 'DEG' : 'RAD'}
                 </button>
-                <button className="math-tool" onClick={() => zoomPlot(0.7)} title="Hineinzoomen">
+                <button className="math-tool" onClick={() => zoomPlot(0.7)} title={tr('Hineinzoomen')}>
                   <ZoomIn size={14} />
                 </button>
-                <button className="math-tool" onClick={() => zoomPlot(1 / 0.7)} title="Herauszoomen">
+                <button className="math-tool" onClick={() => zoomPlot(1 / 0.7)} title={tr('Herauszoomen')}>
                   <ZoomOut size={14} />
                 </button>
                 <button
@@ -629,7 +629,7 @@ export function MathPage() {
                       view: { xmin: -10, xmax: 10, ymin: -6, ymax: 6 },
                     })
                   }
-                  title="Ansicht zurücksetzen"
+                  title={tr('Ansicht zurücksetzen')}
                 >
                   <RotateCcw size={13} />
                 </button>
@@ -703,6 +703,20 @@ export function MathPage() {
           </section>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={tr('Sheet löschen')}
+        message={
+          pendingDelete
+            ? `„${pendingDelete.name}“ wird endgültig aus diesem Browser gelöscht. Das lässt sich nicht rückgängig machen.`
+            : ''
+        }
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) void removeSheet(pendingDelete);
+        }}
+      />
     </main>
   );
 }

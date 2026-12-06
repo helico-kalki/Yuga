@@ -1,6 +1,6 @@
-export type DeskLayout = 1 | 2 | 4;
+export type DeskLayout = 1 | 2 | 3 | 4;
 
-const FILLERS = ['/yuga', '/yuga/calendar', '/yuga/tasks', '/text'];
+const FILLERS = ['/yuga', '/yuga/calendar', '/yuga/tasks', '/yuga/mail'];
 
 /**
  * Builds a /desk URL with `layout` panes. The first pane is usually the page

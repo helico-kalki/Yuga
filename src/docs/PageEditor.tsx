@@ -39,8 +39,9 @@ import {
   Underline as UnderlineIcon,
   Undo2,
 } from 'lucide-react';
+import { tr } from '../lib/i18n';
 import { FONTS, FONT_SIZES, fontStack } from '../lib/fonts';
-import { SWATCHES, paletteById } from '../lib/palettes';
+import { SWATCHES, paletteById, usePalettes } from '../lib/palettes';
 import { Pop } from '../components/Pop';
 import { setPageEditor } from './editorBridge';
 import { FontSize, LineHeight } from './pageExtensions';
@@ -233,6 +234,7 @@ function PageSheet({
   onFocus: (index: number, editor: Editor) => void;
 }) {
   const p = paletteById(paletteId);
+  usePalettes();
   const metrics = pageMetrics(pageSetup);
   const extensions = useMemo(() => createExtensions(), []);
   const onUpdateRef = useRef(onUpdate);
@@ -287,13 +289,13 @@ function PageSheet({
       <div className="paper-head">
         <span>Doc · {p.name}</span>
         <span>
-          Seite {index + 1} / {totalPages}
+          {tr('Seite')} {index + 1} / {totalPages}
         </span>
       </div>
       <EditorContent editor={editor} />
       <div className="page-status">
         <span>
-          {docTitle || 'Dokument'} · {countWords(text)} Wörter · {text.length} Zeichen
+          {docTitle || tr('Dokument')} · {countWords(text)} {tr('Wörter')} · {text.length} {tr('Zeichen (Anzahl)')}
         </span>
         <span>{savedLabel}</span>
       </div>
@@ -579,7 +581,7 @@ export function PageWorkspace({
       <div className="format-bar">
         <button
           className="fb-btn"
-          title="Rückgängig (⌘Z)"
+          title={tr('Rückgängig (⌘Z)')}
           onClick={() => editor?.chain().focus().undo().run()}
           disabled={!editor}
         >
@@ -587,7 +589,7 @@ export function PageWorkspace({
         </button>
         <button
           className="fb-btn"
-          title="Wiederholen (⇧⌘Z)"
+          title={tr('Wiederholen (⇧⌘Z)')}
           onClick={() => editor?.chain().focus().redo().run()}
           disabled={!editor}
         >
@@ -611,12 +613,12 @@ export function PageWorkspace({
             else if (v === 'code') chain.toggleCodeBlock().run();
           }}
         >
-          <option value="p">Text</option>
-          <option value="h1">Überschrift 1</option>
-          <option value="h2">Überschrift 2</option>
-          <option value="h3">Überschrift 3</option>
-          <option value="quote">Zitat</option>
-          <option value="code">Codeblock</option>
+          <option value="p">{tr('Text')}</option>
+          <option value="h1">{tr('Überschrift 1')}</option>
+          <option value="h2">{tr('Überschrift 2')}</option>
+          <option value="h3">{tr('Überschrift 3')}</option>
+          <option value="quote">{tr('Zitat')}</option>
+          <option value="code">{tr('Codeblock')}</option>
         </select>
         <select
           className="fb-select"
@@ -630,7 +632,7 @@ export function PageWorkspace({
             else editor.chain().focus().unsetFontFamily().run();
           }}
         >
-          <option value="">Schrift</option>
+          <option value="">{tr('Schrift')}</option>
           {FONTS.map((f) => (
             <option key={f.family} value={f.family}>
               {f.label}
@@ -656,7 +658,7 @@ export function PageWorkspace({
             }
           }}
         >
-          <option value="">Größe</option>
+          <option value="">{tr('Größe')}</option>
           {FONT_SIZES.map((s) => (
             <option key={s} value={s}>
               {s}
@@ -667,7 +669,7 @@ export function PageWorkspace({
         <button
           className={`fb-btn ${editor?.isActive('bold') ? 'on' : ''}`}
           onClick={() => editor?.chain().focus().toggleBold().run()}
-          title="Fett"
+          title={tr('Fett')}
           disabled={!editor}
         >
           <Bold />
@@ -675,7 +677,7 @@ export function PageWorkspace({
         <button
           className={`fb-btn ${editor?.isActive('italic') ? 'on' : ''}`}
           onClick={() => editor?.chain().focus().toggleItalic().run()}
-          title="Kursiv"
+          title={tr('Kursiv')}
           disabled={!editor}
         >
           <Italic />
@@ -683,7 +685,7 @@ export function PageWorkspace({
         <button
           className={`fb-btn ${editor?.isActive('underline') ? 'on' : ''}`}
           onClick={() => editor?.chain().focus().toggleUnderline().run()}
-          title="Unterstrichen"
+          title={tr('Unterstrichen')}
           disabled={!editor}
         >
           <UnderlineIcon />
@@ -691,7 +693,7 @@ export function PageWorkspace({
         <button
           className={`fb-btn ${editor?.isActive('strike') ? 'on' : ''}`}
           onClick={() => editor?.chain().focus().toggleStrike().run()}
-          title="Durchgestrichen"
+          title={tr('Durchgestrichen')}
           disabled={!editor}
         >
           <Strikethrough />
@@ -699,7 +701,7 @@ export function PageWorkspace({
 
         <Pop
           trigger={() => (
-            <button className="fb-color" title="Textfarbe" disabled={!editor}>
+            <button className="fb-color" title={tr('Textfarbe')} disabled={!editor}>
               <Palette size={14} />
               <span className="bar" style={{ background: textStyle.color ?? 'var(--accent)' }} />
             </button>
@@ -707,7 +709,7 @@ export function PageWorkspace({
         >
           {(close) => (
             <>
-              <div className="pop-label">Textfarbe</div>
+              <div className="pop-label">{tr('Textfarbe')}</div>
               <div className="swatch-grid">
                 {SWATCHES.map((c) => (
                   <button
@@ -737,7 +739,7 @@ export function PageWorkspace({
 
         <Pop
           trigger={() => (
-            <button className="fb-color" title="Markieren" style={{ fontSize: 11 }} disabled={!editor}>
+            <button className="fb-color" title={tr('Markieren')} style={{ fontSize: 11 }} disabled={!editor}>
               <span
                 style={{
                   width: 13,
@@ -751,7 +753,7 @@ export function PageWorkspace({
         >
           {(close) => (
             <>
-              <div className="pop-label">Markieren</div>
+              <div className="pop-label">{tr('Markieren')}</div>
               <div className="swatch-grid">
                 {HIGHLIGHTS.map((c) => (
                   <button
@@ -783,7 +785,7 @@ export function PageWorkspace({
         <button
           className={`fb-btn ${editor?.isActive({ textAlign: 'left' }) ? 'on' : ''}`}
           onClick={() => editor?.chain().focus().setTextAlign('left').run()}
-          title="Linksbündig"
+          title={tr('Linksbündig')}
           disabled={!editor}
         >
           <AlignLeft />
@@ -791,7 +793,7 @@ export function PageWorkspace({
         <button
           className={`fb-btn ${editor?.isActive({ textAlign: 'center' }) ? 'on' : ''}`}
           onClick={() => editor?.chain().focus().setTextAlign('center').run()}
-          title="Zentriert"
+          title={tr('Zentriert')}
           disabled={!editor}
         >
           <AlignCenter />
@@ -799,7 +801,7 @@ export function PageWorkspace({
         <button
           className={`fb-btn ${editor?.isActive({ textAlign: 'right' }) ? 'on' : ''}`}
           onClick={() => editor?.chain().focus().setTextAlign('right').run()}
-          title="Rechtsbündig"
+          title={tr('Rechtsbündig')}
           disabled={!editor}
         >
           <AlignRight />
@@ -807,7 +809,7 @@ export function PageWorkspace({
         <button
           className={`fb-btn ${editor?.isActive({ textAlign: 'justify' }) ? 'on' : ''}`}
           onClick={() => editor?.chain().focus().setTextAlign('justify').run()}
-          title="Blocksatz"
+          title={tr('Blocksatz')}
           disabled={!editor}
         >
           <AlignJustify />
@@ -815,7 +817,7 @@ export function PageWorkspace({
         <select
           className="fb-select"
           style={{ width: 74 }}
-          title="Zeilenabstand"
+          title={tr('Zeilenabstand')}
           value={lineHeight}
           disabled={!editor}
           onChange={(e) => editor && applyLineHeight(editor, e.target.value)}
@@ -830,7 +832,7 @@ export function PageWorkspace({
         <button
           className={`fb-btn ${editor?.isActive('bulletList') ? 'on' : ''}`}
           onClick={() => editor?.chain().focus().toggleBulletList().run()}
-          title="Aufzählung"
+          title={tr('Aufzählung')}
           disabled={!editor}
         >
           <List />
@@ -838,7 +840,7 @@ export function PageWorkspace({
         <button
           className={`fb-btn ${editor?.isActive('orderedList') ? 'on' : ''}`}
           onClick={() => editor?.chain().focus().toggleOrderedList().run()}
-          title="Nummerierte Liste"
+          title={tr('Nummerierte Liste')}
           disabled={!editor}
         >
           <ListOrdered />
@@ -846,7 +848,7 @@ export function PageWorkspace({
         <button
           className={`fb-btn ${editor?.isActive('taskList') ? 'on' : ''}`}
           onClick={() => editor?.chain().focus().toggleTaskList().run()}
-          title="Aufgabenliste"
+          title={tr('Aufgabenliste')}
           disabled={!editor}
         >
           <ListChecks />
@@ -854,7 +856,7 @@ export function PageWorkspace({
         <button
           className={`fb-btn ${editor?.isActive('code') ? 'on' : ''}`}
           onClick={() => editor?.chain().focus().toggleCode().run()}
-          title="Inline-Code"
+          title={tr('Inline-Code')}
           disabled={!editor}
         >
           <Code2 />
@@ -863,7 +865,7 @@ export function PageWorkspace({
         <Pop
           align="right"
           trigger={() => (
-            <button className="fb-btn wide" title="Einfügen" disabled={!editor}>
+            <button className="fb-btn wide" title={tr('Einfügen')} disabled={!editor}>
               <Plus />
               <ChevronDown style={{ width: 9, marginLeft: -4 }} />
             </button>
@@ -937,7 +939,7 @@ export function PageWorkspace({
                   close();
                 }}
               >
-                Alles auswählen
+                {tr('Alles auswählen')}
               </button>
             </>
           )}
@@ -956,15 +958,15 @@ export function PageWorkspace({
       </div>
 
       <div className="doc-body">
-        <nav className="page-rail" aria-label="Seiten">
-          <div className="page-rail-head mono">Seiten</div>
+        <nav className="page-rail" aria-label={tr('Seiten')}>
+          <div className="page-rail-head mono">{tr('Seiten')}</div>
           <div className="page-rail-list">
             {pages.map((page, index) => (
               <button
                 key={index}
                 className={`page-chip ${index === activeIndex ? 'on' : ''}`}
                 onClick={() => focusPage(index)}
-                title={`Seite ${index + 1}`}
+                title={`${tr('Seite')} ${index + 1}`}
               >
                 <span className="page-chip-num">{index + 1}</span>
                 <span className="page-chip-words mono">
@@ -976,7 +978,7 @@ export function PageWorkspace({
           <div className="page-rail-meta mono">
             {metrics.label}
             <br />
-            {pages.length} {pages.length === 1 ? 'Seite' : 'Seiten'} · {totalWords} Wörter
+            {pages.length} {pages.length === 1 ? tr('Seite') : tr('Seiten')} · {totalWords} {tr('Wörter')}
           </div>
         </nav>
 

@@ -13,6 +13,7 @@ import { appById } from '../lib/apps';
 import { listFiles, type WorkspaceFile } from '../lib/storage';
 import { uid } from '../lib/utils';
 import type { DeskLayout } from '../lib/desk';
+import { tr, useI18n, type MessageKey } from '../lib/i18n';
 
 interface Rect {
   x: number;
@@ -61,19 +62,31 @@ const COMPLEMENT: Record<Exclude<SnapZone, 'full'>, Rect> = {
   br: ZONES.left,
 };
 
-const CORE = [
-  { label: 'Dateien', path: '/' },
-  { label: 'Dashboard', path: '/yuga' },
-  { label: 'Kalender', path: '/yuga/calendar' },
-  { label: 'Tasks', path: '/yuga/tasks' },
-  { label: 'Datenbanken', path: '/yuga/databases' },
-  { label: 'E-Mail', path: '/yuga/mail' },
+const CORE: { label: string; path: string; key: MessageKey }[] = [
+  { label: 'Dateien', path: '/', key: 'nav.files' },
+  { label: 'Dashboard', path: '/yuga', key: 'nav.dashboard' },
+  { label: 'Kalender', path: '/yuga/calendar', key: 'nav.calendar' },
+  { label: 'Tasks', path: '/yuga/tasks', key: 'nav.tasks' },
+  { label: 'Datenbanken', path: '/yuga/databases', key: 'nav.databases' },
+  { label: 'E-Mail', path: '/yuga/mail', key: 'nav.mail' },
+  { label: 'Terminal', path: '/terminal', key: 'nav.terminal' },
+  { label: 'Einstellungen', path: '/settings', key: 'nav.settings' },
 ];
+
+/** Layouts are column counts: 1 full, 2 halves, 3 and 4 equal columns. */
+const columns = (count: number): Rect[] =>
+  Array.from({ length: count }, (_, index) => ({
+    x: (100 / count) * index,
+    y: 0,
+    w: 100 / count,
+    h: 100,
+  }));
 
 const LAYOUT_RECTS: Record<DeskLayout, Rect[]> = {
   1: [FULL],
-  2: [ZONES.left, ZONES.right],
-  4: [ZONES.tl, ZONES.tr, ZONES.bl, ZONES.br],
+  2: columns(2),
+  3: columns(3),
+  4: columns(4),
 };
 
 function withEmbed(path: string) {
@@ -103,15 +116,15 @@ function overlaps(a: Rect, b: Rect) {
 
 function initialWindows(params: URLSearchParams): DeskWindow[] {
   const raw = Number(params.get('layout'));
-  const layout: DeskLayout = raw === 2 || raw === 4 ? raw : 1;
-  if (!params.get('p0')) return [makeWindow('/', FULL, 1)];
+  const layout: DeskLayout = raw === 2 || raw === 3 || raw === 4 ? raw : 1;
   return LAYOUT_RECTS[layout].map((rect, index) =>
-    makeWindow(params.get(`p${index}`) || '/', rect, index + 1),
+    makeWindow(params.get(`p${index}`) || CORE[index]?.path || '/', rect, index + 1),
   );
 }
 
 export function DeskPage() {
   const navigate = useNavigate();
+  const { t } = useI18n();
   const [params] = useSearchParams();
   const [windows, setWindows] = useState<DeskWindow[]>(() => initialWindows(params));
   const [files, setFiles] = useState<WorkspaceFile[]>([]);
@@ -274,16 +287,16 @@ export function DeskPage() {
   }, [windows]);
 
   const labelFor = (path: string, stored?: string) => {
-    if (stored) return stored;
     const clean = path.split('?')[0];
     const file = files.find((item) => clean.endsWith(item.id));
     if (file) return file.name;
     const core = CORE.find((item) => item.path === clean);
-    if (core) return core.label;
+    if (core) return t(core.key);
     const corePrefix = CORE.find(
       (item) => item.path !== '/' && clean.startsWith(item.path + '/'),
     );
-    if (corePrefix) return corePrefix.label;
+    if (corePrefix) return t(corePrefix.key);
+    if (stored) return stored;
     return appById(clean.split('/')[1] ?? '')?.name ?? 'Datei';
   };
 
@@ -617,7 +630,7 @@ export function DeskPage() {
                         className="desk-tab-close"
                         role="button"
                         tabIndex={-1}
-                        title="Tab schließen"
+                        title={tr('Tab schließen')}
                         draggable={false}
                         onPointerDown={(event) => event.stopPropagation()}
                         onClick={(event) => {
@@ -644,7 +657,7 @@ export function DeskPage() {
                 <div className="desk-window-actions">
                   <button
                     className="iconbtn"
-                    title="Fenster füllen"
+                    title={tr('Fenster füllen')}
                     onClick={() => {
                       setWindows((current) =>
                         current.map((item) =>
@@ -655,7 +668,7 @@ export function DeskPage() {
                   >
                     <Maximize2 />
                   </button>
-                  <button className="iconbtn" title="Fenster schließen" onClick={() => closeWindow(win.id)}>
+                  <button className="iconbtn" title={tr('Fenster schließen')} onClick={() => closeWindow(win.id)}>
                     <X />
                   </button>
                 </div>
@@ -680,12 +693,23 @@ export function DeskPage() {
                 />
               )}
 
-              <iframe
-                key={activeTab.id}
-                className="desk-frame"
-                src={withEmbed(activeTab.path)}
-                title={labelFor(activeTab.displayPath ?? activeTab.path, activeTab.title)}
-              />
+              {/* Every tab keeps its frame alive: switching tabs shows the same
+                  document instead of reloading it, so state and scroll stay. */}
+              <div className="desk-frames">
+                {win.tabs.map((tab) => (
+                  <iframe
+                    key={tab.id}
+                    className={`desk-frame ${tab.id === win.active ? 'is-active' : ''}`}
+                    src={withEmbed(tab.path)}
+                    title={labelFor(tab.displayPath ?? tab.path, tab.title)}
+                    /* Scenes present fullscreen from inside the frame. */
+                    allow="fullscreen"
+                    allowFullScreen
+                    tabIndex={tab.id === win.active ? 0 : -1}
+                    aria-hidden={tab.id === win.active ? undefined : true}
+                  />
+                ))}
+              </div>
 
               {RESIZE_HANDLES.map((handle) => (
                 <span
@@ -704,7 +728,7 @@ export function DeskPage() {
           <div className="desk-empty">
             <span className="eyebrow">Fenster</span>
             <h2>Keine Fenster offen</h2>
-            <p>Öffne eine Datei oder ein Werkzeug als neues Fenster.</p>
+            <p>{tr('Öffne eine Datei oder ein Werkzeug als neues Fenster.')}</p>
             <button className="btn primary" onClick={() => newWindow('/')}>
               <Plus size={13} /> Dateien öffnen
             </button>
@@ -734,7 +758,7 @@ export function DeskPage() {
             <div className="desk-snap-card">
               <div className="desk-snap-title">
                 <span className="eyebrow">Fenster platzieren</span>
-                <p>Wähle, wo das neue Fenster liegen soll.</p>
+                <p>{tr('Wähle, wo das neue Fenster liegen soll.')}</p>
               </div>
               <div className="desk-snap-quick">
                 <SnapChoice
@@ -782,7 +806,7 @@ export function DeskPage() {
                   />
                 ))}
               </div>
-              <p className="desk-snap-hint mono">Esc oder außerhalb loslassen bricht ab</p>
+              <p className="desk-snap-hint mono">{tr('Esc oder außerhalb loslassen bricht ab')}</p>
             </div>
           </div>
         )}

@@ -6,48 +6,42 @@
 export type Point = { x: number; y: number };
 
 export type Selection = {
-  kind: 'rect' | 'ellipse' | 'lasso';
+  kind: 'rect' | 'ellipse' | 'lasso' | 'mask';
   x: number;
   y: number;
   w: number;
   h: number;
   /** Outline in image pixels (rect corners or lasso points). */
   points: Point[];
+  /** Magic wand pixels: one byte per image pixel, 1 = selected. */
+  mask?: Uint8Array;
+  maskW?: number;
+  maskH?: number;
 };
 
 export type EffectId =
   | 'invert'
-  | 'grayscale'
-  | 'sepia'
   | 'blur'
   | 'smooth'
-  | 'smoothMore'
   | 'sharpen'
   | 'unsharp'
   | 'detail'
   | 'emboss'
   | 'findEdges'
   | 'contour'
-  | 'edgeEnhance'
-  | 'warm'
-  | 'cool';
+  | 'edgeEnhance';
 
 export const EFFECTS: { id: EffectId; label: string }[] = [
   { id: 'invert', label: 'Invertieren' },
-  { id: 'grayscale', label: 'Graustufen' },
-  { id: 'sepia', label: 'Sepia' },
   { id: 'blur', label: 'Weichzeichnen' },
   { id: 'smooth', label: 'Glätten' },
-  { id: 'smoothMore', label: 'Stark glätten' },
   { id: 'sharpen', label: 'Schärfen' },
   { id: 'unsharp', label: 'Unscharf maskieren' },
   { id: 'detail', label: 'Detail' },
   { id: 'emboss', label: 'Relief' },
   { id: 'findEdges', label: 'Kanten finden' },
-  { id: 'contour', label: 'Kontur' },
+  { id: 'contour', label: 'Konturen' },
   { id: 'edgeEnhance', label: 'Kanten betonen' },
-  { id: 'warm', label: 'Wärmer' },
-  { id: 'cool', label: 'Kälter' },
 ];
 
 export const PIC_COLORS = [
@@ -124,8 +118,296 @@ export const selectionFromPoints = (
   };
 };
 
+export function pointInSelection(sel: Selection, point: Point) {
+  if (point.x < sel.x || point.y < sel.y) return false;
+  if (point.x > sel.x + sel.w || point.y > sel.y + sel.h) return false;
+  if (sel.kind === 'mask') {
+    const x = Math.floor(point.x);
+    const y = Math.floor(point.y);
+    if (!sel.mask || x < 0 || y < 0 || x >= (sel.maskW ?? 0) || y >= (sel.maskH ?? 0)) {
+      return false;
+    }
+    return !!sel.mask[y * (sel.maskW ?? 0) + x];
+  }
+  if (sel.kind === 'rect') return true;
+  if (sel.kind === 'ellipse') {
+    const rx = Math.max(0.5, sel.w / 2);
+    const ry = Math.max(0.5, sel.h / 2);
+    const dx = (point.x - (sel.x + rx)) / rx;
+    const dy = (point.y - (sel.y + ry)) / ry;
+    return dx * dx + dy * dy <= 1;
+  }
+  if (sel.points.length < 3) return false;
+  let inside = false;
+  for (let i = 0, j = sel.points.length - 1; i < sel.points.length; j = i++) {
+    const a = sel.points[i];
+    const b = sel.points[j];
+    if (
+      a.y > point.y !== b.y > point.y &&
+      point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x
+    ) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+/** Moves a selection outline, keeping its kind and lasso points. */
+export function translateSelection(sel: Selection, dx: number, dy: number): Selection {
+  if (sel.kind === 'mask' && sel.mask) {
+    return shiftMask(sel, Math.round(dx), Math.round(dy));
+  }
+  return {
+    ...sel,
+    x: Math.round(sel.x + dx),
+    y: Math.round(sel.y + dy),
+    points: sel.points.map((p) => ({ x: p.x + dx, y: p.y + dy })),
+  };
+}
+
+function boundsOf(mask: Uint8Array, width: number, height: number) {
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (!mask[y * width + x]) continue;
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+  return { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 };
+}
+
+function shiftMask(sel: Selection, dx: number, dy: number): Selection {
+  const width = sel.maskW ?? 0;
+  const height = sel.maskH ?? 0;
+  const next = new Uint8Array(width * height);
+  const source = sel.mask!;
+  for (let y = 0; y < height; y++) {
+    const ty = y + dy;
+    if (ty < 0 || ty >= height) continue;
+    for (let x = 0; x < width; x++) {
+      if (!source[y * width + x]) continue;
+      const tx = x + dx;
+      if (tx < 0 || tx >= width) continue;
+      next[ty * width + tx] = 1;
+    }
+  }
+  const bounds = boundsOf(next, width, height);
+  if (bounds.x === width) return { ...sel, mask: next, points: [], w: 0, h: 0 };
+  return {
+    ...sel,
+    ...bounds,
+    mask: next,
+    points: [],
+  };
+}
+
+/**
+ * Magic wand: flood-selects the pixels that match the clicked colour within
+ * `tolerance` (0–255 per channel distance). Shift-click unions with `previous`.
+ */
+/** Slider maximum for the magic wand; at this value it selects everything. */
+export const WAND_TOLERANCE_MAX = 160;
+
+export function magicSelection(
+  canvas: HTMLCanvasElement,
+  point: Point,
+  tolerance: number,
+  previous?: Selection | null,
+): Selection | null {
+  const { width, height } = canvas;
+  const sx = Math.floor(point.x);
+  const sy = Math.floor(point.y);
+  if (sx < 0 || sy < 0 || sx >= width || sy >= height) return null;
+  const data = canvas.getContext('2d')!.getImageData(0, 0, width, height).data;
+  const start = (sy * width + sx) * 4;
+  const target = [data[start], data[start + 1], data[start + 2], data[start + 3]];
+  const tol = Math.max(0, tolerance) * Math.max(0, tolerance) * 4;
+  /* At the slider maximum the wand stops comparing colours and takes every
+     pixel of the image (Shift still unions with the previous mask). */
+  const everything = tolerance >= WAND_TOLERANCE_MAX;
+  const mask = new Uint8Array(width * height);
+  const stack = [sx, sy];
+  while (stack.length) {
+    const y = stack.pop()!;
+    const x = stack.pop()!;
+    if (x < 0 || y < 0 || x >= width || y >= height) continue;
+    const index = y * width + x;
+    if (mask[index]) continue;
+    const i = index * 4;
+    const dr = data[i] - target[0];
+    const dg = data[i + 1] - target[1];
+    const db = data[i + 2] - target[2];
+    const da = data[i + 3] - target[3];
+    if (!everything && dr * dr + dg * dg + db * db + da * da > tol) continue;
+    mask[index] = 1;
+    stack.push(x + 1, y, x - 1, y, x, y + 1, x, y - 1);
+  }
+  if (previous?.kind === 'mask' && previous.mask && previous.maskW === width && previous.maskH === height) {
+    for (let i = 0; i < mask.length; i++) if (previous.mask[i]) mask[i] = 1;
+  }
+  const bounds = boundsOf(mask, width, height);
+  if (bounds.x === width) return null;
+  return { kind: 'mask', ...bounds, points: [], mask, maskW: width, maskH: height };
+}
+
+export type SelectionRect = { x: number; y: number; w: number; h: number };
+
+/** Paints a mask selection into a canvas so it can be resampled. */
+export function maskToCanvas(sel: Selection): HTMLCanvasElement | null {
+  if (sel.kind !== 'mask' || !sel.mask) return null;
+  const width = sel.maskW ?? 0;
+  const height = sel.maskH ?? 0;
+  const canvas = createCanvas(width, height);
+  const ctx = canvas.getContext('2d')!;
+  const image = ctx.createImageData(width, height);
+  for (let i = 0; i < sel.mask.length; i++) {
+    if (!sel.mask[i]) continue;
+    image.data[i * 4] = 255;
+    image.data[i * 4 + 1] = 255;
+    image.data[i * 4 + 2] = 255;
+    image.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(image, 0, 0);
+  return canvas;
+}
+
+/**
+ * Scales a selection from `origin` to `next`. Mask selections resample their
+ * pixel mask, geometric ones map their outline/points.
+ */
+export function scaleSelection(
+  sel: Selection,
+  origin: SelectionRect,
+  next: SelectionRect,
+  maskCanvas?: HTMLCanvasElement | null,
+): Selection {
+  if (next.w < 1 || next.h < 1) return sel;
+  if (sel.kind === 'mask' && sel.mask && maskCanvas) {
+    const width = sel.maskW ?? 0;
+    const height = sel.maskH ?? 0;
+    const canvas = createCanvas(width, height);
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(
+      maskCanvas,
+      origin.x,
+      origin.y,
+      origin.w,
+      origin.h,
+      next.x,
+      next.y,
+      next.w,
+      next.h,
+    );
+    const data = ctx.getImageData(0, 0, width, height).data;
+    const mask = new Uint8Array(width * height);
+    for (let i = 0; i < mask.length; i++) {
+      if (data[i * 4 + 3] > 8) mask[i] = 1;
+    }
+    const bounds = boundsOf(mask, width, height);
+    if (bounds.x === width) return { ...sel, ...next, mask, points: [] };
+    return { kind: 'mask', ...bounds, points: [], mask, maskW: width, maskH: height };
+  }
+  const sx = next.w / Math.max(1, origin.w);
+  const sy = next.h / Math.max(1, origin.h);
+  return {
+    ...sel,
+    ...next,
+    points: sel.points.map((p) => ({
+      x: next.x + (p.x - origin.x) * sx,
+      y: next.y + (p.y - origin.y) * sy,
+    })),
+  };
+}
+
+/**
+ * Rotates a selection around its own centre and bakes the result into a mask
+ * selection, so clipping, effects and moving keep working on the new outline.
+ */
+export function rotateSelectionToMask(
+  sel: Selection,
+  angle: number,
+  width: number,
+  height: number,
+): Selection | null {
+  const cx = sel.x + sel.w / 2;
+  const cy = sel.y + sel.h / 2;
+  const canvas = createCanvas(width, height);
+  const ctx = canvas.getContext('2d')!;
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+  ctx.translate(-cx, -cy);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill(selectionPath(sel));
+  const data = ctx.getImageData(0, 0, width, height).data;
+  const mask = new Uint8Array(width * height);
+  for (let i = 0; i < mask.length; i++) {
+    if (data[i * 4 + 3] > 8) mask[i] = 1;
+  }
+  const bounds = boundsOf(mask, width, height);
+  if (bounds.x === width) return null;
+  return { kind: 'mask', ...bounds, points: [], mask, maskW: width, maskH: height };
+}
+
+/** Outline of a mask selection as separate unit edges, for the marching ants. */
+export function maskBoundaryPath(sel: Selection): Path2D {
+  const path = new Path2D();
+  const mask = sel.mask;
+  const width = sel.maskW ?? 0;
+  const height = sel.maskH ?? 0;
+  if (!mask) return path;
+  const on = (x: number, y: number) =>
+    x >= 0 && y >= 0 && x < width && y < height && !!mask[y * width + x];
+  for (let y = sel.y; y < sel.y + sel.h; y++) {
+    for (let x = sel.x; x < sel.x + sel.w; x++) {
+      if (!on(x, y)) continue;
+      if (!on(x, y - 1)) {
+        path.moveTo(x, y);
+        path.lineTo(x + 1, y);
+      }
+      if (!on(x, y + 1)) {
+        path.moveTo(x, y + 1);
+        path.lineTo(x + 1, y + 1);
+      }
+      if (!on(x - 1, y)) {
+        path.moveTo(x, y);
+        path.lineTo(x, y + 1);
+      }
+      if (!on(x + 1, y)) {
+        path.moveTo(x + 1, y);
+        path.lineTo(x + 1, y + 1);
+      }
+    }
+  }
+  return path;
+}
+
 export function selectionPath(sel: Selection): Path2D {
   const path = new Path2D();
+  if (sel.kind === 'mask') {
+    const mask = sel.mask;
+    const width = sel.maskW ?? 0;
+    if (!mask) return path;
+    for (let y = sel.y; y < sel.y + sel.h; y++) {
+      let run = -1;
+      for (let x = sel.x; x < sel.x + sel.w; x++) {
+        const on = !!mask[y * width + x];
+        if (on && run < 0) run = x;
+        if (!on && run >= 0) {
+          path.rect(run, y, x - run, 1);
+          run = -1;
+        }
+      }
+      if (run >= 0) path.rect(run, y, sel.x + sel.w - run, 1);
+    }
+    return path;
+  }
   if (sel.kind === 'rect') {
     path.rect(sel.x, sel.y, sel.w, sel.h);
   } else if (sel.kind === 'ellipse') {
@@ -155,6 +437,39 @@ export function clearSelection(
   ctx.clip(selectionPath(sel));
   ctx.clearRect(sel.x, sel.y, sel.w, sel.h);
   ctx.restore();
+}
+
+/** Copies `source` into `target` but only inside the selection outline. */
+export function compositeSelection(
+  target: HTMLCanvasElement,
+  source: HTMLCanvasElement,
+  sel: Selection,
+) {
+  const ctx = target.getContext('2d')!;
+  ctx.save();
+  ctx.clip(selectionPath(sel));
+  ctx.clearRect(sel.x, sel.y, sel.w, sel.h);
+  ctx.drawImage(source, 0, 0);
+  ctx.restore();
+}
+
+/**
+ * Runs an edit on a copy and merges it back only within the selection, so
+ * effects and filters behave like a mask instead of touching the whole image.
+ */
+export function applyInSelection(
+  canvas: HTMLCanvasElement,
+  sel: Selection | null,
+  edit: (layer: HTMLCanvasElement) => void,
+) {
+  if (!sel) {
+    edit(canvas);
+    return;
+  }
+  const layer = createCanvas(canvas.width, canvas.height);
+  layer.getContext('2d')!.drawImage(canvas, 0, 0);
+  edit(layer);
+  compositeSelection(canvas, layer, sel);
 }
 
 export function cropToSelection(canvas: HTMLCanvasElement, sel: Selection) {
@@ -223,9 +538,51 @@ export function bakeFilter(canvas: HTMLCanvasElement, filter: string) {
   return out;
 }
 
+export type CombinedAdjust = {
+  red: number;
+  blue: number;
+  yellow: number;
+  temp: number;
+  tint: number;
+};
+
+export function combinedActive(adjust: CombinedAdjust) {
+  return !!(
+    adjust.red ||
+    adjust.blue ||
+    adjust.yellow ||
+    adjust.temp ||
+    adjust.tint
+  );
+}
+
+/**
+ * Kalki's combined adjustments: per-channel offsets plus a temperature
+ * (blue ↔ orange) and tint (green ↔ magenta) shift, applied per pixel.
+ */
+export function applyCombined(canvas: HTMLCanvasElement, adjust: CombinedAdjust) {
+  if (!combinedActive(adjust)) return;
+  const ctx = canvas.getContext('2d')!;
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const data = image.data;
+  const rAdd = adjust.red + adjust.yellow + adjust.temp * 0.8;
+  const gAdd = adjust.yellow - adjust.tint * 0.7;
+  const bAdd = adjust.blue - adjust.temp * 0.8 + adjust.tint * 0.5;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] === 0) continue;
+    data[i] = Math.max(0, Math.min(255, data[i] + rAdd));
+    data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + gAdd));
+    data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + bAdd));
+  }
+  ctx.putImageData(image, 0, 0);
+}
+
 /* ---------------------------------------------------------------- *
  * Flood fill
  * ---------------------------------------------------------------- */
+
+/** Slider maximum; at this value the fill no longer compares colours. */
+export const FILL_TOLERANCE_MAX = 160;
 
 export function floodFill(
   canvas: HTMLCanvasElement,
@@ -238,6 +595,15 @@ export function floodFill(
   const x0 = Math.floor(point.x);
   const y0 = Math.floor(point.y);
   if (x0 < 0 || y0 < 0 || x0 >= width || y0 >= height) return false;
+  /* Max tolerance means "everything": the whole canvas is filled, and a
+     selection narrows the result down to its own area via compositeSelection. */
+  if (tolerance >= FILL_TOLERANCE_MAX) {
+    ctx.save();
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+    return true;
+  }
   const image = ctx.getImageData(0, 0, width, height);
   const data = image.data;
   const start = (y0 * width + x0) * 4;
@@ -427,61 +793,94 @@ function sobel(image: ImageData) {
   return out;
 }
 
-export function applyEffect(canvas: HTMLCanvasElement, effect: EffectId) {
+export interface EffectParamSpec {
+  key: string;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  value: number;
+}
+
+/** Parameters shown in the effect dialog; effects without entries apply directly. */
+export const EFFECT_PARAMS: Partial<Record<EffectId, EffectParamSpec[]>> = {
+  blur: [{ key: 'radius', label: 'Radius', min: 0, max: 24, step: 1, value: 3 }],
+  smooth: [{ key: 'radius', label: 'Intensität', min: 0, max: 8, step: 1, value: 1 }],
+  sharpen: [{ key: 'amount', label: 'Intensität', min: 0, max: 2, step: 0.05, value: 1 }],
+  unsharp: [
+    { key: 'amount', label: 'Intensität', min: 0, max: 2.5, step: 0.05, value: 1.1 },
+    { key: 'radius', label: 'Radius', min: 1, max: 8, step: 1, value: 2 },
+  ],
+  detail: [{ key: 'amount', label: 'Intensität', min: 0, max: 2, step: 0.05, value: 1 }],
+  emboss: [{ key: 'amount', label: 'Intensität', min: 0, max: 2, step: 0.05, value: 1 }],
+  contour: [{ key: 'threshold', label: 'Schwelle', min: 0, max: 255, step: 1, value: 60 }],
+  edgeEnhance: [{ key: 'amount', label: 'Intensität', min: 0, max: 2, step: 0.05, value: 1 }],
+};
+
+export const defaultEffectParams = (effect: EffectId): Record<string, number> =>
+  Object.fromEntries((EFFECT_PARAMS[effect] ?? []).map((spec) => [spec.key, spec.value]));
+
+/** Blend an edited ImageData back towards its original by `amount` (0–2). */
+function blendOriginal(image: ImageData, original: Uint8ClampedArray, amount: number) {
+  if (amount === 1) return;
+  const data = image.data;
+  for (let i = 0; i < data.length; i += 1) {
+    data[i] = clamp255(original[i] + (data[i] - original[i]) * amount);
+  }
+}
+
+export function applyEffect(
+  canvas: HTMLCanvasElement,
+  effect: EffectId,
+  params: Record<string, number> = {},
+) {
   const ctx = canvas.getContext('2d')!;
   const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const num = (key: string, fallback: number) =>
+    Number.isFinite(params[key]) ? params[key] : fallback;
   switch (effect) {
     case 'invert':
       eachPixel(image, (r, g, b, a) => [255 - r, 255 - g, 255 - b, a]);
       break;
-    case 'grayscale':
-      eachPixel(image, (r, g, b, a) => {
-        const v = 0.299 * r + 0.587 * g + 0.114 * b;
-        return [v, v, v, a];
-      });
-      break;
-    case 'sepia':
-      eachPixel(image, (r, g, b, a) => [
-        clamp255(0.393 * r + 0.769 * g + 0.189 * b),
-        clamp255(0.349 * r + 0.686 * g + 0.168 * b),
-        clamp255(0.272 * r + 0.534 * g + 0.131 * b),
-        a,
-      ]);
-      break;
     case 'blur':
-      boxBlur(image, 3);
+      boxBlur(image, Math.max(0, Math.round(num('radius', 3))));
       break;
     case 'smooth':
-      boxBlur(image, 1);
-      break;
-    case 'smoothMore':
-      boxBlur(image, 2);
+      boxBlur(image, Math.max(0, Math.round(num('radius', 1))));
       break;
     case 'sharpen':
-    case 'edgeEnhance':
+    case 'edgeEnhance': {
+      const original = new Uint8ClampedArray(image.data);
       convolve(image, [0, -1, 0, -1, 5, -1, 0, -1, 0]);
+      blendOriginal(image, original, num('amount', 1));
       break;
-    case 'detail':
+    }
+    case 'detail': {
+      const original = new Uint8ClampedArray(image.data);
       convolve(image, [0, -1, 0, -1, 10, -1, 0, -1, 0], 6);
+      blendOriginal(image, original, num('amount', 1));
       break;
+    }
     case 'unsharp': {
       const blurred = new ImageData(
         new Uint8ClampedArray(image.data),
         image.width,
         image.height,
       );
-      boxBlur(blurred, 2);
+      boxBlur(blurred, Math.max(1, Math.round(num('radius', 2))));
+      const amount = num('amount', 1.1);
       const data = image.data;
       for (let i = 0; i < data.length; i += 4) {
         for (let c = 0; c < 3; c += 1) {
           data[i + c] = clamp255(
-            data[i + c] + 1.1 * (data[i + c] - blurred.data[i + c]),
+            data[i + c] + amount * (data[i + c] - blurred.data[i + c]),
           );
         }
       }
       break;
     }
-    case 'emboss':
+    case 'emboss': {
+      const original = new Uint8ClampedArray(image.data);
       convolve(image, [-2, -1, 0, -1, 1, 1, 0, 1, 2], 1, 0);
       eachPixel(image, (r, g, b, a) => [
         clamp255(r + 128),
@@ -489,11 +888,14 @@ export function applyEffect(canvas: HTMLCanvasElement, effect: EffectId) {
         clamp255(b + 128),
         a,
       ]);
+      blendOriginal(image, original, num('amount', 1));
       break;
+    }
     case 'findEdges':
     case 'contour': {
       const edges = sobel(image);
       const data = image.data;
+      const threshold = num('threshold', 60);
       for (let p = 0, i = 0; p < edges.length; p += 1, i += 4) {
         const v = clamp255(edges[p]);
         if (effect === 'findEdges') {
@@ -501,7 +903,7 @@ export function applyEffect(canvas: HTMLCanvasElement, effect: EffectId) {
           data[i + 1] = v;
           data[i + 2] = v;
         } else {
-          const on = v > 60 ? 0 : 255;
+          const on = v > threshold ? 0 : 255;
           data[i] = on;
           data[i + 1] = on;
           data[i + 2] = on;
@@ -509,22 +911,6 @@ export function applyEffect(canvas: HTMLCanvasElement, effect: EffectId) {
       }
       break;
     }
-    case 'warm':
-      eachPixel(image, (r, g, b, a) => [
-        clamp255(r + 24),
-        clamp255(g + 6),
-        clamp255(b - 18),
-        a,
-      ]);
-      break;
-    case 'cool':
-      eachPixel(image, (r, g, b, a) => [
-        clamp255(r - 18),
-        clamp255(g + 4),
-        clamp255(b + 26),
-        a,
-      ]);
-      break;
   }
   ctx.putImageData(image, 0, 0);
 }

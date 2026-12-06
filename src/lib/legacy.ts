@@ -2,7 +2,7 @@ import type { WorkspaceFile } from './storage';
 
 type LegacyRecord = WorkspaceFile & { app: string; kind: string; data?: { mode?: string } };
 
-const CURRENT_APPS = new Set(['text', 'canvas', 'stage', 'math', 'files', 'pics', 'vector', 'yuga']);
+const CURRENT_APPS = new Set(['text', 'canvas', 'stage', 'math', 'files', 'pics', 'vid', 'vector', 'yuga']);
 
 const KIND_ROUTES: Record<string, { app: string; kind: string }> = {
   page: { app: 'text', kind: 'text.page' },

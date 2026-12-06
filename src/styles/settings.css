@@ -1,0 +1,333 @@
+/* ------------------------------------------------------------------ *
+ * Settings — appearance, UI scale and editable global shortcuts.
+ * ------------------------------------------------------------------ */
+
+.settings-page {
+  flex: 1;
+  width: 100%;
+  min-height: 100%;
+  padding: 38px 32px 104px;
+  overflow-y: auto;
+}
+.settings-wrap {
+  width: min(940px, 100%);
+  margin: 0 auto;
+}
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.settings-card {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--bg-soft);
+}
+.settings-wide {
+  grid-column: 1 / -1;
+}
+.settings-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding-bottom: 15px;
+  margin-bottom: 15px;
+  border-bottom: 1px solid var(--line);
+}
+.settings-card-head > div {
+  min-width: 0;
+}
+.settings-card-head h2 {
+  font-family: var(--display);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+.settings-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--raise);
+  color: var(--accent);
+}
+.settings-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* theme choice --------------------------------------------- */
+.theme-choice {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.theme-choice button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--raise);
+  color: var(--dim);
+  font-size: 12px;
+  text-align: left;
+  transition:
+    border-color 150ms var(--ease),
+    background 150ms var(--ease),
+    color 150ms var(--ease);
+}
+.theme-choice button svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.theme-choice button:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.theme-choice button.active {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong));
+  background: color-mix(in srgb, var(--accent) 9%, var(--raise));
+  color: var(--fg);
+}
+.theme-choice button.active > svg:first-child {
+  color: var(--accent);
+}
+.theme-check {
+  position: absolute;
+  right: 11px;
+  top: 11px;
+  width: 12px !important;
+  height: 12px !important;
+  color: var(--accent);
+}
+
+/* UI scale ------------------------------------------------- */
+.scale-control {
+  display: grid;
+  gap: 10px;
+}
+.scale-value {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.scale-value .mono {
+  font-size: 22px;
+  letter-spacing: -0.04em;
+  color: var(--fg);
+}
+.settings-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.settings-reset:hover:not(:disabled) {
+  color: var(--fg);
+  background: var(--hover);
+}
+.settings-reset:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.scale-range {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.scale-marks {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 8.5px;
+  letter-spacing: 0.06em;
+}
+
+/* language & typeface -------------------------------------- */
+.font-control {
+  display: grid;
+}
+.settings-select {
+  height: 34px;
+  cursor: pointer;
+}
+
+/* pressure curve ------------------------------------------- */
+.pressure-control {
+  display: grid;
+  gap: 7px;
+}
+.pressure-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 46px;
+  align-items: center;
+  gap: 10px;
+  color: var(--dim);
+  font-size: 11px;
+}
+.pressure-row .mono {
+  color: var(--muted);
+  font-size: 9.5px;
+  text-align: right;
+}
+.pressure-preview {
+  display: block;
+  width: 100%;
+  height: 34px;
+  margin-top: 12px;
+  padding: 3px 6px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-sm);
+  color: var(--accent);
+}
+.pressure-preview path {
+  fill: currentColor;
+}
+
+/* shortcuts ------------------------------------------------ */
+.settings-reset-all {
+  margin-left: auto;
+  flex: none;
+  align-self: flex-start;
+}
+.shortcut-list {
+  display: grid;
+}
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 52px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 7px;
+  transition: background 140ms var(--ease);
+}
+.shortcut-row:last-child {
+  border-bottom: 0;
+}
+.shortcut-row:hover {
+  background: var(--hover);
+}
+.shortcut-row.recording {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.shortcut-copy {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  margin-right: auto;
+}
+.shortcut-copy > span:first-child {
+  font-size: 12px;
+}
+.shortcut-hint {
+  color: var(--muted);
+  font-size: 8.5px;
+  letter-spacing: 0.05em;
+}
+.shortcut-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.shortcut-keys {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 132px;
+  min-height: 30px;
+  padding: 3px 7px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+}
+.shortcut-keys:hover {
+  border-color: var(--line-strong);
+  background: var(--raise);
+}
+.shortcut-keys.active {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong));
+  background: var(--raise);
+}
+.shortcut-listening {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.shortcut-reset {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.shortcut-reset:hover:not(:disabled) {
+  color: var(--fg);
+  background: var(--raise);
+}
+.shortcut-reset:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+.shortcut-status {
+  min-height: 18px;
+  margin-top: 12px;
+  font-size: 10.5px;
+}
+.shortcut-note {
+  color: var(--muted);
+}
+.shortcut-error {
+  color: var(--danger);
+}
+.shortcut-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+}
+
+@media (max-width: 760px) {
+  .settings-page {
+    padding: 24px 16px 96px;
+  }
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+  .shortcut-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .shortcut-actions {
+    width: 100%;
+  }
+  .shortcut-keys {
+    flex: 1;
+    justify-content: flex-start;
+  }
+}

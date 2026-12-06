@@ -1,6 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
+import '@fontsource-variable/geist';
+import '@fontsource-variable/martian-mono';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/space-grotesk';
 import '@fontsource-variable/jetbrains-mono';
@@ -9,11 +11,18 @@ import './styles/doc.css';
 import './styles/stage.css';
 import './styles/math.css';
 import './styles/pics.css';
+import './styles/vid.css';
 import './styles/vector.css';
 import './styles/yuga.css';
 import './styles/dock.css';
+import './styles/terminal.css';
 import './styles/desk.css';
+import './styles/settings.css';
+import './styles/theme.css';
 import { App } from './App';
+import { initSettings } from './lib/settings';
+
+initSettings();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

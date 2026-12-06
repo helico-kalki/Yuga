@@ -41,6 +41,8 @@ export interface ShapeElement extends BaseElement {
 export interface StrokeElement extends BaseElement {
   type: 'stroke';
   points: [number, number][];
+  /** Optional per-point pen pressure (0–1), recorded from pointer events. */
+  pressures?: number[];
   color: string;
   size: number;
   mode: 'pen' | 'marker';
@@ -82,6 +84,88 @@ export interface CodeElement extends BaseElement {
   color: string;
 }
 
+export type WidgetKind =
+  | 'link'
+  | 'file'
+  | 'site'
+  | 'pdf'
+  | 'date'
+  | 'contact'
+  | 'place'
+  | 'quote'
+  | 'task'
+  | 'emoji'
+  | 'symbol'
+  | 'timer'
+  | 'interval'
+  | 'stopwatch'
+  | 'alarm'
+  | 'worldclock'
+  | 'metronome'
+  | 'calculator'
+  | 'unit'
+  | 'equation'
+  | 'graph'
+  | 'chart'
+  | 'flashcard'
+  | 'wheel'
+  | 'dice'
+  | 'coin'
+  | 'audio'
+  | 'video';
+
+/** Optional badge shape behind an emoji or symbol glyph. */
+export type GlyphShape = 'none' | 'circle' | 'square' | 'rounded' | 'diamond';
+
+/** One step of an interval timer. */
+export interface WidgetInterval {
+  label: string;
+  seconds: number;
+}
+
+/** One live card on the canvas; `widget` selects the renderer. */
+export interface WidgetElement extends BaseElement {
+  type: 'widget';
+  widget: WidgetKind;
+  title: string;
+  text: string;
+  url: string;
+  fileId: string;
+  date: string;
+  time: string;
+  author: string;
+  role: string;
+  email: string;
+  phone: string;
+  done: boolean;
+  glyph: string;
+  glyphShape?: GlyphShape;
+  zones: string[];
+  bpm: number;
+  /** Metronome meter; older documents fall back to 4/4. */
+  beatsPerBar?: number;
+  beatUnit?: number;
+  /** Interval timer: steps, rounds and the rest between rounds. */
+  intervals?: WidgetInterval[];
+  rounds?: number;
+  restSeconds?: number;
+  seconds: number;
+  expression: string;
+  value: number;
+  fromUnit: string;
+  toUnit: string;
+  values: number[];
+  labels: string[];
+  back: string;
+  options: string[];
+  src: string;
+  fill: string;
+  color: string;
+  accent: string;
+  radius: number;
+  fontSize: number;
+}
+
 export type DocElement =
   | NoteElement
   | ShapeElement
@@ -89,7 +173,8 @@ export type DocElement =
   | LineElement
   | ImageElement
   | TableElement
-  | CodeElement;
+  | CodeElement
+  | WidgetElement;
 
 export interface Connection {
   id: string;
@@ -102,6 +187,30 @@ export interface CanvasView {
   x: number;
   y: number;
   zoom: number;
+}
+
+/** 16:9 presentation frames placed on the infinite canvas. */
+export type SceneTransition = 'move' | 'jump';
+
+export type SceneStep = string | string[];
+
+export interface CanvasScene {
+  id: string;
+  /** Stable label in the presentation list. */
+  name?: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Background of the frame while presenting. */
+  background: string;
+  /** `jump` is a cut with a silent fade; `move` drives in like a camera keyframe. */
+  transition: SceneTransition;
+  /**
+   * Reveal groups in order. A group with several ids reveals them together.
+   * Plain string entries are kept for documents from before step grouping.
+   */
+  sequence: SceneStep[];
 }
 
 export type PageFormat = 'a4' | 'letter' | 'a5';
@@ -164,6 +273,8 @@ export interface Doc {
   pageSetup?: PageSetup;
   elements: DocElement[];
   connections: Connection[];
+  /** Ordered presentation scenes; empty or absent for plain canvases. */
+  scenes?: CanvasScene[];
   view: CanvasView;
   defaultFont: string;
   defaultFontSize: number;

@@ -104,13 +104,13 @@ class ColorPickerWidget(QWidget):
         uni_layout.setSpacing(8)
         self.setLayout(uni_layout)
 
-        prev_layout = QVBoxLayout(self)
+        prev_layout = QVBoxLayout()
         uni_layout.addLayout(prev_layout)
         prev_layout.addWidget(self.preview)
         prev_layout.addWidget(self.hex_input)
         prev_layout.addWidget(self.eyedropper)
 
-        layout = QVBoxLayout(self)
+        layout = QVBoxLayout()
         uni_layout.addLayout(layout)
 
         preset_layout = QGridLayout()

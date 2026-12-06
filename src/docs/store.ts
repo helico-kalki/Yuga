@@ -1,10 +1,12 @@
 import { create } from 'zustand';
 import type { JSONContent } from '@tiptap/react';
 import type { WorkspaceFile } from '../lib/storage';
-import { paletteById } from '../lib/palettes';
+import { paletteById, type Palette } from '../lib/palettes';
+import { getSettings } from '../lib/settings';
 import { clamp, uid } from '../lib/utils';
 import {
   DEFAULT_PAGE_SETUP,
+  type CanvasScene,
   type CanvasView,
   type Connection,
   type Doc,
@@ -38,6 +40,8 @@ export interface CanvasStyle {
   fontFamily: string;
   fontSize: number;
   arrowEnd: boolean;
+  /** Pen pressure from graphic tablets controls stroke width. */
+  pressure: boolean;
 }
 
 const clone = <T,>(value: T): T =>
@@ -52,6 +56,7 @@ interface DocStore {
   dirty: boolean;
   tool: Tool;
   selected: string[];
+  selectedScene: string | null;
   connectingFrom: string | null;
   past: Doc[];
   future: Doc[];
@@ -69,6 +74,8 @@ interface DocStore {
   setPages: (pages: JSONContent[]) => void;
   setPageSetup: (setup: PageSetup) => void;
   setPalette: (id: string) => void;
+  /** Repaint palette-linked colors after a custom palette was edited in place. */
+  recolorPalette: (from: Palette, to: Palette) => void;
   setTool: (tool: Tool) => void;
   setStyle: (patch: Partial<CanvasStyle>) => void;
   select: (ids: string[], additive?: boolean) => void;
@@ -83,8 +90,15 @@ interface DocStore {
   deleteElements: (ids: string[]) => void;
   duplicateSelected: () => void;
   reorderSelected: (dir: 'front' | 'back') => void;
+  reorderElements: (ids: string[]) => void;
   addConnection: (from: string, to: string) => void;
   removeConnection: (id: string) => void;
+  addScene: (scene: CanvasScene) => void;
+  updateScene: (id: string, patch: Partial<CanvasScene>, record?: boolean) => void;
+  deleteScene: (id: string) => void;
+  moveScene: (id: string, dir: 'up' | 'down') => void;
+  moveSceneTo: (id: string, to: number) => void;
+  selectScene: (id: string | null) => void;
   setView: (view: Partial<CanvasView>) => void;
   toggleInspector: () => void;
 }
@@ -101,9 +115,87 @@ const defaultStyle: CanvasStyle = {
   fontFamily: 'Inter',
   fontSize: 18,
   arrowEnd: true,
+  pressure: true,
 };
 
-const trimHistory = (list: Doc[]) => list.slice(-60);
+type PaletteRole = 'background' | 'surface' | 'ink' | 'muted' | 'accent';
+const PALETTE_ROLES: PaletteRole[] = ['background', 'surface', 'ink', 'muted', 'accent'];
+
+type ColorRemap = (color: string, preferred?: PaletteRole[]) => string;
+
+/**
+ * Map a palette-linked color onto another palette. Preferred roles resolve
+ * collisions, e.g. when a palette uses the same value for ink and accent.
+ */
+const remapColor = (
+  color: string,
+  from: Palette,
+  to: Palette,
+  preferred: PaletteRole[] = [],
+): string => {
+  if (!color) return color;
+  const value = color.toLowerCase();
+  const roles = [
+    ...preferred,
+    ...PALETTE_ROLES.filter((role) => !preferred.includes(role)),
+  ];
+  for (const role of roles) {
+    if (from[role].toLowerCase() === value) return to[role];
+  }
+  return color;
+};
+
+const recolorStyle = (style: CanvasStyle, remap: ColorRemap): CanvasStyle => ({
+  ...style,
+  fill: remap(style.fill, ['surface', 'background']),
+  stroke: remap(style.stroke, ['ink', 'accent']),
+  textColor: remap(style.textColor, ['ink']),
+  penColor: remap(style.penColor, ['accent']),
+});
+
+const recolorElement = (el: DocElement, remap: ColorRemap): DocElement => {
+  switch (el.type) {
+    case 'note':
+      return {
+        ...el,
+        color: remap(el.color, ['ink']),
+        fill: remap(el.fill, ['surface', 'background']),
+      };
+    case 'shape':
+      return {
+        ...el,
+        fill: remap(el.fill, ['surface', 'background']),
+        stroke: remap(el.stroke, ['ink', 'accent']),
+      };
+    case 'stroke':
+    case 'line':
+      return { ...el, color: remap(el.color, ['accent', 'ink']) };
+    case 'table':
+      return {
+        ...el,
+        color: remap(el.color, ['ink']),
+        fill: remap(el.fill, ['background', 'surface']),
+        stroke: remap(el.stroke, ['ink', 'accent']),
+      };
+    case 'code':
+      return {
+        ...el,
+        fill: remap(el.fill, ['surface', 'background']),
+        color: remap(el.color, ['ink']),
+      };
+    case 'widget':
+      return {
+        ...el,
+        fill: remap(el.fill, ['surface', 'background']),
+        color: remap(el.color, ['ink']),
+        accent: remap(el.accent, ['accent']),
+      };
+    default:
+      return el;
+  }
+};
+
+const trimHistory = (list: Doc[]) => list.slice(-getSettings().undoLimit);
 
 export const useDocStore = create<DocStore>((set, get) => ({
   file: null,
@@ -112,6 +204,7 @@ export const useDocStore = create<DocStore>((set, get) => ({
   dirty: false,
   tool: 'select',
   selected: [],
+  selectedScene: null,
   connectingFrom: null,
   past: [],
   future: [],
@@ -130,12 +223,32 @@ export const useDocStore = create<DocStore>((set, get) => ({
           if (!data.pages || !data.pages.length) data.pages = [data.page];
           if (!data.pageSetup) data.pageSetup = { ...DEFAULT_PAGE_SETUP };
         }
+        /* Scene transitions from before 0.9.42: soft -> jump, keyframe -> move. */
+        for (const scene of data.scenes ?? []) {
+          const legacy = scene.transition as string;
+          if (legacy === 'soft') scene.transition = 'jump';
+          else if (legacy === 'keyframe') scene.transition = 'move';
+        }
+        /* Code blocks used to have fixed colors; link them to the palette so
+           later palette changes repaint them like every other canvas element. */
+        const palette = paletteById(data.palette);
+        for (const el of data.elements ?? []) {
+          if (
+            el.type === 'code' &&
+            el.fill.toLowerCase() === '#111111' &&
+            el.color.toLowerCase() === '#e8e8e8'
+          ) {
+            el.fill = palette.surface;
+            el.color = palette.ink;
+          }
+        }
         return data;
       })(),
       title: file.name,
       dirty: false,
       tool: 'select',
       selected: [],
+      selectedScene: null,
       connectingFrom: null,
       past: [],
       future: [],
@@ -159,6 +272,7 @@ export const useDocStore = create<DocStore>((set, get) => ({
       title: '',
       dirty: false,
       selected: [],
+      selectedScene: null,
       past: [],
       future: [],
       loading: true,
@@ -191,10 +305,46 @@ export const useDocStore = create<DocStore>((set, get) => ({
   },
 
   setPalette: (id) => {
-    const { doc } = get();
+    const { doc, style } = get();
     if (!doc) return;
+    const from = paletteById(doc.palette);
+    const to = paletteById(id);
+    const remap: ColorRemap = (color, preferred) =>
+      remapColor(color, from, to, preferred);
     get().pushHistory();
-    set({ doc: { ...doc, palette: id }, dirty: true });
+    set({
+      doc: {
+        ...doc,
+        palette: id,
+        elements: doc.elements.map((el) => recolorElement(el, remap)),
+        scenes: doc.scenes?.map((scene) => ({
+          ...scene,
+          background: remap(scene.background, ['background', 'surface']),
+        })),
+      },
+      style: recolorStyle(style, remap),
+      dirty: true,
+    });
+  },
+
+  recolorPalette: (from, to) => {
+    const { doc, style } = get();
+    if (!doc) return;
+    const remap: ColorRemap = (color, preferred) =>
+      remapColor(color, from, to, preferred);
+    get().pushHistory();
+    set({
+      doc: {
+        ...doc,
+        elements: doc.elements.map((el) => recolorElement(el, remap)),
+        scenes: doc.scenes?.map((scene) => ({
+          ...scene,
+          background: remap(scene.background, ['background', 'surface']),
+        })),
+      },
+      style: recolorStyle(style, remap),
+      dirty: true,
+    });
   },
 
   setTool: (tool) =>
@@ -211,14 +361,20 @@ export const useDocStore = create<DocStore>((set, get) => ({
     const next = additive
       ? [...new Set([...current, ...ids])]
       : ids;
-    set({ selected: next });
+    set({ selected: next, selectedScene: next.length ? null : get().selectedScene });
   },
 
   selectAll: () => {
     const doc = get().doc;
     if (!doc) return;
-    set({ tool: 'select', selected: doc.elements.map((e) => e.id) });
+    set({
+      tool: 'select',
+      selected: doc.elements.map((e) => e.id),
+      selectedScene: null,
+    });
   },
+
+  selectScene: (id) => set({ selectedScene: id, selected: id ? [] : get().selected }),
 
   setConnectingFrom: (id) => set({ connectingFrom: id }),
 
@@ -229,28 +385,40 @@ export const useDocStore = create<DocStore>((set, get) => ({
   },
 
   undo: () => {
-    const { doc, past, future } = get();
+    const { doc, past, future, style } = get();
     if (!doc || past.length === 0) return;
     const previous = past[past.length - 1];
+    const from = paletteById(doc.palette);
+    const to = paletteById(previous.palette);
     set({
       doc: previous,
       past: past.slice(0, -1),
       future: trimHistory([...future, clone(doc)]),
+      style: recolorStyle(style, (color, preferred) =>
+        remapColor(color, from, to, preferred),
+      ),
       dirty: true,
       selected: [],
+      selectedScene: null,
     });
   },
 
   redo: () => {
-    const { doc, future, past } = get();
+    const { doc, future, past, style } = get();
     if (!doc || future.length === 0) return;
     const next = future[future.length - 1];
+    const from = paletteById(doc.palette);
+    const to = paletteById(next.palette);
     set({
       doc: next,
       future: future.slice(0, -1),
       past: trimHistory([...past, clone(doc)]),
+      style: recolorStyle(style, (color, preferred) =>
+        remapColor(color, from, to, preferred),
+      ),
       dirty: true,
       selected: [],
+      selectedScene: null,
     });
   },
 
@@ -263,6 +431,7 @@ export const useDocStore = create<DocStore>((set, get) => ({
       future: [],
       dirty: true,
       selected: [element.id],
+      selectedScene: null,
       tool: get().tool === 'select' ? 'select' : get().tool,
     });
   },
@@ -297,6 +466,7 @@ export const useDocStore = create<DocStore>((set, get) => ({
         ),
       },
       selected: [],
+      selectedScene: get().selectedScene,
       dirty: true,
     });
   },
@@ -313,6 +483,19 @@ export const useDocStore = create<DocStore>((set, get) => ({
         connections: doc.connections.filter(
           (c) => !set_.has(c.from) && !set_.has(c.to),
         ),
+        scenes: doc.scenes?.map((scene) => ({
+          ...scene,
+          sequence: scene.sequence
+            .map((step) => {
+              if (Array.isArray(step)) {
+                return step.filter((id) => !set_.has(id));
+              }
+              return set_.has(step) ? null : step;
+            })
+            .filter((step): step is string | string[] =>
+              Array.isArray(step) ? step.length > 0 : step !== null,
+            ),
+        })),
       },
       selected: get().selected.filter((id) => !set_.has(id)),
       dirty: true,
@@ -368,6 +551,18 @@ export const useDocStore = create<DocStore>((set, get) => ({
     });
   },
 
+  reorderElements: (ids) => {
+    const { doc } = get();
+    if (!doc) return;
+    const byId = new Map(doc.elements.map((element) => [element.id, element]));
+    const elements = ids
+      .map((id) => byId.get(id))
+      .filter((element): element is DocElement => !!element);
+    if (elements.length !== doc.elements.length) return;
+    get().pushHistory();
+    set({ doc: { ...doc, elements }, dirty: true });
+  },
+
   addConnection: (from, to) => {
     const { doc } = get();
     if (!doc || from === to) return;
@@ -391,6 +586,71 @@ export const useDocStore = create<DocStore>((set, get) => ({
       doc: { ...doc, connections: doc.connections.filter((c) => c.id !== id) },
       dirty: true,
     });
+  },
+
+  addScene: (scene) => {
+    const { doc } = get();
+    if (!doc) return;
+    get().pushHistory();
+    set({
+      doc: { ...doc, scenes: [...(doc.scenes ?? []), scene] },
+      selectedScene: scene.id,
+      selected: [],
+      dirty: true,
+    });
+  },
+
+  updateScene: (id, patch, record = false) => {
+    const { doc, past } = get();
+    if (!doc) return;
+    set({
+      doc: {
+        ...doc,
+        scenes: (doc.scenes ?? []).map((scene) =>
+          scene.id === id ? { ...scene, ...patch } : scene,
+        ),
+      },
+      past: record ? trimHistory([...past, clone(doc)]) : past,
+      future: record ? [] : get().future,
+      dirty: true,
+    });
+  },
+
+  deleteScene: (id) => {
+    const { doc } = get();
+    if (!doc) return;
+    get().pushHistory();
+    set({
+      doc: { ...doc, scenes: (doc.scenes ?? []).filter((scene) => scene.id !== id) },
+      selectedScene: get().selectedScene === id ? null : get().selectedScene,
+      dirty: true,
+    });
+  },
+
+  moveScene: (id, dir) => {
+    const { doc } = get();
+    if (!doc?.scenes) return;
+    const index = doc.scenes.findIndex((scene) => scene.id === id);
+    const target = dir === 'up' ? index - 1 : index + 1;
+    if (index < 0 || target < 0 || target >= doc.scenes.length) return;
+    get().pushHistory();
+    const scenes = [...doc.scenes];
+    [scenes[index], scenes[target]] = [scenes[target], scenes[index]];
+    set({ doc: { ...doc, scenes }, dirty: true });
+  },
+
+  moveSceneTo: (id, to) => {
+    const { doc } = get();
+    if (!doc?.scenes) return;
+    const index = doc.scenes.findIndex((scene) => scene.id === id);
+    if (index < 0) return;
+    const target = clamp(to, 0, doc.scenes.length - 1);
+    if (target === index) return;
+    get().pushHistory();
+    const scenes = [...doc.scenes];
+    const [moved] = scenes.splice(index, 1);
+    scenes.splice(target, 0, moved);
+    set({ doc: { ...doc, scenes }, dirty: true });
   },
 
   setView: (view) => {

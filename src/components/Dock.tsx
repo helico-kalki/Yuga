@@ -8,7 +8,11 @@ import {
   FolderOpen,
   LayoutDashboard,
   Mail,
+  Settings,
+  SquareTerminal,
 } from 'lucide-react';
+import { matchesShortcut, useSettings } from '../lib/settings';
+import { useI18n, type MessageKey } from '../lib/i18n';
 
 /** Pages that should keep the dock visible while they are the active tab. */
 const WORKSPACE_PATHS = new Set([
@@ -19,7 +23,19 @@ const WORKSPACE_PATHS = new Set([
   '/yuga/tasks',
   '/yuga/databases',
   '/yuga/mail',
+  '/settings',
 ]);
+
+const LABEL_KEYS: Record<string, MessageKey> = {
+  dashboard: 'nav.dashboard',
+  files: 'nav.files',
+  calendar: 'nav.calendar',
+  tasks: 'nav.tasks',
+  databases: 'nav.databases',
+  mail: 'nav.mail',
+  terminal: 'nav.terminal',
+  settings: 'nav.settings',
+};
 
 const ITEMS = [
   { id: 'dashboard', label: 'Dashboard', path: '/yuga', icon: LayoutDashboard },
@@ -28,6 +44,8 @@ const ITEMS = [
   { id: 'tasks', label: 'Tasks', path: '/yuga/tasks', icon: CheckSquare },
   { id: 'databases', label: 'Datenbanken', path: '/yuga/databases', icon: Database },
   { id: 'mail', label: 'E-Mail', path: '/yuga/mail', icon: Mail },
+  { id: 'terminal', label: 'Terminal', path: '/terminal', icon: SquareTerminal },
+  { id: 'settings', label: 'Einstellungen', path: '/settings', icon: Settings },
 ] as const;
 
 /**
@@ -37,6 +55,8 @@ const ITEMS = [
 export function Dock() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { shortcuts } = useSettings();
+  const { t } = useI18n();
   const onDesk = location.pathname === '/desk';
   const [open, setOpen] = useState(false);
   const [deskPath, setDeskPath] = useState(
@@ -45,6 +65,8 @@ export function Dock() {
   const hoverRef = useRef(false);
   const hideTimer = useRef<number | null>(null);
   const pinned = onDesk && WORKSPACE_PATHS.has(deskPath);
+  const onTerminal =
+    location.pathname === '/terminal' || (onDesk && deskPath === '/terminal');
   const pinnedRef = useRef(pinned);
   pinnedRef.current = pinned;
 
@@ -96,7 +118,7 @@ export function Dock() {
       else if (fromBottom > 190) scheduleHide(260);
     };
     const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.code === 'Space') {
+      if (matchesShortcut(event, shortcuts.taskbar)) {
         event.preventDefault();
         setOpen((current) => !current);
       } else if (event.key === 'Escape') {
@@ -110,7 +132,7 @@ export function Dock() {
       window.removeEventListener('keydown', onKey);
       if (hideTimer.current !== null) window.clearTimeout(hideTimer.current);
     };
-  }, []);
+  }, [shortcuts.taskbar]);
 
   const openPath = (path: string, title: string) => {
     setOpen(false);
@@ -127,13 +149,15 @@ export function Dock() {
     return location.pathname === path || location.pathname.startsWith(path + '/');
   };
 
+  if (onTerminal) return null;
+
   return (
     <>
       <button
         className={`dock-peek ${open ? 'hidden' : ''}`}
         onClick={() => setOpen(true)}
-        aria-label="Taskleiste öffnen"
-        title="Taskleiste (Strg+Shift+Leertaste)"
+        aria-label={t('dock.open')}
+        title={t('dock.title')}
       />
       <div
         className={`dock ${open ? 'open' : ''}`}
@@ -148,15 +172,16 @@ export function Dock() {
       >
         {ITEMS.map((item) => {
           const Icon = item.icon;
+          const label = t(LABEL_KEYS[item.id]);
           return (
             <button
               key={item.id}
               className={`dock-item ${isActive(item.path) ? 'active' : ''}`}
-              onClick={() => openPath(item.path, item.label)}
-              title={item.label}
+              onClick={() => openPath(item.path, label)}
+              title={label}
             >
               <Icon />
-              <span>{item.label}</span>
+              <span>{label}</span>
             </button>
           );
         })}
@@ -164,7 +189,7 @@ export function Dock() {
         <button
           className="dock-item dock-new"
           onClick={() => {
-            if (onDesk) openPath(`/?new=${Date.now()}`, 'Neue Datei');
+            if (onDesk) openPath(`/?new=${Date.now()}`, t('common.newFile'));
             else {
               setOpen(false);
               if (location.pathname === '/') {
@@ -174,10 +199,10 @@ export function Dock() {
               }
             }
           }}
-          title="Neue Datei"
+          title={t('common.newFile')}
         >
           <FilePlus2 />
-          <span>Neue Datei</span>
+          <span>{t('common.newFile')}</span>
         </button>
       </div>
     </>

@@ -21,18 +21,18 @@ import { appById } from '../lib/apps';
 import { filePath } from '../lib/fileRoutes';
 import { getPref, listFiles, setPref, type WorkspaceFile } from '../lib/storage';
 import { formatDate, uid } from '../lib/utils';
-import { toast } from '../lib/toast';
 import {
   dateKey,
   dayLabel,
   EVENTS_KEY,
-  MAIL_KEY,
   PINS_KEY,
   TASKS_KEY,
-  type YugaDraft,
   type YugaEvent,
   type YugaTask,
 } from '../yuga/types';
+import { MailClient } from '../mail/MailClient';
+import { tr } from '../lib/i18n';
+import { useMailbox } from '../mail/store';
 
 type Section = 'dashboard' | 'calendar' | 'tasks' | 'databases' | 'mail';
 
@@ -79,7 +79,7 @@ export function YugaPage() {
         {active === 'calendar' && <CalendarView />}
         {active === 'tasks' && <TasksView />}
         {active === 'databases' && <DatabasesView onNavigate={navigate} />}
-        {active === 'mail' && <MailView />}
+        {active === 'mail' && <MailClient />}
       </div>
     </main>
   );
@@ -90,7 +90,10 @@ function Dashboard({ onNavigate }: { onNavigate: (path: string) => void }) {
   const [pins, setPins] = useState<string[]>([]);
   const [tasks] = useStored<YugaTask[]>(TASKS_KEY, []);
   const [events] = useStored<Record<string, YugaEvent[]>>(EVENTS_KEY, {});
-  const [drafts] = useStored<YugaDraft[]>(MAIL_KEY, []);
+  const { mailbox } = useMailbox();
+  const inbox = (mailbox?.messages ?? []).filter((message) => message.folder === 'inbox');
+  const unreadMail = inbox.filter((message) => !message.read).length;
+  const latestMail = inbox.sort((a, b) => b.date - a.date)[0];
 
   useEffect(() => {
     let cancelled = false;
@@ -136,9 +139,9 @@ function Dashboard({ onNavigate }: { onNavigate: (path: string) => void }) {
         {pinned.length === 0 ? (
           <div className="yuga-empty">
             <Pin size={18} />
-            <p>Noch nichts angepinnt. In Dateien auf das Pin-Symbol klicken.</p>
+            <p>{tr('Noch nichts angepinnt. In Dateien auf das Pin-Symbol klicken.')}</p>
             <button className="btn sm" onClick={() => onNavigate('/')}>
-              Dateien öffnen
+              {tr('Dateien öffnen')}
             </button>
           </div>
         ) : (
@@ -170,9 +173,9 @@ function Dashboard({ onNavigate }: { onNavigate: (path: string) => void }) {
           </span>
         </div>
         {files === null ? (
-          <p className="yuga-muted">Lädt …</p>
+          <p className="yuga-muted">{tr('Lädt …')}</p>
         ) : recent.length === 0 ? (
-          <p className="yuga-muted">Noch keine Dateien. Leg oben eine an.</p>
+          <p className="yuga-muted">{tr('Noch keine Dateien. Leg oben eine an.')}</p>
         ) : (
           <div className="yuga-mini-list">
             {recent.map((file) => {
@@ -193,10 +196,10 @@ function Dashboard({ onNavigate }: { onNavigate: (path: string) => void }) {
       <section className="yuga-panel">
         <div className="yuga-panel-head">
           <span className="yuga-panel-title">
-            <CheckSquare size={13} /> Offene Tasks
+            <CheckSquare size={13} /> {tr('Offene Tasks')}
           </span>
           <button className="btn ghost sm" onClick={() => onNavigate('/yuga/tasks')}>
-            Alle
+            {tr('Alle')}
           </button>
         </div>
         {openTasks.length === 0 ? (
@@ -228,7 +231,7 @@ function Dashboard({ onNavigate }: { onNavigate: (path: string) => void }) {
           </button>
         </div>
         {today.length === 0 ? (
-          <p className="yuga-muted">Keine Termine für heute.</p>
+          <p className="yuga-muted">{tr('Keine Termine für heute.')}</p>
         ) : (
           <div className="yuga-mini-list">
             {today.map((event) => (
@@ -247,14 +250,23 @@ function Dashboard({ onNavigate }: { onNavigate: (path: string) => void }) {
             <Mail size={13} /> E-Mail
           </span>
           <button className="btn ghost sm" onClick={() => onNavigate('/yuga/mail')}>
-            Öffnen
+            {tr('Öffnen')}
           </button>
         </div>
-        <p className="yuga-muted">
-          {drafts.length === 0
-            ? 'Keine Entwürfe.'
-            : `${drafts.length} lokale${drafts.length === 1 ? 'r' : ''} Entwurf${drafts.length === 1 ? '' : 'e'}.`}
-        </p>
+        {unreadMail > 0 ? (
+          <div className="yuga-mini-list">
+            <button onClick={() => onNavigate('/yuga/mail')}>
+              <span className="dot" style={{ background: 'var(--accent)' }} />
+              <span className="truncate">{latestMail?.subject ?? tr('Neue Nachricht')}</span>
+              <span className="yuga-mini-meta mono">{unreadMail} neu</span>
+            </button>
+            <p className="yuga-muted" style={{ marginTop: 8 }}>
+              {unreadMail === 1 ? '1 ungelesene Nachricht.' : `${unreadMail} ungelesene Nachrichten.`}
+            </p>
+          </div>
+        ) : (
+          <p className="yuga-muted">{tr('Keine ungelesenen Nachrichten.')}</p>
+        )}
       </section>
     </div>
   );
@@ -315,7 +327,7 @@ function CalendarView() {
           <span className="yuga-month">{monthLabel}</span>
           <button
             className="iconbtn"
-            title="Nächster Monat"
+            title={tr('Nächster Monat')}
             onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))}
           >
             <ChevronRight />
@@ -329,7 +341,7 @@ function CalendarView() {
               setSelected(dateKey(now));
             }}
           >
-            Heute
+            {tr('Heute')}
           </button>
         </div>
         <div className="yuga-weekdays mono">
@@ -364,7 +376,7 @@ function CalendarView() {
         <div className="yuga-event-form">
           <input
             className="field"
-            placeholder="Termin hinzufügen …"
+            placeholder={tr('Termin hinzufügen …')}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             onKeyDown={(e) => {
@@ -376,7 +388,7 @@ function CalendarView() {
           </button>
         </div>
         {selectedEvents.length === 0 ? (
-          <p className="yuga-muted">Keine Termine an diesem Tag.</p>
+          <p className="yuga-muted">{tr('Keine Termine an diesem Tag.')}</p>
         ) : (
           <div className="yuga-event-list">
             {selectedEvents.map((event) => (
@@ -385,7 +397,7 @@ function CalendarView() {
                 <span className="truncate">{event.title}</span>
                 <button
                   className="iconbtn"
-                  title="Termin löschen"
+                  title={tr('Termin löschen')}
                   onClick={() => removeEvent(event.id)}
                 >
                   <X />
@@ -427,14 +439,14 @@ function TasksView() {
             Offen
           </button>
           <button className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>
-            Alle
+            {tr('Alle')}
           </button>
         </div>
       </div>
       <div className="yuga-task-add">
         <input
           className="field"
-          placeholder="Neue Aufgabe …"
+          placeholder={tr('Neue Aufgabe …')}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           onKeyDown={(e) => {
@@ -447,7 +459,7 @@ function TasksView() {
       </div>
       {shown.length === 0 ? (
         <p className="yuga-muted">
-          {tasks.length === 0 ? 'Noch keine Aufgaben.' : 'Nichts offen.'}
+          {tasks.length === 0 ? tr('Noch keine Aufgaben.') : tr('Nichts offen.')}
         </p>
       ) : (
         <div className="yuga-task-list">
@@ -469,7 +481,7 @@ function TasksView() {
               <span className="yuga-task-title">{task.title}</span>
               <button
                 className="iconbtn"
-                title="Aufgabe löschen"
+                title={tr('Aufgabe löschen')}
                 onClick={() => setTasks((current) => current.filter((i) => i.id !== task.id))}
               >
                 <Trash2 />
@@ -518,23 +530,23 @@ function DatabasesView({ onNavigate }: { onNavigate: (path: string) => void }) {
           <input
             className="field"
             style={{ paddingLeft: 28 }}
-            placeholder="Datensätze filtern …"
+            placeholder={tr('Datensätze filtern …')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
       </div>
       {files === null ? (
-        <p className="yuga-muted">Lädt …</p>
+        <p className="yuga-muted">{tr('Lädt …')}</p>
       ) : (
         <div className="yuga-table-wrap">
           <table className="yuga-table">
             <thead>
               <tr>
-                <th>Name</th>
+                <th>{tr('Name')}</th>
                 <th>App</th>
-                <th>Typ</th>
-                <th>Größe</th>
+                <th>{tr('Typ')}</th>
+                <th>{tr('Größe')}</th>
                 <th>Aktualisiert</th>
                 <th />
               </tr>
@@ -554,7 +566,7 @@ function DatabasesView({ onNavigate }: { onNavigate: (path: string) => void }) {
                     <td>
                       <button
                         className="iconbtn"
-                        title="Öffnen"
+                        title={tr('Öffnen')}
                         onClick={() => {
                           const path = filePath(file);
                           if (path) onNavigate(path);
@@ -569,7 +581,7 @@ function DatabasesView({ onNavigate }: { onNavigate: (path: string) => void }) {
               {rows.length === 0 && (
                 <tr>
                   <td colSpan={6} className="yuga-muted">
-                    Keine Datensätze.
+                    {tr('Keine Datensätze.')}
                   </td>
                 </tr>
               )}
@@ -578,105 +590,5 @@ function DatabasesView({ onNavigate }: { onNavigate: (path: string) => void }) {
         </div>
       )}
     </section>
-  );
-}
-
-function MailView() {
-  const [drafts, setDrafts] = useStored<YugaDraft[]>(MAIL_KEY, []);
-  const [to, setTo] = useState('');
-  const [subject, setSubject] = useState('');
-  const [body, setBody] = useState('');
-
-  const saveDraft = () => {
-    if (!to.trim() && !subject.trim() && !body.trim()) {
-      toast('Entwurf ist leer', 'error');
-      return;
-    }
-    setDrafts((current) => [
-      {
-        id: uid('m_'),
-        to: to.trim(),
-        subject: subject.trim() || 'Ohne Betreff',
-        body: body.trim(),
-        createdAt: Date.now(),
-      },
-      ...current,
-    ]);
-    setTo('');
-    setSubject('');
-    setBody('');
-    toast('Entwurf gespeichert');
-  };
-
-  return (
-    <div className="yuga-mail">
-      <section className="yuga-panel">
-        <div className="yuga-panel-head">
-          <span className="yuga-panel-title">
-            <Mail size={13} /> Neuer Entwurf
-          </span>
-          <span className="yuga-muted mono">lokal</span>
-        </div>
-        <div className="yuga-mail-form">
-          <input
-            className="field"
-            placeholder="An"
-            value={to}
-            onChange={(e) => setTo(e.target.value)}
-          />
-          <input
-            className="field"
-            placeholder="Betreff"
-            value={subject}
-            onChange={(e) => setSubject(e.target.value)}
-          />
-          <textarea
-            className="field"
-            rows={8}
-            placeholder="Nachricht …"
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-          />
-          <div className="yuga-mail-actions">
-            <span className="yuga-muted">
-              E-Mail bleibt lokal. Es gibt noch keinen Versand.
-            </span>
-            <button className="btn primary sm" onClick={saveDraft}>
-              Entwurf speichern
-            </button>
-          </div>
-        </div>
-      </section>
-      <section className="yuga-panel">
-        <div className="yuga-panel-head">
-          <span className="yuga-panel-title">Entwürfe</span>
-          <span className="yuga-muted mono">{drafts.length}</span>
-        </div>
-        {drafts.length === 0 ? (
-          <p className="yuga-muted">Noch keine Entwürfe.</p>
-        ) : (
-          <div className="yuga-drafts">
-            {drafts.map((draft) => (
-              <div key={draft.id} className="yuga-draft">
-                <div className="yuga-draft-main">
-                  <span className="yuga-draft-subject truncate">{draft.subject}</span>
-                  <span className="yuga-muted mono">
-                    {draft.to || 'niemand'} · {formatDate(draft.createdAt)}
-                  </span>
-                  <p>{draft.body || 'Kein Text.'}</p>
-                </div>
-                <button
-                  className="iconbtn"
-                  title="Entwurf löschen"
-                  onClick={() => setDrafts((current) => current.filter((d) => d.id !== draft.id))}
-                >
-                  <Trash2 />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-    </div>
   );
 }

@@ -17,11 +17,17 @@ export const StageEditor = lazy(() =>
 export const MathApp = lazy(() =>
   import('../routes/MathPage').then((m) => ({ default: m.MathPage })),
 );
+export const VidApp = lazy(() =>
+  import('../routes/VidPage').then((m) => ({ default: m.VidPage })),
+);
 export const PicsApp = lazy(() =>
   import('../routes/PicsPage').then((m) => ({ default: m.PicsPage })),
 );
 export const VectorApp = lazy(() =>
   import('../routes/VectorPage').then((m) => ({ default: m.VectorPage })),
+);
+export const TerminalApp = lazy(() =>
+  import('../routes/TerminalPage').then((m) => ({ default: m.TerminalPage })),
 );
 
 const loaders: { test: RegExp; load: () => Promise<unknown> }[] = [
@@ -29,8 +35,11 @@ const loaders: { test: RegExp; load: () => Promise<unknown> }[] = [
   { test: /^\/canvas(\/|$)/, load: () => import('../routes/DocEditor') },
   { test: /^\/stage(\/|$)/, load: () => import('../routes/StageEditor') },
   { test: /^\/math(\/|$)/, load: () => import('../routes/MathPage') },
+  { test: /^\/vid(\/|$)/, load: () => import('../routes/VidPage') },
+  { test: /^\/pix(\/|$)/, load: () => import('../routes/PicsPage') },
   { test: /^\/pics(\/|$)/, load: () => import('../routes/PicsPage') },
   { test: /^\/vector(\/|$)/, load: () => import('../routes/VectorPage') },
+  { test: /^\/terminal(\/|$)/, load: () => import('../routes/TerminalPage') },
 ];
 
 const warmed = new Set<string>();

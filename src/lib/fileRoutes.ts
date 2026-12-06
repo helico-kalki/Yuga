@@ -11,8 +11,10 @@ export function filePath(file: WorkspaceFile): string | null {
       return `/stage/${file.id}`;
     case 'math':
       return `/math/${file.id}`;
+    case 'vid':
+      return `/vid/${file.id}`;
     case 'pics':
-      return `/pics/${file.id}`;
+      return `/pix/${file.id}`;
     case 'vector':
       return `/vector/${file.id}`;
     default:

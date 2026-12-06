@@ -69,6 +69,16 @@
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 9%, transparent);
 }
+.stage-thumb[draggable='true'] {
+  cursor: grab;
+}
+.stage-thumb.dragging {
+  opacity: 0.4;
+}
+.stage-thumb.drag-over {
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+}
 .stage-thumb-num {
   width: 14px;
   padding-top: 2px;
@@ -226,7 +236,7 @@
 .stage-viewport {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;

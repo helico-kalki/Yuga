@@ -5,13 +5,13 @@ import {
   Calculator,
   Database,
   Download,
-  FilePlus2,
   FileText,
   FolderOpen,
   HardDrive,
   Image as ImageIcon,
   PenLine,
   Pin,
+  Plus,
   Presentation,
   Search,
   Shapes,
@@ -35,22 +35,44 @@ import { createDocFile, docExcerpt } from '../docs/model';
 import { createStageFile } from '../stage/model';
 import { createMathFile } from '../math/model';
 import { createPicsFile, picsExcerpt } from '../pics/model';
+import { createVidFile } from '../vid/model';
 import { createVectorFile, vectorExcerpt } from '../vector/model';
 import type { Doc } from '../docs/types';
 import type { StageDeck } from '../stage/types';
 import type { MathSheet } from '../math/types';
 import type { PicsDoc } from '../pics/types';
 import type { VectorDoc } from '../vector/types';
-import { useProgressTask } from '../lib/progress';
 import { LibrarySkeleton } from '../components/PageFallback';
+import { preloadRoute } from '../lib/lazyRoutes';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { useI18n } from '../lib/i18n';
+
+/** Keep the last listing in memory so returning to the library is instant. */
+let fileCache: WorkspaceFile[] | null = null;
+
+/** Apps that can create a file, mapped to the creator used by the chips. */
+const CREATE_KINDS: Record<
+  string,
+  'page' | 'canvas' | 'stage' | 'math' | 'pics' | 'vector' | 'vid'
+> = {
+  text: 'page',
+  canvas: 'canvas',
+  stage: 'stage',
+  math: 'math',
+  vid: 'vid',
+  pics: 'pics',
+  vector: 'vector',
+};
 
 export function FilesPage() {
   const navigate = useNavigate();
+  const { t } = useI18n();
   const [params, setParams] = useSearchParams();
-  const [files, setFiles] = useState<WorkspaceFile[] | null>(null);
+  const [files, setFiles] = useState<WorkspaceFile[] | null>(fileCache);
   const [query, setQuery] = useState('');
   const [newMenu, setNewMenu] = useState(false);
   const [pins, setPins] = useState<string[]>([]);
+  const [pendingDelete, setPendingDelete] = useState<WorkspaceFile | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const requested = params.get('app');
@@ -60,7 +82,11 @@ export function FilesPage() {
     setParams(next === 'all' ? {} : { app: next }, { replace: true });
   };
 
-  const reload = () => listFiles().then(setFiles);
+  const reload = () =>
+    listFiles().then((next) => {
+      fileCache = next;
+      setFiles(next);
+    });
   useEffect(() => {
     reload();
     void getPref<string[]>('yuga:pins', []).then(setPins);
@@ -96,8 +122,15 @@ export function FilesPage() {
     return () => window.removeEventListener('click', close);
   }, [newMenu]);
 
-  const create = async (kind: 'page' | 'canvas' | 'stage' | 'math' | 'pics' | 'vector') => {
+  const create = async (
+    kind: 'page' | 'canvas' | 'stage' | 'math' | 'pics' | 'vector' | 'vid',
+  ) => {
     setNewMenu(false);
+    if (kind === 'vid') {
+      const file = await createVidFile();
+      navigate(`/vid/${file.id}`);
+      return;
+    }
     if (kind === 'stage') {
       const file = await createStageFile();
       navigate(`/stage/${file.id}`);
@@ -110,7 +143,7 @@ export function FilesPage() {
     }
     if (kind === 'pics') {
       const file = await createPicsFile();
-      navigate(`/pics/${file.id}`);
+      navigate(`/pix/${file.id}`);
       return;
     }
     if (kind === 'vector') {
@@ -121,8 +154,6 @@ export function FilesPage() {
     const file = await createDocFile(kind);
     navigate(kind === 'page' ? `/text/${file.id}` : `/canvas/${file.id}`);
   };
-
-  useProgressTask('files', files === null);
   const rows = files ?? [];
 
   const shown = useMemo(() => {
@@ -142,9 +173,9 @@ export function FilesPage() {
   };
 
   const remove = async (file: WorkspaceFile) => {
-    if (!window.confirm(`"${file.name}" löschen?`)) return;
+    setPendingDelete(null);
     await deleteFile(file.id);
-    toast('Datei gelöscht');
+    toast(t('files.deleted'));
   };
 
   const importFile = (f: File) => {
@@ -170,7 +201,7 @@ export function FilesPage() {
             data: parsed.deck,
             meta: { imported: true, slides: parsed.deck.slides.length },
           });
-          toast('Deck importiert');
+          toast(t('files.deckImported'));
           navigate(`/stage/${created.id}`);
           return;
         }
@@ -189,7 +220,7 @@ export function FilesPage() {
             data: parsed.data as MathSheet,
             meta: { imported: true },
           });
-          toast('Math-Sheet importiert');
+          toast(t('files.sheetImported'));
           navigate(`/math/${created.id}`);
           return;
         }
@@ -201,7 +232,7 @@ export function FilesPage() {
           const data = parsed.data as PicsDoc;
           const created = await createFile<PicsDoc>({
             app: 'pics',
-            name: (parsed.name || f.name.replace(/\.json$/i, '') || 'Bild').replace(
+            name: (parsed.name || f.name.replace(/\.json$/i, '') || t('files.image')).replace(
               / Kopie$/,
               '',
             ),
@@ -209,7 +240,7 @@ export function FilesPage() {
             data,
             meta: { imported: true, excerpt: picsExcerpt(data) },
           });
-          toast('Bild importiert');
+          toast(t('files.imageImported'));
           navigate(`/pics/${created.id}`);
           return;
         }
@@ -221,7 +252,7 @@ export function FilesPage() {
           const data = parsed.data as VectorDoc;
           const created = await createFile<VectorDoc>({
             app: 'vector',
-            name: (parsed.name || f.name.replace(/\.json$/i, '') || 'Grafik').replace(
+            name: (parsed.name || f.name.replace(/\.json$/i, '') || t('files.graphic')).replace(
               / Kopie$/,
               '',
             ),
@@ -229,7 +260,7 @@ export function FilesPage() {
             data,
             meta: { imported: true, excerpt: vectorExcerpt(data) },
           });
-          toast('Grafik importiert');
+          toast(t('files.graphicImported'));
           navigate(`/vector/${created.id}`);
           return;
         }
@@ -247,10 +278,10 @@ export function FilesPage() {
           data,
           meta: { imported: true, mode: data.mode, excerpt: docExcerpt(data) },
         });
-        toast(isCanvas ? 'Canvas importiert' : 'Dokument importiert');
+        toast(isCanvas ? t('files.canvasImported') : t('files.documentImported'));
         navigate(`/${app}/${created.id}`);
       } catch {
-        toast('Datei konnte nicht gelesen werden', 'error');
+        toast(t('files.importFailed'), 'error');
       }
     };
     reader.readAsText(f);
@@ -258,112 +289,105 @@ export function FilesPage() {
 
   return (
     <main className="fit-page">
-      <div className="fit-hero">
-        <div>
-          <span className="eyebrow" style={{ color: 'var(--accent)' }}>
-            Files · Dateien
-          </span>
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn" onClick={() => fileInput.current?.click()}>
-            <Upload size={13} /> Importieren
-          </button>
-          <div
-            style={{ position: 'relative' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex' }}>
+      <div className="files-top">
+        <div className="files-chips">
+          <div className="chip-split">
+            <button
+              className={`chip chip-filter ${filter === 'all' ? 'active' : ''}`}
+              onClick={() => setFilter('all')}
+            >
+              {t('files.all')} <span style={{ color: 'var(--accent)' }}>{rows.length}</span>
+            </button>
+            <div className="chip-add-wrap" onClick={(e) => e.stopPropagation()}>
               <button
-                className="btn primary"
-                style={{ borderTopRightRadius: 0, borderBottomRightRadius: 0 }}
-                onClick={() => void create('page')}
-              >
-                <FilePlus2 size={13} /> Neu
-              </button>
-              <button
-                className="btn primary"
-                style={{
-                  padding: '0 7px',
-                  borderTopLeftRadius: 0,
-                  borderBottomLeftRadius: 0,
-                  borderLeft: '1px solid rgba(0,0,0,0.18)',
-                }}
+                className={`chip chip-add ${filter === 'all' ? 'active' : ''}`}
                 onClick={() => setNewMenu((open) => !open)}
-                aria-label="Dateityp wählen"
+                title={t('files.newFile')}
+                aria-label={t('files.newFile')}
               >
-                ▾
+                <Plus size={11} />
               </button>
+              {newMenu && (
+                <div className="popover chip-popover">
+                  <button className="menu-item" onClick={() => void create('page')}>
+                    <FileText /> {t('files.textDocument')}
+                    <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
+                      Text
+                    </span>
+                  </button>
+                  <button className="menu-item" onClick={() => void create('canvas')}>
+                    <PenLine /> Canvas
+                    <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
+                      Canvas
+                    </span>
+                  </button>
+                  <button className="menu-item" onClick={() => void create('stage')}>
+                    <Presentation /> {t('files.deck')}
+                    <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
+                      Stage
+                    </span>
+                  </button>
+                  <button className="menu-item" onClick={() => void create('math')}>
+                    <Calculator /> {t('files.sheet')}
+                    <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
+                      Math
+                    </span>
+                  </button>
+                  <button className="menu-item" onClick={() => void create('vid')}>
+                    <Presentation /> Video / Audio
+                    <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
+                      Vid
+                    </span>
+                  </button>
+                  <button className="menu-item" onClick={() => void create('pics')}>
+                    <ImageIcon /> {t('files.image')}
+                    <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
+                      Pix
+                    </span>
+                  </button>
+                  <button className="menu-item" onClick={() => void create('vector')}>
+                    <Shapes /> {t('files.graphic')}
+                    <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
+                      Vector
+                    </span>
+                  </button>
+                </div>
+              )}
             </div>
-            {newMenu && (
-              <div className="popover" style={{ right: 0, top: 38, minWidth: 236 }}>
-                <button className="menu-item" onClick={() => void create('page')}>
-                  <FileText /> Textdokument
-                  <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
-                    Text
-                  </span>
-                </button>
-                <button className="menu-item" onClick={() => void create('canvas')}>
-                  <PenLine /> Infinite Canvas
-                  <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
-                    Canvas
-                  </span>
-                </button>
-                <button className="menu-item" onClick={() => void create('stage')}>
-                  <Presentation /> Deck
-                  <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
-                    Stage
-                  </span>
-                </button>
-                <button className="menu-item" onClick={() => void create('math')}>
-                  <Calculator /> Sheet
-                  <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
-                    Math
-                  </span>
-                </button>
-                <button className="menu-item" onClick={() => void create('pics')}>
-                  <ImageIcon /> Bild
-                  <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
-                    Pics
-                  </span>
-                </button>
-                <button className="menu-item" onClick={() => void create('vector')}>
-                  <Shapes /> Grafik
-                  <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
-                    Vector
-                  </span>
+          </div>
+          {APPS.filter((app) => app.id !== 'terminal' && app.id !== 'settings').map((app) => {
+            const count = rows.filter((f) => f.app === app.id).length;
+            const kind = CREATE_KINDS[app.id];
+            const active = filter === app.id;
+            const chip = (
+              <button
+                className={`chip chip-filter ${active ? 'active' : ''}`}
+                style={active ? { color: 'var(--fg)', borderColor: app.accent } : undefined}
+                onClick={() => setFilter(app.slug)}
+              >
+                <span className="dot" style={{ background: app.accent }} />
+                {app.name} {count > 0 && <span style={{ opacity: 0.6 }}>{count}</span>}
+              </button>
+            );
+            if (!kind) return <div className="chip-split solo" key={app.id}>{chip}</div>;
+            return (
+              <div className="chip-split" key={app.id}>
+                {chip}
+                <button
+                  className="chip chip-add"
+                  onClick={() => void create(kind)}
+                  title={t('files.newFor', { name: app.name })}
+                  aria-label={t('files.newFor', { name: app.name })}
+                >
+                  <Plus size={11} />
                 </button>
               </div>
-            )}
-          </div>
+            );
+          })}
+          <button className="btn files-import" onClick={() => fileInput.current?.click()}>
+            <Upload size={13} /> {t('files.import')}
+          </button>
         </div>
-      </div>
-
-      <div style={{ display: 'flex', gap: 10, marginTop: 26, flexWrap: 'wrap' }}>
-        <button
-          className={`chip ${filter === 'all' ? 'active' : ''}`}
-          style={filter === 'all' ? { color: 'var(--fg)', borderColor: '#3a3a3a' } : undefined}
-          onClick={() => setFilter('all')}
-        >
-          Alle <span style={{ color: 'var(--accent)' }}>{rows.length}</span>
-        </button>
-        {APPS.map((app) => {
-          const count = rows.filter((f) => f.app === app.id).length;
-          return (
-            <button
-              key={app.id}
-              className="chip"
-              style={
-                filter === app.id
-                  ? { color: 'var(--fg)', borderColor: app.accent }
-                  : undefined
-              }
-              onClick={() => setFilter(app.slug)}
-            >
-              <span className="dot" style={{ background: app.accent }} />
-              {app.name} {count > 0 && <span style={{ opacity: 0.6 }}>{count}</span>}
-            </button>
-          );
-        })}
       </div>
 
       <div className="lib-toolbar">
@@ -375,7 +399,7 @@ export function FilesPage() {
           <input
             className="field"
             style={{ paddingLeft: 30 }}
-            placeholder="Dateien durchsuchen …"
+            placeholder={t('files.search')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -396,7 +420,7 @@ export function FilesPage() {
       ) : shown.length === 0 ? (
         <div className="lib-empty" style={{ marginTop: 10 }}>
           <FolderOpen size={20} style={{ margin: '0 auto 12px' }} />
-          {rows.length === 0 ? 'Noch keine Dateien.' : 'Keine Dateien für diesen Filter.'}
+          {rows.length === 0 ? t('files.noFiles') : t('files.noFiltered')}
         </div>
       ) : (
         <div style={{ marginTop: 4, borderTop: '1px solid var(--line)' }}>
@@ -429,6 +453,14 @@ export function FilesPage() {
                 </span>
                 <button
                   style={{ textAlign: 'left', minWidth: 0 }}
+                  onPointerEnter={() => {
+                    const path = filePath(f);
+                    if (path) preloadRoute(path);
+                  }}
+                  onFocus={() => {
+                    const path = filePath(f);
+                    if (path) preloadRoute(path);
+                  }}
                   onClick={() => open(f)}
                 >
                   <div className="truncate" style={{ fontSize: 12.5 }}>
@@ -440,17 +472,17 @@ export function FilesPage() {
                   >
                     {app?.name}
                     {f.app === 'text'
-                      ? ' · Dokument'
+                      ? ` · ${t('files.document')}`
                       : f.app === 'canvas'
-                        ? ' · Infinite Canvas'
+                        ? ''
                         : f.app === 'stage'
-                        ? ` · ${(f.data as StageDeck).slides.length} Folien`
+                        ? ` · ${(f.data as StageDeck).slides.length} ${t('files.slides')}`
                         : f.app === 'math'
-                          ? ` · ${(f.data as MathSheet).history.length} Ausdrücke`
+                          ? ` · ${(f.data as MathSheet).history.length} ${t('files.expressions')}`
                           : f.app === 'pics'
-                            ? ` · ${(f.data as PicsDoc).src ? `${(f.data as PicsDoc).width}×${(f.data as PicsDoc).height}` : 'ohne Bild'}`
+                            ? ` · ${(f.data as PicsDoc).src ? `${(f.data as PicsDoc).width}×${(f.data as PicsDoc).height}` : t('files.noImage')}`
                             : f.app === 'vector'
-                              ? ` · ${(f.data as VectorDoc).shapes.length} Objekte`
+                              ? ` · ${(f.data as VectorDoc).shapes.length} ${t('files.objects')}`
                               : ''}
                   </div>
                 </button>
@@ -473,17 +505,17 @@ export function FilesPage() {
                   <button
                     className={`iconbtn ${pins.includes(f.id) ? 'active' : ''}`}
                     onClick={() => togglePin(f.id)}
-                    title={pins.includes(f.id) ? 'Loslösen' : 'Anpinnen'}
+                    title={pins.includes(f.id) ? t('files.unpin') : t('files.pin')}
                     aria-pressed={pins.includes(f.id)}
                   >
                     <Pin fill={pins.includes(f.id) ? 'currentColor' : 'none'} />
                   </button>
-                  <button className="iconbtn" onClick={() => open(f)} title="Öffnen">
+                  <button className="iconbtn" onClick={() => open(f)} title={t('files.open')}>
                     <ArrowUpRight />
                   </button>
                   <button
                     className="iconbtn"
-                    title="JSON exportieren"
+                    title={t('files.exportJson')}
                     onClick={() =>
                       download(
                         slugify(f.name) + '.json',
@@ -494,7 +526,11 @@ export function FilesPage() {
                   >
                     <Download />
                   </button>
-                  <button className="iconbtn" onClick={() => remove(f)} title="Löschen">
+                  <button
+                    className="iconbtn"
+                    onClick={() => setPendingDelete(f)}
+                    title={t('files.delete')}
+                  >
                     <Trash2 />
                   </button>
                 </span>
@@ -503,6 +539,20 @@ export function FilesPage() {
           })}
         </div>
       )}
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={t('files.deleteTitle')}
+        message={
+          pendingDelete
+            ? t('files.deleteMessage', { name: pendingDelete.name })
+            : ''
+        }
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (pendingDelete) void remove(pendingDelete);
+        }}
+      />
 
       <input
         ref={fileInput}

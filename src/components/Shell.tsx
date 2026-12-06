@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { appById } from '../lib/apps';
 import { deskPath, type DeskLayout } from '../lib/desk';
+import { matchesShortcut, useSettings } from '../lib/settings';
 import { CommandPalette } from './CommandPalette';
 import { Dock } from './Dock';
 import { ToastHost } from './Toast';
@@ -11,6 +12,7 @@ export function Shell() {
   const navigate = useNavigate();
   const [search] = useSearchParams();
   const [cmdkOpen, setCmdkOpen] = useState(false);
+  const { shortcuts } = useSettings();
   const embedded = search.get('embed') === '1' || window.self !== window.top;
 
   const appId = location.pathname.split('/')[1] || 'files';
@@ -43,21 +45,31 @@ export function Shell() {
       navigate(deskPath(layout, first ?? activeFirst()));
 
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      // A running presentation owns the keyboard: no palette, no layout jumps.
+      if (document.querySelector('.scene-present')) return;
+      if (matchesShortcut(e, shortcuts.palette)) {
         e.preventDefault();
         setCmdkOpen((v) => !v);
         return;
       }
-      if (!(e.ctrlKey || e.metaKey) || !e.altKey) return;
-      if (e.key === '1' || e.key === '2' || e.key === '4') {
+      const layouts: [keyof typeof shortcuts, DeskLayout][] = [
+        ['layout1', 1],
+        ['layout2', 2],
+        ['layout3', 3],
+        ['layout4', 4],
+      ];
+      const match = layouts.find(([id]) => matchesShortcut(e, shortcuts[id]));
+      if (match) {
         e.preventDefault();
-        const layout = Number(e.key) as DeskLayout;
+        const layout = match[1];
         if (location.pathname === '/desk') {
           window.dispatchEvent(new CustomEvent('yuga:desk-layout', { detail: { layout } }));
         } else {
           openDesk(layout);
         }
-      } else if (e.key === '0') {
+        return;
+      }
+      if (matchesShortcut(e, shortcuts.layout0)) {
         e.preventDefault();
         if (location.pathname === '/desk') {
           window.dispatchEvent(new CustomEvent('yuga:desk-layout', { detail: { layout: 1 } }));
@@ -84,7 +96,7 @@ export function Shell() {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('yuga:window', onWindowCommand);
     };
-  }, [embedded, location.pathname, location.search, navigate]);
+  }, [embedded, location.pathname, location.search, navigate, shortcuts]);
 
   useEffect(() => {
     window.scrollTo(0, 0);

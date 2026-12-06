@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Maximize2, X } from 'lucide-react';
 import type { StageDeck } from './types';
 import { SLIDE_H, SLIDE_W } from './types';
+import { tr } from '../lib/i18n';
 import { SlideView } from './SlideView';
 
 export function Presenter({
@@ -88,7 +89,7 @@ export function Presenter({
       <div className="present-bar" onClick={(e) => e.stopPropagation()}>
         <span className="present-brand">{title || 'Stage'}</span>
         <div className="present-controls">
-          <button onClick={() => go(-1)} disabled={index === 0} title="Zurück">
+          <button onClick={() => go(-1)} disabled={index === 0} title={tr('Zurück')}>
             <ChevronLeft />
           </button>
           <span className="present-count">
@@ -109,7 +110,7 @@ export function Presenter({
           >
             <Maximize2 />
           </button>
-          <button onClick={onClose} title="Präsentation beenden (Esc)">
+          <button onClick={onClose} title={tr('Präsentation beenden (Esc)')}>
             <X />
           </button>
         </div>

@@ -1,20 +1,31 @@
-import { Suspense, type ReactNode } from 'react';
+import { tr } from './lib/i18n';
+import { Suspense, useEffect, type ReactNode } from 'react';
 import {
   Navigate,
   Outlet,
   Route,
   Routes,
   useLocation,
+  useParams,
   useSearchParams,
 } from 'react-router-dom';
 import { Shell } from './components/Shell';
 import { FilesPage } from './routes/FilesPage';
 import { YugaPage } from './routes/YugaPage';
 import { DeskPage } from './routes/DeskPage';
-import { ProgressBar } from './components/ProgressBar';
+import { SettingsPage } from './routes/SettingsPage';
 import { PageFallback } from './components/PageFallback';
-import { CanvasEditor, MathApp, PicsApp, StageEditor, TextEditor, VectorApp } from './lib/lazyRoutes';
-import { useRouteProgress } from './lib/progress';
+import {
+  CanvasEditor,
+  MathApp,
+  VidApp,
+  PicsApp,
+  StageEditor,
+  TerminalApp,
+  TextEditor,
+  VectorApp,
+  preloadRoute,
+} from './lib/lazyRoutes';
 import { deskPath } from './lib/desk';
 
 /**
@@ -29,6 +40,11 @@ function Lazy({ children, label }: { children: ReactNode; label?: string }) {
  * The desk is the shell, not a mode behind a button. Any top-level route is
  * opened as a tab; only the iframes inside the desk render pages directly.
  */
+function LegacyPixRedirect() {
+  const { id } = useParams<{ id?: string }>();
+  return <Navigate to={id ? `/pix/${id}` : '/pix'} replace />;
+}
+
 function WorkspaceGate() {
   const location = useLocation();
   const [search] = useSearchParams();
@@ -40,12 +56,29 @@ function WorkspaceGate() {
 }
 
 export function App() {
-  const location = useLocation();
-  useRouteProgress(location.pathname);
+  // Warm the document editor chunk right after the first paint, so opening a
+  // document from a tab, menu or the library never shows a loading state.
+  useEffect(() => {
+    const timer = window.setTimeout(() => preloadRoute('/text'), 900);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  /* Ctrl + wheel is a common editor gesture here, so it should never turn
+     into the browser's page zoom as well. Non-passive on purpose: browsers
+     ignore preventDefault for wheel otherwise. */
+  useEffect(() => {
+    const blockBrowserZoom = (event: WheelEvent) => {
+      if (event.ctrlKey) event.preventDefault();
+    };
+    /* Capture phase: an editor handler that stops propagation should not let
+       the browser start zooming behind its back. */
+    window.addEventListener('wheel', blockBrowserZoom, { passive: false, capture: true });
+    return () =>
+      window.removeEventListener('wheel', blockBrowserZoom, { capture: true });
+  }, []);
 
   return (
     <>
-      <ProgressBar />
       <Routes>
         <Route element={<WorkspaceGate />}>
           <Route element={<Shell />}>
@@ -56,7 +89,7 @@ export function App() {
           <Route
             path="/text/:id"
             element={
-              <Lazy label="Text wird geöffnet">
+              <Lazy label={tr('Text wird geöffnet')}>
                 <TextEditor />
               </Lazy>
             }
@@ -66,7 +99,7 @@ export function App() {
           <Route
             path="/canvas/:id"
             element={
-              <Lazy label="Canvas wird geöffnet">
+              <Lazy label={tr('Canvas wird geöffnet')}>
                 <CanvasEditor />
               </Lazy>
             }
@@ -75,7 +108,7 @@ export function App() {
           <Route
             path="/math"
             element={
-              <Lazy label="Math wird geöffnet">
+              <Lazy label={tr('Math wird geöffnet')}>
                 <MathApp />
               </Lazy>
             }
@@ -83,7 +116,7 @@ export function App() {
           <Route
             path="/math/:id"
             element={
-              <Lazy label="Math wird geöffnet">
+              <Lazy label={tr('Math wird geöffnet')}>
                 <MathApp />
               </Lazy>
             }
@@ -93,31 +126,54 @@ export function App() {
           <Route
             path="/stage/:id"
             element={
-              <Lazy label="Stage wird geöffnet">
+              <Lazy label={tr('Stage wird geöffnet')}>
                 <StageEditor />
               </Lazy>
             }
           />
 
-          <Route path="/pics" element={<Navigate to="/?app=pics" replace />} />
+          <Route path="/vid" element={<Navigate to="/?app=vid" replace />} />
           <Route
-            path="/pics/:id"
+            path="/vid/:id"
             element={
-              <Lazy label="Pics wird geöffnet">
+              <Lazy label={tr('Vid wird geöffnet')}>
+                <VidApp />
+              </Lazy>
+            }
+          />
+
+          <Route path="/pix" element={<Navigate to="/?app=pix" replace />} />
+          <Route
+            path="/pix/:id"
+            element={
+              <Lazy label={tr('Pix wird geöffnet')}>
                 <PicsApp />
               </Lazy>
             }
           />
+          <Route path="/pics" element={<Navigate to="/pix" replace />} />
+          <Route path="/pics/:id" element={<LegacyPixRedirect />} />
 
           <Route path="/vector" element={<Navigate to="/?app=vector" replace />} />
           <Route
             path="/vector/:id"
             element={
-              <Lazy label="Vector wird geöffnet">
+              <Lazy label={tr('Vector wird geöffnet')}>
                 <VectorApp />
               </Lazy>
             }
           />
+
+          <Route
+            path="/terminal"
+            element={
+              <Lazy label={tr('Terminal wird geöffnet')}>
+                <TerminalApp />
+              </Lazy>
+            }
+          />
+
+          <Route path="/settings" element={<SettingsPage />} />
 
           <Route path="/yuga" element={<YugaPage />} />
           <Route path="/yuga/:section" element={<YugaPage />} />

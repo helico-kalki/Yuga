@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Check,
+  Clapperboard,
   Code2,
   Copy,
   Eraser,
+  GripVertical,
   Hand,
   Highlighter,
   Image as ImageIcon,
@@ -13,6 +16,7 @@ import {
   Minus,
   MousePointer2,
   PenTool,
+  Play,
   Plus,
   Square,
   Table2,
@@ -22,12 +26,20 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { useUiText } from '../lib/i18n';
 import { paletteById } from '../lib/palettes';
-import { clamp, uid } from '../lib/utils';
+import { clamp, copyText, uid } from '../lib/utils';
 import { Inspector } from './Inspector';
+import { ScenePresenter } from './ScenePresenter';
+import { WidgetView } from './WidgetView';
+import { WIDGETS, WIDGET_GROUPS, createWidget } from './widgets';
+import { WidgetIcon } from './elementIcons';
+import { SCENE_GRID, sceneFromViewport } from './scenes';
+import { addTableColumn, addTableRow } from './tableOps';
 import { useDocStore, type Tool } from './store';
 import { isTextual } from './types';
 import type {
+  CanvasScene,
   CodeElement,
   DocElement,
   ImageElement,
@@ -37,6 +49,7 @@ import type {
   ShapeKind,
   StrokeElement,
   TableElement,
+  WidgetKind,
 } from './types';
 import {
   arrowHead,
@@ -44,10 +57,78 @@ import {
   elementBounds,
   lineControls,
   shapePath,
+  strokeOutline,
   strokePath,
+  strokeWidths,
 } from './geometry';
 
 type Point = { x: number; y: number };
+
+const pointInPolygon = (point: Point, polygon: Point[]) => {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i];
+    const b = polygon[j];
+    if (
+      a.y > point.y !== b.y > point.y &&
+      point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x
+    ) {
+      inside = !inside;
+    }
+  }
+  return inside;
+};
+
+const segmentsCross = (a: Point, b: Point, c: Point, d: Point) => {
+  const cross = (o: Point, p: Point, q: Point) =>
+    (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+  const d1 = cross(c, d, a);
+  const d2 = cross(c, d, b);
+  const d3 = cross(a, b, c);
+  const d4 = cross(a, b, d);
+  return (
+    ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) &&
+    ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))
+  );
+};
+
+/** Lasso hits an element when it touches or encloses its bounding box. */
+const polygonHitsRect = (
+  polygon: Point[],
+  rect: { x: number; y: number; w: number; h: number },
+) => {
+  if (polygon.length < 3) return false;
+  const corners = [
+    { x: rect.x, y: rect.y },
+    { x: rect.x + rect.w, y: rect.y },
+    { x: rect.x + rect.w, y: rect.y + rect.h },
+    { x: rect.x, y: rect.y + rect.h },
+  ];
+  if (corners.some((corner) => pointInPolygon(corner, polygon))) return true;
+  if (
+    polygon.some(
+      (point) =>
+        point.x >= rect.x &&
+        point.x <= rect.x + rect.w &&
+        point.y >= rect.y &&
+        point.y <= rect.y + rect.h,
+    )
+  ) {
+    return true;
+  }
+  return polygon.some((point, index) => {
+    const next = polygon[(index + 1) % polygon.length];
+    return corners.some((corner, cornerIndex) =>
+      segmentsCross(point, next, corner, corners[(cornerIndex + 1) % corners.length]),
+    );
+  });
+};
+
+/** Graphic-tablet pressure; mouse and touch always draw at full width. */
+const penPressure = (event: { pointerType: string; pressure: number }) => {
+  if (event.pointerType !== 'pen') return 1;
+  return event.pressure > 0 ? event.pressure : 0.5;
+};
 
 type Gesture =
   | { kind: 'pan'; startClient: Point; startView: Point & { zoom: number } }
@@ -57,8 +138,13 @@ type Gesture =
       positions: Map<string, Point>;
       recorded: boolean;
     }
-  | { kind: 'marquee'; start: Point; additive: boolean }
-  | { kind: 'draw'; points: [number, number][]; tool: 'pen' | 'marker' }
+  | { kind: 'lasso'; points: Point[]; additive: boolean }
+  | {
+      kind: 'draw';
+      points: [number, number][];
+      pressures: number[];
+      tool: 'pen' | 'marker';
+    }
   | { kind: 'shape'; start: Point; shape: ShapeKind }
   | { kind: 'line'; start: Point }
   | { kind: 'erase'; ids: Set<string> }
@@ -68,8 +154,23 @@ type Gesture =
       corner: string;
       start: { x: number; y: number; w: number; h: number };
       startWorld: Point;
+      /* Freehand strokes need their points and pen thickness scaled too. */
+      stroke?: { points: [number, number][]; size: number };
     }
-  | { kind: 'endpoint'; id: string; which: 'start' | 'end'; start: LineElement };
+  | { kind: 'endpoint'; id: string; which: 'start' | 'end'; start: LineElement }
+  | {
+      kind: 'scene-drag';
+      id: string;
+      startWorld: Point;
+      start: Point;
+      recorded: boolean;
+    }
+  | {
+      kind: 'scene-resize';
+      id: string;
+      startWorld: Point;
+      start: { x: number; y: number; w: number; h: number };
+    };
 
 const TOOLS: { id: Tool; label: string; icon: React.ReactNode; key: string }[] = [
   { id: 'select', label: 'Auswahl', icon: <MousePointer2 />, key: 'V' },
@@ -94,12 +195,14 @@ const SHAPE_OPTIONS: { id: ShapeKind; path: string; label: string }[] = [
 ];
 
 export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
+  const tx = useUiText();
   const doc = useDocStore((s) => s.doc)!;
   const tool = useDocStore((s) => s.tool);
   const setTool = useDocStore((s) => s.setTool);
   const style = useDocStore((s) => s.style);
   const setStyle = useDocStore((s) => s.setStyle);
   const selected = useDocStore((s) => s.selected);
+  const selectedScene = useDocStore((s) => s.selectedScene);
   const connectingFrom = useDocStore((s) => s.connectingFrom);
   const view = doc.view;
   const p = paletteById(paletteId);
@@ -114,11 +217,13 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const [draftPoints, setDraftPoints] = useState<[number, number][] | null>(null);
   const [draftRect, setDraftRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [draftLine, setDraftLine] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
-  const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [lasso, setLasso] = useState<Point[] | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [flyout, setFlyout] = useState<'shape' | 'insert' | null>(null);
   const [connectCursor, setConnectCursor] = useState<Point | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  const [presenting, setPresenting] = useState(false);
+  const [presentFrom, setPresentFrom] = useState<string | null>(null);
 
   const toWorld = (clientX: number, clientY: number): Point => {
     const stage = stageRef.current!;
@@ -174,11 +279,55 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     });
   };
 
+  const addSceneFromView = () => {
+    const stage = stageRef.current;
+    const state = useDocStore.getState();
+    const d = state.doc;
+    if (!stage || !d) return;
+    const rect = stage.getBoundingClientRect();
+    const v = d.view;
+    const viewport = {
+      x: -v.x / v.zoom,
+      y: -v.y / v.zoom,
+      w: rect.width / v.zoom,
+      h: rect.height / v.zoom,
+    };
+    const frame = sceneFromViewport(viewport);
+    const scene: CanvasScene = {
+      id: uid('sc_'),
+      name: `${tx('Szene')} ${(d.scenes?.length ?? 0) + 1}`,
+      ...frame,
+      background: p.background,
+      transition: 'jump',
+      sequence: [],
+    };
+    state.addScene(scene);
+  };
+
+  useEffect(() => {
+    const onAdd = () => addSceneFromView();
+    const onPresent = () => {
+      const state = useDocStore.getState();
+      if (!state.doc?.scenes?.length) return;
+      setPresentFrom(state.selectedScene);
+      setPresenting(true);
+    };
+    window.addEventListener('yuga:add-scene', onAdd);
+    window.addEventListener('yuga:present-scene', onPresent);
+    return () => {
+      window.removeEventListener('yuga:add-scene', onAdd);
+      window.removeEventListener('yuga:present-scene', onPresent);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paletteId]);
+
   /* wheel: pan / zoom ------------------------------------- */
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
     const onWheel = (e: WheelEvent) => {
+      /* Menus over the canvas scroll themselves. */
+      if ((e.target as HTMLElement | null)?.closest('.insert-flyout')) return;
       e.preventDefault();
       const state = useDocStore.getState();
       const d = state.doc;
@@ -212,6 +361,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       );
     };
     const onKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector('.scene-present')) return;
       if (e.key === ' ') setSpace(true);
       if (isTyping(e.target)) return;
       const state = useDocStore.getState();
@@ -276,6 +426,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       if (key === 'escape') {
         setEditingId(null);
         state.select([]);
+        state.selectScene(null);
         state.setConnectingFrom(null);
         setFlyout(null);
         return;
@@ -346,13 +497,15 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       fontSize: style.fontSize,
       fontFamily: style.fontFamily,
       color: style.textColor,
-      fill: style.fill === 'transparent' ? 'transparent' : style.fill,
+      /* Text elements start as plain text on the canvas — no card fill and no
+         border. Fill and frame stay available in the inspector. */
+      fill: 'transparent',
       radius: 12,
       padding: 16,
       align: 'left',
       bold: false,
       italic: false,
-      border: style.fill !== 'transparent',
+      border: false,
     };
     useDocStore.getState().addElement(el);
     setTool('select');
@@ -394,7 +547,10 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       endArrow: style.arrowEnd,
       curve: 0,
     };
-    useDocStore.getState().addElement(el);
+    const store = useDocStore.getState();
+    store.addElement(el);
+    /* A freshly drawn line stays unselected so the next stroke does not edit it. */
+    store.select([]);
     setTool('select');
   };
 
@@ -431,13 +587,25 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         code: '// Doc · Code\nexport function idee() {\n  return "Platz für Gedanken";\n}',
         language: 'typescript',
         fontSize: 12.5,
-        fill: '#111111',
-        color: '#e8e8e8',
+        fill: p.surface,
+        color: p.ink,
       };
       useDocStore.getState().addElement(el);
     } else {
       createNote(c);
     }
+    setFlyout(null);
+  };
+
+  const insertWidget = (kind: WidgetKind) => {
+    const el = createWidget(kind, worldCenter(), {
+      ink: style.textColor,
+      accent: p.accent,
+      background: p.background,
+      surface: p.surface,
+    });
+    useDocStore.getState().addElement(el);
+    setTool('select');
     setFlyout(null);
   };
 
@@ -473,12 +641,17 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     if (!stage) return;
     const target = e.target as HTMLElement;
     if (target.closest('[contenteditable="true"]')) return;
-    if (target.closest('button,input,select')) return;
+    if (target.closest('button,input,select,textarea,a')) return;
+    /* Menus over the canvas keep their own pointer gestures (scrollbar, clicks). */
+    if (target.closest('.insert-flyout')) return;
+    /* Widget surfaces handle their own gestures (wheel, flashcard, media). */
+    if (target.closest('[data-widget-hit]')) return;
     const state = useDocStore.getState();
     const d = state.doc;
     if (!d) return;
     const world = toWorld(e.clientX, e.clientY);
     const targetId = target.closest('[data-el-id]')?.getAttribute('data-el-id') ?? null;
+    const edgeHit = !!target.closest('[data-el-edge]');
     const currentTool = state.tool;
 
     if (currentTool === 'hand' || space || e.button === 1) {
@@ -492,18 +665,21 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     }
 
     if (currentTool === 'select') {
-      if (targetId) {
-        const exists = d.elements.some((el) => el.id === targetId);
-        if (!exists) return;
+      const hit = targetId ? d.elements.find((el) => el.id === targetId) : null;
+      if (hit && hit.type !== 'stroke') {
         let ids = state.selected;
         if (e.shiftKey) {
-          ids = ids.includes(targetId)
-            ? ids.filter((id) => id !== targetId)
-            : [...ids, targetId];
-        } else if (!ids.includes(targetId)) {
-          ids = [targetId];
+          ids = ids.includes(hit.id)
+            ? ids.filter((id) => id !== hit.id)
+            : [...ids, hit.id];
+        } else if (!ids.includes(hit.id)) {
+          ids = [hit.id];
         }
         state.select(ids);
+        /* Edge clicks always reveal the inspector. Plain shapes and media
+           have no inner controls, so their whole body can do the same. */
+        const openOnBody = hit.type !== 'widget';
+        if ((edgeHit || openOnBody) && !state.inspectorOpen) state.toggleInspector();
         const positions = new Map<string, Point>();
         for (const el of d.elements) {
           if (ids.includes(el.id)) positions.set(el.id, { x: el.x, y: el.y });
@@ -512,17 +688,50 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         gesture.current = { kind: 'drag', startWorld: world, positions, recorded: false };
         return;
       }
+      const sceneId = target.closest('[data-scene-id]')?.getAttribute('data-scene-id');
+      const scene = sceneId ? d.scenes?.find((item) => item.id === sceneId) : null;
+      /* The scene background stays transparent to clicks; its label and an
+         already selected scene remain the ways to grab it. */
+      const sceneActive = !!scene && (!!target.closest('[data-scene-label]') || selectedScene === scene.id);
+      if (scene && sceneActive) {
+        state.selectScene(scene.id);
+        stage.setPointerCapture(e.pointerId);
+        if (target.closest('[data-scene-handle]')) {
+          state.pushHistory();
+          gesture.current = {
+            kind: 'scene-resize',
+            id: scene.id,
+            startWorld: world,
+            start: { x: scene.x, y: scene.y, w: scene.w, h: scene.h },
+          };
+        } else {
+          gesture.current = {
+            kind: 'scene-drag',
+            id: scene.id,
+            startWorld: world,
+            start: { x: scene.x, y: scene.y },
+            recorded: false,
+          };
+        }
+        return;
+      }
+      if (selectedScene) state.selectScene(null);
       if (!e.shiftKey) state.select([]);
       stage.setPointerCapture(e.pointerId);
-      gesture.current = { kind: 'marquee', start: world, additive: e.shiftKey };
-      setMarquee({ x: world.x, y: world.y, w: 0, h: 0 });
+      gesture.current = { kind: 'lasso', points: [world], additive: e.shiftKey };
+      setLasso([world]);
       return;
     }
 
     if (currentTool === 'pen' || currentTool === 'marker') {
       stage.setPointerCapture(e.pointerId);
       const points: [number, number][] = [[world.x, world.y]];
-      gesture.current = { kind: 'draw', points, tool: currentTool };
+      gesture.current = {
+        kind: 'draw',
+        points,
+        pressures: [penPressure(e)],
+        tool: currentTool,
+      };
       setDraftPoints(points);
       return;
     }
@@ -604,28 +813,42 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           g.recorded = true;
         }
         if (!g.recorded) break;
+        const d = state.doc!;
         for (const [id, pos] of g.positions) {
+          const el = d.elements.find((item) => item.id === id);
+          const centerX = pos.x + dx + (el?.w ?? 0) / 2;
+          const centerY = pos.y + dy + (el?.h ?? 0) / 2;
+          const snapped = (d.scenes ?? []).some(
+            (scene) =>
+              centerX >= scene.x &&
+              centerX <= scene.x + scene.w &&
+              centerY >= scene.y &&
+              centerY <= scene.y + scene.h,
+          );
           state.updateElement(id, {
-            x: Math.round(pos.x + dx),
-            y: Math.round(pos.y + dy),
+            x: snapped
+              ? Math.round((pos.x + dx) / SCENE_GRID) * SCENE_GRID
+              : Math.round(pos.x + dx),
+            y: snapped
+              ? Math.round((pos.y + dy) / SCENE_GRID) * SCENE_GRID
+              : Math.round(pos.y + dy),
           });
         }
         break;
       }
-      case 'marquee': {
-        const rect = {
-          x: Math.min(g.start.x, world.x),
-          y: Math.min(g.start.y, world.y),
-          w: Math.abs(world.x - g.start.x),
-          h: Math.abs(world.y - g.start.y),
-        };
-        setMarquee(rect);
+      case 'lasso': {
+        const last = g.points[g.points.length - 1];
+        if (Math.hypot(world.x - last.x, world.y - last.y) > 2) {
+          g.points.push(world);
+          setLasso([...g.points]);
+        }
         break;
       }
       case 'draw': {
         const last = g.points[g.points.length - 1];
         if (Math.hypot(world.x - last[0], world.y - last[1]) > 1.4) {
           g.points.push([world.x, world.y]);
+          g.pressures.push(penPressure(e));
           setDraftPoints([...g.points]);
         }
         break;
@@ -666,12 +889,61 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           h = Math.max(16, g.start.h - dy);
           y = g.start.y + g.start.h - h;
         }
-        state.updateElement(g.id, {
-          x: Math.round(x),
-          y: Math.round(y),
-          w: Math.round(w),
-          h: Math.round(h),
+        const d = state.doc!;
+        const cx = x + w / 2;
+        const cy = y + h / 2;
+        const snapped = (d.scenes ?? []).some(
+          (scene) =>
+            cx >= scene.x &&
+            cx <= scene.x + scene.w &&
+            cy >= scene.y &&
+            cy <= scene.y + scene.h,
+        );
+        const box = {
+          x: snapped ? Math.round(x / SCENE_GRID) * SCENE_GRID : Math.round(x),
+          y: snapped ? Math.round(y / SCENE_GRID) * SCENE_GRID : Math.round(y),
+          w: snapped ? Math.round(w / SCENE_GRID) * SCENE_GRID : Math.round(w),
+          h: snapped ? Math.round(h / SCENE_GRID) * SCENE_GRID : Math.round(h),
+        };
+        if (g.stroke) {
+          const sx = box.w / Math.max(1, g.start.w);
+          const sy = box.h / Math.max(1, g.start.h);
+          const scale = Math.sqrt(Math.max(0.01, sx) * Math.max(0.01, sy));
+          state.updateElement(g.id, {
+            ...box,
+            points: g.stroke.points.map(([px, py]) => [
+              Number((px * sx).toFixed(2)),
+              Number((py * sy).toFixed(2)),
+            ]),
+            size: clamp(g.stroke.size * scale, 0.5, 200),
+          });
+          break;
+        }
+        state.updateElement(g.id, box);
+        break;
+      }
+      case 'scene-drag': {
+        const dx = world.x - g.startWorld.x;
+        const dy = world.y - g.startWorld.y;
+        if (!g.recorded && (Math.abs(dx) > 2 || Math.abs(dy) > 2)) {
+          state.pushHistory();
+          g.recorded = true;
+        }
+        if (!g.recorded) break;
+        state.updateScene(g.id, {
+          x: Math.round((g.start.x + dx) / SCENE_GRID) * SCENE_GRID,
+          y: Math.round((g.start.y + dy) / SCENE_GRID) * SCENE_GRID,
         });
+        break;
+      }
+      case 'scene-resize': {
+        const dx = world.x - g.startWorld.x;
+        const dy = world.y - g.startWorld.y;
+        const width = Math.max(
+          160,
+          Math.round((g.start.w + Math.max(dx, dy * (16 / 9))) / 16) * 16,
+        );
+        state.updateScene(g.id, { w: width, h: (width * 9) / 16 });
         break;
       }
       case 'endpoint': {
@@ -702,20 +974,11 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     const doc = state.doc!;
 
     switch (g.kind) {
-      case 'marquee': {
-        const rect = marquee;
-        setMarquee(null);
-        if (!rect) return;
+      case 'lasso': {
+        setLasso(null);
+        if (g.points.length < 3) break;
         const ids = doc.elements
-          .filter((el) => {
-            const b = elementBounds(el);
-            return (
-              b.x < rect.x + rect.w &&
-              b.x + b.w > rect.x &&
-              b.y < rect.y + rect.h &&
-              b.y + b.h > rect.y
-            );
-          })
+          .filter((el) => polygonHitsRect(g.points, elementBounds(el)))
           .map((el) => el.id);
         state.select(ids, g.additive);
         break;
@@ -735,12 +998,15 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           w: Math.round(Math.max(...xs) - minX),
           h: Math.round(Math.max(...ys) - minY),
           points: g.points.map(([x, y]) => [x - minX, y - minY] as [number, number]),
+          pressures: style.pressure ? g.pressures : undefined,
           color: style.penColor,
           size: g.tool === 'marker' ? style.penSize * 3 : style.penSize,
           mode: g.tool,
           alpha: g.tool === 'marker' ? 0.32 : 1,
         };
         state.addElement(el);
+        /* Pen and marker drawings are not picked up by the next stroke. */
+        state.select([]);
         break;
       }
       case 'shape': {
@@ -879,6 +1145,13 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
 
   return (
     <div className="doc-body">
+      {presenting && (doc.scenes ?? []).length > 0 && (
+        <ScenePresenter
+          doc={doc}
+          startScene={presentFrom}
+          onClose={() => setPresenting(false)}
+        />
+      )}
       <div
         className={`canvas-stage grid ${tool === 'hand' || space ? 'panning' : ''}`}
         ref={stageRef}
@@ -888,6 +1161,8 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           ['--doc-ink' as string]: p.ink,
           ['--doc-accent' as string]: p.accent,
           ['--doc-bg' as string]: p.background,
+          ['--doc-surface' as string]: p.surface,
+          ['--doc-muted' as string]: p.muted,
           ['--grid-size' as string]: `${24 * view.zoom}px`,
           ['--grid-x' as string]: `${view.x % (24 * view.zoom)}px`,
           ['--grid-y' as string]: `${view.y % (24 * view.zoom)}px`,
@@ -903,6 +1178,24 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           className="canvas-world"
           style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}
         >
+          {(doc.scenes ?? []).map((scene, index) => (
+            <div
+              key={scene.id}
+              className={`canvas-scene ${selectedScene === scene.id ? 'on' : ''}`}
+              data-scene-id={scene.id}
+              style={{
+                left: scene.x,
+                top: scene.y,
+                width: scene.w,
+                height: scene.h,
+                background: scene.background,
+              }}
+            >
+              <span className="canvas-scene-label mono" data-scene-label>
+                {tx('SZENE')} {String(index + 1).padStart(2, '0')}
+              </span>
+            </div>
+          ))}
           <svg className="canvas-ink" width="1" height="1">
             {doc.connections.map((c) => {
               const a = doc.elements.find((el) => el.id === c.from);
@@ -943,13 +1236,9 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                 return (
                   <path
                     key={el.id}
-                    d={strokePath(pts)}
-                    fill="none"
-                    stroke={el.color}
-                    strokeOpacity={el.alpha}
-                    strokeWidth={el.size}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+                    d={strokeOutline(pts, strokeWidths(el.size, pts.length, el.pressures))}
+                    fill={el.color}
+                    fillOpacity={el.alpha}
                     style={{ pointerEvents: 'none' }}
                   />
                 );
@@ -1059,11 +1348,83 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                 />
               );
             }
+            if (el.type === 'widget') {
+              return <WidgetView key={el.id} el={el} />;
+            }
             return null;
           })}
 
+          {doc.elements.map((el) => (
+            <div
+              key={`edge-${el.id}`}
+              className="el-edge"
+              data-el-id={el.id}
+              data-el-edge
+              style={{ left: el.x, top: el.y, width: el.w, height: el.h }}
+            >
+              <span className="el-edge-t" />
+              <span className="el-edge-r" />
+              <span className="el-edge-b" />
+              <span className="el-edge-l" />
+            </div>
+          ))}
+
+          {selectedScene && (() => {
+            const scene = (doc.scenes ?? []).find((item) => item.id === selectedScene);
+            if (!scene) return null;
+            return (
+              <div
+                className="scene-selection"
+                data-scene-id={scene.id}
+                style={{
+                  left: scene.x,
+                  top: scene.y,
+                  width: scene.w,
+                  height: scene.h,
+                }}
+              >
+                <div
+                  className="scene-resize-handle"
+                  data-scene-handle
+                  title={tx('16:9-Größe ändern')}
+                />
+              </div>
+            );
+          })()}
+
           {selBounds && (
             <>
+              <div
+                className="move-chip"
+                title={tx('Element verschieben')}
+                style={{
+                  left: selBounds.x,
+                  top: selBounds.y > 28 ? selBounds.y - 24 : selBounds.y + 6,
+                }}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const state = useDocStore.getState();
+                  const d = state.doc;
+                  if (!d) return;
+                  const positions = new Map<string, Point>();
+                  for (const el of d.elements) {
+                    if (state.selected.includes(el.id)) {
+                      positions.set(el.id, { x: el.x, y: el.y });
+                    }
+                  }
+                  if (!positions.size) return;
+                  stageRef.current?.setPointerCapture(e.pointerId);
+                  gesture.current = {
+                    kind: 'drag',
+                    startWorld: toWorld(e.clientX, e.clientY),
+                    positions,
+                    recorded: false,
+                  };
+                }}
+              >
+                <GripVertical size={12} />
+              </div>
               <div
                 className={`sel-box ${selectedEls.length > 1 ? 'multi' : ''}`}
                 style={{
@@ -1073,7 +1434,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                   height: selBounds.h,
                 }}
               />
-              {single && single.type !== 'stroke' && single.type !== 'line' && (
+              {single && single.type !== 'line' && (
                 ['nw', 'ne', 'sw', 'se'].map((corner) => (
                   <div
                     key={corner}
@@ -1105,6 +1466,10 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                           h: single.h,
                         },
                         startWorld: toWorld(e.clientX, e.clientY),
+                        stroke:
+                          single.type === 'stroke'
+                            ? { points: single.points, size: single.size }
+                            : undefined,
                       };
                     }}
                   />
@@ -1217,33 +1582,21 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
             </svg>
           )}
 
-          {marquee && (
-            <div
-              className="marquee"
-              style={{
-                left: marquee.x,
-                top: marquee.y,
-                width: marquee.w,
-                height: marquee.h,
-              }}
-            />
+          {lasso && lasso.length > 1 && (
+            <svg className="canvas-ink canvas-lasso" width="1" height="1">
+              <path
+                d={`M ${lasso.map((point) => `${point.x} ${point.y}`).join(' L ')}${
+                  lasso.length > 2 ? ' Z' : ''
+                }`}
+              />
+            </svg>
           )}
         </div>
 
-        {doc.elements.length === 0 && (
-          <div className="canvas-empty-hint" style={{ color: p.ink }}>
-            Leere Fläche
-            <br />
-            Stift, Form oder Notiz wählen
-            <br />
-            und einfach beginnen
-          </div>
-        )}
-
         {tool === 'connect' && fromEl && (
           <div className="connect-hint">
-            <span style={{ color: 'var(--accent)' }}>Verbinden:</span> zweites
-            Element anklicken · ESC abbrechen
+            <span style={{ color: 'var(--accent)' }}>{tx('Verbinden:')}</span>{' '}
+            {tx('zweites Element anklicken · ESC abbrechen')}
           </div>
         )}
 
@@ -1254,7 +1607,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               const state = useDocStore.getState();
               state.setView({ zoom: state.doc!.view.zoom / 1.2 });
             }}
-            title="Herauszoomen"
+            title={tx('Herauszoomen')}
           >
             <ZoomOut />
           </button>
@@ -1265,12 +1618,31 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               const state = useDocStore.getState();
               state.setView({ zoom: state.doc!.view.zoom * 1.2 });
             }}
-            title="Hineinzoomen"
+            title={tx('Hineinzoomen')}
           >
             <ZoomIn />
           </button>
-          <button className="iconbtn" onClick={fit} title="Einpassen (⌘0)">
+          <button className="iconbtn" onClick={fit} title={tx('Einpassen (⌘0)')}>
             <Maximize />
+          </button>
+          <span className="zoom-sep" />
+          <button
+            className="iconbtn"
+            onClick={addSceneFromView}
+            title={tx('Neue Szene aus der aktuellen Ansicht')}
+          >
+            <Clapperboard />
+          </button>
+          <button
+            className="iconbtn"
+            disabled={(doc.scenes ?? []).length === 0}
+            onClick={() => {
+              setPresentFrom(selectedScene);
+              setPresenting(true);
+            }}
+            title={tx('Szenen präsentieren')}
+          >
+            <Play />
           </button>
         </div>
 
@@ -1287,11 +1659,11 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                     fileInput.current?.click();
                   }
                 }}
-                title={`${t.label} (${t.key})`}
+                title={`${tx(t.label)} (${t.key})`}
               >
                 {t.icon}
                 <span className="rail-tip">
-                  {t.label} <span style={{ opacity: 0.4 }}>{t.key}</span>
+                  {tx(t.label)} <span style={{ opacity: 0.4 }}>{t.key}</span>
                 </span>
               </button>
               {t.id === 'shape' && flyout === 'shape' && (
@@ -1300,7 +1672,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                     <button
                       key={s.id}
                       className={style.shape === s.id ? 'on' : ''}
-                      title={s.label}
+                      title={tx(s.label)}
                       onClick={() => {
                         setStyle({ shape: s.id });
                         setTool('shape');
@@ -1320,36 +1692,69 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           <div style={{ position: 'relative' }}>
             <button
               className="tool"
-              title="Einfügen"
+              title={tx('Einfügen')}
               onClick={() => setFlyout(flyout === 'insert' ? null : 'insert')}
             >
               <Plus />
-              <span className="rail-tip">Einfügen</span>
+              <span className="rail-tip">{tx('Einfügen')}</span>
             </button>
-            {flyout === 'insert' && (
-              <div className="shape-flyout" style={{ gridTemplateColumns: '1fr', width: 168 }}>
-                <button
-                  style={{ width: '100%', justifyContent: 'flex-start', gap: 8, padding: '0 8px', fontSize: 11 }}
-                  onClick={() => insertAtCenter('table')}
-                >
-                  <Table2 size={13} /> Tabelle
-                </button>
-                <button
-                  style={{ width: '100%', justifyContent: 'flex-start', gap: 8, padding: '0 8px', fontSize: 11 }}
-                  onClick={() => insertAtCenter('code')}
-                >
-                  <Code2 size={13} /> Codeblock
-                </button>
-                <button
-                  style={{ width: '100%', justifyContent: 'flex-start', gap: 8, padding: '0 8px', fontSize: 11 }}
-                  onClick={() => insertAtCenter('note')}
-                >
-                  <Type size={13} /> Notiz
-                </button>
-              </div>
-            )}
           </div>
         </div>
+
+        {flyout === 'insert' && (
+          <div className="insert-flyout">
+                <div className="insert-group">
+                  <span className="insert-title mono">{tx('Grundformen')}</span>
+                  <div className="insert-grid">
+                    <button onClick={() => insertAtCenter('note')}>
+                      <Type size={13} /> {tx('Notiz')}
+                    </button>
+                    <button onClick={() => insertAtCenter('table')}>
+                      <Table2 size={13} /> {tx('Tabelle')}
+                    </button>
+                    <button onClick={() => insertAtCenter('code')}>
+                      <Code2 size={13} /> {tx('Codeblock')}
+                    </button>
+                    <button
+                      onClick={() => {
+                        imagePos.current = worldCenter();
+                        fileInput.current?.click();
+                        setFlyout(null);
+                      }}
+                    >
+                      <ImageIcon size={13} /> {tx('Bild / GIF')}
+                    </button>
+                    {WIDGETS.filter((item) => item.group === 'Inhalt').map((item) => (
+                      <button key={item.kind} onClick={() => insertWidget(item.kind)}>
+                        <span className="insert-glyph">
+                          <WidgetIcon kind={item.kind} size={15} />
+                        </span>
+                        {tx(item.label)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {WIDGET_GROUPS.map((group) => {
+                  const items = WIDGETS.filter((item) => item.group === group);
+                  if (!items.length) return null;
+                  return (
+                    <div className="insert-group" key={group}>
+                      <span className="insert-title mono">{tx(group)}</span>
+                      <div className="insert-grid">
+                        {items.map((item) => (
+                          <button key={item.kind} onClick={() => insertWidget(item.kind)}>
+                            <span className="insert-glyph">
+                              <WidgetIcon kind={item.kind} size={15} />
+                            </span>
+                            {tx(item.label)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+          </div>
+        )}
 
         <input
           ref={fileInput}
@@ -1381,7 +1786,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                   setContextMenu(null);
                 }}
               >
-                <Copy /> Duplizieren
+                <Copy /> {tx('Duplizieren')}
               </button>
               <button
                 className="menu-item"
@@ -1390,7 +1795,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                   setContextMenu(null);
                 }}
               >
-                <ArrowUp /> Nach vorn
+                <ArrowUp /> {tx('Nach vorn')}
               </button>
               <button
                 className="menu-item"
@@ -1399,8 +1804,31 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                   setContextMenu(null);
                 }}
               >
-                <ArrowDown /> Nach hinten
+                <ArrowDown /> {tx('Nach hinten')}
               </button>
+              {single?.type === 'table' && (
+                <>
+                  <div className="menu-sep" />
+                  <button
+                    className="menu-item"
+                    onClick={() => {
+                      useDocStore.getState().updateElement(single.id, addTableRow(single), true);
+                      setContextMenu(null);
+                    }}
+                  >
+                    <Table2 /> {tx('Zeile hinzufügen')}
+                  </button>
+                  <button
+                    className="menu-item"
+                    onClick={() => {
+                      useDocStore.getState().updateElement(single.id, addTableColumn(single), true);
+                      setContextMenu(null);
+                    }}
+                  >
+                    <Table2 /> {tx('Spalte hinzufügen')}
+                  </button>
+                </>
+              )}
               <div className="menu-sep" />
               <button
                 className="menu-item danger"
@@ -1409,7 +1837,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                   setContextMenu(null);
                 }}
               >
-                <Trash2 /> Löschen
+                <Trash2 /> {tx('Löschen')}
               </button>
             </>
           ) : (
@@ -1421,7 +1849,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                   setContextMenu(null);
                 }}
               >
-                Alles auswählen
+                {tx('Alles auswählen')}
               </button>
               <button
                 className="menu-item"
@@ -1430,7 +1858,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                   setContextMenu(null);
                 }}
               >
-                <Maximize /> Einpassen
+                <Maximize /> {tx('Einpassen')}
               </button>
             </>
           )}
@@ -1614,6 +2042,13 @@ function CodeView({
   onCommit: (code: string) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1400);
+    return () => clearTimeout(timer);
+  }, [copied]);
 
   useEffect(() => {
     const node = ref.current;
@@ -1631,23 +2066,8 @@ function CodeView({
 
   return (
     <div
-      ref={ref}
       className={`el code-el ${editing ? 'editing' : ''}`}
       data-el-id={el.id}
-      contentEditable={editing}
-      suppressContentEditableWarning
-      spellCheck={false}
-      onBlur={(event) => onCommit(event.currentTarget.innerText)}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          event.currentTarget.blur();
-        }
-        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-          event.preventDefault();
-          event.currentTarget.blur();
-        }
-      }}
       style={{
         left: el.x,
         top: el.y,
@@ -1659,7 +2079,39 @@ function CodeView({
         zIndex: editing ? 30 : undefined,
       }}
     >
-      {editing ? null : el.code}
+      <div className="code-head" contentEditable={false}>
+        <span className="code-lang">{el.language?.trim() || 'Code'}</span>
+        <button
+          className={`code-copy ${copied ? 'done' : ''}`}
+          title={copied ? 'Kopiert' : 'Code kopieren'}
+          onClick={async (event) => {
+            event.stopPropagation();
+            if (await copyText(el.code)) setCopied(true);
+          }}
+        >
+          {copied ? <Check size={12} /> : <Copy size={12} />}
+        </button>
+      </div>
+      <div
+        ref={ref}
+        className="code-body"
+        contentEditable={editing}
+        suppressContentEditableWarning
+        spellCheck={false}
+        onBlur={(event) => onCommit(event.currentTarget.innerText)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.currentTarget.blur();
+          }
+          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault();
+            event.currentTarget.blur();
+          }
+        }}
+      >
+        {editing ? null : el.code}
+      </div>
     </div>
   );
 }

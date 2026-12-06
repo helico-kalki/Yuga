@@ -16,6 +16,7 @@ import type {
   ShapeElement,
   TableElement,
 } from '../docs/types';
+import { tr } from '../lib/i18n';
 import { SLIDE_H, SLIDE_W, type StageSlide } from './types';
 
 interface SlideViewProps {
@@ -149,7 +150,7 @@ export function SlideView({
         {emptyHint && slide.elements.length === 0 && (
           <div className="slide-empty" style={{ color: p.muted }}>
             <span>Leere Folie</span>
-            <span>Text, Form oder Linie wählen und klicken</span>
+            <span>{tr('Text, Form oder Linie wählen und klicken')}</span>
           </div>
         )}
       </div>

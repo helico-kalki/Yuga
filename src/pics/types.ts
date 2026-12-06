@@ -1,3 +1,12 @@
+export interface PicsLayer {
+  id: string;
+  name: string;
+  /** Data URL of the layer image, drawn above the base picture. */
+  src: string;
+  visible: boolean;
+  opacity: number;
+}
+
 export interface PicsDoc {
   version: 1;
   /** Data URL of the source image. Empty until the user picks one. */
@@ -13,6 +22,14 @@ export interface PicsDoc {
   blur: number;
   grayscale: number;
   sepia: number;
+  /** Combined adjustments (Kalki): channel offsets and temperature/tint, −100…100. */
+  red: number;
+  blue: number;
+  yellow: number;
+  temp: number;
+  tint: number;
+  /** Plain image layers above the base bitmap. */
+  layers?: PicsLayer[];
 }
 
 export const PICS_DEFAULTS = {
@@ -22,4 +39,9 @@ export const PICS_DEFAULTS = {
   blur: 0,
   grayscale: 0,
   sepia: 0,
+  red: 0,
+  blue: 0,
+  yellow: 0,
+  temp: 0,
+  tint: 0,
 } as const;

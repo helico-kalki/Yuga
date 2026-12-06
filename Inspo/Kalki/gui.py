@@ -1,4 +1,11 @@
+import os
 import sys
+
+# Icons und Texturen liegen relativ zu dieser Datei. Ohne den Wechsel
+# zeigt Qt nur Text statt Icons, wenn das Skript aus einem anderen
+# Ordner gestartet wird (z. B. `python Inspo/Kalki/gui.py`).
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+
 from PyQt6.QtWidgets import (
     QButtonGroup, QWidgetAction, QSpacerItem, QSizePolicy, QFontComboBox, QFrame,
     QSlider, QMenu, QToolBar, QToolButton, QApplication, QMainWindow, QWidget, QVBoxLayout,

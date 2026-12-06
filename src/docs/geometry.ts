@@ -1,3 +1,4 @@
+import { pressureWidth } from '../lib/settings';
 import type { DocElement, LineElement, ShapeKind } from './types';
 
 export function elementBounds(el: DocElement) {
@@ -82,6 +83,64 @@ export function shapePath(
     default:
       return roundedRectPath(w, h, radius);
   }
+}
+
+/** Stroke widths per point: pen pressure tapers, mouse stays at full size. */
+export function strokeWidths(size: number, count: number, pressures?: number[]): number[] {
+  if (!pressures || pressures.length !== count) {
+    return Array.from({ length: count }, () => size);
+  }
+  return pressures.map((pressure) => pressureWidth(size, pressure));
+}
+
+/**
+ * Closed outline for a variable-width stroke. SVG cannot vary stroke-width
+ * along a path, so the ribbon is built from the two offset sides plus round
+ * caps and filled with the stroke colour.
+ */
+export function strokeOutline(points: [number, number][], widths: number[]): string {
+  const count = points.length;
+  if (!count) return '';
+  if (count === 1) {
+    const [x, y] = points[0];
+    const r = Math.max(0.5, widths[0] / 2);
+    return `M ${x - r} ${y} A ${r} ${r} 0 1 0 ${x + r} ${y} A ${r} ${r} 0 1 0 ${x - r} ${y} Z`;
+  }
+  const left: [number, number][] = [];
+  const right: [number, number][] = [];
+  for (let i = 0; i < count; i++) {
+    const previous = points[Math.max(0, i - 1)];
+    const next = points[Math.min(count - 1, i + 1)];
+    let tx = next[0] - previous[0];
+    let ty = next[1] - previous[1];
+    const length = Math.hypot(tx, ty);
+    if (length < 1e-6) {
+      tx = 0;
+      ty = 0;
+    } else {
+      tx /= length;
+      ty /= length;
+    }
+    const nx = -ty;
+    const ny = tx;
+    const half = Math.max(0.4, widths[i] / 2);
+    const [x, y] = points[i];
+    left.push([x + nx * half, y + ny * half]);
+    right.push([x - nx * half, y - ny * half]);
+  }
+  const start = left[0];
+  const rStart = Math.max(0.4, widths[0] / 2);
+  const rEnd = Math.max(0.4, widths[count - 1] / 2);
+  let d = `M ${start[0]} ${start[1]}`;
+  for (let i = 1; i < count; i++) {
+    d += ` L ${left[i][0]} ${left[i][1]}`;
+  }
+  d += ` A ${rEnd} ${rEnd} 0 0 1 ${right[count - 1][0]} ${right[count - 1][1]}`;
+  for (let i = count - 2; i >= 0; i--) {
+    d += ` L ${right[i][0]} ${right[i][1]}`;
+  }
+  d += ` A ${rStart} ${rStart} 0 0 1 ${start[0]} ${start[1]} Z`;
+  return d;
 }
 
 /** Smooth path through points, used for pen strokes. */

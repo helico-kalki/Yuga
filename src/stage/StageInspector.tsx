@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import {
   AlignCenter,
   AlignHorizontalJustifyCenter,
@@ -14,7 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { FONTS } from '../lib/fonts';
-import { paletteById, PALETTES, SWATCHES } from '../lib/palettes';
+import { paletteById, SWATCHES, usePalettes } from '../lib/palettes';
 import type {
   DocElement,
   LineElement,
@@ -23,7 +23,9 @@ import type {
   ShapeKind,
 } from '../docs/types';
 import { SLIDE_H, SLIDE_W } from './types';
+import { tr } from '../lib/i18n';
 import { useStage } from './store';
+import { PaletteManager } from '../docs/PaletteManager';
 
 const SHAPES: { id: ShapeKind; label: string }[] = [
   { id: 'rect', label: 'Rechteck' },
@@ -46,6 +48,8 @@ export function StageInspector() {
   const reorderSelected = useStage((s) => s.reorderSelected);
   const pushHistory = useStage((s) => s.pushHistory);
   const imageInput = useRef<HTMLInputElement>(null);
+  const palettes = usePalettes();
+  const [paletteManagerOpen, setPaletteManagerOpen] = useState(false);
 
   if (!deck) return null;
   const slide = deck.slides[current];
@@ -125,7 +129,7 @@ export function StageInspector() {
             {single.type === 'image' && (
               <>
                 <div className="insp-field">
-                  <span className="insp-label">Bild</span>
+                  <span className="insp-label">{tr('Bild')}</span>
                   <button className="insp-wide" onClick={() => imageInput.current?.click()}>
                     <ImageIcon /> Ersetzen
                   </button>
@@ -148,7 +152,7 @@ export function StageInspector() {
                   />
                 </div>
                 <Num
-                  label="Radius"
+                  label={tr('Radius')}
                   value={(single as { radius: number }).radius}
                   onChange={(radius) => updateElement(single.id, { radius } as Partial<DocElement>)}
                 />
@@ -157,12 +161,12 @@ export function StageInspector() {
             {(single.type === 'table' || single.type === 'code') && (
               <>
                 <ColorField
-                  label="Schrift"
+                  label={tr('Schrift')}
                   value={single.color}
                   onChange={(color) => updateElement(single.id, { color } as Partial<DocElement>)}
                 />
                 <Num
-                  label="Größe"
+                  label={tr('Größe')}
                   value={(single as { fontSize: number }).fontSize}
                   onChange={(fontSize) =>
                     updateElement(single.id, { fontSize } as Partial<DocElement>)
@@ -172,16 +176,16 @@ export function StageInspector() {
             )}
 
             <div className="insp-actions">
-              <button onClick={() => duplicateSelected()} title="Duplizieren">
+              <button onClick={() => duplicateSelected()} title={tr('Duplizieren')}>
                 <Copy /> Kopie
               </button>
-              <button onClick={() => reorderSelected('front')} title="Nach vorn">
+              <button onClick={() => reorderSelected('front')} title={tr('Nach vorn')}>
                 <ArrowUp /> Vorn
               </button>
-              <button onClick={() => reorderSelected('back')} title="Nach hinten">
+              <button onClick={() => reorderSelected('back')} title={tr('Nach hinten')}>
                 <ArrowDown /> Hinten
               </button>
-              <button className="danger" onClick={() => deleteSelected()} title="Löschen">
+              <button className="danger" onClick={() => deleteSelected()} title={tr('Löschen')}>
                 <Trash2 />
               </button>
             </div>
@@ -243,13 +247,19 @@ export function StageInspector() {
             value={deck.theme}
             onChange={(e) => setTheme(e.target.value)}
           >
-            {PALETTES.map((pal) => (
+            {palettes.map((pal) => (
               <option key={pal.id} value={pal.id}>
                 {pal.name}
               </option>
             ))}
           </select>
         </label>
+        <button
+          className="insp-link"
+          onClick={() => setPaletteManagerOpen(true)}
+        >
+          {tr('Paletten verwalten')}
+        </button>
 
         <div className="insp-field">
           <span className="insp-label">Folienhintergrund</span>
@@ -267,7 +277,7 @@ export function StageInspector() {
               type="color"
               value={slide.background ?? p.background}
               onChange={(e) => updateSlide({ background: e.target.value })}
-              title="Eigene Farbe"
+              title={tr('Eigene Farbe')}
             />
           </div>
           <button className="insp-link" onClick={() => updateSlide({ background: undefined })}>
@@ -280,7 +290,7 @@ export function StageInspector() {
           <textarea
             className="field"
             rows={5}
-            placeholder="Was du dazu sagen willst …"
+            placeholder={tr('Was du dazu sagen willst …')}
             value={slide.notes ?? ''}
             onChange={(e) => updateSlide({ notes: e.target.value })}
             style={{ resize: 'vertical', lineHeight: 1.55, height: 'auto', padding: '8px 9px' }}
@@ -288,9 +298,17 @@ export function StageInspector() {
         </label>
 
         <div className="insp-hint">
-          Objekte doppelklicken zum Schreiben. Alt beim Ziehen pausiert das Raster.
+          {tr('Objekte doppelklicken zum Schreiben. Alt beim Ziehen pausiert das Raster.')}
         </div>
       </div>
+
+      {paletteManagerOpen && (
+        <PaletteManager
+          currentId={deck.theme}
+          onSelect={(id) => setTheme(id)}
+          onClose={() => setPaletteManagerOpen(false)}
+        />
+      )}
     </aside>
   );
 }
@@ -369,13 +387,13 @@ function ColorField({
           type="color"
           value={none ? '#ffffff' : value}
           onChange={(e) => onChange(e.target.value)}
-          title="Eigene Farbe"
+          title={tr('Eigene Farbe')}
         />
         {allowNone && (
           <button
             className={`swatch none ${none ? 'on' : ''}`}
             onClick={() => onChange('transparent')}
-            title="Ohne Füllung"
+            title={tr('Ohne Füllung')}
           />
         )}
       </div>
@@ -393,7 +411,7 @@ function NoteFields({
   return (
     <>
       <label className="insp-field">
-        <span className="insp-label">Schrift</span>
+        <span className="insp-label">{tr('Schrift')}</span>
         <select
           className="field"
           value={el.fontFamily}
@@ -408,13 +426,13 @@ function NoteFields({
         </select>
       </label>
       <div className="insp-row">
-        <Num label="Größe" value={el.fontSize} onChange={(fontSize) => onChange({ fontSize })} />
+        <Num label={tr('Größe')} value={el.fontSize} onChange={(fontSize) => onChange({ fontSize })} />
         <Num label="Innen" value={el.padding} onChange={(padding) => onChange({ padding })} />
-        <Num label="Radius" value={el.radius} onChange={(radius) => onChange({ radius })} />
+        <Num label={tr('Radius')} value={el.radius} onChange={(radius) => onChange({ radius })} />
       </div>
-      <ColorField label="Textfarbe" value={el.color} onChange={(color) => onChange({ color })} />
+      <ColorField label={tr('Textfarbe')} value={el.color} onChange={(color) => onChange({ color })} />
       <ColorField
-        label="Fläche"
+        label={tr('Fläche')}
         value={el.fill}
         onChange={(fill) => onChange({ fill })}
         allowNone
@@ -423,14 +441,14 @@ function NoteFields({
         <button
           className={`insp-toggle ${el.bold ? 'on' : ''}`}
           onClick={() => onChange({ bold: !el.bold })}
-          title="Fett"
+          title={tr('Fett')}
         >
           <Bold />
         </button>
         <button
           className={`insp-toggle ${el.italic ? 'on' : ''}`}
           onClick={() => onChange({ italic: !el.italic })}
-          title="Kursiv"
+          title={tr('Kursiv')}
         >
           <Italic />
         </button>
@@ -440,7 +458,7 @@ function NoteFields({
             key={a}
             className={`insp-toggle ${el.align === a ? 'on' : ''}`}
             onClick={() => onChange({ align: a })}
-            title={a === 'left' ? 'Linksbündig' : a === 'center' ? 'Zentriert' : 'Rechtsbündig'}
+            title={tr(a === 'left' ? 'Linksbündig' : a === 'center' ? 'Zentriert' : 'Rechtsbündig')}
           >
             {a === 'left' ? <AlignLeft /> : a === 'center' ? <AlignCenter /> : <AlignRight />}
           </button>
@@ -468,7 +486,7 @@ function ShapeFields({
   return (
     <>
       <label className="insp-field">
-        <span className="insp-label">Form</span>
+        <span className="insp-label">{tr('Form')}</span>
         <select
           className="field"
           value={el.shape}
@@ -482,26 +500,26 @@ function ShapeFields({
         </select>
       </label>
       <ColorField
-        label="Füllung"
+        label={tr('Füllung')}
         value={el.fill}
         onChange={(fill) => onChange({ fill })}
         allowNone
       />
       <ColorField
-        label="Kontur"
+        label={tr('Kontur')}
         value={el.stroke}
         onChange={(stroke) => onChange({ stroke })}
         allowNone
       />
       <div className="insp-row">
         <Num
-          label="Stärke"
+          label={tr('Stärke')}
           value={el.strokeWidth}
           onChange={(strokeWidth) => onChange({ strokeWidth })}
         />
-        <Num label="Radius" value={el.radius} onChange={(radius) => onChange({ radius })} />
+        <Num label={tr('Radius')} value={el.radius} onChange={(radius) => onChange({ radius })} />
         {el.shape === 'star' || el.shape === 'ngon' ? (
-          <Num label="Ecken" value={el.sides} onChange={(sides) => onChange({ sides })} />
+          <Num label={tr('Ecken')} value={el.sides} onChange={(sides) => onChange({ sides })} />
         ) : null}
       </div>
       <label className="insp-check">
@@ -525,10 +543,10 @@ function LineFields({
 }) {
   return (
     <>
-      <ColorField label="Farbe" value={el.color} onChange={(color) => onChange({ color })} />
+      <ColorField label={tr('Farbe')} value={el.color} onChange={(color) => onChange({ color })} />
       <div className="insp-row">
-        <Num label="Stärke" value={el.width} onChange={(width) => onChange({ width })} />
-        <Num label="Kurve" value={el.curve * 100} onChange={(curve) => onChange({ curve: curve / 100 })} />
+        <Num label={tr('Stärke')} value={el.width} onChange={(width) => onChange({ width })} />
+        <Num label={tr('Kurve')} value={el.curve * 100} onChange={(curve) => onChange({ curve: curve / 100 })} />
       </div>
       <div className="insp-inline">
         <label className="insp-check">

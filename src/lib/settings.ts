@@ -1,0 +1,346 @@
+import { useEffect, useState } from 'react';
+
+export type ThemeMode = 'dark' | 'light';
+export type Language = 'de' | 'en';
+export type UiFont =
+  | 'geist'
+  | 'geistOnly'
+  | 'geistGrotesk'
+  | 'monoMartian'
+  | 'system';
+
+export type ShortcutId =
+  | 'palette'
+  | 'taskbar'
+  | 'layout1'
+  | 'layout2'
+  | 'layout3'
+  | 'layout4'
+  | 'layout0';
+
+export interface Settings {
+  theme: ThemeMode;
+  language: Language;
+  font: UiFont;
+  uiScale: number;
+  undoLimit: number;
+  /** Pen pressure → stroke width: width = base × (min + (max − min) × p^curve). */
+  pressureMin: number;
+  pressureMax: number;
+  pressureCurve: number;
+  shortcuts: Record<ShortcutId, string>;
+}
+
+export const SHORTCUT_LABELS: Record<ShortcutId, string> = {
+  palette: 'Befehlspalette öffnen',
+  taskbar: 'Taskleiste umschalten',
+  layout1: 'Desk · 1 Fenster',
+  layout2: 'Desk · 2 Fenster',
+  layout3: 'Desk · 3 Fenster',
+  layout4: 'Desk · 4 Fenster',
+  layout0: 'Dateien öffnen',
+};
+
+export const SHORTCUT_IDS: ShortcutId[] = [
+  'palette',
+  'taskbar',
+  'layout1',
+  'layout2',
+  'layout3',
+  'layout4',
+  'layout0',
+];
+
+export const DEFAULT_SHORTCUTS: Record<ShortcutId, string> = {
+  palette: 'Mod+K',
+  taskbar: 'Mod+Shift+Space',
+  layout1: 'Mod+Alt+1',
+  layout2: 'Mod+Alt+2',
+  layout3: 'Mod+Alt+3',
+  layout4: 'Mod+Alt+4',
+  layout0: 'Mod+Alt+0',
+};
+
+export const DEFAULT_UI_SCALE = 1.3;
+export const MIN_UI_SCALE = 1.0;
+export const MAX_UI_SCALE = 1.6;
+export const DEFAULT_UNDO_LIMIT = 250;
+export const MIN_UNDO_LIMIT = 20;
+export const MAX_UNDO_LIMIT = 1000;
+export const DEFAULT_PRESSURE_MIN = 0.3;
+export const DEFAULT_PRESSURE_MAX = 1;
+export const DEFAULT_PRESSURE_CURVE = 1;
+export const MIN_PRESSURE_WIDTH = 0.05;
+export const MAX_PRESSURE_WIDTH = 1;
+export const MIN_PRESSURE_CURVE = 0.25;
+export const MAX_PRESSURE_CURVE = 3;
+
+const STORAGE_KEY = 'yuga:settings';
+const CHANGE_EVENT = 'yuga:settings-changed';
+const THEME_META = '#070707';
+const LIGHT_META = '#f7f5f1';
+
+const clamp = (value: number) =>
+  Math.min(MAX_UI_SCALE, Math.max(MIN_UI_SCALE, value));
+
+const clampRange = (value: unknown, min: number, max: number, fallback: number) =>
+  typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(max, Math.max(min, value))
+    : fallback;
+
+const isTheme = (value: unknown): value is ThemeMode =>
+  value === 'dark' || value === 'light';
+
+const isLanguage = (value: unknown): value is Language =>
+  value === 'de' || value === 'en';
+
+const FONT_IDS: UiFont[] = ['geist', 'geistOnly', 'geistGrotesk', 'monoMartian', 'system'];
+
+const isFont = (value: unknown): value is UiFont =>
+  FONT_IDS.includes(value as UiFont);
+
+const normalizeFont = (value: unknown): UiFont => {
+  if (value === 'inter') return 'geist';
+  /* Old pairs map onto the closest new entry. */
+  if (value === 'grotesk' || value === 'martian') return 'monoMartian';
+  if (value === 'mono') return 'monoMartian';
+  return isFont(value) ? value : 'geist';
+};
+
+const normalize = (raw: unknown): Settings => {
+  const input =
+    raw && typeof raw === 'object' ? (raw as Partial<Settings>) : {};
+  const shortcuts = { ...DEFAULT_SHORTCUTS };
+  if (input.shortcuts && typeof input.shortcuts === 'object') {
+    for (const id of SHORTCUT_IDS) {
+      const value = (input.shortcuts as Record<string, unknown>)[id];
+      if (typeof value === 'string' && value.trim()) shortcuts[id] = value;
+    }
+  }
+  return {
+    theme: isTheme(input.theme) ? input.theme : 'dark',
+    language: isLanguage(input.language) ? input.language : 'en',
+    font: normalizeFont(input.font),
+    uiScale: (() => {
+      if (typeof input.uiScale !== 'number' || !Number.isFinite(input.uiScale)) {
+        return DEFAULT_UI_SCALE;
+      }
+      /* 1.14 was the old default, not a deliberate choice: lift it once. */
+      if (Math.abs(input.uiScale - 1.14) < 0.001) return DEFAULT_UI_SCALE;
+      return clamp(input.uiScale);
+    })(),
+    undoLimit:
+      typeof input.undoLimit === 'number' && Number.isFinite(input.undoLimit)
+        ? Math.min(
+            MAX_UNDO_LIMIT,
+            Math.max(MIN_UNDO_LIMIT, Math.round(input.undoLimit)),
+          )
+        : DEFAULT_UNDO_LIMIT,
+    pressureMin: clampRange(
+      input.pressureMin,
+      MIN_PRESSURE_WIDTH,
+      MAX_PRESSURE_WIDTH,
+      DEFAULT_PRESSURE_MIN,
+    ),
+    pressureMax: clampRange(
+      input.pressureMax,
+      MIN_PRESSURE_WIDTH,
+      MAX_PRESSURE_WIDTH,
+      DEFAULT_PRESSURE_MAX,
+    ),
+    pressureCurve: clampRange(
+      input.pressureCurve,
+      MIN_PRESSURE_CURVE,
+      MAX_PRESSURE_CURVE,
+      DEFAULT_PRESSURE_CURVE,
+    ),
+    shortcuts,
+  };
+};
+
+/** Shared mapping from pen pressure (0–1) to stroke width for a base size. */
+export function pressureWidth(base: number, pressure: number): number {
+  const { pressureMin, pressureMax, pressureCurve } = getSettings();
+  const p = Math.min(1, Math.max(0, pressure));
+  const shaped = Math.pow(p, pressureCurve);
+  return Math.max(
+    0.5,
+    base * (pressureMin + (pressureMax - pressureMin) * shaped),
+  );
+}
+
+let current: Settings | null = null;
+let initialized = false;
+
+export function getSettings(): Settings {
+  if (current) return current;
+  if (typeof window === 'undefined') return normalize(null);
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    current = normalize(raw ? JSON.parse(raw) : null);
+  } catch {
+    current = normalize(null);
+  }
+  return current;
+}
+
+function apply(settings: Settings) {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  root.dataset.theme = settings.theme;
+  root.dataset.font = settings.font;
+  root.lang = settings.language;
+  root.style.colorScheme = settings.theme;
+  /* An iframe is already scaled by the desk host; scaling it again would
+     double every screen. Only the outermost document owns the UI scale. */
+  const top = window.self === window.top;
+  root.style.setProperty('--ui', top ? String(settings.uiScale) : '1');
+
+  const icon = document.getElementById('app-icon');
+  if (icon) {
+    icon.setAttribute(
+      'href',
+      settings.theme === 'light' ? '/yuga.svg' : '/yuga-dark.svg',
+    );
+  }
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    meta.setAttribute(
+      'content',
+      settings.theme === 'light' ? LIGHT_META : THEME_META,
+    );
+  }
+}
+
+function save(settings: Settings) {
+  current = settings;
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    } catch {
+      /* a blocked storage must not break the controls */
+    }
+  }
+  apply(settings);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
+  }
+}
+
+export function updateSettings(
+  patch: Partial<Omit<Settings, 'shortcuts'>> & {
+    shortcuts?: Partial<Record<ShortcutId, string>>;
+  },
+) {
+  const previous = getSettings();
+  save(
+    normalize({
+      ...previous,
+      ...patch,
+      shortcuts: { ...previous.shortcuts, ...patch.shortcuts },
+    }),
+  );
+}
+
+export function resetShortcuts() {
+  updateSettings({ shortcuts: DEFAULT_SHORTCUTS });
+}
+
+/** Install persistence listeners and apply the stored settings once. */
+export function initSettings() {
+  apply(getSettings());
+  if (initialized || typeof window === 'undefined') return;
+  initialized = true;
+  const sync = () => {
+    current = null;
+    apply(getSettings());
+  };
+  window.addEventListener(CHANGE_EVENT, sync);
+  window.addEventListener('storage', (event) => {
+    if (event.key === STORAGE_KEY) sync();
+  });
+}
+
+export function useSettings(): Settings {
+  const [settings, setSettings] = useState<Settings>(getSettings);
+  useEffect(() => {
+    const sync = () => setSettings(getSettings());
+    window.addEventListener(CHANGE_EVENT, sync);
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === STORAGE_KEY) {
+        current = null;
+        sync();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(CHANGE_EVENT, sync);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+  return settings;
+}
+
+const MODIFIERS = new Set(['Control', 'Meta', 'Shift', 'Alt']);
+
+const eventKey = (event: KeyboardEvent): string | null => {
+  if (!event.key || MODIFIERS.has(event.key)) return null;
+  if (event.key === ' ') return 'Space';
+  if (event.key === '+') return 'Plus';
+  if (event.key.length === 1) return event.key.toUpperCase();
+  return event.key;
+};
+
+/** Turn a keydown into the canonical combo used by the settings store. */
+export function shortcutFromEvent(event: KeyboardEvent): string | null {
+  const key = eventKey(event);
+  if (!key) return null;
+  const parts: string[] = [];
+  if (event.ctrlKey || event.metaKey) parts.push('Mod');
+  if (event.altKey) parts.push('Alt');
+  if (event.shiftKey) parts.push('Shift');
+  parts.push(key);
+  return parts.join('+');
+}
+
+export function matchesShortcut(event: KeyboardEvent, combo: string): boolean {
+  const key = eventKey(event);
+  if (!key) return false;
+  const parts = combo.split('+');
+  const expected = parts.pop();
+  if (!expected || expected.toLowerCase() !== key.toLowerCase()) return false;
+  const mod = parts.includes('Mod');
+  const alt = parts.includes('Alt');
+  const shift = parts.includes('Shift');
+  return (
+    (event.ctrlKey || event.metaKey) === mod &&
+    event.altKey === alt &&
+    event.shiftKey === shift
+  );
+}
+
+export const isMac = () =>
+  typeof navigator !== 'undefined' &&
+  /Mac|iPhone|iPad|iPod/.test(navigator.platform);
+
+/** Human-readable key chips, e.g. ["Strg", "Shift", "Leertaste"]. */
+export function shortcutKeys(combo: string, language: Language = 'de'): string[] {
+  const mac = isMac();
+  return combo.split('+').map((part) => {
+    if (part === 'Mod') return mac ? '⌘' : language === 'en' ? 'Ctrl' : 'Strg';
+    if (part === 'Alt') return mac ? '⌥' : 'Alt';
+    if (part === 'Shift') return mac ? '⇧' : 'Shift';
+    if (part === 'Space') return language === 'en' ? 'Space' : 'Leertaste';
+    if (part === 'Plus') return '+';
+    return part;
+  });
+}
+
+export function formatShortcut(combo: string, language: Language = 'de'): string {
+  return shortcutKeys(combo, language).join(' + ');
+}
+
+/** At least one non-shift modifier, so a shortcut cannot hijack plain typing. */
+export function shortcutIsSafe(combo: string): boolean {
+  return /(^|\+)Mod(\+|$)/.test(combo) || /(^|\+)Alt(\+|$)/.test(combo);
+}

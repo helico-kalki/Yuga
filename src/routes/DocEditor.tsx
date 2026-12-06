@@ -21,9 +21,9 @@ import { docExcerpt, docPages, pageToMarkdown } from '../docs/model';
 import { useDocStore } from '../docs/store';
 import type { Doc, DocMode } from '../docs/types';
 import { getFile, putFile, type WorkspaceFile } from '../lib/storage';
+import { tr } from '../lib/i18n';
 import { download, slugify } from '../lib/utils';
 import { toast } from '../lib/toast';
-import { useProgressTask } from '../lib/progress';
 
 type SaveState = 'saved' | 'saving' | 'dirty';
 
@@ -46,8 +46,6 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
 
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [exportOpen, setExportOpen] = useState(false);
-
-  useProgressTask(`doc-editor-${variant}`, loading);
 
   const saveNow = async () => {
     const state = useDocStore.getState();
@@ -140,7 +138,7 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
       <div style={{ height: 'calc(100vh - 52px)', display: 'grid', placeItems: 'center' }}>
         <div style={{ textAlign: 'center' }}>
           <div className="label" style={{ marginBottom: 14 }}>
-            Dokument nicht gefunden
+            {tr('Dokument nicht gefunden')}
           </div>
           <h2
             style={{
@@ -151,10 +149,10 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
               marginBottom: 20,
             }}
           >
-            Diese Seite ist leer.
+            {tr('Diese Seite ist leer.')}
           </h2>
           <button className="btn primary" onClick={() => navigate(`/?app=${variant}`)}>
-            Zu den Dateien
+            {tr('Zu den Dateien')}
           </button>
         </div>
       </div>
@@ -164,27 +162,31 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
   return (
     <div className="doc">
       <div className="doc-bar">
-        <button className="doc-back" onClick={() => navigate(`/?app=${variant}`)} title="Files · Dateien">
+        <button className="doc-back" onClick={() => navigate(`/?app=${variant}`)} title={tr('Files · Dateien')}>
           <ArrowLeft size={16} />
         </button>
         <div className="doc-title">
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder={variant === 'text' ? 'Unbenanntes Dokument' : 'Unbenannter Canvas'}
-            aria-label={variant === 'text' ? 'Dokumenttitel' : 'Canvas-Name'}
+            placeholder={tr(variant === 'text' ? 'Unbenanntes Dokument' : 'Unbenannter Canvas')}
+            aria-label={tr(variant === 'text' ? 'Dokumenttitel' : 'Canvas-Name')}
           />
         </div>
         <span className={`save-dot ${saveState === 'saving' ? 'saving' : ''}`}>
-          {saveState === 'saving' ? '● speichert' : saveState === 'dirty' ? '○ ungespeichert' : '✓ gespeichert'}
+          {saveState === 'saving'
+            ? tr('● speichert')
+            : saveState === 'dirty'
+              ? tr('○ ungespeichert')
+              : tr('✓ gespeichert')}
         </span>
         <div className="spacer" />
         {doc.mode === 'canvas' && (
           <>
-            <button className="iconbtn" onClick={undo} title="Rückgängig (⌘Z)">
+            <button className="iconbtn" onClick={undo} title={tr('Rückgängig (⌘Z)')}>
               <Undo2 />
             </button>
-            <button className="iconbtn" onClick={redo} title="Wiederholen (⇧⌘Z)">
+            <button className="iconbtn" onClick={redo} title={tr('Wiederholen (⇧⌘Z)')}>
               <Redo2 />
             </button>
             <span className="sep-v" />
@@ -212,7 +214,7 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
           docTitle={title}
           defaultFont={doc.defaultFont}
           onPagesChange={setPages}
-          savedLabel={saveState === 'saving' ? 'Speichert …' : 'Lokal gespeichert'}
+          savedLabel={tr(saveState === 'saving' ? 'Speichert …' : 'Lokal gespeichert')}
         />
       ) : (
         <CanvasWorkspace paletteId={doc.palette} />
@@ -252,12 +254,12 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
                     : printHtml(
                         `<!doctype html><html><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff">${canvasSvg(d).svg}</body></html>`,
                       );
-                if (!ok) toast('Popup wurde blockiert', 'error');
+                if (!ok) toast(tr('Popup wurde blockiert'), 'error');
               }
-              toast('Export gestartet');
+              toast(tr('Export gestartet'));
               setExportOpen(false);
             } catch {
-              toast('Export fehlgeschlagen', 'error');
+              toast(tr('Export fehlgeschlagen'), 'error');
             }
           }}
         />
@@ -295,9 +297,9 @@ function ExportDialog({
       <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div>
-            <div className="modal-title">Exportieren</div>
+            <div className="modal-title">{tr('Exportieren')}</div>
             <div className="dialog-note" style={{ marginTop: 4 }}>
-              {mode === 'page' ? 'Textdokument' : 'Infinite Canvas'} · lokal, ohne Server
+              {tr(mode === 'page' ? 'Textdokument' : 'Canvas')} · {tr('lokal, ohne Server')}
             </div>
           </div>
           <button className="iconbtn" onClick={onClose}>
@@ -310,8 +312,8 @@ function ExportDialog({
               <button key={f.id} className="export-opt" onClick={() => onExport(f.id)}>
                 <span className="fmt">{f.fmt}</span>
                 <span>
-                  <span className="t">{f.title}</span>
-                  <div className="d">{f.desc}</div>
+                  <span className="t">{tr(f.title)}</span>
+                  <div className="d">{tr(f.desc)}</div>
                 </span>
               </button>
             ))}
@@ -322,10 +324,10 @@ function ExportDialog({
             className="dialog-note"
             style={{ marginRight: 'auto', lineHeight: 1.5 }}
           >
-            Tipp: JSON lässt sich in Files wieder importieren.
+            {tr('Tipp: JSON lässt sich in Files wieder importieren.')}
           </span>
           <button className="btn ghost" onClick={onClose}>
-            Schließen
+            {tr('Schließen')}
           </button>
         </div>
       </div>

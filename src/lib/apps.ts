@@ -3,9 +3,12 @@ export type AppId =
   | 'canvas'
   | 'math'
   | 'stage'
+  | 'vid'
   | 'files'
   | 'pics'
   | 'vector'
+  | 'terminal'
+  | 'settings'
   | 'yuga';
 
 export interface AppMeta {
@@ -43,7 +46,7 @@ export const APPS: AppMeta[] = [
     name: 'Canvas',
     tagline: 'Denken auf der Fläche',
     description:
-      'Infinite Canvas mit Notizen, Formen, Strichen, Verbindungen und frei verschiebbaren Elementen.',
+      'Canvas mit Notizen, Formen, Strichen, Verbindungen und frei verschiebbaren Elementen.',
     accent: '#8B9DFF',
     accentSoft: 'rgba(139, 157, 255, 0.14)',
     path: '/canvas',
@@ -80,6 +83,20 @@ export const APPS: AppMeta[] = [
     category: 'Präsentieren',
   },
   {
+    id: 'vid',
+    slug: 'vid',
+    name: 'Vid',
+    tagline: 'Video und Audio schneiden',
+    description:
+      'Einfache Timeline für Video, Audio und Bilder: Clips anordnen, Vorschau abspielen und das Ergebnis als WebM rendern.',
+    accent: '#C084FC',
+    accentSoft: 'rgba(192, 132, 252, 0.14)',
+    path: '/vid',
+    status: 'beta',
+    glyph: 'V',
+    category: 'Medien',
+  },
+  {
     id: 'files',
     slug: 'files',
     name: 'Files',
@@ -95,14 +112,14 @@ export const APPS: AppMeta[] = [
   },
   {
     id: 'pics',
-    slug: 'pics',
-    name: 'Pics',
+    slug: 'pix',
+    name: 'Pix',
     tagline: 'Bilder bearbeiten',
     description:
-      'Rasterbilder lokal bearbeiten: malen, Formen, Text, Auswahl und Zuschnitt, Effekte, Undo sowie PNG/JPG-Export.',
+      'Rasterbilder lokal bearbeiten: malen, Formen, Text, Auswahl und Zuschnitt, Effekte, Verlauf sowie PNG/JPG-Export.',
     accent: '#E0679A',
     accentSoft: 'rgba(224, 103, 154, 0.14)',
-    path: '/pics',
+    path: '/pix',
     status: 'beta',
     glyph: 'P',
     category: 'Bild',
@@ -120,6 +137,34 @@ export const APPS: AppMeta[] = [
     status: 'beta',
     glyph: 'V',
     category: 'Vektor',
+  },
+  {
+    id: 'terminal',
+    slug: 'terminal',
+    name: 'Terminal',
+    tagline: 'Workspace im Prompt',
+    description:
+      'Kleines Workspace-Terminal: Dateien auflisten, öffnen und lesen, neue Dokumente anlegen und die wichtigsten Shell-Befehle nutzen.',
+    accent: '#8FE3A8',
+    accentSoft: 'rgba(143, 227, 168, 0.14)',
+    path: '/terminal',
+    status: 'live',
+    glyph: '>_',
+    category: 'System',
+  },
+  {
+    id: 'settings',
+    slug: 'settings',
+    name: 'Einstellungen',
+    tagline: 'Suite anpassen',
+    description:
+      'Farbschema, UI-Größe und globale Tastenkürzel der Suite an einer Stelle ändern.',
+    accent: '#E4B96A',
+    accentSoft: 'rgba(228, 185, 106, 0.14)',
+    path: '/settings',
+    status: 'live',
+    glyph: 'S',
+    category: 'System',
   },
   {
     id: 'yuga',

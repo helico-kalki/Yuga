@@ -10,9 +10,11 @@ import {
   lineControls,
   linePath,
   shapePath,
-  strokePath,
+  strokeOutline,
+  strokeWidths,
 } from './geometry';
-import type { Doc, DocElement, NoteElement } from './types';
+import type { Doc, DocElement, NoteElement, WidgetElement } from './types';
+import { widgetTitle } from './widgets';
 
 /* ------------------------------- HTML page ------------------------------- */
 
@@ -247,7 +249,7 @@ function elementSvg(el: DocElement): string {
     }
     case 'stroke': {
       const pts = el.points.map(([x, y]) => [x + el.x, y + el.y] as [number, number]);
-      return `<path d="${strokePath(pts)}" fill="none" stroke="${el.color}" stroke-opacity="${el.alpha}" stroke-width="${el.size}" stroke-linecap="round" stroke-linejoin="round" />`;
+      return `<path d="${strokeOutline(pts, strokeWidths(el.size, pts.length, el.pressures))}" fill="${el.color}" fill-opacity="${el.alpha}" />`;
     }
     case 'line': {
       const { x1, y1, x2, y2, cx, cy } = lineControls(el);
@@ -279,6 +281,18 @@ function elementSvg(el: DocElement): string {
         }),
       );
       return parts.join('');
+    }
+    case 'widget': {
+      const widget = el as WidgetElement;
+      const title = widgetTitle(widget);
+      const lines = wrapText(title, widget.w - 28, widget.fontSize + 2);
+      const tspans = lines
+        .map(
+          (line, i) =>
+            `<tspan x="${widget.x + 14}" y="${widget.y + 24 + i * (widget.fontSize + 4)}">${escapeHtml(line) || ' '}</tspan>`,
+        )
+        .join('');
+      return `<g><rect x="${widget.x}" y="${widget.y}" width="${widget.w}" height="${widget.h}" rx="${widget.radius}" fill="${widget.fill}" stroke="${widget.color}22" /><text fill="${widget.color}" font-family="Inter, sans-serif" font-size="${widget.fontSize + 2}" font-weight="600">${tspans}</text></g>`;
     }
     case 'code': {
       const lines = (el.code || '').split('\n');

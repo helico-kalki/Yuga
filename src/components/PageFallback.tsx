@@ -1,8 +1,7 @@
-import { useProgressTask } from '../lib/progress';
+import { tr } from '../lib/i18n';
 
-/** Suspense fallback: keeps the top bar moving while a chunk is fetched. */
-export function PageFallback({ label = 'Seite wird geladen' }: { label?: string }) {
-  useProgressTask('chunk', true);
+/** Suspense fallback while a route chunk is fetched. */
+export function PageFallback({ label = tr('Seite wird geladen') }: { label?: string }) {
   return (
     <div className="page-loading" aria-busy="true" aria-live="polite">
       <span className="eyebrow">{label}</span>

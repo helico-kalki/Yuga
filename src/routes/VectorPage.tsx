@@ -16,8 +16,8 @@ import {
 import { getFile, putFile, type WorkspaceFile } from '../lib/storage';
 import { download, slugify, uid } from '../lib/utils';
 import { toast } from '../lib/toast';
-import { useProgressTask } from '../lib/progress';
 import { vectorExcerpt, vectorSvg } from '../vector/model';
+import { tr } from '../lib/i18n';
 import type { VectorDoc, VectorShape } from '../vector/types';
 
 type SaveState = 'saved' | 'saving' | 'dirty';
@@ -81,8 +81,6 @@ export function VectorPage() {
     doc: VectorDoc | null;
     title: string;
   }>({ file: null, doc: null, title: '' });
-
-  useProgressTask('vector-doc', loading);
 
   useEffect(() => {
     if (!id) {
@@ -402,7 +400,7 @@ export function VectorPage() {
     return (
       <main className="vector vector-empty">
         <span className="eyebrow">Vector</span>
-        <h1>Grafik nicht gefunden</h1>
+        <h1>{tr('Grafik nicht gefunden')}</h1>
         <button className="btn primary" onClick={() => navigate('/?app=vector')}>
           Zu Files
         </button>
@@ -438,7 +436,7 @@ export function VectorPage() {
   return (
     <div className="vector">
       <div className="doc-bar vector-bar">
-        <button className="doc-back" onClick={() => navigate('/?app=vector')} title="Files · Dateien">
+        <button className="doc-back" onClick={() => navigate('/?app=vector')} title={tr('Files · Dateien')}>
           <ArrowLeft size={16} />
         </button>
         <div className="doc-title">
@@ -481,8 +479,8 @@ export function VectorPage() {
             className="vector-tool"
             onClick={duplicateSelected}
             disabled={!selected}
-            title="Duplizieren"
-            aria-label="Duplizieren"
+            title={tr('Duplizieren')}
+            aria-label={tr('Duplizieren')}
           >
             <Copy />
           </button>
@@ -490,8 +488,8 @@ export function VectorPage() {
             className="vector-tool danger"
             onClick={removeSelected}
             disabled={!selected}
-            title="Löschen"
-            aria-label="Löschen"
+            title={tr('Löschen')}
+            aria-label={tr('Löschen')}
           >
             <Trash2 />
           </button>
@@ -630,7 +628,7 @@ export function VectorPage() {
 
           {!selected && (
             <div className="vector-hint">
-              Objekt wählen oder ein Werkzeug benutzen. Alles bleibt lokal im Workspace.
+              {tr('Objekt wählen oder ein Werkzeug benutzen. Alles bleibt lokal im Workspace.')}
             </div>
           )}
 
@@ -684,7 +682,7 @@ export function VectorPage() {
               {selected.kind === 'text' && (
                 <>
                   <label className="vector-field">
-                    <span>Text</span>
+                    <span>{tr('Text')}</span>
                     <textarea
                       value={selected.text}
                       onChange={(e) =>
@@ -693,7 +691,7 @@ export function VectorPage() {
                     />
                   </label>
                   <Field
-                    label="Größe"
+                    label={tr('Größe')}
                     value={selected.fontSize}
                     onChange={(v) =>
                       updateShape(selected.id, { fontSize: Math.max(6, v) } as Partial<VectorShape>, true)
@@ -704,7 +702,7 @@ export function VectorPage() {
 
               {selected.kind !== 'line' && (
                 <ColorField
-                  label={selected.kind === 'text' ? 'Farbe' : 'Füllung'}
+                  label={tr(selected.kind === 'text' ? 'Farbe' : 'Füllung')}
                   value={selected.fill}
                   onChange={(v) => updateShape(selected.id, { fill: v } as Partial<VectorShape>, true)}
                 />
@@ -712,7 +710,7 @@ export function VectorPage() {
               {selected.kind !== 'text' && (
                 <>
                   <ColorField
-                    label="Kontur"
+                    label={tr('Kontur')}
                     value={selected.stroke === 'none' ? '#000000' : selected.stroke}
                     onChange={(v) => updateShape(selected.id, { stroke: v } as Partial<VectorShape>, true)}
                   />
@@ -727,7 +725,7 @@ export function VectorPage() {
               )}
               {selected.kind === 'rect' && (
                 <Field
-                  label="Radius"
+                  label={tr('Radius')}
                   value={selected.radius}
                   onChange={(v) =>
                     updateShape(selected.id, { radius: Math.max(0, v) } as Partial<VectorShape>, true)
@@ -769,10 +767,10 @@ export function VectorPage() {
           )}
 
           <div className="vector-panel-head mono" style={{ marginTop: 6 }}>
-            Fläche
+            {tr('Fläche')}
           </div>
           <ColorField
-            label="Hintergrund"
+            label={tr('Hintergrund')}
             value={doc.background}
             onChange={(v) => commit({ ...doc, background: v })}
           />

@@ -4,6 +4,8 @@ import {
   ArrowRight,
   Calculator,
   Columns2,
+  Columns3,
+  Columns4,
   FilePlus2,
   FolderOpen,
   Image as ImageIcon,
@@ -14,12 +16,14 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { APPS } from '../lib/apps';
-import { deskPath } from '../lib/desk';
+import { deskPath, type DeskLayout } from '../lib/desk';
 import { createDocFile } from '../docs/model';
 import { createStageFile } from '../stage/model';
 import { createMathFile } from '../math/model';
 import { createPicsFile } from '../pics/model';
 import { createVectorFile } from '../vector/model';
+import { preloadRoute } from '../lib/lazyRoutes';
+import { useI18n } from '../lib/i18n';
 
 interface Command {
   id: string;
@@ -34,12 +38,14 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const location = useLocation();
   const onDesk = location.pathname === '/desk';
+  const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const openPath = useCallback(
     (path: string, title?: string) => {
+      preloadRoute(path);
       if (onDesk) {
         window.dispatchEvent(new CustomEvent('yuga:open-tab', { detail: { path, title } }));
       } else {
@@ -50,7 +56,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   );
 
   const openLayout = useCallback(
-    (layout: 1 | 2 | 4) => {
+    (layout: DeskLayout) => {
       if (onDesk) {
         window.dispatchEvent(new CustomEvent('yuga:desk-layout', { detail: { layout } }));
       } else {
@@ -64,7 +70,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     const list: Command[] = [
       {
         id: 'new-page',
-        label: 'Neues Textdokument',
+        label: t('palette.newPage'),
         group: 'Text',
         hint: 'T',
         icon: <FilePlus2 />,
@@ -74,7 +80,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       },
       {
         id: 'new-canvas',
-        label: 'Neuer Infinite Canvas',
+        label: t('palette.newCanvas'),
         group: 'Canvas',
         icon: <PenLine />,
         run: () => {
@@ -83,7 +89,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       },
       {
         id: 'new-deck',
-        label: 'Neues Deck',
+        label: t('palette.newDeck'),
         group: 'Stage',
         icon: <Presentation />,
         run: () => {
@@ -92,7 +98,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       },
       {
         id: 'new-sheet',
-        label: 'Neues Math-Sheet',
+        label: t('palette.newSheet'),
         group: 'Math',
         icon: <Calculator />,
         run: () => {
@@ -101,7 +107,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       },
       {
         id: 'new-image',
-        label: 'Neues Bild',
+        label: t('palette.newImage'),
         group: 'Pics',
         icon: <ImageIcon />,
         run: () => {
@@ -110,7 +116,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       },
       {
         id: 'new-vector',
-        label: 'Neue Grafik',
+        label: t('palette.newVector'),
         group: 'Vector',
         icon: <Shapes />,
         run: () => {
@@ -119,7 +125,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       },
       {
         id: 'math',
-        label: 'Math-Rechner öffnen',
+        label: t('palette.openMath'),
         group: 'Math',
         hint: 'beta',
         icon: <Calculator />,
@@ -127,46 +133,59 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       },
       {
         id: 'files',
-        label: 'Files öffnen',
+        label: t('palette.openFiles'),
         group: 'Suite',
         icon: <FolderOpen />,
-        run: () => openPath('/', 'Dateien'),
+        run: () => openPath('/', t('nav.files')),
       },
       {
         id: 'window-1',
-        label: 'Fenster: Einzelansicht',
-        group: 'Fenster',
+        label: t('palette.window1'),
+        group: t('palette.groupWindows'),
         hint: 'Ctrl+Alt+1',
         icon: <Columns2 />,
         run: () => openLayout(1),
       },
       {
         id: 'window-2',
-        label: 'Fenster: Split Screen',
-        group: 'Fenster',
+        label: t('palette.window2'),
+        group: t('palette.groupWindows'),
         hint: 'Ctrl+Alt+2',
         icon: <Columns2 />,
         run: () => openLayout(2),
       },
       {
+        id: 'window-3',
+        label: t('palette.window3'),
+        group: t('palette.groupWindows'),
+        hint: 'Ctrl+Alt+3',
+        icon: <Columns3 />,
+        run: () => openLayout(3),
+      },
+      {
         id: 'window-4',
-        label: 'Fenster: Vierer-Aufteilung',
-        group: 'Fenster',
+        label: t('palette.window4'),
+        group: t('palette.groupWindows'),
         hint: 'Ctrl+Alt+4',
-        icon: <Columns2 />,
+        icon: <Columns4 />,
         run: () => openLayout(4),
       },
-      ...APPS.filter((a) => !['text', 'canvas', 'stage', 'files', 'math', 'pics', 'vector'].includes(a.id)).map<Command>((app) => ({
+      ...APPS.filter((a) => !['text', 'canvas', 'stage', 'files', 'math', 'pics', 'vid', 'vector'].includes(a.id)).map<Command>((app) => ({
         id: 'app-' + app.id,
-        label: `${app.name} öffnen`,
+        label: t('palette.openApp', { name: app.name }),
         group: 'Apps',
-        hint: app.status === 'planned' ? 'geplant' : app.status === 'beta' ? 'beta' : '',
+        hint:
+          app.status === 'planned'
+            ? t('palette.planned')
+            : app.status === 'beta'
+              ? 'beta'
+              : '',
         icon: <Sparkles />,
         run: () => openPath(app.path, app.name),
       })),
     ];
     return list;
-  }, [openPath, openLayout]);
+  }, [openPath, openLayout, t]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -218,14 +237,14 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKey}
-            placeholder="Befehl, App oder Dokument suchen …"
+            placeholder={t('palette.placeholder')}
           />
           <span className="kbd">ESC</span>
         </div>
         <div className="cmdk-list">
           {filtered.length === 0 && (
             <div style={{ padding: 22, color: 'var(--muted)', fontSize: 12 }}>
-              Nichts gefunden. Versuche „neu“, „Text“, „Canvas“ oder „Files“.
+              {t('palette.emptyDetail')}
             </div>
           )}
           {groups.map((group) => (
@@ -257,8 +276,8 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         <div className="cmdk-foot">
-          <span>↑↓ navigieren</span>
-          <span>↵ öffnen</span>
+          <span>↑↓ {t('palette.navigate')}</span>
+          <span>↵ {t('palette.open')}</span>
           <span style={{ marginLeft: 'auto' }}>Yuga Command</span>
         </div>
       </div>

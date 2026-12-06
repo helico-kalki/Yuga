@@ -18,11 +18,10 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { paletteById } from '../lib/palettes';
+import { paletteById, usePalettes } from '../lib/palettes';
 import { getFile, putFile, type WorkspaceFile } from '../lib/storage';
 import { download, slugify } from '../lib/utils';
 import { toast } from '../lib/toast';
-import { useProgressTask } from '../lib/progress';
 import { elementBounds } from '../docs/geometry';
 import type {
   DocElement,
@@ -38,6 +37,7 @@ import { Presenter } from '../stage/Presenter';
 import { deckHtml, deckJson } from '../stage/export';
 import { printHtml } from '../docs/export';
 import { SLIDE_H, SLIDE_W, type StageDeck, type StageSlide } from '../stage/types';
+import { tr } from '../lib/i18n';
 import { deckExcerpt } from '../stage/model';
 
 type SaveState = 'saved' | 'saving' | 'dirty';
@@ -61,6 +61,7 @@ type Gesture =
   | { kind: 'shape'; start: Point; shape: ShapeKind; current: Point }
   | { kind: 'line'; start: Point; current: Point }
   | { kind: 'text'; start: Point }
+  | { kind: 'pan'; startClient: Point; startPan: Point }
   | { kind: 'marquee'; start: Point; current: Point; additive: boolean; base: string[] };
 
 const TOOLS: { id: StageTool; label: string; key: string; icon: React.ReactNode }[] = [
@@ -103,14 +104,26 @@ export function StageEditor() {
   const deleteSlide = useStage((s) => s.deleteSlide);
   const moveSlide = useStage((s) => s.moveSlide);
   const toggleInspector = useStage((s) => s.toggleInspector);
+  /* Re-render the deck when a custom palette is edited. */
+  usePalettes();
 
   const [saveState, setSaveState] = useState<SaveState>('saved');
+  const [dragSlide, setDragSlide] = useState<number | null>(null);
+  const [overSlide, setOverSlide] = useState<number | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [presenting, setPresenting] = useState(false);
-
-  useProgressTask('stage-deck', loading);
   const [zoom, setZoom] = useState(1);
   const [fitScale, setFitScale] = useState(0.6);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [space, setSpace] = useState(false);
+  const panRef = useRef(pan);
+  const zoomRef = useRef(zoom);
+  const fitRef = useRef(fitScale);
+  const spaceRef = useRef(false);
+  panRef.current = pan;
+  zoomRef.current = zoom;
+  fitRef.current = fitScale;
+  spaceRef.current = space;
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<{ shape: ShapeKind | 'line'; rect: Rect } | null>(null);
   const [marquee, setMarquee] = useState<Rect | null>(null);
@@ -215,6 +228,40 @@ export function StageEditor() {
     return () => observer.disconnect();
   }, [loading]);
 
+  /* wheel: ctrl/meta zooms around the cursor, plain wheel pans ---------- */
+  useEffect(() => {
+    const node = viewportRef.current;
+    if (!node) return;
+    const onWheel = (e: WheelEvent) => {
+      if (presentingRef.current) return;
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) {
+        const rect = node.getBoundingClientRect();
+        const cx = e.clientX - rect.left;
+        const cy = e.clientY - rect.top;
+        const base = fitRef.current;
+        const currentScale = base * zoomRef.current;
+        const nextZoom = Math.max(0.25, Math.min(3, zoomRef.current * Math.exp(-e.deltaY * 0.002)));
+        const nextScale = base * nextZoom;
+        if (nextScale === currentScale) return;
+        const left = rect.width / 2 - (SLIDE_W * currentScale) / 2 + panRef.current.x;
+        const top = rect.height / 2 - (SLIDE_H * currentScale) / 2 + panRef.current.y;
+        const worldX = (cx - left) / currentScale;
+        const worldY = (cy - top) / currentScale;
+        setZoom(nextZoom);
+        setPan({
+          x: cx - worldX * nextScale - (rect.width / 2 - (SLIDE_W * nextScale) / 2),
+          y: cy - worldY * nextScale - (rect.height / 2 - (SLIDE_H * nextScale) / 2),
+        });
+      } else {
+        setPan((p) => ({ x: p.x - e.deltaX, y: p.y - e.deltaY }));
+      }
+    };
+    node.addEventListener('wheel', onWheel, { passive: false });
+    return () => node.removeEventListener('wheel', onWheel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading]);
+
   const toWorld = (clientX: number, clientY: number): Point => {
     const rect = frameRef.current!.getBoundingClientRect();
     return {
@@ -272,6 +319,12 @@ export function StageEditor() {
       if (mod && (key === '0' || key === '1')) {
         e.preventDefault();
         setZoom(1);
+        setPan({ x: 0, y: 0 });
+        return;
+      }
+      if (key === ' ') {
+        e.preventDefault();
+        setSpace(true);
         return;
       }
       if (key === 'pagedown') {
@@ -334,8 +387,15 @@ export function StageEditor() {
       };
       if (!mod && shortcuts[key]) setTool(shortcuts[key]);
     };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === ' ') setSpace(false);
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKeyUp);
+    };
   }, [editingId, setTool]);
 
   /* element creation ---------------------------------------- */
@@ -404,6 +464,7 @@ export function StageEditor() {
 
   /* pointer interactions ------------------------------------ */
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (spaceRef.current || e.button === 1) return;
     if (e.button !== 0) return;
     const target = e.target as HTMLElement;
     if (target.closest('[contenteditable="true"]')) return;
@@ -648,6 +709,31 @@ export function StageEditor() {
     }
   };
 
+  /* panning the viewport (space/middle drag) ---------------- */
+  const onViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!(e.button === 1 || spaceRef.current)) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    gesture.current = {
+      kind: 'pan',
+      startClient: { x: e.clientX, y: e.clientY },
+      startPan: panRef.current,
+    };
+  };
+
+  const onViewportPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = gesture.current;
+    if (g?.kind !== 'pan') return;
+    setPan({
+      x: g.startPan.x + (e.clientX - g.startClient.x),
+      y: g.startPan.y + (e.clientY - g.startClient.y),
+    });
+  };
+
+  const onViewportPointerUp = () => {
+    if (gesture.current?.kind === 'pan') gesture.current = null;
+  };
+
   /* modifier keys while dragging ---------------------------- */
   useEffect(() => {
     const onKeyUp = (e: KeyboardEvent) => {
@@ -673,7 +759,7 @@ export function StageEditor() {
       <div style={{ height: 'calc(100vh - 52px)', display: 'grid', placeItems: 'center' }}>
         <div style={{ textAlign: 'center' }}>
           <div className="label" style={{ marginBottom: 14 }}>
-            Deck nicht gefunden
+            {tr('Deck nicht gefunden')}
           </div>
           <h2
             style={{
@@ -684,7 +770,7 @@ export function StageEditor() {
               marginBottom: 20,
             }}
           >
-            Diese Bühne ist leer.
+            {tr('Diese Bühne ist leer.')}
           </h2>
           <button className="btn primary" onClick={() => navigate('/?app=stage')}>
             Zu den Dateien
@@ -700,7 +786,7 @@ export function StageEditor() {
   return (
     <div className="stage-app">
       <div className="doc-bar stage-bar">
-        <button className="doc-back" onClick={() => navigate('/?app=stage')} title="Files · Dateien">
+        <button className="doc-back" onClick={() => navigate('/?app=stage')} title={tr('Files · Dateien')}>
           <ArrowLeft size={16} />
         </button>
         <div className="doc-title">
@@ -719,10 +805,10 @@ export function StageEditor() {
               : '✓ gespeichert'}
         </span>
         <div className="spacer" />
-        <button className="iconbtn" onClick={undo} title="Rückgängig (⌘Z)">
+        <button className="iconbtn" onClick={undo} title={tr('Rückgängig (⌘Z)')}>
           <Undo2 />
         </button>
-        <button className="iconbtn" onClick={redo} title="Wiederholen (⇧⌘Z)">
+        <button className="iconbtn" onClick={redo} title={tr('Wiederholen (⇧⌘Z)')}>
           <Redo2 />
         </button>
         <span className="sep-v" />
@@ -751,9 +837,36 @@ export function StageEditor() {
             {deck.slides.map((slide: StageSlide, i: number) => (
               <button
                 key={slide.id}
-                className={`stage-thumb ${i === current ? 'on' : ''}`}
+                className={`stage-thumb ${i === current ? 'on' : ''} ${
+                  dragSlide === i ? 'dragging' : ''
+                } ${overSlide === i ? 'drag-over' : ''}`}
+                draggable
                 onClick={() => setCurrent(i)}
                 title={`Folie ${i + 1}`}
+                onDragStart={(event) => {
+                  setDragSlide(i);
+                  event.dataTransfer.effectAllowed = 'move';
+                  event.dataTransfer.setData('text/plain', String(i));
+                }}
+                onDragOver={(event) => {
+                  if (dragSlide === null || dragSlide === i) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = 'move';
+                  setOverSlide(i);
+                }}
+                onDragLeave={() =>
+                  setOverSlide((current) => (current === i ? null : current))
+                }
+                onDrop={(event) => {
+                  event.preventDefault();
+                  if (dragSlide !== null && dragSlide !== i) moveSlide(dragSlide, i);
+                  setDragSlide(null);
+                  setOverSlide(null);
+                }}
+                onDragEnd={() => {
+                  setDragSlide(null);
+                  setOverSlide(null);
+                }}
               >
                 <span className="stage-thumb-num">{i + 1}</span>
                 <div className="stage-thumb-frame">
@@ -763,7 +876,7 @@ export function StageEditor() {
             ))}
           </div>
           <div className="stage-rail-foot">
-            <button onClick={addSlide} title="Neue Folie">
+            <button onClick={addSlide} title={tr('Neue Folie')}>
               + Folie
             </button>
             <button onClick={() => duplicateSlide()} title="Folie duplizieren">
@@ -771,25 +884,11 @@ export function StageEditor() {
             </button>
             <div className="rail-row">
               <button
-                onClick={() => moveSlide(current, current - 1)}
-                disabled={current === 0}
-                title="Nach oben"
-              >
-                ↑
-              </button>
-              <button
-                onClick={() => moveSlide(current, current + 1)}
-                disabled={current === deck.slides.length - 1}
-                title="Nach unten"
-              >
-                ↓
-              </button>
-              <button
                 onClick={() => deleteSlide()}
-                title="Folie löschen"
+                title={tr('Folie löschen')}
                 className="danger"
               >
-                Löschen
+                {tr('Löschen')}
               </button>
             </div>
           </div>
@@ -817,16 +916,29 @@ export function StageEditor() {
             ))}
             <span className="stage-tools-sep" />
             <div className="stage-zoom">
-              <button onClick={() => setZoom((z) => Math.max(0.25, z / 1.2))} title="Herauszoomen">
+              <button onClick={() => setZoom((z) => Math.max(0.25, z / 1.2))} title={tr('Herauszoomen')}>
                 <ZoomOut />
               </button>
-              <button className="zval" onClick={() => setZoom(1)} title="Einpassen (⌘0)">
+              <button
+                className="zval"
+                onClick={() => {
+                  setZoom(1);
+                  setPan({ x: 0, y: 0 });
+                }}
+                title={tr('Einpassen (⌘0)')}
+              >
                 {Math.round(scale * 100)}%
               </button>
-              <button onClick={() => setZoom((z) => Math.min(3, z * 1.2))} title="Hineinzoomen">
+              <button onClick={() => setZoom((z) => Math.min(3, z * 1.2))} title={tr('Hineinzoomen')}>
                 <ZoomIn />
               </button>
-              <button onClick={() => setZoom(1)} title="Einpassen">
+              <button
+                onClick={() => {
+                  setZoom(1);
+                  setPan({ x: 0, y: 0 });
+                }}
+                title={tr('Einpassen')}
+              >
                 <Maximize />
               </button>
             </div>
@@ -837,11 +949,24 @@ export function StageEditor() {
             </span>
           </div>
 
-          <div className="stage-viewport" ref={viewportRef}>
+          <div
+            className="stage-viewport"
+            ref={viewportRef}
+            onPointerDown={onViewportPointerDown}
+            onPointerMove={onViewportPointerMove}
+            onPointerUp={onViewportPointerUp}
+            onPointerCancel={onViewportPointerUp}
+            onContextMenu={(e) => e.preventDefault()}
+            style={{ cursor: space ? 'grab' : undefined }}
+          >
             <div
               className="stage-frame"
               ref={frameRef}
-              style={{ width: SLIDE_W * scale, height: SLIDE_H * scale }}
+              style={{
+                width: SLIDE_W * scale,
+                height: SLIDE_H * scale,
+                transform: `translate3d(${pan.x}px, ${pan.y}px, 0)`,
+              }}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
               onPointerUp={onPointerUp}
@@ -965,14 +1090,14 @@ export function StageEditor() {
           <div className="stage-foot">
             <span>
               {tool === 'select'
-                ? 'Ziehen zum Verschieben · Doppelklick zum Schreiben · Alt pausiert das Raster'
+                ? tr('Ziehen zum Verschieben · Doppelklick zum Schreiben · Alt pausiert das Raster')
                 : tool === 'text'
-                  ? 'Auf die Fläche klicken und schreiben'
+                  ? tr('Auf die Fläche klicken und schreiben')
                   : tool === 'image'
-                    ? 'Bild auswählen'
-                    : 'Ziehen, um das Objekt aufzuziehen'}
+                    ? tr('Bild auswählen')
+                    : tr('Ziehen, um das Objekt aufzuziehen')}
             </span>
-            <span className="mono">⌘⏎ Präsentieren · ⌘Z Undo</span>
+            <span className="mono">{tr('⌘⏎ Präsentieren · ⌘Z Undo')}</span>
           </div>
         </div>
 
@@ -1020,15 +1145,15 @@ export function StageEditor() {
                   className="export-opt"
                   onClick={() => {
                     const ok = printHtml(deckHtml(deck, title));
-                    if (!ok) toast('Popup wurde blockiert', 'error');
-                    else toast('Druckdialog geöffnet');
+                    if (!ok) toast(tr('Popup wurde blockiert'), 'error');
+                    else toast(tr('Druckdialog geöffnet'));
                     setExportOpen(false);
                   }}
                 >
                   <span className="fmt">PDF</span>
                   <span>
-                    <span className="t">Druck / PDF</span>
-                    <div className="d">Jede Folie als 16:9-Seite.</div>
+                    <span className="t">{tr('Druck / PDF')}</span>
+                    <div className="d">{tr('Jede Folie als 16:9-Seite.')}</div>
                   </span>
                 </button>
                 <button
@@ -1041,8 +1166,8 @@ export function StageEditor() {
                 >
                   <span className="fmt">HTML</span>
                   <span>
-                    <span className="t">Webseite</span>
-                    <div className="d">Eigenständige Datei mit allen Folien.</div>
+                    <span className="t">{tr('Webseite')}</span>
+                    <div className="d">{tr('Eigenständige Datei mit allen Folien.')}</div>
                   </span>
                 </button>
                 <button
@@ -1056,17 +1181,17 @@ export function StageEditor() {
                   <span className="fmt">JSON</span>
                   <span>
                     <span className="t">Deck-Daten</span>
-                    <div className="d">Vollständig, zum Wiederimport.</div>
+                    <div className="d">{tr('Vollständig, zum Wiederimport.')}</div>
                   </span>
                 </button>
               </div>
             </div>
             <div className="modal-foot">
               <span className="dialog-note" style={{ marginRight: 'auto' }}>
-                Tipp: Präsentieren mit <b>⌘⏎</b>, Folien wechseln mit ← →.
+                {tr('Tipp: Präsentieren mit ⌘⏎, Folien wechseln mit ← →.')}
               </span>
               <button className="btn ghost" onClick={() => setExportOpen(false)}>
-                Schließen
+                {tr('Schließen')}
               </button>
             </div>
           </div>

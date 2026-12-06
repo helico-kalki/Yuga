@@ -1,9 +1,39 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#070707" />
+    <script>
+      // Apply the saved theme and UI scale before the first paint.
+      (() => {
+        let saved = {};
+        try {
+          saved = JSON.parse(localStorage.getItem('yuga:settings') || '{}') || {};
+        } catch {
+          /* first run or blocked storage */
+        }
+        const theme = saved.theme === 'light' ? 'light' : 'dark';
+        const root = document.documentElement;
+        root.dataset.theme = theme;
+        root.lang = saved.language === 'de' ? 'de' : 'en';
+        root.dataset.font = ['geist', 'geistOnly', 'geistGrotesk', 'monoMartian', 'system'].includes(saved.font)
+          ? saved.font
+          : saved.font === 'inter'
+            ? 'geist'
+            : ['grotesk', 'martian', 'mono'].includes(saved.font)
+              ? 'monoMartian'
+              : 'geist';
+        root.style.colorScheme = theme;
+        if (window.self === window.top && typeof saved.uiScale === 'number') {
+          /* 1.14 was the old default; lift it, then clamp to the new range. */
+          const legacy = Math.abs(saved.uiScale - 1.14) < 0.001;
+          const scale = legacy ? 1.3 : Math.min(1.6, Math.max(1.0, saved.uiScale));
+          root.style.setProperty('--ui', String(scale));
+        }
+        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'light' ? '#f7f5f1' : '#070707');
+      })();
+    </script>
     <meta
       name="description"
       content="Yuga"
@@ -16,11 +46,40 @@
         background: #070707;
         color-scheme: dark;
       }
+      html[data-theme='light'],
+      html[data-theme='light'] body,
+      html[data-theme='light'] #root {
+        background: #f7f5f1;
+        color-scheme: light;
+      }
       body {
         margin: 0;
       }
     </style>
-    <link rel="icon" type="image/svg+xml" href="/yuga.svg" />
+    <link id="app-icon" rel="icon" type="image/svg+xml" href="/yuga-dark.svg" />
+    <script>
+      // The tab icon follows the app theme; without a saved choice it follows
+      // the browser chrome: black sun on light, white on dark.
+      (() => {
+        const icon = document.getElementById('app-icon');
+        if (!icon) return;
+        let saved = null;
+        try {
+          saved = JSON.parse(localStorage.getItem('yuga:settings') || 'null');
+        } catch {
+          /* ignore */
+        }
+        const dark = window.matchMedia
+          ? window.matchMedia('(prefers-color-scheme: dark)')
+          : null;
+        const apply = () => {
+          const isDark = saved?.theme ? saved.theme !== 'light' : dark?.matches !== false;
+          icon.setAttribute('href', isDark ? '/yuga-dark.svg' : '/yuga.svg');
+        };
+        apply();
+        if (!saved?.theme) dark?.addEventListener('change', apply);
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <!--
