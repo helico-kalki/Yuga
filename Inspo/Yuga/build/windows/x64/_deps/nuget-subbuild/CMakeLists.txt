@@ -20,8 +20,8 @@ project(nuget-populate NONE)
 include(ExternalProject)
 ExternalProject_Add(nuget-populate
                      "UPDATE_DISCONNECTED" "False" "EXTERNALPROJECT_INTERNAL_ARGUMENT_SEPARATOR" "URL" "https://dist.nuget.org/win-x86-commandline/v6.5.0/nuget.exe" "URL_HASH" "SHA256=d5fce5185de92b7356ea9264b997a620e35c6f6c3c061e471e0dc3a84b3d74fd" DOWNLOAD_NO_EXTRACT YES
-                    SOURCE_DIR          "F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-src"
-                    BINARY_DIR          "F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-build"
+                    SOURCE_DIR          "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-src"
+                    BINARY_DIR          "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-build"
                     CONFIGURE_COMMAND   ""
                     BUILD_COMMAND       ""
                     INSTALL_COMMAND     ""
@@ -37,10 +37,10 @@ get_filename_component(dlFileName "${DOWNLOADED_FILE}" NAME)
 
 ExternalProject_Add_Step(nuget-populate copyfile
   COMMAND    "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe" -E copy_if_different
-             "<DOWNLOADED_FILE>" "F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-src"
+             "<DOWNLOADED_FILE>" "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-src"
   DEPENDEES  patch
   DEPENDERS  configure
-  BYPRODUCTS "F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-src/${dlFileName}"
+  BYPRODUCTS "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-src/${dlFileName}"
   COMMENT    "Copying file to SOURCE_DIR"
 )
 

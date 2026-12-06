@@ -7,16 +7,14 @@ export function filePath(file: WorkspaceFile): string | null {
       return `/text/${file.id}`;
     case 'canvas':
       return `/canvas/${file.id}`;
-    case 'stage':
-      return `/stage/${file.id}`;
     case 'math':
       return `/math/${file.id}`;
     case 'vid':
       return `/vid/${file.id}`;
     case 'pics':
       return `/pix/${file.id}`;
-    case 'vector':
-      return `/vector/${file.id}`;
+    case 'map':
+      return `/map/${file.id}`;
     default:
       return null;
   }

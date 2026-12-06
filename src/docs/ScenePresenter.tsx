@@ -4,13 +4,15 @@ import { createPortal } from 'react-dom';
 import { Maximize, Minimize, X } from 'lucide-react';
 import { paletteById } from '../lib/palettes';
 import {
-  arrowHead,
   connectionGeometry,
-  lineControls,
+  lineArrowDirections,
+  lineGeometry,
   shapePath,
   strokeOutline,
   strokeWidths,
+  vectorPointRadius,
 } from './geometry';
+import { LineHead } from './LineHead';
 import { sceneElements, sceneSteps } from './scenes';
 import { WidgetView } from './WidgetView';
 import type { CanvasScene, Doc, DocElement } from './types';
@@ -69,7 +71,7 @@ function SceneElement({ el, scene }: { el: DocElement; scene: CanvasScene }) {
       >
         <svg width="100%" height="100%" viewBox={`0 0 ${el.w} ${el.h}`}>
           <path
-            d={shapePath(el.shape, el.w, el.h, el.radius, el.sides)}
+            d={shapePath(el.shape, el.w, el.h, el.radius, el.sides, el.starRatio)}
             fill={el.fill === 'transparent' ? 'none' : el.fill}
             stroke={el.stroke}
             strokeWidth={el.strokeWidth}
@@ -83,7 +85,7 @@ function SceneElement({ el, scene }: { el: DocElement; scene: CanvasScene }) {
   if (el.type === 'image') {
     return (
       <div
-        className="scene-el"
+        className={`scene-el ${el.underlay ? 'underlay' : ''}`}
         style={{
           left: shift(el.x, scene.x),
           top: shift(el.y, scene.y),
@@ -109,6 +111,8 @@ function SceneElement({ el, scene }: { el: DocElement; scene: CanvasScene }) {
           color: el.color,
           fontSize: el.fontSize,
           background: el.fill,
+          borderRadius: el.radius ?? 8,
+          overflow: 'hidden',
         }}
       >
         <table>
@@ -142,6 +146,8 @@ function SceneElement({ el, scene }: { el: DocElement; scene: CanvasScene }) {
           background: el.fill,
           color: el.color,
           fontSize: el.fontSize,
+          borderRadius: el.radius ?? 10,
+          overflow: 'hidden',
         }}
       >
         <span>{el.language?.trim() || 'Code'}</span>
@@ -161,7 +167,7 @@ export function ScenePresenter({
   startScene?: string | null;
   onClose: () => void;
 }) {
-  const scenes = doc.scenes ?? [];
+  const scenes = (doc.scenes ?? []).filter((item) => !item.excluded);
   const initial = Math.max(
     0,
     scenes.findIndex((scene) => scene.id === startScene),
@@ -193,7 +199,7 @@ export function ScenePresenter({
   }, [elements, scene, sequence, steps, revealed]);
 
   /* The presenter lives outside the zoomed app root, so these are real screen
-     pixels: fit the 16:9 frame entirely inside the stage. */
+     pixels: fit any scene aspect entirely inside the stage. */
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage || !scene) return;
@@ -367,24 +373,51 @@ export function ScenePresenter({
                   );
                 }
                 if (el.type === 'line') {
-                  const { x1, y1, x2, y2, cx, cy } = lineControls(el);
-                  const endAngle = Math.atan2(y2 - cy, x2 - cx);
-                  const startAngle = Math.atan2(cy - y1, cx - x1);
+                  if (el.vectorPoint) {
+                    return (
+                      <circle
+                        key={el.id}
+                        cx={el.x - scene.x}
+                        cy={el.y - scene.y}
+                        r={vectorPointRadius(el)}
+                        fill={el.color}
+                      />
+                    );
+                  }
+                  const g = lineGeometry(el);
+                  const arrows = lineArrowDirections(el);
                   return (
                     <g key={el.id} transform={`translate(${-scene.x} ${-scene.y})`}>
                       <path
-                        d={`M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`}
-                        fill="none"
+                        d={g.path}
+                        fill={
+                          el.closed && el.fill && el.fill !== 'transparent' ? el.fill : 'none'
+                        }
                         stroke={el.color}
                         strokeWidth={el.width}
                         strokeDasharray={el.dashed ? '7 6' : undefined}
                         strokeLinecap="round"
+                        strokeLinejoin="round"
                       />
                       {el.endArrow && (
-                        <path d={arrowHead(x2, y2, endAngle, 8 + el.width * 1.4)} fill={el.color} />
+                        <LineHead
+                          x={g.x2}
+                          y={g.y2}
+                          angle={arrows.end}
+                          width={el.width}
+                          kind={el.headKind}
+                          color={el.color}
+                        />
                       )}
                       {el.startArrow && (
-                        <path d={arrowHead(x1, y1, startAngle, 8 + el.width * 1.4)} fill={el.color} />
+                        <LineHead
+                          x={g.x1}
+                          y={g.y1}
+                          angle={arrows.start}
+                          width={el.width}
+                          kind={el.headKind}
+                          color={el.color}
+                        />
                       )}
                     </g>
                   );

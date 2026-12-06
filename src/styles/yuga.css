@@ -1,5 +1,5 @@
 /* ------------------------------------------------------------------ *
- * Yuga — dashboard, calendar, tasks, database view and local mail.
+ * Yuga — graph, calendar, tasks, database view and local mail.
  * ------------------------------------------------------------------ */
 
 .yuga-page {
@@ -14,11 +14,6 @@
   padding-top: 0;
 }
 
-.yuga-dashboard {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-}
 .yuga-panel {
   min-width: 0;
   padding: 16px;
@@ -54,65 +49,6 @@
   font-size: 11.5px;
   line-height: 1.6;
 }
-.yuga-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 26px 12px;
-  color: var(--muted);
-  text-align: center;
-}
-.yuga-empty p {
-  font-size: 11.5px;
-  max-width: 300px;
-  line-height: 1.6;
-}
-
-.yuga-pin-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 8px;
-}
-.yuga-pin {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 13px;
-  border: 1px solid var(--line-strong);
-  border-left: 2px solid var(--app-accent, var(--accent));
-  border-radius: 8px;
-  background: var(--panel);
-  text-align: left;
-  transition: background 130ms var(--ease);
-}
-.yuga-pin:hover {
-  background: var(--hover);
-}
-.yuga-pin-app {
-  font-size: 8.5px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--app-accent, var(--accent));
-}
-.yuga-pin-name {
-  font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.yuga-pin-meta {
-  font-size: 8.5px;
-  color: var(--muted);
-}
-
-.yuga-mini-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.yuga-mini-list > button,
 .yuga-event-row {
   display: flex;
   align-items: center;
@@ -124,18 +60,8 @@
   color: var(--dim);
   text-align: left;
 }
-.yuga-mini-list > button:hover {
-  color: var(--fg);
-}
-.yuga-mini-list > button:last-child,
 .yuga-event-row:last-child {
   border-bottom: 0;
-}
-.yuga-mini-meta {
-  margin-left: auto;
-  font-size: 8.5px;
-  color: var(--muted);
-  text-transform: uppercase;
 }
 .yuga-check {
   width: 11px;
@@ -857,6 +783,385 @@ html.embed .mail-client {
   color: var(--muted);
 }
 
+/* ------------------------------------------------------------------ *
+ * Graph
+ * ------------------------------------------------------------------ */
+.yuga-page.is-graph {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  height: calc(100vh / var(--ui) - 52px);
+  padding: 0;
+}
+
+.yuga-page.is-graph .yuga-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+}
+
+html.embed .yuga-page.is-graph {
+  height: 100vh;
+  padding-bottom: 0;
+}
+
+.graph-view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 12px 16px 16px;
+  overflow: hidden;
+}
+
+.graph-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--bg-soft);
+}
+
+.graph-counts {
+  margin: 0;
+  color: var(--muted);
+  font-family: var(--mono, monospace);
+  font-size: 9px;
+}
+
+.graph-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.graph-zoom {
+  min-width: 36px;
+  color: var(--muted);
+  font-size: 9px;
+  text-align: right;
+}
+
+.graph-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.graph-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg-soft);
+  color: var(--muted);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.graph-filter.on {
+  color: var(--fg);
+  border-color: color-mix(in srgb, var(--fg) 20%, var(--line));
+  background: var(--panel);
+}
+
+.graph-filter .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  opacity: 0.8;
+}
+
+.graph-filter:not(.on) .dot {
+  opacity: 0.25;
+}
+
+.graph-filter-count {
+  color: var(--dim);
+  font-size: 8px;
+}
+
+.graph-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  color: var(--dim);
+  font-size: 9px;
+}
+
+.graph-settings {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 4;
+  width: 236px;
+  padding: 12px 14px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 93%, transparent);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(16px);
+}
+
+.graph-settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.graph-settings-title {
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.graph-settings-head .iconbtn {
+  width: 22px;
+  height: 22px;
+}
+
+.graph-force {
+  display: grid;
+  gap: 7px;
+  margin-top: 14px;
+}
+
+.graph-force-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.graph-force-head .mono {
+  color: var(--fg);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+}
+
+.graph-force input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 12px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.graph-force input[type='range']::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--accent) 0 var(--fill, 50%),
+    var(--line-strong) var(--fill, 50%) 100%
+  );
+}
+
+.graph-force input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 10px;
+  height: 10px;
+  margin-top: -3px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.graph-force input[type='range']::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+
+.graph-force input[type='range']::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.graph-force input[type='range']::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.graph-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background-color: var(--bg-soft);
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--fg) 13%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 22px 22px;
+}
+
+.graph-svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.graph-svg:active {
+  cursor: grabbing;
+}
+
+.graph-edge {
+  stroke: color-mix(in srgb, var(--fg) 17%, transparent);
+  stroke-width: 1;
+}
+
+.graph-edge.pin {
+  stroke: color-mix(in srgb, #e4b96a 45%, transparent);
+  stroke-dasharray: 3 4;
+}
+
+.graph-edge.app {
+  stroke: color-mix(in srgb, var(--fg) 12%, transparent);
+}
+
+.graph-edge.link {
+  stroke: color-mix(in srgb, var(--accent) 58%, transparent);
+  stroke-width: 1.4;
+  stroke-dasharray: 4 3;
+}
+
+.graph-edge.folder {
+  stroke: color-mix(in srgb, #5fe0a0 32%, transparent);
+}
+
+.graph-node {
+  cursor: pointer;
+}
+
+.graph-node-label {
+  fill: var(--fg);
+  font-family: var(--sans, sans-serif);
+  font-size: 9.5px;
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: var(--bg-soft);
+  stroke-width: 2.5px;
+  stroke-linejoin: round;
+}
+
+.graph-node.hub .graph-node-label,
+.graph-node.app .graph-node-label,
+.graph-node.folder .graph-node-label {
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.graph-hover {
+  position: absolute;
+  left: 12px;
+  bottom: 56px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(360px, calc(100% - 24px));
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+
+.graph-hover .dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+}
+
+.graph-hover-text {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.graph-hover-text strong,
+.graph-hover-text span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.graph-hover-text strong {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.graph-hover-text span,
+.graph-hover > .mono {
+  color: var(--muted);
+  font-size: 8.5px;
+}
+
+.graph-hover > .mono {
+  margin-left: auto;
+  text-transform: uppercase;
+}
+
+.graph-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  padding: 24px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.graph-empty strong {
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.graph-empty span {
+  max-width: 340px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
 @media (max-width: 1040px) {
   .mail-client {
     grid-template-columns: 176px minmax(240px, 300px) minmax(0, 1fr);
@@ -864,12 +1169,44 @@ html.embed .mail-client {
 }
 
 @media (max-width: 900px) {
-  .yuga-dashboard,
   .yuga-calendar {
     grid-template-columns: 1fr;
   }
   .yuga-page {
     padding: 28px 20px 96px;
+  }
+  .graph-view {
+    min-height: 0;
+    padding: 8px 10px 10px;
+  }
+  .graph-bar {
+    flex-wrap: wrap;
+  }
+  .graph-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .graph-hint {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .graph-filters {
+    gap: 4px;
+  }
+  .graph-filter {
+    padding: 4px 7px;
+    font-size: 9px;
+  }
+  .graph-counts {
+    font-size: 8px;
+  }
+  .graph-settings {
+    top: 8px;
+    right: 8px;
+    width: min(210px, calc(100% - 16px));
+    padding: 10px 12px 12px;
   }
 }
 

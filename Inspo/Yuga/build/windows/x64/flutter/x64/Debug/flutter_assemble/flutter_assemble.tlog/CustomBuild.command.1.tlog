@@ -1,6 +1,6 @@
-^F:\CODE\FLUTTER\YUGA\BUILD\WINDOWS\X64\CMAKEFILES\914E8EC94629BA30C3BE17EA639AC2D5\FLUTTER_WINDOWS.DLL.RULE
+^F:\CODE\YUGA\INSPO\YUGA\BUILD\WINDOWS\X64\CMAKEFILES\939E171E05A5EDF0E1DEAB07F4BCB769\FLUTTER_WINDOWS.DLL.RULE
 setlocal
-"C:\Program Files\Microsoft Visual Studio\18\Insiders\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -E env FLUTTER_ROOT=C:\flutter PROJECT_DIR=F:\Code\Flutter\Yuga FLUTTER_ROOT=C:\flutter FLUTTER_EPHEMERAL_DIR=F:\Code\Flutter\Yuga\windows\flutter\ephemeral PROJECT_DIR=F:\Code\Flutter\Yuga FLUTTER_TARGET=F:\Code\Flutter\Yuga\lib\main.dart DART_DEFINES=RkxVVFRFUl9WRVJTSU9OPTMuNDQuNQ==,RkxVVFRFUl9DSEFOTkVMPXN0YWJsZQ==,RkxVVFRFUl9HSVRfVVJMPWh0dHBzOi8vZ2l0aHViLmNvbS9mbHV0dGVyL2ZsdXR0ZXIuZ2l0,RkxVVFRFUl9GUkFNRVdPUktfUkVWSVNJT049Zjk0ZjRmYzc2Yg==,RkxVVFRFUl9FTkdJTkVfUkVWSVNJT049ODM2NzVlZDI3Ng==,RkxVVFRFUl9EQVJUX1ZFUlNJT049My4xMi4y DART_OBFUSCATION=false TRACK_WIDGET_CREATION=true TREE_SHAKE_ICONS=false PACKAGE_CONFIG=F:\Code\Flutter\Yuga\.dart_tool\package_config.json C:/flutter/packages/flutter_tools/bin/tool_backend.bat windows-x64 Debug
+"C:\Program Files\Microsoft Visual Studio\18\Insiders\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -E env FLUTTER_ROOT=C:\flutter PROJECT_DIR=F:\Code\Yuga\Inspo\Yuga FLUTTER_ROOT=C:\flutter FLUTTER_EPHEMERAL_DIR=F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral PROJECT_DIR=F:\Code\Yuga\Inspo\Yuga FLUTTER_TARGET=F:\Code\Yuga\Inspo\Yuga\lib\main.dart DART_DEFINES=RkxVVFRFUl9WRVJTSU9OPTMuNDQuNQ==,RkxVVFRFUl9DSEFOTkVMPXN0YWJsZQ==,RkxVVFRFUl9HSVRfVVJMPWh0dHBzOi8vZ2l0aHViLmNvbS9mbHV0dGVyL2ZsdXR0ZXIuZ2l0,RkxVVFRFUl9GUkFNRVdPUktfUkVWSVNJT049Zjk0ZjRmYzc2Yg==,RkxVVFRFUl9FTkdJTkVfUkVWSVNJT049ODM2NzVlZDI3Ng==,RkxVVFRFUl9EQVJUX1ZFUlNJT049My4xMi4y DART_OBFUSCATION=false TRACK_WIDGET_CREATION=true TREE_SHAKE_ICONS=false PACKAGE_CONFIG=F:\Code\Yuga\Inspo\Yuga\.dart_tool\package_config.json C:/flutter/packages/flutter_tools/bin/tool_backend.bat windows-x64 Debug
 if %errorlevel% neq 0 goto :cmEnd
 :cmEnd
 endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
@@ -8,7 +8,7 @@ endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
 exit /b %1
 :cmDone
 if %errorlevel% neq 0 goto :VCEnd
-^F:\CODE\FLUTTER\YUGA\BUILD\WINDOWS\X64\CMAKEFILES\6C3ED8397EA2BE866AFFDE9FC596233A\FLUTTER_ASSEMBLE.RULE
+^F:\CODE\YUGA\INSPO\YUGA\BUILD\WINDOWS\X64\CMAKEFILES\642969BE06120AF782E29D4A7242B49F\FLUTTER_ASSEMBLE.RULE
 setlocal
 :cmEnd
 endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
@@ -16,9 +16,9 @@ endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
 exit /b %1
 :cmDone
 if %errorlevel% neq 0 goto :VCEnd
-^F:\CODE\FLUTTER\YUGA\WINDOWS\FLUTTER\CMAKELISTS.TXT
+^F:\CODE\YUGA\INSPO\YUGA\WINDOWS\FLUTTER\CMAKELISTS.TXT
 setlocal
-"C:\Program Files\Microsoft Visual Studio\18\Insiders\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -SF:/Code/Flutter/Yuga/windows -BF:/Code/Flutter/Yuga/build/windows/x64 --check-stamp-file F:/Code/Flutter/Yuga/build/windows/x64/flutter/CMakeFiles/generate.stamp
+"C:\Program Files\Microsoft Visual Studio\18\Insiders\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -SF:/Code/Yuga/Inspo/Yuga/windows -BF:/Code/Yuga/Inspo/Yuga/build/windows/x64 --check-stamp-file F:/Code/Yuga/Inspo/Yuga/build/windows/x64/flutter/CMakeFiles/generate.stamp
 if %errorlevel% neq 0 goto :cmEnd
 :cmEnd
 endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone

@@ -18,11 +18,11 @@ import {
 
 export type Tool =
   | 'select'
-  | 'hand'
   | 'pen'
   | 'marker'
   | 'eraser'
-  | 'line'
+  | 'vector'
+  | 'text'
   | 'shape'
   | 'note'
   | 'image'
@@ -56,6 +56,8 @@ interface DocStore {
   dirty: boolean;
   tool: Tool;
   selected: string[];
+  /** Selected vector node; the owning line stays in `selected`. */
+  selectedNode: { id: string; index: number } | null;
   selectedScene: string | null;
   connectingFrom: string | null;
   past: Doc[];
@@ -79,12 +81,19 @@ interface DocStore {
   setTool: (tool: Tool) => void;
   setStyle: (patch: Partial<CanvasStyle>) => void;
   select: (ids: string[], additive?: boolean) => void;
+  selectNode: (id: string, index: number | null) => void;
   selectAll: () => void;
   setConnectingFrom: (id: string | null) => void;
   pushHistory: () => void;
   undo: () => void;
   redo: () => void;
   addElement: (element: DocElement) => void;
+  /** Insert several elements as one undo step, optionally replacing others. */
+  addElements: (
+    elements: DocElement[],
+    removeIds?: string[],
+    placement?: 'front' | 'back',
+  ) => void;
   updateElement: (id: string, patch: Partial<DocElement>, record?: boolean) => void;
   deleteSelected: () => void;
   deleteElements: (ids: string[]) => void;
@@ -204,6 +213,7 @@ export const useDocStore = create<DocStore>((set, get) => ({
   dirty: false,
   tool: 'select',
   selected: [],
+  selectedNode: null,
   selectedScene: null,
   connectingFrom: null,
   past: [],
@@ -229,6 +239,20 @@ export const useDocStore = create<DocStore>((set, get) => ({
           if (legacy === 'soft') scene.transition = 'jump';
           else if (legacy === 'keyframe') scene.transition = 'move';
         }
+        /* Line types are gone: paths that used to be angular keep their sharp
+           corners by switching every node to free mirroring. */
+        for (const el of data.elements ?? []) {
+          if (el.type !== 'line') continue;
+          const legacy = (el as { lineKind?: string }).lineKind;
+          if (!legacy) continue;
+          if (legacy === 'angular' || legacy === 'straight') {
+            el.nodeMirroring = Array.from(
+              { length: el.nodes?.length ?? 0 },
+              () => 'free' as const,
+            );
+          }
+          delete (el as { lineKind?: string }).lineKind;
+        }
         /* Code blocks used to have fixed colors; link them to the palette so
            later palette changes repaint them like every other canvas element. */
         const palette = paletteById(data.palette);
@@ -248,6 +272,7 @@ export const useDocStore = create<DocStore>((set, get) => ({
       dirty: false,
       tool: 'select',
       selected: [],
+      selectedNode: null,
       selectedScene: null,
       connectingFrom: null,
       past: [],
@@ -272,6 +297,7 @@ export const useDocStore = create<DocStore>((set, get) => ({
       title: '',
       dirty: false,
       selected: [],
+      selectedNode: null,
       selectedScene: null,
       past: [],
       future: [],
@@ -351,6 +377,7 @@ export const useDocStore = create<DocStore>((set, get) => ({
     set({
       tool,
       selected: tool === 'select' ? get().selected : [],
+      selectedNode: tool === 'select' ? get().selectedNode : null,
       connectingFrom: null,
     }),
 
@@ -361,7 +388,19 @@ export const useDocStore = create<DocStore>((set, get) => ({
     const next = additive
       ? [...new Set([...current, ...ids])]
       : ids;
-    set({ selected: next, selectedScene: next.length ? null : get().selectedScene });
+    set({
+      selected: next,
+      selectedNode: null,
+      selectedScene: next.length ? null : get().selectedScene,
+    });
+  },
+
+  selectNode: (id, index) => {
+    if (index === null) {
+      set({ selectedNode: null });
+      return;
+    }
+    set({ selected: [id], selectedNode: { id, index }, selectedScene: null });
   },
 
   selectAll: () => {
@@ -370,11 +409,17 @@ export const useDocStore = create<DocStore>((set, get) => ({
     set({
       tool: 'select',
       selected: doc.elements.map((e) => e.id),
+      selectedNode: null,
       selectedScene: null,
     });
   },
 
-  selectScene: (id) => set({ selectedScene: id, selected: id ? [] : get().selected }),
+  selectScene: (id) =>
+    set({
+      selectedScene: id,
+      selected: id ? [] : get().selected,
+      selectedNode: null,
+    }),
 
   setConnectingFrom: (id) => set({ connectingFrom: id }),
 
@@ -399,6 +444,7 @@ export const useDocStore = create<DocStore>((set, get) => ({
       ),
       dirty: true,
       selected: [],
+      selectedNode: null,
       selectedScene: null,
     });
   },
@@ -418,6 +464,7 @@ export const useDocStore = create<DocStore>((set, get) => ({
       ),
       dirty: true,
       selected: [],
+      selectedNode: null,
       selectedScene: null,
     });
   },
@@ -431,8 +478,39 @@ export const useDocStore = create<DocStore>((set, get) => ({
       future: [],
       dirty: true,
       selected: [element.id],
+      selectedNode: null,
       selectedScene: null,
       tool: get().tool === 'select' ? 'select' : get().tool,
+    });
+  },
+
+  addElements: (elements, removeIds = [], placement = 'front') => {
+    if (!elements.length) return;
+    const { doc, past } = get();
+    if (!doc) return;
+    const remove = new Set(removeIds);
+    const kept = doc.elements.filter((el) => !remove.has(el.id));
+    set({
+      doc: {
+        ...doc,
+        elements: placement === 'back' ? [...elements, ...kept] : [...kept, ...elements],
+        connections: doc.connections.filter(
+          (connection) => !remove.has(connection.from) && !remove.has(connection.to),
+        ),
+        scenes: doc.scenes?.map((scene) => ({
+          ...scene,
+          sequence: scene.sequence.map((step) =>
+            Array.isArray(step) ? step.filter((id) => !remove.has(id)) : step,
+          ),
+        })),
+      },
+      past: trimHistory([...past, clone(doc)]),
+      future: [],
+      dirty: true,
+      selected: elements.map((element) => element.id),
+      selectedNode: null,
+      selectedScene: null,
+      tool: 'select',
     });
   },
 
@@ -466,6 +544,7 @@ export const useDocStore = create<DocStore>((set, get) => ({
         ),
       },
       selected: [],
+      selectedNode: null,
       selectedScene: get().selectedScene,
       dirty: true,
     });
@@ -498,6 +577,7 @@ export const useDocStore = create<DocStore>((set, get) => ({
         })),
       },
       selected: get().selected.filter((id) => !set_.has(id)),
+      selectedNode: null,
       dirty: true,
     });
   },
@@ -532,6 +612,7 @@ export const useDocStore = create<DocStore>((set, get) => ({
         connections: [...doc.connections, ...newConnections],
       },
       selected: copies.map((c) => c.id),
+      selectedNode: null,
       dirty: true,
     });
   },
@@ -596,6 +677,7 @@ export const useDocStore = create<DocStore>((set, get) => ({
       doc: { ...doc, scenes: [...(doc.scenes ?? []), scene] },
       selectedScene: scene.id,
       selected: [],
+      selectedNode: null,
       dirty: true,
     });
   },

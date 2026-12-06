@@ -20,8 +20,11 @@ import {
   AlignRight,
   Bold,
   ChevronDown,
+  Circle,
   Code2,
   Columns3,
+  Diamond,
+  Hexagon,
   ImagePlus,
   Italic,
   Link2,
@@ -30,12 +33,17 @@ import {
   ListOrdered,
   Minus,
   Palette,
+  PenLine,
   Plus,
   Redo2,
   Rows3,
+  Square,
+  Star,
   Strikethrough,
   Table2,
   Trash2,
+  Triangle,
+  Type,
   Underline as UnderlineIcon,
   Undo2,
 } from 'lucide-react';
@@ -45,7 +53,15 @@ import { SWATCHES, paletteById, usePalettes } from '../lib/palettes';
 import { Pop } from '../components/Pop';
 import { setPageEditor } from './editorBridge';
 import { FontSize, LineHeight } from './pageExtensions';
+import {
+  CanvasBlock,
+  createCanvasBlockElement,
+  type CanvasBlockKind,
+} from './canvasBlock';
 import { Inspector } from './Inspector';
+import { WidgetIcon } from './elementIcons';
+import { WIDGETS, WIDGET_GROUPS } from './widgets';
+import type { ShapeKind } from './types';
 import { textOfNode } from './model';
 import {
   DEFAULT_PAGE_SETUP,
@@ -54,6 +70,15 @@ import {
 } from './types';
 
 const HIGHLIGHTS = ['#FFE58A', '#C7F0D8', '#CDE2FF', '#FFD6E0', '#EADCFF', '#FFE0C2'];
+
+const TEXT_SHAPES: { kind: ShapeKind; label: string; Icon: typeof Square }[] = [
+  { kind: 'rect', label: 'Rechteck', Icon: Square },
+  { kind: 'ellipse', label: 'Ellipse', Icon: Circle },
+  { kind: 'triangle', label: 'Dreieck', Icon: Triangle },
+  { kind: 'diamond', label: 'Raute', Icon: Diamond },
+  { kind: 'star', label: 'Stern', Icon: Star },
+  { kind: 'ngon', label: 'n-Eck', Icon: Hexagon },
+];
 
 const countWords = (text: string) => {
   const trimmed = text.trim();
@@ -175,6 +200,7 @@ function createExtensions() {
     TaskList,
     TaskItem.configure({ nested: true }),
     Image.configure({ inline: false }),
+    CanvasBlock,
     Placeholder.configure({ placeholder: 'Schreibe los …' }),
   ];
 }
@@ -322,6 +348,7 @@ export function PageWorkspace({
 }) {
   const metrics = pageMetrics(pageSetup);
   const fileInput = useRef<HTMLInputElement>(null);
+  const imageTarget = useRef<'text' | 'canvas'>('text');
   const editorsRef = useRef(new Map<number, Editor>());
   const sheetRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -553,6 +580,49 @@ export function PageWorkspace({
       editor.chain().focus().setImage({ src: String(reader.result) }).run();
     };
     reader.readAsDataURL(file);
+  };
+
+  /* Canvas elements land inside an embedded canvas area, positioned like in
+     the Canvas app; only text images still flow with the paragraph. */
+  const insertCanvasElement = (
+    kind: CanvasBlockKind,
+    image?: { src: string; width: number; height: number },
+  ) => {
+    if (!editor) return;
+    const p = paletteById(paletteId);
+    const { element, height } = createCanvasBlockElement(kind, p, image);
+    /* Insert after the current block: clicking the toolbar may leave a canvas
+       area node-selected, and plain insertContent would replace it. */
+    editor
+      .chain()
+      .focus()
+      .insertContentAt(editor.state.selection.to, {
+        type: 'canvasBlock',
+        attrs: { elements: [element], height },
+      })
+      .run();
+  };
+
+  const insertCanvasImage = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const src = String(reader.result);
+      const probe = new window.Image();
+      probe.onload = () =>
+        insertCanvasElement('image', {
+          src,
+          width: probe.naturalWidth,
+          height: probe.naturalHeight,
+        });
+      probe.onerror = () => insertCanvasElement('image', { src, width: 0, height: 0 });
+      probe.src = src;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const pickImage = (target: 'text' | 'canvas') => {
+    imageTarget.current = target;
+    fileInput.current?.click();
   };
 
   const activeBlock = !editor
@@ -864,6 +934,7 @@ export function PageWorkspace({
 
         <Pop
           align="right"
+          className="insert-pop"
           trigger={() => (
             <button className="fb-btn wide" title={tr('Einfügen')} disabled={!editor}>
               <Plus />
@@ -873,74 +944,183 @@ export function PageWorkspace({
         >
           {(close) => (
             <>
-              <button
-                className="menu-item"
-                onClick={() => {
-                  editor
-                    ?.chain()
-                    .focus()
-                    .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
-                    .run();
-                  close();
-                }}
-              >
-                <Table2 /> Tabelle einfügen
-              </button>
-              <button
-                className="menu-item"
-                onClick={() => {
-                  editor?.chain().focus().addRowAfter().run();
-                  close();
-                }}
-              >
-                <Rows3 /> Zeile darunter
-              </button>
-              <button
-                className="menu-item"
-                onClick={() => {
-                  editor?.chain().focus().addColumnAfter().run();
-                  close();
-                }}
-              >
-                <Columns3 /> Spalte rechts
-              </button>
-              <button
-                className="menu-item"
-                onClick={() => {
-                  editor?.chain().focus().deleteTable().run();
-                  close();
-                }}
-              >
-                <Trash2 /> Tabelle löschen
-              </button>
-              <div className="menu-sep" />
-              <button
-                className="menu-item"
-                onClick={() => {
-                  fileInput.current?.click();
-                  close();
-                }}
-              >
-                <ImagePlus /> Bild einfügen
-              </button>
-              <button
-                className="menu-item"
-                onClick={() => {
-                  editor?.chain().focus().setHorizontalRule().run();
-                  close();
-                }}
-              >
-                <Minus /> Trennlinie
-              </button>
-              <button
-                className="menu-item"
-                onClick={() => {
-                  editor?.chain().focus().selectAll().run();
-                  close();
-                }}
-              >
-                {tr('Alles auswählen')}
-              </button>
+              <div className="insert-group">
+                <span className="insert-title mono">{tr('Grundformen')}</span>
+                <div className="insert-grid">
+                  <button
+                    onClick={() => {
+                      insertCanvasElement('note');
+                      close();
+                    }}
+                  >
+                    <Type size={13} /> {tr('Notiz')}
+                  </button>
+                  <button
+                    onClick={() => {
+                      insertCanvasElement('table');
+                      close();
+                    }}
+                  >
+                    <Table2 size={13} /> {tr('Tabelle')}
+                  </button>
+                  <button
+                    onClick={() => {
+                      insertCanvasElement('code');
+                      close();
+                    }}
+                  >
+                    <Code2 size={13} /> {tr('Codeblock')}
+                  </button>
+                  <button
+                    onClick={() => {
+                      pickImage('canvas');
+                      close();
+                    }}
+                  >
+                    <ImagePlus size={13} /> {tr('Bild / GIF')}
+                  </button>
+                  {WIDGETS.filter((item) => item.group === 'Inhalt').map((item) => (
+                    <button
+                      key={item.kind}
+                      onClick={() => {
+                        insertCanvasElement(item.kind);
+                        close();
+                      }}
+                    >
+                      <span className="insert-glyph">
+                        <WidgetIcon kind={item.kind} size={14} />
+                      </span>
+                      {tr(item.label)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {WIDGET_GROUPS.map((group) => {
+                const items = WIDGETS.filter((item) => item.group === group);
+                if (!items.length) return null;
+                return (
+                  <div className="insert-group" key={group}>
+                    <span className="insert-title mono">{tr(group)}</span>
+                    <div className="insert-grid">
+                      {items.map((item) => (
+                        <button
+                          key={item.kind}
+                          onClick={() => {
+                            insertCanvasElement(item.kind);
+                            close();
+                          }}
+                        >
+                          <span className="insert-glyph">
+                            <WidgetIcon kind={item.kind} size={14} />
+                          </span>
+                          {tr(item.label)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+              <div className="insert-group">
+                <span className="insert-title mono">{tr('Formen')}</span>
+                <div className="insert-grid">
+                  {TEXT_SHAPES.map(({ kind, label, Icon }) => (
+                    <button
+                      key={kind}
+                      onClick={() => {
+                        insertCanvasElement(kind);
+                        close();
+                      }}
+                    >
+                      <Icon size={13} /> {tr(label)}
+                    </button>
+                  ))}
+                  <button
+                    onClick={() => {
+                      insertCanvasElement('line');
+                      close();
+                    }}
+                  >
+                    <Minus size={13} /> {tr('Linie')}
+                  </button>
+                </div>
+              </div>
+              <div className="insert-group">
+                <span className="insert-title mono">{tr('Text')}</span>
+                <div className="insert-grid">
+                  <button
+                    onClick={() => {
+                      editor
+                        ?.chain()
+                        .focus()
+                        .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+                        .run();
+                      close();
+                    }}
+                  >
+                    <Table2 size={13} /> {tr('Text-Tabelle')}
+                  </button>
+                  <button
+                    onClick={() => {
+                      editor?.chain().focus().addRowAfter().run();
+                      close();
+                    }}
+                  >
+                    <Rows3 size={13} /> {tr('Zeile darunter')}
+                  </button>
+                  <button
+                    onClick={() => {
+                      editor?.chain().focus().addColumnAfter().run();
+                      close();
+                    }}
+                  >
+                    <Columns3 size={13} /> {tr('Spalte rechts')}
+                  </button>
+                  <button
+                    onClick={() => {
+                      editor?.chain().focus().deleteTable().run();
+                      close();
+                    }}
+                  >
+                    <Trash2 size={13} /> {tr('Tabelle löschen')}
+                  </button>
+                  <button
+                    onClick={() => {
+                      editor
+                        ?.chain()
+                        .focus()
+                        .insertContent({ type: 'canvasBlock', attrs: { height: 320 } })
+                        .run();
+                      close();
+                    }}
+                  >
+                    <PenLine size={13} /> {tr('Canvas-Fläche')}
+                  </button>
+                  <button
+                    onClick={() => {
+                      pickImage('text');
+                      close();
+                    }}
+                  >
+                    <ImagePlus size={13} /> {tr('Text-Bild')}
+                  </button>
+                  <button
+                    onClick={() => {
+                      editor?.chain().focus().setHorizontalRule().run();
+                      close();
+                    }}
+                  >
+                    <Minus size={13} /> {tr('Trennlinie')}
+                  </button>
+                  <button
+                    onClick={() => {
+                      editor?.chain().focus().selectAll().run();
+                      close();
+                    }}
+                  >
+                    {tr('Alles auswählen')}
+                  </button>
+                </div>
+              </div>
             </>
           )}
         </Pop>
@@ -1020,7 +1200,11 @@ export function PageWorkspace({
         style={{ display: 'none' }}
         onChange={(e) => {
           const file = e.target.files?.[0];
-          if (file) insertImage(file);
+          if (file) {
+            if (imageTarget.current === 'canvas') insertCanvasImage(file);
+            else insertImage(file);
+          }
+          imageTarget.current = 'text';
           e.target.value = '';
         }}
       />

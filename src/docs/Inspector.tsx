@@ -11,6 +11,7 @@ import {
   Italic,
   Layers,
   Link2,
+  LocateFixed,
   Minus,
   Plus,
   Trash2,
@@ -18,9 +19,10 @@ import {
 } from 'lucide-react';
 import { FONTS, FONT_SIZES } from '../lib/fonts';
 import { useUiText } from '../lib/i18n';
-import { SWATCHES, paletteById, usePalettes } from '../lib/palettes';
+import { paletteById, usePalettes } from '../lib/palettes';
 import { useDocStore } from './store';
 import { docPages } from './model';
+import { elementBounds } from './geometry';
 import {
   DEFAULT_PAGE_SETUP,
   PAGE_GEOMETRY,
@@ -31,6 +33,7 @@ import {
 import { addTableColumn, addTableRow } from './tableOps';
 import { ScenesPanel } from './ScenesPanel';
 import { PaletteManager } from './PaletteManager';
+import { ColorPicker } from './ColorPicker';
 import { WidgetControls } from './WidgetInspector';
 import { widgetMeta, widgetPreview } from './widgets';
 import { ElementIcon } from './elementIcons';
@@ -39,6 +42,8 @@ import type {
   DocElement,
   ImageElement,
   LineElement,
+  LineHeadKind,
+  NodeMirroring,
   NoteElement,
   ShapeElement,
   ShapeKind,
@@ -56,7 +61,23 @@ const SHAPES: { id: ShapeKind; label: string; path: string }[] = [
   { id: 'ngon', label: 'n-Eck', path: 'M10 2l7 4.2v7.6L10 18l-7-4.2V6.2z' },
 ];
 
-const isHex = (v: string) => /^#[0-9a-f]{6}$/i.test(v);
+function MirroringIcon({ mode }: { mode: NodeMirroring }) {
+  return (
+    <svg width="18" height="12" viewBox="0 0 20 12" aria-hidden="true">
+      <path d="M2 6h16" stroke="currentColor" strokeWidth="1" opacity="0.35" />
+      {mode === 'free' && (
+        <path d="M10 6 4 2M10 6l6 2" stroke="currentColor" strokeWidth="1.4" />
+      )}
+      {mode === 'smooth' && (
+        <path d="M10 6 3 3M10 6l5 2" stroke="currentColor" strokeWidth="1.4" />
+      )}
+      {mode === 'symmetric' && (
+        <path d="M10 6 4 2M10 6l6 4" stroke="currentColor" strokeWidth="1.4" />
+      )}
+      <circle cx="10" cy="6" r="1.8" fill="currentColor" />
+    </svg>
+  );
+}
 
 function ColorField({
   label,
@@ -72,56 +93,7 @@ function ColorField({
   return (
     <div className="insp-field">
       <span>{label}</span>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-        {allowTransparent && (
-          <button
-            className={`iconbtn ${value === 'transparent' ? 'on' : ''}`}
-            style={{ width: 24, height: 24 }}
-            title="Transparent"
-            onClick={() => onChange('transparent')}
-          >
-            <X />
-          </button>
-        )}
-        <label
-          style={{
-            width: 24,
-            height: 24,
-            borderRadius: 5,
-            border: '1px solid var(--line-strong)',
-            background:
-              value === 'transparent'
-                ? 'repeating-conic-gradient(#222 0 25%, #111 0 50%) 0 0/8px 8px'
-                : value,
-            cursor: 'pointer',
-            overflow: 'hidden',
-            flex: 'none',
-          }}
-        >
-          <input
-            type="color"
-            value={isHex(value) ? value : '#ffffff'}
-            onChange={(e) => onChange(e.target.value)}
-            style={{ opacity: 0, width: '100%', height: '100%', cursor: 'pointer' }}
-          />
-        </label>
-        <input
-          className="field"
-          style={{ width: 78, height: 27, fontFamily: 'var(--mono)', fontSize: 10 }}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      </div>
-    </div>
-  );
-}
-
-function Swatches({ onPick }: { onPick: (color: string) => void }) {
-  return (
-    <div className="insp-swatches">
-      {SWATCHES.map((c) => (
-        <button key={c} className="swatch" style={{ background: c }} onClick={() => onPick(c)} />
-      ))}
+      <ColorPicker value={value} onChange={onChange} allowTransparent={allowTransparent} />
     </div>
   );
 }
@@ -194,9 +166,14 @@ export function Inspector() {
   } = useDocStore();
   const palettes = usePalettes();
   const [paletteManagerOpen, setPaletteManagerOpen] = useState(false);
-  if (!doc || !inspectorOpen) return null;
   const [dragLayer, setDragLayer] = useState<string | null>(null);
   const [overLayer, setOverLayer] = useState<string | null>(null);
+  /* Collapse runs of ink strokes into one layer row so the drawing does not
+     bury the elements it sits between. */
+  const [pileStrokes, setPileStrokes] = useState(false);
+  /* Keep every hook above this guard: the inspector mounts and unmounts with
+     `inspectorOpen`, and late hooks would change the hook order. */
+  if (!doc || !inspectorOpen) return null;
   const els = doc.elements.filter((e) => selected.includes(e.id));
   const el = els.length === 1 ? els[0] : null;
   const p = paletteById(doc.palette);
@@ -212,9 +189,49 @@ export function Inspector() {
     useDocStore.getState().reorderElements([...ordered].reverse().map((item) => item.id));
   };
 
+  const layerRows: (
+    | { kind: 'single'; el: DocElement }
+    | { kind: 'strokes'; ids: string[] }
+  )[] = [];
+  for (const item of [...doc.elements].reverse()) {
+    if (pileStrokes && item.type === 'stroke') {
+      const last = layerRows[layerRows.length - 1];
+      if (last?.kind === 'strokes') last.ids.push(item.id);
+      else layerRows.push({ kind: 'strokes', ids: [item.id] });
+    } else {
+      layerRows.push({ kind: 'single', el: item });
+    }
+  }
+
   const patchEl = (patch: Partial<DocElement>, record = false) => {
     if (!el) return;
     updateElement(el.id, patch, record);
+  };
+
+  /* Centre the canvas on the selected element and fit it into view. */
+  const jumpToElement = () => {
+    if (!el) return;
+    const stage = document.querySelector<HTMLElement>('.canvas-stage');
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const bounds = elementBounds(el);
+    const pad = 96;
+    const zoom = Math.max(
+      0.2,
+      Math.min(
+        1.6,
+        Math.min(
+          (rect.width - pad) / Math.max(1, bounds.w),
+          (rect.height - pad) / Math.max(1, bounds.h),
+        ),
+      ),
+    );
+    useDocStore.getState().setView({
+      zoom,
+      x: rect.width / 2 - (bounds.x + bounds.w / 2) * zoom,
+      y: rect.height / 2 - (bounds.y + bounds.h / 2) * zoom,
+    });
   };
 
   return (
@@ -235,7 +252,17 @@ export function Inspector() {
       {el ? (
         <>
           <div className="insp-sec">
-            <div className="insp-sec-title">{tx('Geometrie')}</div>
+            <div className="insp-sec-title">
+              <span>{tx('Geometrie')}</span>
+              <button
+                className="insp-link"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                onClick={jumpToElement}
+                title={tx('Zum Element springen')}
+              >
+                <LocateFixed size={11} /> {tx('Springen')}
+              </button>
+            </div>
             <SizeFields el={el} onChange={(patch) => patchEl(patch, true)} />
           </div>
           <ElementControls el={el} patchEl={patchEl} />
@@ -394,29 +421,21 @@ export function Inspector() {
             <div className="insp-sec-title">{tx('Standard für neue Elemente')}</div>
             {doc.mode === 'canvas' ? (
               <>
-                <div className="insp-field">
-                  <span>{tx('Füllung')}</span>
-                  <input
-                    type="color"
-                    value={isHex(style.fill) ? style.fill : '#ffffff'}
-                    onChange={(e) => setStyle({ fill: e.target.value })}
-                    className="color-input"
-                  />
-                </div>
+                <ColorField
+                  label={tx('Füllung')}
+                  value={style.fill}
+                  onChange={(v) => setStyle({ fill: v })}
+                />
                 <ColorField
                   label={tx('Kontur')}
                   value={style.stroke}
                   onChange={(v) => setStyle({ stroke: v })}
                 />
-                <div className="insp-field">
-                  <span>{tx('Schriftfarbe')}</span>
-                  <input
-                    type="color"
-                    value={isHex(style.textColor) ? style.textColor : '#000000'}
-                    onChange={(e) => setStyle({ textColor: e.target.value })}
-                    className="color-input"
-                  />
-                </div>
+                <ColorField
+                  label={tx('Schriftfarbe')}
+                  value={style.textColor}
+                  onChange={(v) => setStyle({ textColor: v })}
+                />
                 <div className="insp-field">
                   <span>{tx('Schrift')}</span>
                   <select
@@ -471,51 +490,84 @@ export function Inspector() {
               <div className="insp-sec">
                 <div className="insp-sec-title">
                   <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                    <Layers size={11} /> {tx('Ebenen')}
+                    <Layers size={11} /> {tx('Elemente')}
                   </span>
                   <span>{doc.elements.length}</span>
                 </div>
+                <div className="insp-field" style={{ paddingBottom: 6 }}>
+                  <span>{tx('Striche bündeln')}</span>
+                  <button
+                    className={`btn sm ${pileStrokes ? 'primary' : ''}`}
+                    style={{ height: 25 }}
+                    aria-pressed={pileStrokes}
+                    title={tx('Striche zwischen Elementen als einen Stapel zeigen')}
+                    onClick={() => setPileStrokes((on) => !on)}
+                  >
+                    {pileStrokes ? <Check size={12} /> : null}
+                    {pileStrokes ? tx('An') : tx('Aus')}
+                  </button>
+                </div>
                 <div className="layer-list">
-                  {[...doc.elements].reverse().map((e) => (
-                    <button
-                      key={e.id}
-                      className={`layer ${selected.includes(e.id) ? 'on' : ''} ${
-                        dragLayer === e.id ? 'dragging' : ''
-                      } ${overLayer === e.id ? 'drag-over' : ''}`}
-                      draggable
-                      onClick={() => select([e.id], true)}
-                      onDragStart={(event) => {
-                        setDragLayer(e.id);
-                        event.dataTransfer.effectAllowed = 'move';
-                        event.dataTransfer.setData('text/plain', e.id);
-                      }}
-                      onDragOver={(event) => {
-                        if (!dragLayer || dragLayer === e.id) return;
-                        event.preventDefault();
-                        event.dataTransfer.dropEffect = 'move';
-                        setOverLayer(e.id);
-                      }}
-                      onDragLeave={() =>
-                        setOverLayer((current) => (current === e.id ? null : current))
-                      }
-                      onDrop={(event) => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        if (dragLayer) reorderLayer(dragLayer, e.id);
-                        setDragLayer(null);
-                        setOverLayer(null);
-                      }}
-                      onDragEnd={() => {
-                        setDragLayer(null);
-                        setOverLayer(null);
-                      }}
-                    >
-                      <GripVertical size={11} className="drag-grip" />
-                      <ElementIcon el={e} />
-                      <span className="lname">{tx(preview(e))}</span>
-                      <span className="ltype">{e.type === 'widget' ? e.widget : e.type}</span>
-                    </button>
-                  ))}
+                  {layerRows.map((row) => {
+                    if (row.kind === 'strokes') {
+                      const on = row.ids.every((id) => selected.includes(id));
+                      return (
+                        <button
+                          key={`pile-${row.ids[0]}`}
+                          className={`layer pile ${on ? 'on' : ''}`}
+                          title={tx('Strichstapel auswählen')}
+                          onClick={() => select(row.ids)}
+                        >
+                          <Layers size={11} className="drag-grip" />
+                          <span className="lname">
+                            {tx('Strichstapel')} · {row.ids.length}
+                          </span>
+                          <span className="ltype">{tx('Striche')}</span>
+                        </button>
+                      );
+                    }
+                    const e = row.el;
+                    return (
+                      <button
+                        key={e.id}
+                        className={`layer ${selected.includes(e.id) ? 'on' : ''} ${
+                          dragLayer === e.id ? 'dragging' : ''
+                        } ${overLayer === e.id ? 'drag-over' : ''}`}
+                        draggable
+                        onClick={() => select([e.id], true)}
+                        onDragStart={(event) => {
+                          setDragLayer(e.id);
+                          event.dataTransfer.effectAllowed = 'move';
+                          event.dataTransfer.setData('text/plain', e.id);
+                        }}
+                        onDragOver={(event) => {
+                          if (!dragLayer || dragLayer === e.id) return;
+                          event.preventDefault();
+                          event.dataTransfer.dropEffect = 'move';
+                          setOverLayer(e.id);
+                        }}
+                        onDragLeave={() =>
+                          setOverLayer((current) => (current === e.id ? null : current))
+                        }
+                        onDrop={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          if (dragLayer) reorderLayer(dragLayer, e.id);
+                          setDragLayer(null);
+                          setOverLayer(null);
+                        }}
+                        onDragEnd={() => {
+                          setDragLayer(null);
+                          setOverLayer(null);
+                        }}
+                      >
+                        <GripVertical size={11} className="drag-grip" />
+                        <ElementIcon el={e} />
+                        <span className="lname">{tx(preview(e))}</span>
+                        <span className="ltype">{e.type === 'widget' ? e.widget : e.type}</span>
+                      </button>
+                    );
+                  })}
                   {doc.elements.length === 0 && (
                     <span className="insp-empty" style={{ padding: '4px 6px' }}>
                       {tx('Noch keine Elemente.')}
@@ -635,6 +687,7 @@ function ElementControls({
   patchEl: (patch: Partial<DocElement>, record?: boolean) => void;
 }) {
   const tx = useUiText();
+  const activeNode = useDocStore((s) => s.selectedNode);
   if (el.type === 'note') {
     const note = el as NoteElement;
     return (
@@ -708,8 +761,6 @@ function ElementControls({
             value={note.color}
             onChange={(v) => patchEl({ color: v } as Partial<DocElement>)}
           />
-          <Swatches onPick={(c) => patchEl({ color: c } as Partial<DocElement>)} />
-          <div style={{ height: 8 }} />
           <ColorField
             label={tx('Fläche')}
             value={note.fill}
@@ -798,23 +849,41 @@ function ElementControls({
               />
             </div>
           )}
-          {shape.shape === 'rect' && (
+          {shape.shape === 'star' && (
             <div className="insp-field">
-              <span>{tx('Abrundung')}</span>
+              <span>{tx('Verhältnis')}</span>
               <div className="range-row" style={{ width: 126 }}>
                 <input
                   type="range"
-                  min={0}
-                  max={60}
-                  value={shape.radius}
+                  min={0.15}
+                  max={0.85}
+                  step={0.01}
+                  value={shape.starRatio ?? 0.42}
                   onChange={(e) =>
-                    patchEl({ radius: Number(e.target.value) } as Partial<DocElement>)
+                    patchEl({ starRatio: Number(e.target.value) } as Partial<DocElement>)
                   }
                 />
-                <span className="val">{shape.radius}</span>
+                <span className="val">
+                  {Math.round((shape.starRatio ?? 0.42) * 100)}%
+                </span>
               </div>
             </div>
           )}
+          <div className="insp-field">
+            <span>{tx('Abrundung')}</span>
+            <div className="range-row" style={{ width: 126 }}>
+              <input
+                type="range"
+                min={0}
+                max={80}
+                value={shape.radius}
+                onChange={(e) =>
+                  patchEl({ radius: Number(e.target.value) } as Partial<DocElement>)
+                }
+              />
+              <span className="val">{shape.radius}</span>
+            </div>
+          </div>
         </div>
         <div className="insp-sec">
           <div className="insp-sec-title">{tx('Farbe & Kontur')}</div>
@@ -824,8 +893,6 @@ function ElementControls({
             allowTransparent
             onChange={(v) => patchEl({ fill: v } as Partial<DocElement>)}
           />
-          <Swatches onPick={(c) => patchEl({ fill: c } as Partial<DocElement>)} />
-          <div style={{ height: 8 }} />
           <ColorField
             label={tx('Kontur')}
             value={shape.stroke}
@@ -866,9 +933,84 @@ function ElementControls({
 
   if (el.type === 'line') {
     const line = el as LineElement;
+    if (line.vectorPoint) {
+      return (
+        <div className="insp-sec">
+          <div className="insp-sec-title">{tx('Vektorpunkt')}</div>
+          <ColorField
+            label={tx('Farbe')}
+            value={line.color}
+            onChange={(v) => patchEl({ color: v } as Partial<DocElement>)}
+          />
+          <div className="insp-field">
+            <span>{tx('Größe')}</span>
+            <div className="range-row" style={{ width: 126 }}>
+              <input
+                type="range"
+                min={1}
+                max={10}
+                step={0.5}
+                value={line.width}
+                onChange={(e) =>
+                  patchEl({ width: Number(e.target.value) } as Partial<DocElement>)
+                }
+              />
+              <span className="val">{line.width}</span>
+            </div>
+          </div>
+          <p className="insp-empty" style={{ padding: 0 }}>
+            {tx('Punkt mit dem Auswahlwerkzeug verschieben.')}
+          </p>
+        </div>
+      );
+    }
+    const nodeIndex =
+      activeNode?.id === line.id && activeNode.index < (line.nodes?.length ?? 0)
+        ? activeNode.index
+        : -1;
+    const nodeMirroring = line.nodeMirroring?.[nodeIndex] ?? 'free';
+    const setNodeMirroring = (mode: NodeMirroring) => {
+      const next = [...(line.nodeMirroring ?? [])];
+      for (let i = 0; i < (line.nodes?.length ?? 0); i += 1) {
+        if (!next[i]) next[i] = 'free';
+      }
+      next[nodeIndex] = mode;
+      patchEl({ nodeMirroring: next } as Partial<DocElement>, true);
+    };
     return (
       <div className="insp-sec">
-        <div className="insp-sec-title">{tx('Linie')}</div>
+        <div className="insp-sec-title">
+          {nodeIndex >= 0
+            ? `${tx('Linie')} · ${tx('Knoten')} ${nodeIndex + 1}`
+            : tx('Linie')}
+        </div>
+        {nodeIndex >= 0 && (
+          <>
+            <div className="insp-field">
+              <span>{tx('Spiegelung')}</span>
+              <div className="mini-seg" style={{ width: 126 }}>
+                {(['free', 'smooth', 'symmetric'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    className={nodeMirroring === mode ? 'on' : ''}
+                    title={tx(
+                      mode === 'free' ? 'Frei' : mode === 'smooth' ? 'Weich' : 'Symmetrisch',
+                    )}
+                    aria-label={tx(
+                      mode === 'free' ? 'Frei' : mode === 'smooth' ? 'Weich' : 'Symmetrisch',
+                    )}
+                    onClick={() => setNodeMirroring(mode)}
+                  >
+                    <MirroringIcon mode={mode} />
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="insp-empty" style={{ padding: '0 0 8px' }}>
+              {tx('Gilt nur für diesen Knoten.')}
+            </div>
+          </>
+        )}
         <ColorField
           label={tx('Farbe')}
           value={line.color}
@@ -907,22 +1049,79 @@ function ElementControls({
             </button>
           </div>
         </div>
-        <div className="insp-field">
-          <span>{tx('Kurve')}</span>
-          <div className="range-row" style={{ width: 126 }}>
-            <input
-              type="range"
-              min={-1}
-              max={1}
-              step={0.1}
-              value={line.curve}
+        {(line.startArrow || line.endArrow) && (
+          <div className="insp-field">
+            <span>{tx('Pfeilspitze')}</span>
+            <select
+              className="field"
+              value={line.headKind ?? 'triangle'}
               onChange={(e) =>
-                patchEl({ curve: Number(e.target.value) } as Partial<DocElement>)
+                patchEl({ headKind: e.target.value as LineHeadKind } as Partial<DocElement>, true)
               }
-            />
-            <span className="val">{line.curve.toFixed(1)}</span>
+            >
+              <option value="triangle">{tx('Dreieck')}</option>
+              <option value="chevron">{tx('Chevron')}</option>
+              <option value="round">{tx('Rund')}</option>
+              <option value="edge">{tx('Kante')}</option>
+            </select>
           </div>
+        )}
+        <div className="insp-field">
+          <span>{tx('Geschlossen')}</span>
+          <button
+            className={`btn sm ${line.closed ? 'primary' : ''}`}
+            style={{ height: 25, padding: '0 9px' }}
+            aria-pressed={!!line.closed}
+            onClick={() =>
+              patchEl(
+                {
+                  closed: !line.closed,
+                  ...(line.closed ? {} : { fill: line.fill ?? 'transparent' }),
+                } as Partial<DocElement>,
+                true,
+              )
+            }
+          >
+            {line.closed ? tx('Ja') : tx('Nein')}
+          </button>
         </div>
+        {line.closed && (
+          <ColorField
+            label={tx('Füllung')}
+            value={line.fill ?? 'transparent'}
+            allowTransparent
+            onChange={(v) => patchEl({ fill: v } as Partial<DocElement>)}
+          />
+        )}
+        <div className="insp-field">
+          <span>{tx('Punkte')}</span>
+          <span className="mono" style={{ fontSize: 9.5, color: 'var(--dim)' }}>
+            {(line.nodes?.length ?? 0) + 2}
+          </span>
+        </div>
+        {(line.nodes?.length ?? 0) === 0 && line.curve !== 0 && (
+          <>
+            <div className="insp-field">
+              <span>{tx('Biegung')}</span>
+              <div className="range-row" style={{ width: 126 }}>
+                <input
+                  type="range"
+                  min={-1}
+                  max={1}
+                  step={0.1}
+                  value={line.curve}
+                  onChange={(e) =>
+                    patchEl({ curve: Number(e.target.value) } as Partial<DocElement>)
+                  }
+                />
+                <span className="val">{line.curve.toFixed(1)}</span>
+              </div>
+            </div>
+            <p className="insp-empty" style={{ padding: 0 }}>
+              {tx('Biegung und Knickpunkt am Griff auf der Zeichenfläche ziehen.')}
+            </p>
+          </>
+        )}
         <div className="insp-field">
           <span>Strichelung</span>
           <button
@@ -934,6 +1133,9 @@ function ElementControls({
             {line.dashed ? 'gestrichelt' : 'durchgezogen'}
           </button>
         </div>
+        <p className="insp-empty" style={{ padding: 0 }}>
+          {tx('Knoten über das + auf der Linie hinzufügen; Doppelklick auf einen Knoten entfernt ihn.')}
+        </p>
       </div>
     );
   }
@@ -1059,6 +1261,21 @@ function ElementControls({
             }
           />
         </div>
+        <div className="insp-field">
+          <span>{tx('Abrundung')}</span>
+          <div className="range-row" style={{ width: 126 }}>
+            <input
+              type="range"
+              min={0}
+              max={80}
+              value={table.radius ?? 8}
+              onChange={(e) =>
+                patchEl({ radius: Number(e.target.value) } as Partial<DocElement>)
+              }
+            />
+            <span className="val">{table.radius ?? 8}</span>
+          </div>
+        </div>
         <ColorField
           label={tx('Fläche')}
           value={table.fill}
@@ -1096,6 +1313,21 @@ function ElementControls({
       <div className="insp-empty" style={{ padding: '8px 0 0' }}>
         {tx('Code direkt im Element bearbeiten: Doppelklick oder Enter.')}
       </div>
+      <div className="insp-field">
+        <span>{tx('Abrundung')}</span>
+        <div className="range-row" style={{ width: 126 }}>
+          <input
+            type="range"
+            min={0}
+            max={80}
+            value={code.radius ?? 10}
+            onChange={(e) =>
+              patchEl({ radius: Number(e.target.value) } as Partial<DocElement>)
+            }
+          />
+          <span className="val">{code.radius ?? 10}</span>
+        </div>
+      </div>
       <ColorField
         label={tx('Fläche')}
         value={code.fill}
@@ -1117,7 +1349,7 @@ function labelFor(el: DocElement, tx: (text: string) => string) {
     case 'shape':
       return tx('Form');
     case 'line':
-      return tx('Linie');
+      return (el as LineElement).vectorPoint ? tx('Vektorpunkt') : tx('Linie');
     case 'stroke':
       return tx('Zeichnung');
     case 'image':
@@ -1134,7 +1366,7 @@ function labelFor(el: DocElement, tx: (text: string) => string) {
 function preview(el: DocElement): string {
   if (el.type === 'note') return el.text.split('\n')[0].slice(0, 26) || 'Notiz';
   if (el.type === 'code') return el.code.split('\n')[0].slice(0, 26) || 'Code';
-  if (el.type === 'line') return 'Linie';
+  if (el.type === 'line') return (el as LineElement).vectorPoint ? 'Punkt' : 'Linie';
   if (el.type === 'shape') return el.shape;
   if (el.type === 'image') return 'Bild';
   if (el.type === 'table') return 'Tabelle';

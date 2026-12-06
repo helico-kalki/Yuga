@@ -1,6 +1,6 @@
-^F:\CODE\FLUTTER\YUGA\WINDOWS\RUNNER\CMAKELISTS.TXT
+^F:\CODE\YUGA\INSPO\YUGA\WINDOWS\RUNNER\CMAKELISTS.TXT
 setlocal
-"C:\Program Files\Microsoft Visual Studio\18\Insiders\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -SF:/Code/Flutter/Yuga/windows -BF:/Code/Flutter/Yuga/build/windows/x64 --check-stamp-file F:/Code/Flutter/Yuga/build/windows/x64/runner/CMakeFiles/generate.stamp
+"C:\Program Files\Microsoft Visual Studio\18\Insiders\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -SF:/Code/Yuga/Inspo/Yuga/windows -BF:/Code/Yuga/Inspo/Yuga/build/windows/x64 --check-stamp-file F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/CMakeFiles/generate.stamp
 if %errorlevel% neq 0 goto :cmEnd
 :cmEnd
 endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone

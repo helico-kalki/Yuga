@@ -23,10 +23,10 @@ import {
   FilePlus2,
   FlipHorizontal2,
   FlipVertical2,
-  Hand,
   ImagePlus,
   Layers,
   Lasso,
+  Maximize,
   Minus,
   MousePointer2,
   Pipette,
@@ -65,7 +65,12 @@ import { ColorControls, SliderRow } from '../pics/ColorControls';
 import { CurvesDialog } from '../pics/CurvesDialog';
 import { applyCurvesToCanvas, createCurves, type CurvesState } from '../pics/curves';
 import { hexToRgb, hslToRgb, rgbToHex, rgbToHsl, splitHex } from '../pics/color';
-import { PICS_DEFAULTS, type PicsDoc, type PicsLayer } from '../pics/types';
+import {
+  PICS_DEFAULTS,
+  type LayerBlendMode,
+  type PicsDoc,
+  type PicsLayer,
+} from '../pics/types';
 import { tr } from '../lib/i18n';
 import {
   EFFECTS,
@@ -105,9 +110,10 @@ import {
 } from '../pics/ops';
 
 type SaveState = 'saved' | 'saving' | 'dirty';
+/** One undo step: the pixels of the base image or of a single layer. */
+type HistoryEntry = { target: 'base' | string; src: string };
 type ShapeKind = 'rect' | 'ellipse' | 'triangle' | 'rightTriangle' | 'line';
 type Tool =
-  | 'move'
   | 'select'
   | 'wand'
   | 'shape'
@@ -121,6 +127,26 @@ type Tool =
 type SelKind = Selection['kind'];
 type LineStyle = 'solid' | 'dashed' | 'dotted';
 type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+
+const LAYER_BLENDS: { value: LayerBlendMode; label: string }[] = [
+  { value: 'source-over', label: 'Normal' },
+  { value: 'multiply', label: 'Multiplizieren' },
+  { value: 'screen', label: 'Negativ multiplizieren' },
+  { value: 'overlay', label: 'Überlagern' },
+  { value: 'darken', label: 'Abdunkeln' },
+  { value: 'lighten', label: 'Aufhellen' },
+  { value: 'color-dodge', label: 'Farbig abwedeln' },
+  { value: 'color-burn', label: 'Farbig nachbelichten' },
+  { value: 'hard-light', label: 'Hartes Licht' },
+  { value: 'soft-light', label: 'Weiches Licht' },
+  { value: 'difference', label: 'Differenz' },
+  { value: 'exclusion', label: 'Ausschluss' },
+  { value: 'hue', label: 'Farbton' },
+  { value: 'saturation', label: 'Sättigung' },
+  { value: 'color', label: 'Farbe' },
+  { value: 'luminosity', label: 'Leuchtkraft' },
+  { value: 'xor', label: 'XOR' },
+];
 
 const HANDLE_CURSORS: Record<Handle, string> = {
   nw: 'nwse-resize',
@@ -220,7 +246,6 @@ const EFFECT_ICONS: Record<EffectId, React.ReactNode> = {
 };
 
 const TOOLS: { id: Tool; label: string; icon: React.ReactNode; group: number }[] = [
-  { id: 'move', label: 'Verschieben / Hand (H)', icon: <Hand />, group: 0 },
   { id: 'select', label: 'Auswahl (V)', icon: <MousePointer2 />, group: 0 },
   { id: 'wand', label: 'Zauberstab (W)', icon: <Wand2 />, group: 0 },
   { id: 'shape', label: 'Formen (R)', icon: <Shapes />, group: 1 },
@@ -327,8 +352,12 @@ export function PicsPage() {
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [dragLayer, setDragLayer] = useState<string | null>(null);
   const [overLayer, setOverLayer] = useState<string | null>(null);
+  /** `base` or the id of the layer the painting tools write to. */
+  const [activeLayer, setActiveLayer] = useState<'base' | string>('base');
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [nameDraft, setNameDraft] = useState('');
 
-  const [tool, setTool] = useState<Tool>('move');
+  const [tool, setTool] = useState<Tool>('select');
   const [selKind, setSelKind] = useState<SelKind>('rect');
   const [wandTolerance, setWandTolerance] = useState(32);
   const [fillTolerance, setFillTolerance] = useState(40);
@@ -398,8 +427,9 @@ export function PicsPage() {
 
   const baseRef = useRef<HTMLCanvasElement | null>(null);
     if (!baseRef.current) baseRef.current = createCanvas(1, 1);
-  /** Decoded images for the plain layers above the base bitmap. */
-  const layerImages = useRef(new Map<string, HTMLImageElement>());
+  /** Pixels of every layer above the base bitmap; the painting target. */
+  const layerCanvases = useRef(new Map<string, HTMLCanvasElement>());
+  const activeRef = useRef<'base' | string>('base');
   const layerInput = useRef<HTMLInputElement>(null);
   const displayRef = useRef<HTMLCanvasElement>(null);
   const filterPreviewRef = useRef<HTMLCanvasElement>(null);
@@ -417,8 +447,8 @@ export function PicsPage() {
   const selRef = useRef<Selection | null>(null);
   const loadedSrc = useRef<string | null>(null);
   const previousSize = useRef({ width: 0, height: 0 });
-  const past = useRef<string[]>([]);
-  const future = useRef<string[]>([]);
+  const past = useRef<HistoryEntry[]>([]);
+  const future = useRef<HistoryEntry[]>([]);
   const clipboard = useRef<HTMLCanvasElement | null>(null);
   /** Bumped whenever the base bitmap changes, so the preview cache expires. */
   const baseRev = useRef(0);
@@ -470,6 +500,12 @@ export function PicsPage() {
         return;
       }
       setFile(f);
+      layerCanvases.current.clear();
+      activeRef.current = 'base';
+      setActiveLayer('base');
+      past.current = [];
+      future.current = [];
+      setHistoryVersion((v) => v + 1);
       setDoc({ ...createPicsDoc(), ...f.data });
       setTitle(f.name);
       setLoading(false);
@@ -667,11 +703,12 @@ export function PicsPage() {
     /* Hovering an effect in the menu previews it on the canvas (or selection). */
     const previewEffectId = hoverEffectRef.current;
     if (previewEffectId) {
-      const key = `${baseRev.current}|${base.width}x${base.height}|${previewEffectId}`;
+      const effectSource = surface();
+      const key = `${baseRev.current}|${activeRef.current}|${base.width}x${base.height}|${previewEffectId}`;
       let preview = effectPreviewCache.current.get(key);
       if (!preview) {
         preview = createCanvas(base.width, base.height);
-        preview.getContext('2d')!.drawImage(base, 0, 0);
+        preview.getContext('2d')!.drawImage(effectSource, 0, 0);
         applyEffect(preview, previewEffectId, defaultEffectParams(previewEffectId));
         effectPreviewCache.current.set(key, preview);
       }
@@ -681,6 +718,18 @@ export function PicsPage() {
       ctx.drawImage(preview, 0, 0);
       ctx.restore();
     }
+    /* Layer canvases sit above the retouched base picture. */
+    for (const layer of docRef.current?.layers ?? []) {
+      if (!layer.visible || layer.opacity <= 0) continue;
+      const canvas = layerCanvases.current.get(layer.id);
+      if (!canvas) continue;
+      ctx.save();
+      ctx.globalAlpha = layer.opacity;
+      ctx.globalCompositeOperation = layer.mode ?? 'source-over';
+      ctx.drawImage(canvas, 0, 0, base.width, base.height);
+      ctx.restore();
+    }
+    /* The running stroke previews on top of the whole stack. */
     const hard = hardLayer.current;
     if (hard) {
       ctx.save();
@@ -688,16 +737,6 @@ export function PicsPage() {
       ctx.globalCompositeOperation = hard.eraser ? 'destination-out' : 'source-over';
       ctx.globalAlpha = hard.eraser ? opacity : 1;
       ctx.drawImage(hard.canvas, 0, 0);
-      ctx.restore();
-    }
-    /* Image layers sit above the retouched base picture. */
-    for (const layer of docRef.current?.layers ?? []) {
-      if (!layer.visible || layer.opacity <= 0) continue;
-      const image = layerImages.current.get(layer.id);
-      if (!image?.complete || !image.naturalWidth) continue;
-      ctx.save();
-      ctx.globalAlpha = layer.opacity;
-      ctx.drawImage(image, 0, 0, base.width, base.height);
       ctx.restore();
     }
     ctx.restore();
@@ -717,6 +756,13 @@ export function PicsPage() {
     const ctx = base.getContext('2d')!;
     ctx.clearRect(0, 0, base.width, base.height);
     ctx.drawImage(next, 0, 0);
+    /* Layers follow the document size, so new pixels always line up. */
+    for (const [id, canvas] of layerCanvases.current) {
+      if (canvas.width === base.width && canvas.height === base.height) continue;
+      const scaled = createCanvas(base.width, base.height);
+      scaled.getContext('2d')!.drawImage(canvas, 0, 0, base.width, base.height);
+      layerCanvases.current.set(id, scaled);
+    }
     baseRev.current += 1;
     setBaseDims({ width: base.width, height: base.height });
     drawDisplay();
@@ -868,18 +914,125 @@ export function PicsPage() {
     drawDisplay();
   };
 
+  /* ---------------------------------------------------------- *
+   * Active surface: base bitmap or one of the layer canvases
+   * ---------------------------------------------------------- */
+  const layerCanvasFor = (id: string): HTMLCanvasElement => {
+    const existing = layerCanvases.current.get(id);
+    if (existing) return existing;
+    const base = baseRef.current;
+    const width = Math.max(1, base?.width ?? docRef.current?.width ?? 1);
+    const height = Math.max(1, base?.height ?? docRef.current?.height ?? 1);
+    const canvas = createCanvas(width, height);
+    layerCanvases.current.set(id, canvas);
+    return canvas;
+  };
+
+  /** The canvas the painting tools currently write to. */
+  const surface = (): HTMLCanvasElement => {
+    const id = activeRef.current;
+    return id === 'base' ? baseRef.current! : layerCanvasFor(id);
+  };
+
+  /** Stores the active surface: the base bitmap or a layer's PNG. */
+  const commitSurface = () => {
+    const id = activeRef.current;
+    if (id === 'base') {
+      commitBase();
+      return;
+    }
+    const canvas = layerCanvases.current.get(id);
+    if (!canvas) return;
+    const src = canvas.toDataURL('image/png');
+    setDoc((current) =>
+      current
+        ? {
+            ...current,
+            layers: (current.layers ?? []).map((layer) =>
+              layer.id === id ? { ...layer, src } : layer,
+            ),
+          }
+        : current,
+    );
+    baseRev.current += 1;
+    drawDisplay();
+  };
+
+  /** Structural image actions always belong to the base picture. */
+  const targetBase = () => {
+    if (activeRef.current === 'base') return;
+    commitSurface();
+    activeRef.current = 'base';
+    setActiveLayer('base');
+  };
+
+  const selectLayer = (id: 'base' | string) => {
+    if (activeRef.current === id) return;
+    if (id !== 'base' && !(docRef.current?.layers ?? []).some((layer) => layer.id === id)) {
+      return;
+    }
+    commitSurface();
+    activeRef.current = id;
+    setActiveLayer(id);
+    drawDisplay();
+  };
+
   const pushHistory = () => {
     const d = docRef.current;
     if (!d?.src) return;
-    past.current.push(d.src);
+    const entry = snapshotOf(activeRef.current);
+    if (!entry) return;
+    past.current.push(entry);
     if (past.current.length > 24) past.current.shift();
     future.current = [];
     setHistoryVersion((v) => v + 1);
   };
 
-  const restore = (src: string) => {
-    loadedSrc.current = null;
-    setDoc((current) => (current ? { ...current, src } : current));
+  /** Current pixels of a surface, for the undo stack. */
+  const snapshotOf = (target: 'base' | string): HistoryEntry | null => {
+    if (target === 'base') {
+      const src = docRef.current?.src;
+      return src ? { target, src } : null;
+    }
+    const canvas = layerCanvases.current.get(target);
+    return canvas ? { target, src: canvas.toDataURL('image/png') } : null;
+  };
+
+  const restore = (entry: HistoryEntry) => {
+    const exists =
+      entry.target === 'base' ||
+      (docRef.current?.layers ?? []).some((layer) => layer.id === entry.target);
+    /* A step of a layer that no longer exists cannot be restored. */
+    if (!exists) return;
+    const target = entry.target;
+    activeRef.current = target;
+    setActiveLayer(target);
+    if (target === 'base') {
+      loadedSrc.current = null;
+      setDoc((current) => (current ? { ...current, src: entry.src } : current));
+      setHistoryVersion((v) => v + 1);
+      return;
+    }
+    const image = new Image();
+    image.onload = () => {
+      const canvas = layerCanvasFor(target);
+      const ctx = canvas.getContext('2d')!;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      setDoc((current) =>
+        current
+          ? {
+              ...current,
+              layers: (current.layers ?? []).map((layer) =>
+                layer.id === target ? { ...layer, src: entry.src } : layer,
+              ),
+            }
+          : current,
+      );
+      baseRev.current += 1;
+      drawDisplay();
+    };
+    image.src = entry.src;
     setHistoryVersion((v) => v + 1);
   };
 
@@ -887,7 +1040,8 @@ export function PicsPage() {
     const d = docRef.current;
     if (!d || !past.current.length) return;
     const previous = past.current.pop()!;
-    future.current.push(d.src);
+    const current = snapshotOf(previous.target);
+    if (current) future.current.push(current);
     restore(previous);
   };
 
@@ -895,11 +1049,13 @@ export function PicsPage() {
     const d = docRef.current;
     if (!d || !future.current.length) return;
     const next = future.current.pop()!;
-    past.current.push(d.src);
+    const current = snapshotOf(next.target);
+    if (current) past.current.push(current);
     restore(next);
   };
 
   const replaceBase = (next: HTMLCanvasElement, refit = true) => {
+    targetBase();
     pushHistory();
     mountBase(next);
     commitBase();
@@ -1215,12 +1371,13 @@ export function PicsPage() {
     const d = docRef.current;
     const base = baseRef.current;
     if (!d || !base || !d.src) return;
-    if (e.button === 1 || spaceRef.current || tool === 'move') {
+    if (e.button === 1 || spaceRef.current) {
       beginPan(e);
       return;
     }
     const point = toImage(e.clientX, e.clientY);
-    const ctx = base.getContext('2d')!;
+    const target = surface();
+    const ctx = target.getContext('2d')!;
 
     if ((tool === 'select' || tool === 'wand') && selRef.current && rotateHandleAt(e)) {
       const origin = selRef.current;
@@ -1230,7 +1387,7 @@ export function PicsPage() {
         kind: 'rotateSel',
         origin,
         snapshot: ctx.getImageData(0, 0, base.width, base.height),
-        clip: copySelection(base, origin),
+        clip: copySelection(target, origin),
         center: { x: origin.x + origin.w / 2, y: origin.y + origin.h / 2 },
         recorded: false,
       };
@@ -1248,7 +1405,7 @@ export function PicsPage() {
           handle,
           origin,
           snapshot: ctx.getImageData(0, 0, base.width, base.height),
-          clip: copySelection(base, origin),
+          clip: copySelection(target, origin),
           maskCanvas: origin.kind === 'mask' ? maskToCanvas(origin) : null,
           recorded: false,
         };
@@ -1280,16 +1437,16 @@ export function PicsPage() {
       const sel = selRef.current;
       if (sel) {
         const layer = createCanvas(base.width, base.height);
-        layer.getContext('2d')!.drawImage(base, 0, 0);
+        layer.getContext('2d')!.drawImage(target, 0, 0);
         if (floodFill(layer, point, paintColor.current, fillTolerance)) {
-          compositeSelection(base, layer, sel);
-          commitBase();
+          compositeSelection(target, layer, sel);
+          commitSurface();
         } else {
           past.current.pop();
         }
       } else {
-        const changed = floodFill(base, point, paintColor.current, fillTolerance);
-        if (changed) commitBase();
+        const changed = floodFill(target, point, paintColor.current, fillTolerance);
+        if (changed) commitSurface();
         else past.current.pop();
       }
       return;
@@ -1301,7 +1458,7 @@ export function PicsPage() {
     }
 
     if (tool === 'wand') {
-      const next = magicSelection(base, point, wandTolerance, e.shiftKey ? selRef.current : null);
+      const next = magicSelection(target, point, wandTolerance, e.shiftKey ? selRef.current : null);
       if (!next) toast('Keine Fläche gefunden – Toleranz erhöhen', 'error');
       else updateSelection(next);
       return;
@@ -1317,7 +1474,7 @@ export function PicsPage() {
           start: point,
           origin: current,
           snapshot: ctx.getImageData(0, 0, base.width, base.height),
-          clip: copySelection(base, current),
+          clip: copySelection(target, current),
           recorded: false,
         };
         return;
@@ -1365,7 +1522,7 @@ export function PicsPage() {
       ctx.setLineDash(dashFor(lineStyle));
       ctx.stroke(selectionPath(sel));
       ctx.restore();
-      commitBase();
+      commitSurface();
       toast(tr('Kontur gezeichnet'));
       return;
     }
@@ -1426,7 +1583,8 @@ export function PicsPage() {
       return;
     }
     const point = toImage(e.clientX, e.clientY);
-    const ctx = base.getContext('2d')!;
+    const target = surface();
+    const ctx = target.getContext('2d')!;
     if (g.kind === 'brush') {
       const hard = hardLayer.current;
       if (hard?.eraser) {
@@ -1641,8 +1799,8 @@ export function PicsPage() {
       const hard = hardLayer.current;
       if (hard) {
         hardLayer.current = null;
-        const base = baseRef.current!;
-        const ctx = base.getContext('2d')!;
+        const target = surface();
+        const ctx = target.getContext('2d')!;
         ctx.save();
         clipToSelection(ctx);
         ctx.globalCompositeOperation = hard.eraser ? 'destination-out' : 'source-over';
@@ -1650,15 +1808,15 @@ export function PicsPage() {
         ctx.drawImage(hard.canvas, 0, 0);
         ctx.restore();
       }
-      commitBase();
+      commitSurface();
     }
     if (g.kind === 'shape' || g.kind === 'gradient') {
       paintingRef.current = false;
-      commitBase();
+      commitSurface();
     }
     if (g.kind === 'moveSel' || g.kind === 'scaleSel') {
       paintingRef.current = false;
-      commitBase();
+      commitSurface();
     }
     if (g.kind === 'scaleSel') setHoverHandle(null);
     if (g.kind === 'rotateSel') {
@@ -1669,7 +1827,7 @@ export function PicsPage() {
       if (rotation && g.recorded && base) {
         const next = rotateSelectionToMask(g.origin, rotation.angle, base.width, base.height);
         if (next) updateSelection(next);
-        commitBase();
+        commitSurface();
       } else {
         drawDisplay();
       }
@@ -1736,7 +1894,7 @@ export function PicsPage() {
     if (!doc) return;
     syncLayers();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc?.layers?.length]);
+  }, [doc?.layers]);
 
   /* Redraw when the canvas element (re)mounts, e.g. after a new canvas. */
   useEffect(() => {
@@ -1827,18 +1985,18 @@ export function PicsPage() {
     const text = textDraft.value.replace(/\r/g, '');
     setTextDraft(null);
     if (!text.trim()) return;
-    const base = baseRef.current!;
-    const ctx = base.getContext('2d')!;
+    const target = surface();
+    const ctx = target.getContext('2d')!;
     pushHistory();
     if (toolSmoothRef.current) {
       drawText(ctx, textDraft, text, 1);
     } else {
-      const layer = createCanvas(base.width, base.height);
+      const layer = createCanvas(target.width, target.height);
       drawText(layer.getContext('2d')!, textDraft, text, 1);
       hardenAlpha(layer);
       ctx.drawImage(layer, 0, 0);
     }
-    commitBase();
+    commitSurface();
   };
 
   /* ---------------------------------------------------------- *
@@ -1849,6 +2007,7 @@ export function PicsPage() {
       toast(tr('Bitte eine Bilddatei wählen'), 'error');
       return;
     }
+    targetBase();
     const reader = new FileReader();
     reader.onload = () => {
       const src = String(reader.result);
@@ -1885,6 +2044,7 @@ export function PicsPage() {
   const newCanvas = (width: number, height: number, background: 'white' | 'transparent') => {
     const next = createCanvas(width, height);
     if (background === 'white') fillCanvas(next, '#ffffff');
+    targetBase();
     pushHistory();
     mountBase(next);
     commitBase();
@@ -1901,11 +2061,12 @@ export function PicsPage() {
     const outCtx = output.getContext('2d')!;
     for (const layer of d.layers ?? []) {
       if (!layer.visible || layer.opacity <= 0) continue;
-      const image = layerImages.current.get(layer.id);
-      if (!image?.complete || !image.naturalWidth) continue;
+      const canvas = layerCanvases.current.get(layer.id);
+      if (!canvas) continue;
       outCtx.save();
       outCtx.globalAlpha = layer.opacity;
-      outCtx.drawImage(image, 0, 0, output.width, output.height);
+      outCtx.globalCompositeOperation = layer.mode ?? 'source-over';
+      outCtx.drawImage(canvas, 0, 0, output.width, output.height);
       outCtx.restore();
     }
     if (type === 'image/jpeg') {
@@ -1934,33 +2095,80 @@ export function PicsPage() {
   const patch = (changes: Partial<PicsDoc>) =>
     setDoc((current) => (current ? { ...current, ...changes } : current));
 
-  const addLayer = (file: File) => {
+  /** A new, empty layer above the current ones, ready to be painted on. */
+  const addBlankLayer = () => {
+    const base = baseRef.current;
+    const d = docRef.current;
+    if (!base || !d?.src) return;
+    commitSurface();
+    const id = `layer_${Math.random().toString(36).slice(2, 8)}`;
+    layerCanvases.current.set(id, createCanvas(base.width, base.height));
+    setDoc((current) =>
+      current
+        ? {
+            ...current,
+            layers: [
+              ...(current.layers ?? []),
+              {
+                id,
+                name: `${tr('Ebene')} ${(current.layers?.length ?? 0) + 1}`,
+                src: '',
+                visible: true,
+                opacity: 1,
+                mode: 'source-over',
+              },
+            ],
+          }
+        : current,
+    );
+    activeRef.current = id;
+    setActiveLayer(id);
+    setSaveState('dirty');
+    window.setTimeout(drawDisplay, 0);
+  };
+
+  /** An image file placed on its own layer. */
+  const importLayer = (file: File) => {
     const reader = new FileReader();
     reader.onload = () => {
       const src = String(reader.result);
-      const id = `layer_${Math.random().toString(36).slice(2, 8)}`;
       const image = new Image();
-      image.onload = () => drawDisplay();
+      image.onload = () => {
+        const base = baseRef.current;
+        if (!base) return;
+        const id = `layer_${Math.random().toString(36).slice(2, 8)}`;
+        const canvas = createCanvas(base.width, base.height);
+        canvas.getContext('2d')!.drawImage(image, 0, 0, base.width, base.height);
+        commitSurface();
+        layerCanvases.current.set(id, canvas);
+        const encoded = canvas.toDataURL('image/png');
+        setDoc((current) =>
+          current
+            ? {
+                ...current,
+                layers: [
+                  ...(current.layers ?? []),
+                  {
+                    id,
+                    name:
+                      file.name.replace(/\.[^.]+$/, '') ||
+                      `${tr('Ebene')} ${(current.layers?.length ?? 0) + 1}`,
+                    src: encoded,
+                    visible: true,
+                    opacity: 1,
+                    mode: 'source-over',
+                  },
+                ],
+              }
+            : current,
+        );
+        activeRef.current = id;
+        setActiveLayer(id);
+        setSaveState('dirty');
+        drawDisplay();
+      };
+      image.onerror = () => toast(tr('Bild konnte nicht gelesen werden'), 'error');
       image.src = src;
-      layerImages.current.set(id, image);
-      setDoc((current) =>
-        current
-          ? {
-              ...current,
-              layers: [
-                ...(current.layers ?? []),
-                {
-                  id,
-                  name: file.name.replace(/\.[^.]+$/, '') || `Layer ${(current.layers?.length ?? 0) + 1}`,
-                  src,
-                  visible: true,
-                  opacity: 1,
-                },
-              ],
-            }
-          : current,
-      );
-      setSaveState('dirty');
     };
     reader.readAsDataURL(file);
   };
@@ -1981,7 +2189,11 @@ export function PicsPage() {
   };
 
   const removeLayer = (id: string) => {
-    layerImages.current.delete(id);
+    layerCanvases.current.delete(id);
+    if (activeRef.current === id) {
+      activeRef.current = 'base';
+      setActiveLayer('base');
+    }
     setDoc((current) =>
       current
         ? { ...current, layers: (current.layers ?? []).filter((layer) => layer.id !== id) }
@@ -1989,6 +2201,42 @@ export function PicsPage() {
     );
     setSaveState('dirty');
     window.setTimeout(drawDisplay, 0);
+  };
+
+  /** Copies a layer, naming the copy like the other editors do. */
+  const duplicateLayer = (id: string) => {
+    const source = docRef.current?.layers?.find((layer) => layer.id === id);
+    const sourceCanvas = layerCanvases.current.get(id);
+    if (!source || !sourceCanvas) return;
+    commitSurface();
+    const copyId = `layer_${Math.random().toString(36).slice(2, 8)}`;
+    const copyCanvas = createCanvas(sourceCanvas.width, sourceCanvas.height);
+    copyCanvas.getContext('2d')!.drawImage(sourceCanvas, 0, 0);
+    layerCanvases.current.set(copyId, copyCanvas);
+    const encoded = copyCanvas.toDataURL('image/png');
+    setDoc((current) => {
+      if (!current?.layers) return current;
+      const list = [...current.layers];
+      const index = list.findIndex((layer) => layer.id === id);
+      if (index < 0) return current;
+      list.splice(index + 1, 0, {
+        ...source,
+        id: copyId,
+        name: `${source.name} ${tr('Kopie')}`,
+        src: encoded,
+      });
+      return { ...current, layers: list };
+    });
+    activeRef.current = copyId;
+    setActiveLayer(copyId);
+    setSaveState('dirty');
+    window.setTimeout(drawDisplay, 0);
+  };
+
+  const renameLayer = (id: string, name: string) => {
+    const clean = name.trim();
+    setRenaming(null);
+    if (clean) patchLayer(id, { name: clean.slice(0, 60) });
   };
 
   /** `to` is an index in the reversed (top-first) layer list. */
@@ -2006,20 +2254,32 @@ export function PicsPage() {
     window.setTimeout(drawDisplay, 0);
   };
 
+  /** Decodes stored layer PNGs into paint canvases (once per layer). */
   const syncLayers = () => {
-    for (const layer of docRef.current?.layers ?? []) {
-      if (layerImages.current.has(layer.id)) continue;
+    const d = docRef.current;
+    if (!d) return;
+    for (const layer of d.layers ?? []) {
+      if (layerCanvases.current.has(layer.id)) continue;
+      if (!layer.src) {
+        /* Empty layers still need a transparent, paintable canvas. */
+        layerCanvasFor(layer.id);
+        continue;
+      }
       const image = new Image();
-      image.onload = () => drawDisplay();
+      image.onload = () => {
+        const canvas = layerCanvasFor(layer.id);
+        const ctx = canvas.getContext('2d')!;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        drawDisplay();
+      };
       image.src = layer.src;
-      layerImages.current.set(layer.id, image);
     }
     window.setTimeout(drawDisplay, 0);
   };
 
   const addEffect = (effect: EffectId, params: Record<string, number> = {}) => {
-    const base = baseRef.current;
-    if (!base || !docRef.current?.src) return;
+    if (!baseRef.current || !docRef.current?.src) return;
     hoverEffectRef.current = null;
     setHoverEffect(null);
     setMenu(null);
@@ -2027,8 +2287,8 @@ export function PicsPage() {
     pushHistory();
     const sel = selRef.current;
     window.setTimeout(() => {
-      applyInSelection(base, sel, (layer) => applyEffect(layer, effect, params));
-      commitBase();
+      applyInSelection(surface(), sel, (layer) => applyEffect(layer, effect, params));
+      commitSurface();
       setBusy(false);
       if (sel) toast('Effekt in der Auswahl angewendet');
     }, 16);
@@ -2068,20 +2328,22 @@ export function PicsPage() {
   };
 
   const applyEffectDialog = () => {
-    const base = baseRef.current;
     const current = docRef.current;
     const ed = effectDialog;
-    if (!base || !current || !ed) return;
-    pushHistory();
+    if (!baseRef.current || !current || !ed) return;
     const sel = selRef.current;
     if (ed.kind === 'filter') {
-      applyInSelection(base, sel, (layer) => applyEffect(layer, ed.effect, ed.params));
-      commitBase();
+      pushHistory();
+      applyInSelection(surface(), sel, (layer) => applyEffect(layer, ed.effect, ed.params));
+      commitSurface();
       setEffectDialog(null);
       toast(sel ? 'Effekt in der Auswahl übernommen' : 'Effekt übernommen');
       return;
     }
-    applyInSelection(base, sel, (layer) => {
+    /* The combined sliders describe the whole picture, not one layer. */
+    targetBase();
+    pushHistory();
+    applyInSelection(baseRef.current!, sel, (layer) => {
       if (ed.kind === 'combined') {
         const baked = bakeFilter(layer, filterString(current));
         const ctx = layer.getContext('2d')!;
@@ -2119,7 +2381,7 @@ export function PicsPage() {
     const work = document.createElement('canvas');
     work.width = workW;
     work.height = workH;
-    work.getContext('2d')!.drawImage(base, sx, sy, sw, sh, 0, 0, workW, workH);
+    work.getContext('2d')!.drawImage(surface(), sx, sy, sw, sh, 0, 0, workW, workH);
     applyEffect(work, effectDialog.effect, effectDialog.params);
     canvas.width = Math.max(1, Math.round(sw * displayScale));
     canvas.height = Math.max(1, Math.round(sh * displayScale));
@@ -2153,10 +2415,11 @@ export function PicsPage() {
   };
 
   const commitCurves = () => {
-    const base = baseRef.current;
-    if (!base) return;
+    if (!baseRef.current) return;
+    /* The live curves preview runs on the base picture, so bake it there. */
+    targetBase();
     pushHistory();
-    applyInSelection(base, selRef.current, (layer) => {
+    applyInSelection(baseRef.current!, selRef.current, (layer) => {
       applyCurvesToCanvas(layer, curvesRef.current);
     });
     commitBase();
@@ -2165,10 +2428,14 @@ export function PicsPage() {
   };
 
   const jumpHistory = (index: number) => {
-    const current = docRef.current;
     const target = past.current[index];
-    if (!current || !target) return;
-    future.current = [current.src, ...past.current.slice(index + 1), ...future.current];
+    if (!target) return;
+    const current = snapshotOf(target.target);
+    future.current = [
+      ...(current ? [current] : []),
+      ...past.current.slice(index + 1),
+      ...future.current,
+    ];
     past.current = past.current.slice(0, index);
     restore(target);
     setHistoryOpen(false);
@@ -2182,42 +2449,41 @@ export function PicsPage() {
   };
 
   const deleteSelection = () => {
-    const base = baseRef.current;
+    const target = surface();
     const sel = selRef.current;
-    if (!base) return;
     pushHistory();
-    if (sel) clearSelection(base, sel);
+    if (sel) clearSelection(target, sel);
     else {
-      const ctx = base.getContext('2d')!;
-      ctx.clearRect(0, 0, base.width, base.height);
+      const ctx = target.getContext('2d')!;
+      ctx.clearRect(0, 0, target.width, target.height);
     }
-    commitBase();
+    commitSurface();
   };
 
   const copyArea = () => {
-    const base = baseRef.current;
+    const target = surface();
     const sel = selRef.current;
-    if (!base || !sel) return;
-    clipboard.current = copySelection(base, sel);
+    if (!sel) return;
+    clipboard.current = copySelection(target, sel);
     toast(tr('Auswahl kopiert'));
   };
 
   const pasteArea = () => {
-    const base = baseRef.current;
+    const target = surface();
     const clip = clipboard.current;
-    if (!base || !clip) return;
+    if (!clip) return;
     const sel = selRef.current;
-    const x = sel ? sel.x : Math.round((base.width - clip.width) / 2);
-    const y = sel ? sel.y : Math.round((base.height - clip.height) / 2);
+    const x = sel ? sel.x : Math.round((target.width - clip.width) / 2);
+    const y = sel ? sel.y : Math.round((target.height - clip.height) / 2);
     pushHistory();
-    const ctx = base.getContext('2d')!;
+    const ctx = target.getContext('2d')!;
     if (sel) {
       ctx.save();
       ctx.clip(selectionPath(sel));
     }
     ctx.drawImage(clip, x, y);
     if (sel) ctx.restore();
-    commitBase();
+    commitSurface();
   };
 
   const rotate = (clockwise: boolean) => {
@@ -2317,7 +2583,6 @@ export function PicsPage() {
       }
       const shortcuts: Record<string, Tool> = {
         v: 'select',
-        h: 'move',
         b: 'brush',
         e: 'eraser',
         t: 'text',
@@ -2444,7 +2709,7 @@ export function PicsPage() {
       ? 'grab'
       : hoverHandle && selection && (tool === 'select' || tool === 'wand')
       ? HANDLE_CURSORS[hoverHandle]
-      : space || tool === 'move'
+      : space
       ? 'grab'
       : tool === 'picker'
         ? 'crosshair'
@@ -2493,11 +2758,11 @@ export function PicsPage() {
                   {past.current.length === 0 && (
                     <span className="pics-hint mono">{tr('Noch keine Schritte.')}</span>
                   )}
-                  {[...past.current].reverse().map((src, reverseIndex) => {
+                  {[...past.current].reverse().map((entry, reverseIndex) => {
                     const index = past.current.length - 1 - reverseIndex;
                     return (
                       <button key={index} onClick={() => jumpHistory(index)}>
-                        <img src={src} alt="" />
+                        <img src={entry.src} alt="" />
                         {tr('Schritt')} {index + 1}
                       </button>
                     );
@@ -2507,23 +2772,6 @@ export function PicsPage() {
             </div>
           </div>
           <div className="pics-group">
-            <button
-              className="pics-top"
-              onClick={() => setView((v) => ({ ...v, zoom: clampView(v.zoom / 1.2) }))}
-              title={tr('Zoom verkleinern')}
-            >
-              <ZoomOut size={14} />
-            </button>
-            <button className="pics-top" onClick={fit} title={tr('Einpassen (⌘0)')}>
-              <span className="pics-zoom mono">{Math.round(view.zoom * 100)}%</span>
-            </button>
-            <button
-              className="pics-top"
-              onClick={() => setView((v) => ({ ...v, zoom: clampView(v.zoom * 1.2) }))}
-              title={tr('Zoom vergrößern')}
-            >
-              <ZoomIn size={14} />
-            </button>
             <button
               className={`pics-top ${toolSmooth ? 'on' : ''}`}
               onClick={() => setToolSmooth((v) => !v)}
@@ -2715,16 +2963,13 @@ export function PicsPage() {
               )}
             </div>
             <canvas ref={overlayRef} className="pics-overlay" aria-hidden />
-            <div className="pics-hud mono">
-              <span>
-                x {cursorPos?.x ?? '—'} · y {cursorPos?.y ?? '—'}
-              </span>
-              {selection && (
+            {selection && (
+              <div className="pics-hud mono">
                 <span>
                   {selection.w} × {selection.h} px
                 </span>
-              )}
-            </div>
+              </div>
+            )}
             </>
           ) : (
             <div className="pics-drop">
@@ -2744,6 +2989,38 @@ export function PicsPage() {
               </div>
             </div>
           )}
+          <div className="zoom-chip pics-zoom-chip">
+            <button
+              className="iconbtn"
+              onClick={() => setView((v) => ({ ...v, zoom: clampView(v.zoom / 1.2) }))}
+              title={tr('Zoom verkleinern')}
+              disabled={!hasImage}
+            >
+              <ZoomOut />
+            </button>
+            <span className="zval">{Math.round(view.zoom * 100)}%</span>
+            <button
+              className="iconbtn"
+              onClick={() => setView((v) => ({ ...v, zoom: clampView(v.zoom * 1.2) }))}
+              title={tr('Zoom vergrößern')}
+              disabled={!hasImage}
+            >
+              <ZoomIn />
+            </button>
+            <button
+              className="iconbtn"
+              onClick={fit}
+              title={tr('Einpassen (⌘0)')}
+              disabled={!hasImage}
+            >
+              <Maximize />
+            </button>
+            <span className="zoom-sep" />
+            <span className="zoom-pos mono">
+              x {cursorPos ? Math.round(cursorPos.x) : '—'} · y{' '}
+              {cursorPos ? Math.round(cursorPos.y) : '—'}
+            </span>
+          </div>
         </div>
 
         <aside className="pics-panel">
@@ -3086,21 +3363,38 @@ export function PicsPage() {
 
           <div className="pics-panel-head mono" style={{ marginTop: 4 }}>
             {tr('Ebenen')}
-            <button
-              className="pics-layer-add"
-              onClick={() => layerInput.current?.click()}
-              title={tr('Bildebene hinzufügen')}
-            >
-              <Plus size={11} />
-            </button>
+            <span className="pics-layer-add-group">
+              <button
+                className="pics-layer-add"
+                onClick={addBlankLayer}
+                disabled={!doc.src}
+                title={tr('Neue Ebene')}
+              >
+                <Plus size={11} />
+              </button>
+              <button
+                className="pics-layer-add"
+                onClick={() => layerInput.current?.click()}
+                disabled={!doc.src}
+                title={tr('Bild als Ebene importieren')}
+              >
+                <ImagePlus size={11} />
+              </button>
+            </span>
           </div>
           <div className="pics-layers">
             {[...(doc.layers ?? [])].reverse().map((layer, index) => (
               <div
                 className={`pics-layer ${layer.visible ? '' : 'off'} ${
-                  dragLayer === layer.id ? 'dragging' : ''
-                } ${overLayer === layer.id ? 'drag-over' : ''}`}
+                  activeLayer === layer.id ? 'on' : ''
+                } ${dragLayer === layer.id ? 'dragging' : ''} ${
+                  overLayer === layer.id ? 'drag-over' : ''
+                }`}
                 key={layer.id}
+                onClick={(event) => {
+                  if ((event.target as HTMLElement).closest('button, input, select')) return;
+                  selectLayer(layer.id);
+                }}
                 onDragOver={(event) => {
                   if (!dragLayer || dragLayer === layer.id) return;
                   event.preventDefault();
@@ -3140,24 +3434,80 @@ export function PicsPage() {
                 >
                   {layer.visible ? <Eye size={11} /> : <EyeOff size={11} />}
                 </button>
-                <span className="pics-layer-name" title={layer.name}>
-                  {layer.name}
-                </span>
+                {renaming === layer.id ? (
+                  <input
+                    className="field pics-layer-rename"
+                    value={nameDraft}
+                    autoFocus
+                    maxLength={60}
+                    aria-label={tr('Umbenennen')}
+                    onChange={(event) => setNameDraft(event.target.value)}
+                    onBlur={() => renameLayer(layer.id, nameDraft)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') renameLayer(layer.id, nameDraft);
+                      if (event.key === 'Escape') {
+                        setNameDraft(layer.name);
+                        setRenaming(null);
+                      }
+                    }}
+                  />
+                ) : (
+                  <span
+                    className="pics-layer-name"
+                    title={`${tr('Doppelklick zum Umbenennen')}\n${layer.name}`}
+                    onDoubleClick={() => {
+                      setRenaming(layer.id);
+                      setNameDraft(layer.name);
+                    }}
+                  >
+                    {layer.name}
+                  </span>
+                )}
+                <button onClick={() => duplicateLayer(layer.id)} title={tr('Ebene duplizieren')}>
+                  <Copy size={11} />
+                </button>
                 <button onClick={() => removeLayer(layer.id)} title={tr('Ebene löschen')}>
                   <Trash2 size={11} />
                 </button>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.01}
-                  value={layer.opacity}
-                  onChange={(event) => patchLayer(layer.id, { opacity: Number(event.target.value) })}
-                  aria-label={tr('Deckkraft')}
-                />
+                <div className="pics-layer-controls">
+                  <select
+                    className="field pics-layer-mode"
+                    value={layer.mode ?? 'source-over'}
+                    title={tr('Füllmethode')}
+                    aria-label={tr('Füllmethode')}
+                    onChange={(event) =>
+                      patchLayer(layer.id, { mode: event.target.value as LayerBlendMode })
+                    }
+                  >
+                    {LAYER_BLENDS.map((mode) => (
+                      <option key={mode.value} value={mode.value}>
+                        {tr(mode.label)}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    className="pics-layer-opacity"
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={layer.opacity}
+                    aria-label={tr('Deckkraft')}
+                    onChange={(event) =>
+                      patchLayer(layer.id, { opacity: Number(event.target.value) })
+                    }
+                  />
+                  <span className="pics-layer-percent mono">
+                    {Math.round(layer.opacity * 100)}%
+                  </span>
+                </div>
               </div>
             ))}
-            <div className="pics-layer base">
+            <div
+              className={`pics-layer base ${activeLayer === 'base' ? 'on' : ''}`}
+              onClick={() => selectLayer('base')}
+              title={tr('Auf der Basis malen')}
+            >
               <Layers size={11} /> <span className="pics-layer-name">{tr('Basis')}</span>
             </div>
           </div>
@@ -3182,12 +3532,7 @@ export function PicsPage() {
 
           <div className="pics-info mono pics-cursor">
             <span>
-              {doc.src
-                ? `${doc.width} × ${doc.height} px · ${Math.round(view.zoom * 100)} %`
-                : 'kein Bild geladen'}
-            </span>
-            <span className="pics-cursor-pos">
-              {cursorPos ? `x ${cursorPos.x} · y ${cursorPos.y}` : 'x — · y —'}
+              {doc.src ? `${doc.width} × ${doc.height} px` : 'kein Bild geladen'}
             </span>
           </div>
         </aside>
@@ -3200,7 +3545,7 @@ export function PicsPage() {
         style={{ display: 'none' }}
         onChange={(event) => {
           const picked = event.target.files?.[0];
-          if (picked) addLayer(picked);
+          if (picked) importLayer(picked);
           event.target.value = '';
         }}
       />

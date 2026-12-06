@@ -10,7 +10,9 @@ import {
   X,
 } from 'lucide-react';
 import { appById } from '../lib/apps';
-import { listFiles, type WorkspaceFile } from '../lib/storage';
+import { getPref, listFiles, type WorkspaceFile } from '../lib/storage';
+import { FileGlyph } from '../lib/fileIcons';
+import { filePath } from '../lib/fileRoutes';
 import { uid } from '../lib/utils';
 import type { DeskLayout } from '../lib/desk';
 import { tr, useI18n, type MessageKey } from '../lib/i18n';
@@ -64,7 +66,7 @@ const COMPLEMENT: Record<Exclude<SnapZone, 'full'>, Rect> = {
 
 const CORE: { label: string; path: string; key: MessageKey }[] = [
   { label: 'Dateien', path: '/', key: 'nav.files' },
-  { label: 'Dashboard', path: '/yuga', key: 'nav.dashboard' },
+  { label: 'Graph', path: '/yuga/graph', key: 'nav.graph' },
   { label: 'Kalender', path: '/yuga/calendar', key: 'nav.calendar' },
   { label: 'Tasks', path: '/yuga/tasks', key: 'nav.tasks' },
   { label: 'Datenbanken', path: '/yuga/databases', key: 'nav.databases' },
@@ -128,6 +130,7 @@ export function DeskPage() {
   const [params] = useSearchParams();
   const [windows, setWindows] = useState<DeskWindow[]>(() => initialWindows(params));
   const [files, setFiles] = useState<WorkspaceFile[]>([]);
+  const [pins, setPins] = useState<string[]>([]);
   const [drag, setDrag] = useState<{ windowId: string; tabId: string } | null>(null);
   const [snapHover, setSnapHover] = useState<SnapZone | null>(null);
   const [dropWindowId, setDropWindowId] = useState<string | null>(null);
@@ -152,6 +155,20 @@ export function DeskPage() {
   } | null>(null);
   const zRef = useRef(10);
   const queryKey = params.toString();
+
+  const openInWindow = useCallback((windowId: string, path: string, title?: string) => {
+    zRef.current += 1;
+    const z = zRef.current;
+    setWindows((current) =>
+      current.map((win) => {
+        if (win.id !== windowId) return win;
+        const existing = win.tabs.find((tab) => (tab.displayPath ?? tab.path) === path);
+        if (existing) return { ...win, active: existing.id, z };
+        const tab: Tab = { ...makeTab(path), title };
+        return { ...win, tabs: [...win.tabs, tab], active: tab.id, z };
+      }),
+    );
+  }, []);
 
   const openPath = useCallback((path: string, title?: string) => {
     setWindows((current) => {
@@ -226,6 +243,14 @@ export function DeskPage() {
     };
     const onTabRoute = (event: MessageEvent<{ type?: string; path?: string }>) => {
       if (event.origin !== window.location.origin) return;
+      if (event.data?.type === 'yuga:files-changed') {
+        void listFiles().then(setFiles);
+        return;
+      }
+      if (event.data?.type === 'yuga:pins-changed') {
+        void getPref<string[]>('yuga:pins', []).then(setPins);
+        return;
+      }
       if (event.data?.type !== 'yuga:tab-route' || typeof event.data.path !== 'string') return;
       const frame = [...document.querySelectorAll<HTMLIFrameElement>('.desk-frame')].find(
         (item) => item.contentWindow === event.source,
@@ -271,8 +296,15 @@ export function DeskPage() {
     return () => window.removeEventListener('yuga:files-changed', onChange);
   }, []);
 
+  useEffect(() => {
+    const loadPins = () => getPref<string[]>('yuga:pins', []).then(setPins);
+    void loadPins();
+    window.addEventListener('yuga:pins-changed', loadPins);
+    return () => window.removeEventListener('yuga:pins-changed', loadPins);
+  }, []);
+
   /* Tell the shell which page the topmost window shows, so the dock can stay
-     visible on the workspace pages (Files, Dashboard, Kalender, …). */
+     visible on the workspace pages (Files, Graph, Kalender, …). */
   useEffect(() => {
     const top = windows.reduce<DeskWindow | null>(
       (best, win) => (!best || win.z > best.z ? win : best),
@@ -286,9 +318,14 @@ export function DeskPage() {
     );
   }, [windows]);
 
+  const fileForPath = (path: string) => {
+    const clean = path.split('?')[0];
+    return files.find((item) => clean.endsWith(item.id));
+  };
+
   const labelFor = (path: string, stored?: string) => {
     const clean = path.split('?')[0];
-    const file = files.find((item) => clean.endsWith(item.id));
+    const file = fileForPath(path);
     if (file) return file.name;
     const core = CORE.find((item) => item.path === clean);
     if (core) return t(core.key);
@@ -299,6 +336,10 @@ export function DeskPage() {
     if (stored) return stored;
     return appById(clean.split('/')[1] ?? '')?.name ?? 'Datei';
   };
+
+  const pinnedFiles = pins
+    .map((id) => files.find((file) => file.id === id))
+    .filter((file): file is WorkspaceFile => Boolean(file && filePath(file)));
 
   const focusWindow = (id: string) => {
     zRef.current += 1;
@@ -598,7 +639,9 @@ export function DeskPage() {
                 onPointerCancel={endMove}
               >
                 <div className="desk-tabs">
-                  {win.tabs.map((tab) => (
+                  {win.tabs.map((tab) => {
+                    const tabFile = fileForPath(tab.displayPath ?? tab.path);
+                    return (
                     <button
                       key={tab.id}
                       className={`desk-tab ${tab.id === win.active ? 'active' : ''}`}
@@ -623,6 +666,11 @@ export function DeskPage() {
                         );
                       }}
                     >
+                      {tabFile && (
+                        <span className="desk-tab-icon">
+                          <FileGlyph file={tabFile} size={12} />
+                        </span>
+                      )}
                       <span className="desk-tab-label">
                         {labelFor(tab.displayPath ?? tab.path, tab.title)}
                       </span>
@@ -641,7 +689,8 @@ export function DeskPage() {
                         <X />
                       </span>
                     </button>
-                  ))}
+                    );
+                  })}
                   <button
                     className="desk-tab-add"
                     title="Neuer Tab · Dateien"
@@ -674,6 +723,26 @@ export function DeskPage() {
                 </div>
 
               </header>
+
+              {pinnedFiles.length > 0 && (
+                <div className="desk-bookmarks" aria-label={tr('Angepinnt')}>
+                  {pinnedFiles.map((file) => {
+                    const path = filePath(file);
+                    if (!path) return null;
+                    return (
+                      <button
+                        key={file.id}
+                        className="desk-bookmark"
+                        title={file.name}
+                        onClick={() => openInWindow(win.id, path, file.name)}
+                      >
+                        <FileGlyph file={file} size={11} />
+                        <span>{file.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               {drag && (
                 <div

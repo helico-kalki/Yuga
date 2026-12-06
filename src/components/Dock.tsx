@@ -6,8 +6,8 @@ import {
   Database,
   FilePlus2,
   FolderOpen,
-  LayoutDashboard,
   Mail,
+  Network,
   Settings,
   SquareTerminal,
 } from 'lucide-react';
@@ -19,6 +19,7 @@ const WORKSPACE_PATHS = new Set([
   '/',
   '/files',
   '/yuga',
+  '/yuga/graph',
   '/yuga/calendar',
   '/yuga/tasks',
   '/yuga/databases',
@@ -27,7 +28,7 @@ const WORKSPACE_PATHS = new Set([
 ]);
 
 const LABEL_KEYS: Record<string, MessageKey> = {
-  dashboard: 'nav.dashboard',
+  graph: 'nav.graph',
   files: 'nav.files',
   calendar: 'nav.calendar',
   tasks: 'nav.tasks',
@@ -38,7 +39,7 @@ const LABEL_KEYS: Record<string, MessageKey> = {
 };
 
 const ITEMS = [
-  { id: 'dashboard', label: 'Dashboard', path: '/yuga', icon: LayoutDashboard },
+  { id: 'graph', label: 'Graph', path: '/yuga/graph', icon: Network },
   { id: 'files', label: 'Dateien', path: '/', icon: FolderOpen },
   { id: 'calendar', label: 'Kalender', path: '/yuga/calendar', icon: CalendarDays },
   { id: 'tasks', label: 'Tasks', path: '/yuga/tasks', icon: CheckSquare },

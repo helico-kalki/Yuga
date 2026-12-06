@@ -6,22 +6,22 @@ cmake_minimum_required(VERSION ${CMAKE_VERSION}) # this file comes with cmake
 # If CMAKE_DISABLE_SOURCE_CHANGES is set to true and the source directory is an
 # existing directory in our source tree, calling file(MAKE_DIRECTORY) on it
 # would cause a fatal error, even though it would be a no-op.
-if(NOT EXISTS "F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-src")
-  file(MAKE_DIRECTORY "F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-src")
+if(NOT EXISTS "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-src")
+  file(MAKE_DIRECTORY "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-src")
 endif()
 file(MAKE_DIRECTORY
-  "F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-build"
-  "F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix"
-  "F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/tmp"
-  "F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget-populate-stamp"
-  "F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src"
-  "F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget-populate-stamp"
+  "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-build"
+  "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix"
+  "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/tmp"
+  "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget-populate-stamp"
+  "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src"
+  "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget-populate-stamp"
 )
 
 set(configSubDirs Debug)
 foreach(subDir IN LISTS configSubDirs)
-    file(MAKE_DIRECTORY "F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget-populate-stamp/${subDir}")
+    file(MAKE_DIRECTORY "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget-populate-stamp/${subDir}")
 endforeach()
 if(cfgdir)
-  file(MAKE_DIRECTORY "F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget-populate-stamp${cfgdir}") # cfgdir has leading slash
+  file(MAKE_DIRECTORY "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget-populate-stamp${cfgdir}") # cfgdir has leading slash
 endif()

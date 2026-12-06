@@ -35,21 +35,24 @@ events:
     found: "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeCXXCompilerId.cpp.in"
     search_context:
       ENV{PATH}:
+        - "C:\\Program Files\\Git\\ucrt64\\bin"
+        - "C:\\Program Files\\Git\\usr\\bin"
+        - "C:\\Users\\schle\\bin"
         - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
         - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
         - "C:\\WINDOWS\\system32"
         - "C:\\WINDOWS"
         - "C:\\WINDOWS\\System32\\Wbem"
-        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
-        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\WINDOWS\\System32\\OpenSSH"
         - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
         - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
-        - "C:\\Program Files\\dotnet\\"
-        - "C:\\Program Files\\Tailscale\\"
-        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\dotnet"
+        - "C:\\Program Files\\Tailscale"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit"
         - "C:\\Program Files\\Git\\cmd"
-        - "C:\\Program Files\\nodejs\\"
-        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\Program Files\\nodejs"
+        - "C:\\Program Files\\GitHub CLI"
         - "C:\\ProgramData\\chocolatey\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
         - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
@@ -59,8 +62,8 @@ events:
         - "C:\\flutter\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
         - "C:\\Users\\schle\\AppData\\Roaming\\npm"
@@ -81,9 +84,9 @@ events:
       The output was:
       0
       MSBuild-Version 18.13.1-1.26561.2+ed0dd0e9b f├╝r .NET Framework
-      Der Buildvorgang wurde am 28.11.2026 22:12:17 gestartet.
+      Der Buildvorgang wurde am 06.12.2026 13:02:10 gestartet.
       
-      Projekt "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\4.3.1-msvc1\\CompilerIdCXX\\CompilerIdCXX.vcxproj" auf Knoten "1" (Standardziele).
+      Projekt "F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\4.3.1-msvc1\\CompilerIdCXX\\CompilerIdCXX.vcxproj" auf Knoten "1" (Standardziele).
       PrepareForBuild:
         Das Verzeichnis "Debug\\" wird erstellt.
         Die strukturierte Ausgabe ist aktiviert. Die Formatierung der Compilerdiagnose spiegelt die Fehlerhierarchie wider. Weitere Informationen finden Sie unter https://aka.ms/cpp/structured-output.
@@ -96,7 +99,7 @@ events:
         CMakeCXXCompilerId.cpp
       Link:
         C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\HostX64\\x64\\link.exe /ERRORREPORT:QUEUE /OUT:".\\CompilerIdCXX.exe" /INCREMENTAL:NO /NOLOGO kernel32.lib user32.lib gdi32.lib winspool.lib comdlg32.lib advapi32.lib shell32.lib ole32.lib oleaut32.lib uuid.lib odbc32.lib odbccp32.lib /MANIFEST /MANIFESTUAC:"level='asInvoker' uiAccess='false'" /manifest:embed /PDB:".\\CompilerIdCXX.pdb" /SUBSYSTEM:CONSOLE /TLBID:1 /DYNAMICBASE /NXCOMPAT /IMPLIB:".\\CompilerIdCXX.lib" /MACHINE:X64 Debug\\CMakeCXXCompilerId.obj
-        CompilerIdCXX.vcxproj -> F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\4.3.1-msvc1\\CompilerIdCXX\\CompilerIdCXX.exe
+        CompilerIdCXX.vcxproj -> F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\4.3.1-msvc1\\CompilerIdCXX\\CompilerIdCXX.exe
       PostBuildEvent:
         for %%i in (cl.exe) do @echo CMAKE_CXX_COMPILER=%%~$PATH:i
         :VCEnd
@@ -104,13 +107,13 @@ events:
       FinalizeBuildStatus:
         Die Datei "Debug\\CompilerIdCXX.tlog\\unsuccessfulbuild" wird gel├Âscht.
         Aktualisieren des Timestamps von "Debug\\CompilerIdCXX.tlog\\CompilerIdCXX.lastbuildstate".
-      Die Erstellung von Projekt "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\4.3.1-msvc1\\CompilerIdCXX\\CompilerIdCXX.vcxproj" ist abgeschlossen (Standardziele).
+      Die Erstellung von Projekt "F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\4.3.1-msvc1\\CompilerIdCXX\\CompilerIdCXX.vcxproj" ist abgeschlossen (Standardziele).
       
       Der Buildvorgang wurde erfolgreich ausgef├╝hrt.
           0 Warnung(en)
           0 Fehler
       
-      Verstrichene Zeit 00:00:00.86
+      Verstrichene Zeit 00:00:01.36
       
       
       Compilation of the CXX compiler identification source "CMakeCXXCompilerId.cpp" produced "CompilerIdCXX.exe"
@@ -118,7 +121,7 @@ events:
       Compilation of the CXX compiler identification source "CMakeCXXCompilerId.cpp" produced "CompilerIdCXX.vcxproj"
       
       The CXX compiler identification is MSVC, found in:
-        F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/4.3.1-msvc1/CompilerIdCXX/CompilerIdCXX.exe
+        F:/Code/Yuga/Inspo/Yuga/build/windows/x64/CMakeFiles/4.3.1-msvc1/CompilerIdCXX/CompilerIdCXX.exe
       
   -
     kind: "find-v1"
@@ -143,6 +146,9 @@ events:
       - "link"
     candidate_directories:
       - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/"
+      - "C:/Program Files/Git/ucrt64/bin/"
+      - "C:/Program Files/Git/usr/bin/"
+      - "C:/Users/schle/bin/"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
       - "C:/Program Files/Common Files/Oracle/Java/javapath/"
       - "C:/Windows/System32/"
@@ -178,21 +184,24 @@ events:
     found: "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/link.exe"
     search_context:
       ENV{PATH}:
+        - "C:\\Program Files\\Git\\ucrt64\\bin"
+        - "C:\\Program Files\\Git\\usr\\bin"
+        - "C:\\Users\\schle\\bin"
         - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
         - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
         - "C:\\WINDOWS\\system32"
         - "C:\\WINDOWS"
         - "C:\\WINDOWS\\System32\\Wbem"
-        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
-        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\WINDOWS\\System32\\OpenSSH"
         - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
         - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
-        - "C:\\Program Files\\dotnet\\"
-        - "C:\\Program Files\\Tailscale\\"
-        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\dotnet"
+        - "C:\\Program Files\\Tailscale"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit"
         - "C:\\Program Files\\Git\\cmd"
-        - "C:\\Program Files\\nodejs\\"
-        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\Program Files\\nodejs"
+        - "C:\\Program Files\\GitHub CLI"
         - "C:\\ProgramData\\chocolatey\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
         - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
@@ -202,8 +211,8 @@ events:
         - "C:\\flutter\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
         - "C:\\Users\\schle\\AppData\\Roaming\\npm"
@@ -231,6 +240,9 @@ events:
       - "lld-link"
     candidate_directories:
       - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/"
+      - "C:/Program Files/Git/ucrt64/bin/"
+      - "C:/Program Files/Git/usr/bin/"
+      - "C:/Users/schle/bin/"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
       - "C:/Program Files/Common Files/Oracle/Java/javapath/"
       - "C:/Windows/System32/"
@@ -265,6 +277,15 @@ events:
       - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/lld-link.com"
       - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/lld-link.exe"
       - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/lld-link"
+      - "C:/Program Files/Git/ucrt64/bin/lld-link.com"
+      - "C:/Program Files/Git/ucrt64/bin/lld-link.exe"
+      - "C:/Program Files/Git/ucrt64/bin/lld-link"
+      - "C:/Program Files/Git/usr/bin/lld-link.com"
+      - "C:/Program Files/Git/usr/bin/lld-link.exe"
+      - "C:/Program Files/Git/usr/bin/lld-link"
+      - "C:/Users/schle/bin/lld-link.com"
+      - "C:/Users/schle/bin/lld-link.exe"
+      - "C:/Users/schle/bin/lld-link"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/lld-link.com"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/lld-link.exe"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/lld-link"
@@ -358,21 +379,24 @@ events:
     found: false
     search_context:
       ENV{PATH}:
+        - "C:\\Program Files\\Git\\ucrt64\\bin"
+        - "C:\\Program Files\\Git\\usr\\bin"
+        - "C:\\Users\\schle\\bin"
         - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
         - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
         - "C:\\WINDOWS\\system32"
         - "C:\\WINDOWS"
         - "C:\\WINDOWS\\System32\\Wbem"
-        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
-        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\WINDOWS\\System32\\OpenSSH"
         - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
         - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
-        - "C:\\Program Files\\dotnet\\"
-        - "C:\\Program Files\\Tailscale\\"
-        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\dotnet"
+        - "C:\\Program Files\\Tailscale"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit"
         - "C:\\Program Files\\Git\\cmd"
-        - "C:\\Program Files\\nodejs\\"
-        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\Program Files\\nodejs"
+        - "C:\\Program Files\\GitHub CLI"
         - "C:\\ProgramData\\chocolatey\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
         - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
@@ -382,8 +406,8 @@ events:
         - "C:\\flutter\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
         - "C:\\Users\\schle\\AppData\\Roaming\\npm"
@@ -409,6 +433,9 @@ events:
       - "link"
     candidate_directories:
       - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/"
+      - "C:/Program Files/Git/ucrt64/bin/"
+      - "C:/Program Files/Git/usr/bin/"
+      - "C:/Users/schle/bin/"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
       - "C:/Program Files/Common Files/Oracle/Java/javapath/"
       - "C:/Windows/System32/"
@@ -444,21 +471,24 @@ events:
     found: "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/link.exe"
     search_context:
       ENV{PATH}:
+        - "C:\\Program Files\\Git\\ucrt64\\bin"
+        - "C:\\Program Files\\Git\\usr\\bin"
+        - "C:\\Users\\schle\\bin"
         - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
         - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
         - "C:\\WINDOWS\\system32"
         - "C:\\WINDOWS"
         - "C:\\WINDOWS\\System32\\Wbem"
-        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
-        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\WINDOWS\\System32\\OpenSSH"
         - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
         - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
-        - "C:\\Program Files\\dotnet\\"
-        - "C:\\Program Files\\Tailscale\\"
-        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\dotnet"
+        - "C:\\Program Files\\Tailscale"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit"
         - "C:\\Program Files\\Git\\cmd"
-        - "C:\\Program Files\\nodejs\\"
-        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\Program Files\\nodejs"
+        - "C:\\Program Files\\GitHub CLI"
         - "C:\\ProgramData\\chocolatey\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
         - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
@@ -468,8 +498,8 @@ events:
         - "C:\\flutter\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
         - "C:\\Users\\schle\\AppData\\Roaming\\npm"
@@ -495,6 +525,9 @@ events:
       - "mt"
     candidate_directories:
       - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/"
+      - "C:/Program Files/Git/ucrt64/bin/"
+      - "C:/Program Files/Git/usr/bin/"
+      - "C:/Users/schle/bin/"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
       - "C:/Program Files/Common Files/Oracle/Java/javapath/"
       - "C:/Windows/System32/"
@@ -529,6 +562,15 @@ events:
       - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/mt.com"
       - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/mt.exe"
       - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/mt"
+      - "C:/Program Files/Git/ucrt64/bin/mt.com"
+      - "C:/Program Files/Git/ucrt64/bin/mt.exe"
+      - "C:/Program Files/Git/ucrt64/bin/mt"
+      - "C:/Program Files/Git/usr/bin/mt.com"
+      - "C:/Program Files/Git/usr/bin/mt.exe"
+      - "C:/Program Files/Git/usr/bin/mt"
+      - "C:/Users/schle/bin/mt.com"
+      - "C:/Users/schle/bin/mt.exe"
+      - "C:/Users/schle/bin/mt"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/mt.com"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/mt.exe"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/mt"
@@ -622,21 +664,24 @@ events:
     found: false
     search_context:
       ENV{PATH}:
+        - "C:\\Program Files\\Git\\ucrt64\\bin"
+        - "C:\\Program Files\\Git\\usr\\bin"
+        - "C:\\Users\\schle\\bin"
         - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
         - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
         - "C:\\WINDOWS\\system32"
         - "C:\\WINDOWS"
         - "C:\\WINDOWS\\System32\\Wbem"
-        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
-        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\WINDOWS\\System32\\OpenSSH"
         - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
         - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
-        - "C:\\Program Files\\dotnet\\"
-        - "C:\\Program Files\\Tailscale\\"
-        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\dotnet"
+        - "C:\\Program Files\\Tailscale"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit"
         - "C:\\Program Files\\Git\\cmd"
-        - "C:\\Program Files\\nodejs\\"
-        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\Program Files\\nodejs"
+        - "C:\\Program Files\\GitHub CLI"
         - "C:\\ProgramData\\chocolatey\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
         - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
@@ -646,8 +691,8 @@ events:
         - "C:\\flutter\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
         - "C:\\Users\\schle\\AppData\\Roaming\\npm"
@@ -673,6 +718,9 @@ events:
       - "lib"
     candidate_directories:
       - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/"
+      - "C:/Program Files/Git/ucrt64/bin/"
+      - "C:/Program Files/Git/usr/bin/"
+      - "C:/Users/schle/bin/"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
       - "C:/Program Files/Common Files/Oracle/Java/javapath/"
       - "C:/Windows/System32/"
@@ -708,21 +756,24 @@ events:
     found: "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/lib.exe"
     search_context:
       ENV{PATH}:
+        - "C:\\Program Files\\Git\\ucrt64\\bin"
+        - "C:\\Program Files\\Git\\usr\\bin"
+        - "C:\\Users\\schle\\bin"
         - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
         - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
         - "C:\\WINDOWS\\system32"
         - "C:\\WINDOWS"
         - "C:\\WINDOWS\\System32\\Wbem"
-        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
-        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\WINDOWS\\System32\\OpenSSH"
         - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
         - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
-        - "C:\\Program Files\\dotnet\\"
-        - "C:\\Program Files\\Tailscale\\"
-        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\dotnet"
+        - "C:\\Program Files\\Tailscale"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit"
         - "C:\\Program Files\\Git\\cmd"
-        - "C:\\Program Files\\nodejs\\"
-        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\Program Files\\nodejs"
+        - "C:\\Program Files\\GitHub CLI"
         - "C:\\ProgramData\\chocolatey\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
         - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
@@ -732,8 +783,8 @@ events:
         - "C:\\flutter\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
         - "C:\\Users\\schle\\AppData\\Roaming\\npm"
@@ -761,6 +812,9 @@ events:
     names:
       - "rc"
     candidate_directories:
+      - "C:/Program Files/Git/ucrt64/bin/"
+      - "C:/Program Files/Git/usr/bin/"
+      - "C:/Users/schle/bin/"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
       - "C:/Program Files/Common Files/Oracle/Java/javapath/"
       - "C:/Windows/System32/"
@@ -804,6 +858,15 @@ events:
       - "C:/Program Files/yuga/sbin/"
       - "C:/Program Files/yuga/"
     searched_directories:
+      - "C:/Program Files/Git/ucrt64/bin/rc.com"
+      - "C:/Program Files/Git/ucrt64/bin/rc.exe"
+      - "C:/Program Files/Git/ucrt64/bin/rc"
+      - "C:/Program Files/Git/usr/bin/rc.com"
+      - "C:/Program Files/Git/usr/bin/rc.exe"
+      - "C:/Program Files/Git/usr/bin/rc"
+      - "C:/Users/schle/bin/rc.com"
+      - "C:/Users/schle/bin/rc.exe"
+      - "C:/Users/schle/bin/rc"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/rc.com"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/rc.exe"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/rc"
@@ -933,21 +996,24 @@ events:
     found: false
     search_context:
       ENV{PATH}:
+        - "C:\\Program Files\\Git\\ucrt64\\bin"
+        - "C:\\Program Files\\Git\\usr\\bin"
+        - "C:\\Users\\schle\\bin"
         - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
         - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
         - "C:\\WINDOWS\\system32"
         - "C:\\WINDOWS"
         - "C:\\WINDOWS\\System32\\Wbem"
-        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
-        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\WINDOWS\\System32\\OpenSSH"
         - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
         - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
-        - "C:\\Program Files\\dotnet\\"
-        - "C:\\Program Files\\Tailscale\\"
-        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\dotnet"
+        - "C:\\Program Files\\Tailscale"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit"
         - "C:\\Program Files\\Git\\cmd"
-        - "C:\\Program Files\\nodejs\\"
-        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\Program Files\\nodejs"
+        - "C:\\Program Files\\GitHub CLI"
         - "C:\\ProgramData\\chocolatey\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
         - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
@@ -957,8 +1023,8 @@ events:
         - "C:\\flutter\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
         - "C:\\Users\\schle\\AppData\\Roaming\\npm"
@@ -978,8 +1044,8 @@ events:
     checks:
       - "Detecting CXX compiler ABI info"
     directories:
-      source: "F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-otm5rx"
-      binary: "F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-otm5rx"
+      source: "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-sou0q5"
+      binary: "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-sou0q5"
     cmakeVariables:
       CMAKE_CXX_FLAGS: "/DWIN32 /D_WINDOWS /W3 /GR /EHsc"
       CMAKE_CXX_FLAGS_DEBUG: "/MDd /Zi /Ob0 /Od /RTC1"
@@ -990,39 +1056,39 @@ events:
       variable: "CMAKE_CXX_ABI_COMPILED"
       cached: true
       stdout: |
-        Change Dir: 'F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-otm5rx'
+        Change Dir: 'F:/Code/Yuga/Inspo/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-sou0q5'
         
-        Run Build Command(s): "C:/Program Files/Microsoft Visual Studio/18/Insiders/MSBuild/Current/Bin/amd64/MSBuild.exe" cmTC_309af.vcxproj /p:Configuration=Debug /p:Platform=x64 /p:VisualStudioVersion=18.0 /v:n
+        Run Build Command(s): "C:/Program Files/Microsoft Visual Studio/18/Insiders/MSBuild/Current/Bin/amd64/MSBuild.exe" cmTC_d35a8.vcxproj /p:Configuration=Debug /p:Platform=x64 /p:VisualStudioVersion=18.0 /v:n
         MSBuild-Version 18.13.1-1.26561.2+ed0dd0e9b f├╝r .NET Framework
-        Der Buildvorgang wurde am 28.11.2026 22:12:18 gestartet.
+        Der Buildvorgang wurde am 06.12.2026 13:02:12 gestartet.
         
-        Projekt "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-otm5rx\\cmTC_309af.vcxproj" auf Knoten "1" (Standardziele).
+        Projekt "F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-sou0q5\\cmTC_d35a8.vcxproj" auf Knoten "1" (Standardziele).
         PrepareForBuild:
           Die strukturierte Ausgabe ist aktiviert. Die Formatierung der Compilerdiagnose spiegelt die Fehlerhierarchie wider. Weitere Informationen finden Sie unter https://aka.ms/cpp/structured-output.
-          Das Verzeichnis "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-otm5rx\\Debug\\" wird erstellt.
-          Das Verzeichnis "cmTC_309af.dir\\Debug\\cmTC_309af.tlog\\" wird erstellt.
+          Das Verzeichnis "F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-sou0q5\\Debug\\" wird erstellt.
+          Das Verzeichnis "cmTC_d35a8.dir\\Debug\\cmTC_d35a8.tlog\\" wird erstellt.
         InitializeBuildStatus:
-          "cmTC_309af.dir\\Debug\\cmTC_309af.tlog\\unsuccessfulbuild" wird erstellt, da "AlwaysCreate" angegeben wurde.
-          Aktualisieren des Timestamps von "cmTC_309af.dir\\Debug\\cmTC_309af.tlog\\unsuccessfulbuild".
+          "cmTC_d35a8.dir\\Debug\\cmTC_d35a8.tlog\\unsuccessfulbuild" wird erstellt, da "AlwaysCreate" angegeben wurde.
+          Aktualisieren des Timestamps von "cmTC_d35a8.dir\\Debug\\cmTC_d35a8.tlog\\unsuccessfulbuild".
         ClCompile:
-          C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\HostX64\\x64\\CL.exe /c /Zi /W3 /WX- /diagnostics:column /Od /Ob0 /D _MBCS /D WIN32 /D _WINDOWS /D _MBCS /D "CMAKE_INTDIR=\\"Debug\\"" /EHsc /RTC1 /MDd /GR /Fo"cmTC_309af.dir\\Debug\\\\" /Fd"cmTC_309af.dir\\Debug\\vc145.pdb" /external:W3 /TP /errorReport:queue "C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake\\share\\cmake-4.3\\Modules\\CMakeCXXCompilerABI.cpp"
+          C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\HostX64\\x64\\CL.exe /c /Zi /W3 /WX- /diagnostics:column /Od /Ob0 /D _MBCS /D WIN32 /D _WINDOWS /D _MBCS /D "CMAKE_INTDIR=\\"Debug\\"" /EHsc /RTC1 /MDd /GR /Fo"cmTC_d35a8.dir\\Debug\\\\" /Fd"cmTC_d35a8.dir\\Debug\\vc145.pdb" /external:W3 /TP /errorReport:queue "C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake\\share\\cmake-4.3\\Modules\\CMakeCXXCompilerABI.cpp"
           Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64
           Copyright (C) Microsoft Corporation. Alle Rechte vorbehalten.
-          cl /c /Zi /W3 /WX- /diagnostics:column /Od /Ob0 /D _MBCS /D WIN32 /D _WINDOWS /D _MBCS /D "CMAKE_INTDIR=\\"Debug\\"" /EHsc /RTC1 /MDd /GR /Fo"cmTC_309af.dir\\Debug\\\\" /Fd"cmTC_309af.dir\\Debug\\vc145.pdb" /external:W3 /TP /errorReport:queue "C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake\\share\\cmake-4.3\\Modules\\CMakeCXXCompilerABI.cpp"
+          cl /c /Zi /W3 /WX- /diagnostics:column /Od /Ob0 /D _MBCS /D WIN32 /D _WINDOWS /D _MBCS /D "CMAKE_INTDIR=\\"Debug\\"" /EHsc /RTC1 /MDd /GR /Fo"cmTC_d35a8.dir\\Debug\\\\" /Fd"cmTC_d35a8.dir\\Debug\\vc145.pdb" /external:W3 /TP /errorReport:queue "C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake\\share\\cmake-4.3\\Modules\\CMakeCXXCompilerABI.cpp"
           CMakeCXXCompilerABI.cpp
         Link:
-          C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\HostX64\\x64\\link.exe /OUT:"F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-otm5rx\\Debug\\cmTC_309af.exe" /INCREMENTAL /ILK:"cmTC_309af.dir\\Debug\\cmTC_309af.ilk" /NOLOGO kernel32.lib user32.lib gdi32.lib winspool.lib shell32.lib ole32.lib oleaut32.lib uuid.lib comdlg32.lib advapi32.lib /MANIFEST /MANIFESTUAC:"level='asInvoker' uiAccess='false'" /manifest:embed /DEBUG /PDB:"F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-otm5rx/Debug/cmTC_309af.pdb" /SUBSYSTEM:CONSOLE /TLBID:1 /IMPLIB:"F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-otm5rx/Debug/cmTC_309af.lib" /MACHINE:X64  /machine:x64 cmTC_309af.dir\\Debug\\CMakeCXXCompilerABI.obj
-          cmTC_309af.vcxproj -> F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-otm5rx\\Debug\\cmTC_309af.exe
+          C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\HostX64\\x64\\link.exe /OUT:"F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-sou0q5\\Debug\\cmTC_d35a8.exe" /INCREMENTAL /ILK:"cmTC_d35a8.dir\\Debug\\cmTC_d35a8.ilk" /NOLOGO kernel32.lib user32.lib gdi32.lib winspool.lib shell32.lib ole32.lib oleaut32.lib uuid.lib comdlg32.lib advapi32.lib /MANIFEST /MANIFESTUAC:"level='asInvoker' uiAccess='false'" /manifest:embed /DEBUG /PDB:"F:/Code/Yuga/Inspo/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-sou0q5/Debug/cmTC_d35a8.pdb" /SUBSYSTEM:CONSOLE /TLBID:1 /IMPLIB:"F:/Code/Yuga/Inspo/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-sou0q5/Debug/cmTC_d35a8.lib" /MACHINE:X64  /machine:x64 cmTC_d35a8.dir\\Debug\\CMakeCXXCompilerABI.obj
+          cmTC_d35a8.vcxproj -> F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-sou0q5\\Debug\\cmTC_d35a8.exe
         FinalizeBuildStatus:
-          Die Datei "cmTC_309af.dir\\Debug\\cmTC_309af.tlog\\unsuccessfulbuild" wird gel├Âscht.
-          Aktualisieren des Timestamps von "cmTC_309af.dir\\Debug\\cmTC_309af.tlog\\cmTC_309af.lastbuildstate".
-        Die Erstellung von Projekt "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-otm5rx\\cmTC_309af.vcxproj" ist abgeschlossen (Standardziele).
+          Die Datei "cmTC_d35a8.dir\\Debug\\cmTC_d35a8.tlog\\unsuccessfulbuild" wird gel├Âscht.
+          Aktualisieren des Timestamps von "cmTC_d35a8.dir\\Debug\\cmTC_d35a8.tlog\\cmTC_d35a8.lastbuildstate".
+        Die Erstellung von Projekt "F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-sou0q5\\cmTC_d35a8.vcxproj" ist abgeschlossen (Standardziele).
         
         Der Buildvorgang wurde erfolgreich ausgef├╝hrt.
             0 Warnung(en)
             0 Fehler
         
-        Verstrichene Zeit 00:00:00.75
+        Verstrichene Zeit 00:00:00.74
         
       exitCode: 0
   -
@@ -1071,6 +1137,9 @@ events:
     names:
       - "nuget"
     candidate_directories:
+      - "C:/Program Files/Git/ucrt64/bin/"
+      - "C:/Program Files/Git/usr/bin/"
+      - "C:/Users/schle/bin/"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
       - "C:/Program Files/Common Files/Oracle/Java/javapath/"
       - "C:/Windows/System32/"
@@ -1114,6 +1183,15 @@ events:
       - "C:/Program Files/yuga/sbin/"
       - "C:/Program Files/yuga/"
     searched_directories:
+      - "C:/Program Files/Git/ucrt64/bin/nuget.com"
+      - "C:/Program Files/Git/ucrt64/bin/nuget.exe"
+      - "C:/Program Files/Git/ucrt64/bin/nuget"
+      - "C:/Program Files/Git/usr/bin/nuget.com"
+      - "C:/Program Files/Git/usr/bin/nuget.exe"
+      - "C:/Program Files/Git/usr/bin/nuget"
+      - "C:/Users/schle/bin/nuget.com"
+      - "C:/Users/schle/bin/nuget.exe"
+      - "C:/Users/schle/bin/nuget"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/nuget.com"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/nuget.exe"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/nuget"
@@ -1243,21 +1321,24 @@ events:
     found: false
     search_context:
       ENV{PATH}:
+        - "C:\\Program Files\\Git\\ucrt64\\bin"
+        - "C:\\Program Files\\Git\\usr\\bin"
+        - "C:\\Users\\schle\\bin"
         - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
         - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
         - "C:\\WINDOWS\\system32"
         - "C:\\WINDOWS"
         - "C:\\WINDOWS\\System32\\Wbem"
-        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
-        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\WINDOWS\\System32\\OpenSSH"
         - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
         - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
-        - "C:\\Program Files\\dotnet\\"
-        - "C:\\Program Files\\Tailscale\\"
-        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\dotnet"
+        - "C:\\Program Files\\Tailscale"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit"
         - "C:\\Program Files\\Git\\cmd"
-        - "C:\\Program Files\\nodejs\\"
-        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\Program Files\\nodejs"
+        - "C:\\Program Files\\GitHub CLI"
         - "C:\\ProgramData\\chocolatey\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
         - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
@@ -1267,8 +1348,8 @@ events:
         - "C:\\flutter\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
         - "C:\\Users\\schle\\AppData\\Roaming\\npm"
@@ -1306,21 +1387,24 @@ events:
     found: "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeCCompilerId.c.in"
     search_context:
       ENV{PATH}:
+        - "C:\\Program Files\\Git\\ucrt64\\bin"
+        - "C:\\Program Files\\Git\\usr\\bin"
+        - "C:\\Users\\schle\\bin"
         - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
         - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
         - "C:\\WINDOWS\\system32"
         - "C:\\WINDOWS"
         - "C:\\WINDOWS\\System32\\Wbem"
-        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
-        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\WINDOWS\\System32\\OpenSSH"
         - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
         - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
-        - "C:\\Program Files\\dotnet\\"
-        - "C:\\Program Files\\Tailscale\\"
-        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\dotnet"
+        - "C:\\Program Files\\Tailscale"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit"
         - "C:\\Program Files\\Git\\cmd"
-        - "C:\\Program Files\\nodejs\\"
-        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\Program Files\\nodejs"
+        - "C:\\Program Files\\GitHub CLI"
         - "C:\\ProgramData\\chocolatey\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
         - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
@@ -1330,8 +1414,8 @@ events:
         - "C:\\flutter\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
         - "C:\\Users\\schle\\AppData\\Roaming\\npm"
@@ -1358,9 +1442,9 @@ events:
       The output was:
       0
       MSBuild-Version 18.13.1-1.26561.2+ed0dd0e9b f├╝r .NET Framework
-      Der Buildvorgang wurde am 28.11.2026 22:12:24 gestartet.
+      Der Buildvorgang wurde am 06.12.2026 13:02:20 gestartet.
       
-      Projekt "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\4.3.1-msvc1\\CompilerIdC\\CompilerIdC.vcxproj" auf Knoten "1" (Standardziele).
+      Projekt "F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\4.3.1-msvc1\\CompilerIdC\\CompilerIdC.vcxproj" auf Knoten "1" (Standardziele).
       PrepareForBuild:
         Das Verzeichnis "Debug\\" wird erstellt.
         Die strukturierte Ausgabe ist aktiviert. Die Formatierung der Compilerdiagnose spiegelt die Fehlerhierarchie wider. Weitere Informationen finden Sie unter https://aka.ms/cpp/structured-output.
@@ -1373,7 +1457,7 @@ events:
         CMakeCCompilerId.c
       Link:
         C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\HostX64\\x64\\link.exe /ERRORREPORT:QUEUE /OUT:".\\CompilerIdC.exe" /INCREMENTAL:NO /NOLOGO kernel32.lib user32.lib gdi32.lib winspool.lib comdlg32.lib advapi32.lib shell32.lib ole32.lib oleaut32.lib uuid.lib odbc32.lib odbccp32.lib /MANIFEST /MANIFESTUAC:"level='asInvoker' uiAccess='false'" /manifest:embed /PDB:".\\CompilerIdC.pdb" /SUBSYSTEM:CONSOLE /TLBID:1 /DYNAMICBASE /NXCOMPAT /IMPLIB:".\\CompilerIdC.lib" /MACHINE:X64 Debug\\CMakeCCompilerId.obj
-        CompilerIdC.vcxproj -> F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\4.3.1-msvc1\\CompilerIdC\\CompilerIdC.exe
+        CompilerIdC.vcxproj -> F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\4.3.1-msvc1\\CompilerIdC\\CompilerIdC.exe
       PostBuildEvent:
         for %%i in (cl.exe) do @echo CMAKE_C_COMPILER=%%~$PATH:i
         :VCEnd
@@ -1381,13 +1465,13 @@ events:
       FinalizeBuildStatus:
         Die Datei "Debug\\CompilerIdC.tlog\\unsuccessfulbuild" wird gel├Âscht.
         Aktualisieren des Timestamps von "Debug\\CompilerIdC.tlog\\CompilerIdC.lastbuildstate".
-      Die Erstellung von Projekt "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\4.3.1-msvc1\\CompilerIdC\\CompilerIdC.vcxproj" ist abgeschlossen (Standardziele).
+      Die Erstellung von Projekt "F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\4.3.1-msvc1\\CompilerIdC\\CompilerIdC.vcxproj" ist abgeschlossen (Standardziele).
       
       Der Buildvorgang wurde erfolgreich ausgef├╝hrt.
           0 Warnung(en)
           0 Fehler
       
-      Verstrichene Zeit 00:00:00.78
+      Verstrichene Zeit 00:00:00.77
       
       
       Compilation of the C compiler identification source "CMakeCCompilerId.c" produced "CompilerIdC.exe"
@@ -1395,7 +1479,7 @@ events:
       Compilation of the C compiler identification source "CMakeCCompilerId.c" produced "CompilerIdC.vcxproj"
       
       The C compiler identification is MSVC, found in:
-        F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/4.3.1-msvc1/CompilerIdC/CompilerIdC.exe
+        F:/Code/Yuga/Inspo/Yuga/build/windows/x64/CMakeFiles/4.3.1-msvc1/CompilerIdC/CompilerIdC.exe
       
   -
     kind: "find-v1"
@@ -1420,6 +1504,9 @@ events:
       - "lld-link"
     candidate_directories:
       - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/"
+      - "C:/Program Files/Git/ucrt64/bin/"
+      - "C:/Program Files/Git/usr/bin/"
+      - "C:/Users/schle/bin/"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
       - "C:/Program Files/Common Files/Oracle/Java/javapath/"
       - "C:/Windows/System32/"
@@ -1466,6 +1553,15 @@ events:
       - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/lld-link.com"
       - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/lld-link.exe"
       - "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.52.37025/bin/Hostx64/x64/lld-link"
+      - "C:/Program Files/Git/ucrt64/bin/lld-link.com"
+      - "C:/Program Files/Git/ucrt64/bin/lld-link.exe"
+      - "C:/Program Files/Git/ucrt64/bin/lld-link"
+      - "C:/Program Files/Git/usr/bin/lld-link.com"
+      - "C:/Program Files/Git/usr/bin/lld-link.exe"
+      - "C:/Program Files/Git/usr/bin/lld-link"
+      - "C:/Users/schle/bin/lld-link.com"
+      - "C:/Users/schle/bin/lld-link.exe"
+      - "C:/Users/schle/bin/lld-link"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/lld-link.com"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/lld-link.exe"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/lld-link"
@@ -1595,21 +1691,24 @@ events:
     found: false
     search_context:
       ENV{PATH}:
+        - "C:\\Program Files\\Git\\ucrt64\\bin"
+        - "C:\\Program Files\\Git\\usr\\bin"
+        - "C:\\Users\\schle\\bin"
         - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
         - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
         - "C:\\WINDOWS\\system32"
         - "C:\\WINDOWS"
         - "C:\\WINDOWS\\System32\\Wbem"
-        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
-        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\WINDOWS\\System32\\OpenSSH"
         - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
         - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
-        - "C:\\Program Files\\dotnet\\"
-        - "C:\\Program Files\\Tailscale\\"
-        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\dotnet"
+        - "C:\\Program Files\\Tailscale"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit"
         - "C:\\Program Files\\Git\\cmd"
-        - "C:\\Program Files\\nodejs\\"
-        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\Program Files\\nodejs"
+        - "C:\\Program Files\\GitHub CLI"
         - "C:\\ProgramData\\chocolatey\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
         - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
@@ -1619,8 +1718,8 @@ events:
         - "C:\\flutter\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
         - "C:\\Users\\schle\\AppData\\Roaming\\npm"
@@ -1640,8 +1739,8 @@ events:
     checks:
       - "Detecting C compiler ABI info"
     directories:
-      source: "F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-8d76v0"
-      binary: "F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-8d76v0"
+      source: "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-fw7nde"
+      binary: "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-fw7nde"
     cmakeVariables:
       CMAKE_CXX_STDLIB_MODULES_JSON: ""
       CMAKE_C_FLAGS: "/DWIN32 /D_WINDOWS /W3"
@@ -1651,39 +1750,39 @@ events:
       variable: "CMAKE_C_ABI_COMPILED"
       cached: true
       stdout: |
-        Change Dir: 'F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-8d76v0'
+        Change Dir: 'F:/Code/Yuga/Inspo/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-fw7nde'
         
-        Run Build Command(s): "C:/Program Files/Microsoft Visual Studio/18/Insiders/MSBuild/Current/Bin/amd64/MSBuild.exe" cmTC_8a3ec.vcxproj /p:Configuration=Debug /p:Platform=x64 /p:VisualStudioVersion=18.0 /v:n
+        Run Build Command(s): "C:/Program Files/Microsoft Visual Studio/18/Insiders/MSBuild/Current/Bin/amd64/MSBuild.exe" cmTC_c2a6c.vcxproj /p:Configuration=Debug /p:Platform=x64 /p:VisualStudioVersion=18.0 /v:n
         MSBuild-Version 18.13.1-1.26561.2+ed0dd0e9b f├╝r .NET Framework
-        Der Buildvorgang wurde am 28.11.2026 22:12:25 gestartet.
+        Der Buildvorgang wurde am 06.12.2026 13:02:21 gestartet.
         
-        Projekt "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-8d76v0\\cmTC_8a3ec.vcxproj" auf Knoten "1" (Standardziele).
+        Projekt "F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-fw7nde\\cmTC_c2a6c.vcxproj" auf Knoten "1" (Standardziele).
         PrepareForBuild:
           Die strukturierte Ausgabe ist aktiviert. Die Formatierung der Compilerdiagnose spiegelt die Fehlerhierarchie wider. Weitere Informationen finden Sie unter https://aka.ms/cpp/structured-output.
-          Das Verzeichnis "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-8d76v0\\Debug\\" wird erstellt.
-          Das Verzeichnis "cmTC_8a3ec.dir\\Debug\\cmTC_8a3ec.tlog\\" wird erstellt.
+          Das Verzeichnis "F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-fw7nde\\Debug\\" wird erstellt.
+          Das Verzeichnis "cmTC_c2a6c.dir\\Debug\\cmTC_c2a6c.tlog\\" wird erstellt.
         InitializeBuildStatus:
-          "cmTC_8a3ec.dir\\Debug\\cmTC_8a3ec.tlog\\unsuccessfulbuild" wird erstellt, da "AlwaysCreate" angegeben wurde.
-          Aktualisieren des Timestamps von "cmTC_8a3ec.dir\\Debug\\cmTC_8a3ec.tlog\\unsuccessfulbuild".
+          "cmTC_c2a6c.dir\\Debug\\cmTC_c2a6c.tlog\\unsuccessfulbuild" wird erstellt, da "AlwaysCreate" angegeben wurde.
+          Aktualisieren des Timestamps von "cmTC_c2a6c.dir\\Debug\\cmTC_c2a6c.tlog\\unsuccessfulbuild".
         ClCompile:
-          C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\HostX64\\x64\\CL.exe /c /Zi /W3 /WX- /diagnostics:column /Od /Ob0 /D _MBCS /D WIN32 /D _WINDOWS /D _MBCS /D "CMAKE_INTDIR=\\"Debug\\"" /RTC1 /MDd /Fo"cmTC_8a3ec.dir\\Debug\\\\" /Fd"cmTC_8a3ec.dir\\Debug\\vc145.pdb" /external:W3 /TC /errorReport:queue "C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake\\share\\cmake-4.3\\Modules\\CMakeCCompilerABI.c"
+          C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\HostX64\\x64\\CL.exe /c /Zi /W3 /WX- /diagnostics:column /Od /Ob0 /D _MBCS /D WIN32 /D _WINDOWS /D _MBCS /D "CMAKE_INTDIR=\\"Debug\\"" /RTC1 /MDd /Fo"cmTC_c2a6c.dir\\Debug\\\\" /Fd"cmTC_c2a6c.dir\\Debug\\vc145.pdb" /external:W3 /TC /errorReport:queue "C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake\\share\\cmake-4.3\\Modules\\CMakeCCompilerABI.c"
           Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64
           Copyright (C) Microsoft Corporation. Alle Rechte vorbehalten.
-          cl /c /Zi /W3 /WX- /diagnostics:column /Od /Ob0 /D _MBCS /D WIN32 /D _WINDOWS /D _MBCS /D "CMAKE_INTDIR=\\"Debug\\"" /RTC1 /MDd /Fo"cmTC_8a3ec.dir\\Debug\\\\" /Fd"cmTC_8a3ec.dir\\Debug\\vc145.pdb" /external:W3 /TC /errorReport:queue "C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake\\share\\cmake-4.3\\Modules\\CMakeCCompilerABI.c"
+          cl /c /Zi /W3 /WX- /diagnostics:column /Od /Ob0 /D _MBCS /D WIN32 /D _WINDOWS /D _MBCS /D "CMAKE_INTDIR=\\"Debug\\"" /RTC1 /MDd /Fo"cmTC_c2a6c.dir\\Debug\\\\" /Fd"cmTC_c2a6c.dir\\Debug\\vc145.pdb" /external:W3 /TC /errorReport:queue "C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\Common7\\IDE\\CommonExtensions\\Microsoft\\CMake\\CMake\\share\\cmake-4.3\\Modules\\CMakeCCompilerABI.c"
           CMakeCCompilerABI.c
         Link:
-          C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\HostX64\\x64\\link.exe /OUT:"F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-8d76v0\\Debug\\cmTC_8a3ec.exe" /INCREMENTAL /ILK:"cmTC_8a3ec.dir\\Debug\\cmTC_8a3ec.ilk" /NOLOGO kernel32.lib user32.lib gdi32.lib winspool.lib shell32.lib ole32.lib oleaut32.lib uuid.lib comdlg32.lib advapi32.lib /MANIFEST /MANIFESTUAC:"level='asInvoker' uiAccess='false'" /manifest:embed /DEBUG /PDB:"F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-8d76v0/Debug/cmTC_8a3ec.pdb" /SUBSYSTEM:CONSOLE /TLBID:1 /IMPLIB:"F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-8d76v0/Debug/cmTC_8a3ec.lib" /MACHINE:X64  /machine:x64 cmTC_8a3ec.dir\\Debug\\CMakeCCompilerABI.obj
-          cmTC_8a3ec.vcxproj -> F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-8d76v0\\Debug\\cmTC_8a3ec.exe
+          C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\HostX64\\x64\\link.exe /OUT:"F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-fw7nde\\Debug\\cmTC_c2a6c.exe" /INCREMENTAL /ILK:"cmTC_c2a6c.dir\\Debug\\cmTC_c2a6c.ilk" /NOLOGO kernel32.lib user32.lib gdi32.lib winspool.lib shell32.lib ole32.lib oleaut32.lib uuid.lib comdlg32.lib advapi32.lib /MANIFEST /MANIFESTUAC:"level='asInvoker' uiAccess='false'" /manifest:embed /DEBUG /PDB:"F:/Code/Yuga/Inspo/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-fw7nde/Debug/cmTC_c2a6c.pdb" /SUBSYSTEM:CONSOLE /TLBID:1 /IMPLIB:"F:/Code/Yuga/Inspo/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-fw7nde/Debug/cmTC_c2a6c.lib" /MACHINE:X64  /machine:x64 cmTC_c2a6c.dir\\Debug\\CMakeCCompilerABI.obj
+          cmTC_c2a6c.vcxproj -> F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-fw7nde\\Debug\\cmTC_c2a6c.exe
         FinalizeBuildStatus:
-          Die Datei "cmTC_8a3ec.dir\\Debug\\cmTC_8a3ec.tlog\\unsuccessfulbuild" wird gel├Âscht.
-          Aktualisieren des Timestamps von "cmTC_8a3ec.dir\\Debug\\cmTC_8a3ec.tlog\\cmTC_8a3ec.lastbuildstate".
-        Die Erstellung von Projekt "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-8d76v0\\cmTC_8a3ec.vcxproj" ist abgeschlossen (Standardziele).
+          Die Datei "cmTC_c2a6c.dir\\Debug\\cmTC_c2a6c.tlog\\unsuccessfulbuild" wird gel├Âscht.
+          Aktualisieren des Timestamps von "cmTC_c2a6c.dir\\Debug\\cmTC_c2a6c.tlog\\cmTC_c2a6c.lastbuildstate".
+        Die Erstellung von Projekt "F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-fw7nde\\cmTC_c2a6c.vcxproj" ist abgeschlossen (Standardziele).
         
         Der Buildvorgang wurde erfolgreich ausgef├╝hrt.
             0 Warnung(en)
             0 Fehler
         
-        Verstrichene Zeit 00:00:00.70
+        Verstrichene Zeit 00:00:00.76
         
       exitCode: 0
   -
@@ -1733,6 +1832,9 @@ events:
     names:
       - "jvm"
     candidate_directories:
+      - "C:/Program Files/Git/ucrt64/bin/"
+      - "C:/Program Files/Git/usr/bin/"
+      - "C:/Users/schle/bin/"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
       - "C:/Program Files/Common Files/Oracle/Java/javapath/"
       - "C:/Windows/System32/"
@@ -1782,6 +1884,9 @@ events:
       - "C:/Program Files/Java/jdk-26.0.2/lib/j9vm/"
       - "C:/Program Files/Java/jdk-26.0.2/lib/default/"
     searched_directories:
+      - "C:/Program Files/Git/ucrt64/bin/"
+      - "C:/Program Files/Git/usr/bin/"
+      - "C:/Users/schle/bin/"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
       - "C:/Program Files/Common Files/Oracle/Java/javapath/"
       - "C:/Windows/System32/"
@@ -1826,21 +1931,24 @@ events:
     found: "C:/Program Files/Java/jdk-26.0.2/lib/jvm.lib"
     search_context:
       ENV{PATH}:
+        - "C:\\Program Files\\Git\\ucrt64\\bin"
+        - "C:\\Program Files\\Git\\usr\\bin"
+        - "C:\\Users\\schle\\bin"
         - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
         - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
         - "C:\\WINDOWS\\system32"
         - "C:\\WINDOWS"
         - "C:\\WINDOWS\\System32\\Wbem"
-        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
-        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\WINDOWS\\System32\\OpenSSH"
         - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
         - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
-        - "C:\\Program Files\\dotnet\\"
-        - "C:\\Program Files\\Tailscale\\"
-        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\dotnet"
+        - "C:\\Program Files\\Tailscale"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit"
         - "C:\\Program Files\\Git\\cmd"
-        - "C:\\Program Files\\nodejs\\"
-        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\Program Files\\nodejs"
+        - "C:\\Program Files\\GitHub CLI"
         - "C:\\ProgramData\\chocolatey\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
         - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
@@ -1850,8 +1958,8 @@ events:
         - "C:\\flutter\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
         - "C:\\Users\\schle\\AppData\\Roaming\\npm"
@@ -1885,6 +1993,9 @@ events:
     names:
       - "jni.h"
     candidate_directories:
+      - "C:/Program Files/Git/ucrt64/bin/"
+      - "C:/Program Files/Git/usr/bin/"
+      - "C:/Users/schle/bin/"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
       - "C:/Program Files/Common Files/Oracle/Java/javapath/"
       - "C:/Windows/System32/"
@@ -1925,6 +2036,9 @@ events:
       - "C:/Program Files/yuga/"
       - "C:/Program Files/Java/jdk-26.0.2/include/"
     searched_directories:
+      - "C:/Program Files/Git/ucrt64/bin/jni.h"
+      - "C:/Program Files/Git/usr/bin/jni.h"
+      - "C:/Users/schle/bin/jni.h"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/jni.h"
       - "C:/Program Files/Common Files/Oracle/Java/javapath/jni.h"
       - "C:/Windows/System32/jni.h"
@@ -1966,21 +2080,24 @@ events:
     found: "C:/Program Files/Java/jdk-26.0.2/include/"
     search_context:
       ENV{PATH}:
+        - "C:\\Program Files\\Git\\ucrt64\\bin"
+        - "C:\\Program Files\\Git\\usr\\bin"
+        - "C:\\Users\\schle\\bin"
         - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
         - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
         - "C:\\WINDOWS\\system32"
         - "C:\\WINDOWS"
         - "C:\\WINDOWS\\System32\\Wbem"
-        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
-        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\WINDOWS\\System32\\OpenSSH"
         - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
         - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
-        - "C:\\Program Files\\dotnet\\"
-        - "C:\\Program Files\\Tailscale\\"
-        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\dotnet"
+        - "C:\\Program Files\\Tailscale"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit"
         - "C:\\Program Files\\Git\\cmd"
-        - "C:\\Program Files\\nodejs\\"
-        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\Program Files\\nodejs"
+        - "C:\\Program Files\\GitHub CLI"
         - "C:\\ProgramData\\chocolatey\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
         - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
@@ -1990,8 +2107,8 @@ events:
         - "C:\\flutter\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
         - "C:\\Users\\schle\\AppData\\Roaming\\npm"
@@ -2010,8 +2127,8 @@ events:
       - "C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/FindJNI.cmake:590 (check_source_compiles)"
       - "flutter/ephemeral/.plugin_symlinks/jni/src/CMakeLists.txt:20 (find_package)"
     directories:
-      source: "F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-2jql0d"
-      binary: "F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-2jql0d"
+      source: "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-ko8g73"
+      binary: "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-ko8g73"
     cmakeVariables:
       CMAKE_CXX_STDLIB_MODULES_JSON: ""
       CMAKE_C_FLAGS: "/DWIN32 /D_WINDOWS /W3"
@@ -2021,41 +2138,41 @@ events:
       variable: "JNI_INCLUDE_PATH2_OPTIONAL"
       cached: true
       stdout: |
-        Change Dir: 'F:/Code/Flutter/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-2jql0d'
+        Change Dir: 'F:/Code/Yuga/Inspo/Yuga/build/windows/x64/CMakeFiles/CMakeScratch/TryCompile-ko8g73'
         
-        Run Build Command(s): "C:/Program Files/Microsoft Visual Studio/18/Insiders/MSBuild/Current/Bin/amd64/MSBuild.exe" cmTC_4c9d6.vcxproj /p:Configuration=Debug /p:Platform=x64 /p:VisualStudioVersion=18.0 /v:n
+        Run Build Command(s): "C:/Program Files/Microsoft Visual Studio/18/Insiders/MSBuild/Current/Bin/amd64/MSBuild.exe" cmTC_163cc.vcxproj /p:Configuration=Debug /p:Platform=x64 /p:VisualStudioVersion=18.0 /v:n
         MSBuild-Version 18.13.1-1.26561.2+ed0dd0e9b f├╝r .NET Framework
-        Der Buildvorgang wurde am 28.11.2026 22:12:26 gestartet.
+        Der Buildvorgang wurde am 06.12.2026 13:02:23 gestartet.
         
-        Projekt "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-2jql0d\\cmTC_4c9d6.vcxproj" auf Knoten "1" (Standardziele).
+        Projekt "F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-ko8g73\\cmTC_163cc.vcxproj" auf Knoten "1" (Standardziele).
         PrepareForBuild:
           Die strukturierte Ausgabe ist aktiviert. Die Formatierung der Compilerdiagnose spiegelt die Fehlerhierarchie wider. Weitere Informationen finden Sie unter https://aka.ms/cpp/structured-output.
-          Das Verzeichnis "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-2jql0d\\Debug\\" wird erstellt.
-          Das Verzeichnis "cmTC_4c9d6.dir\\Debug\\cmTC_4c9d6.tlog\\" wird erstellt.
+          Das Verzeichnis "F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-ko8g73\\Debug\\" wird erstellt.
+          Das Verzeichnis "cmTC_163cc.dir\\Debug\\cmTC_163cc.tlog\\" wird erstellt.
         InitializeBuildStatus:
-          "cmTC_4c9d6.dir\\Debug\\cmTC_4c9d6.tlog\\unsuccessfulbuild" wird erstellt, da "AlwaysCreate" angegeben wurde.
-          Aktualisieren des Timestamps von "cmTC_4c9d6.dir\\Debug\\cmTC_4c9d6.tlog\\unsuccessfulbuild".
+          "cmTC_163cc.dir\\Debug\\cmTC_163cc.tlog\\unsuccessfulbuild" wird erstellt, da "AlwaysCreate" angegeben wurde.
+          Aktualisieren des Timestamps von "cmTC_163cc.dir\\Debug\\cmTC_163cc.tlog\\unsuccessfulbuild".
         ClCompile:
-          C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\HostX64\\x64\\CL.exe /c /I"C:\\Program Files\\Java\\jdk-26.0.2\\include" /Zi /W3 /WX- /diagnostics:column /Od /Ob0 /D _MBCS /D WIN32 /D _WINDOWS /D JNI_INCLUDE_PATH2_OPTIONAL /D _MBCS /D "CMAKE_INTDIR=\\"Debug\\"" /RTC1 /MDd /Fo"cmTC_4c9d6.dir\\Debug\\\\" /Fd"cmTC_4c9d6.dir\\Debug\\vc145.pdb" /external:W3 /TC /errorReport:queue "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-2jql0d\\src.c"
+          C:\\Program Files\\Microsoft Visual Studio\\18\\Insiders\\VC\\Tools\\MSVC\\14.52.37025\\bin\\HostX64\\x64\\CL.exe /c /I"C:\\Program Files\\Java\\jdk-26.0.2\\include" /Zi /W3 /WX- /diagnostics:column /Od /Ob0 /D _MBCS /D WIN32 /D _WINDOWS /D JNI_INCLUDE_PATH2_OPTIONAL /D _MBCS /D "CMAKE_INTDIR=\\"Debug\\"" /RTC1 /MDd /Fo"cmTC_163cc.dir\\Debug\\\\" /Fd"cmTC_163cc.dir\\Debug\\vc145.pdb" /external:W3 /TC /errorReport:queue "F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-ko8g73\\src.c"
           Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64
           Copyright (C) Microsoft Corporation. Alle Rechte vorbehalten.
-          cl /c /I"C:\\Program Files\\Java\\jdk-26.0.2\\include" /Zi /W3 /WX- /diagnostics:column /Od /Ob0 /D _MBCS /D WIN32 /D _WINDOWS /D JNI_INCLUDE_PATH2_OPTIONAL /D _MBCS /D "CMAKE_INTDIR=\\"Debug\\"" /RTC1 /MDd /Fo"cmTC_4c9d6.dir\\Debug\\\\" /Fd"cmTC_4c9d6.dir\\Debug\\vc145.pdb" /external:W3 /TC /errorReport:queue "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-2jql0d\\src.c"
+          cl /c /I"C:\\Program Files\\Java\\jdk-26.0.2\\include" /Zi /W3 /WX- /diagnostics:column /Od /Ob0 /D _MBCS /D WIN32 /D _WINDOWS /D JNI_INCLUDE_PATH2_OPTIONAL /D _MBCS /D "CMAKE_INTDIR=\\"Debug\\"" /RTC1 /MDd /Fo"cmTC_163cc.dir\\Debug\\\\" /Fd"cmTC_163cc.dir\\Debug\\vc145.pdb" /external:W3 /TC /errorReport:queue "F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-ko8g73\\src.c"
           src.c
-        C:\\Program Files\\Java\\jdk-26.0.2\\include\\jni.h(45,10): error C1083: Datei (Include) kann nicht ge├Âffnet werden: "jni_md.h": No such file or directory [F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-2jql0d\\cmTC_4c9d6.vcxproj]
+        C:\\Program Files\\Java\\jdk-26.0.2\\include\\jni.h(45,10): error C1083: Datei (Include) kann nicht ge├Âffnet werden: "jni_md.h": No such file or directory [F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-ko8g73\\cmTC_163cc.vcxproj]
           (Quelldatei ÔÇ×src.cÔÇ£ wird kompiliert)
           
-        Die Erstellung des Projekts "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-2jql0d\\cmTC_4c9d6.vcxproj" ist abgeschlossen (Standardziele) -- FEHLER.
+        Die Erstellung des Projekts "F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-ko8g73\\cmTC_163cc.vcxproj" ist abgeschlossen (Standardziele) -- FEHLER.
         
         Fehler beim Buildvorgang.
         
-        "F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-2jql0d\\cmTC_4c9d6.vcxproj" (Standardziel) (1) ->
+        "F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-ko8g73\\cmTC_163cc.vcxproj" (Standardziel) (1) ->
         (ClCompile Ziel) -> 
-          C:\\Program Files\\Java\\jdk-26.0.2\\include\\jni.h(45,10): error C1083: Datei (Include) kann nicht ge├Âffnet werden: "jni_md.h": No such file or directory [F:\\Code\\Flutter\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-2jql0d\\cmTC_4c9d6.vcxproj]
+          C:\\Program Files\\Java\\jdk-26.0.2\\include\\jni.h(45,10): error C1083: Datei (Include) kann nicht ge├Âffnet werden: "jni_md.h": No such file or directory [F:\\Code\\Yuga\\Inspo\\Yuga\\build\\windows\\x64\\CMakeFiles\\CMakeScratch\\TryCompile-ko8g73\\cmTC_163cc.vcxproj]
         
             0 Warnung(en)
             1 Fehler
         
-        Verstrichene Zeit 00:00:00.39
+        Verstrichene Zeit 00:00:00.41
         
       exitCode: 1
   -
@@ -2078,6 +2195,9 @@ events:
       - "jni_md.h"
       - "jniport.h"
     candidate_directories:
+      - "C:/Program Files/Git/ucrt64/bin/"
+      - "C:/Program Files/Git/usr/bin/"
+      - "C:/Users/schle/bin/"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/"
       - "C:/Program Files/Common Files/Oracle/Java/javapath/"
       - "C:/Windows/System32/"
@@ -2127,6 +2247,9 @@ events:
       - "C:/Program Files/Java/jdk-26.0.2/include/alpha/"
       - "C:/Program Files/Java/jdk-26.0.2/include/aix/"
     searched_directories:
+      - "C:/Program Files/Git/ucrt64/bin/jni_md.h"
+      - "C:/Program Files/Git/usr/bin/jni_md.h"
+      - "C:/Users/schle/bin/jni_md.h"
       - "C:/Program Files/Eclipse Adoptium/jdk-25.0.5.10002-hotspot/bin/jni_md.h"
       - "C:/Program Files/Common Files/Oracle/Java/javapath/jni_md.h"
       - "C:/Windows/System32/jni_md.h"
@@ -2170,21 +2293,24 @@ events:
     found: "C:/Program Files/Java/jdk-26.0.2/include/win32/"
     search_context:
       ENV{PATH}:
+        - "C:\\Program Files\\Git\\ucrt64\\bin"
+        - "C:\\Program Files\\Git\\usr\\bin"
+        - "C:\\Users\\schle\\bin"
         - "C:\\Program Files\\Eclipse Adoptium\\jdk-25.0.5.10002-hotspot\\bin"
         - "C:\\Program Files\\Common Files\\Oracle\\Java\\javapath"
         - "C:\\WINDOWS\\system32"
         - "C:\\WINDOWS"
         - "C:\\WINDOWS\\System32\\Wbem"
-        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\"
-        - "C:\\WINDOWS\\System32\\OpenSSH\\"
+        - "C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0"
+        - "C:\\WINDOWS\\System32\\OpenSSH"
         - "C:\\Program Files\\NVIDIA Corporation\\NVIDIA App\\NvDLISR"
         - "C:\\Program Files (x86)\\NVIDIA Corporation\\PhysX\\Common"
-        - "C:\\Program Files\\dotnet\\"
-        - "C:\\Program Files\\Tailscale\\"
-        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit\\"
+        - "C:\\Program Files\\dotnet"
+        - "C:\\Program Files\\Tailscale"
+        - "C:\\Program Files (x86)\\Windows Kits\\10\\Windows Performance Toolkit"
         - "C:\\Program Files\\Git\\cmd"
-        - "C:\\Program Files\\nodejs\\"
-        - "C:\\Program Files\\GitHub CLI\\"
+        - "C:\\Program Files\\nodejs"
+        - "C:\\Program Files\\GitHub CLI"
         - "C:\\ProgramData\\chocolatey\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WindowsApps"
         - "C:\\Users\\schle\\AppData\\Local\\Python\\bin"
@@ -2194,8 +2320,8 @@ events:
         - "C:\\flutter\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Programs\\Ollama"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Packages\\koalaman.shellcheck_Microsoft.Winget.Source_8wekyb3d8bbwe"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules\\"
-        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin\\"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\DSCModules"
+        - "C:\\Users\\schle\\AppData\\Local\\PowerToys\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Pub\\Cache\\bin"
         - "C:\\Users\\schle\\AppData\\Local\\Microsoft\\WinGet\\Links"
         - "C:\\Users\\schle\\AppData\\Roaming\\npm"

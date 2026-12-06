@@ -2,16 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowUpRight,
-  CalendarDays,
   Check,
   CheckSquare,
   ChevronLeft,
   ChevronRight,
   Database,
-  FilePlus2,
-  FolderOpen,
-  Mail,
-  Pin,
   Plus,
   Search,
   Trash2,
@@ -25,18 +20,17 @@ import {
   dateKey,
   dayLabel,
   EVENTS_KEY,
-  PINS_KEY,
   TASKS_KEY,
   type YugaEvent,
   type YugaTask,
 } from '../yuga/types';
 import { MailClient } from '../mail/MailClient';
+import { GraphView } from '../yuga/GraphView';
 import { tr } from '../lib/i18n';
-import { useMailbox } from '../mail/store';
 
-type Section = 'dashboard' | 'calendar' | 'tasks' | 'databases' | 'mail';
+type Section = 'graph' | 'calendar' | 'tasks' | 'databases' | 'mail';
 
-const SECTION_IDS: Section[] = ['dashboard', 'calendar', 'tasks', 'databases', 'mail'];
+const SECTION_IDS: Section[] = ['graph', 'calendar', 'tasks', 'databases', 'mail'];
 
 function useStored<T>(key: string, initial: T) {
   const [value, setValue] = useState<T>(initial);
@@ -70,205 +64,18 @@ function useStored<T>(key: string, initial: T) {
 export function YugaPage() {
   const { section } = useParams<{ section?: string }>();
   const navigate = useNavigate();
-  const active = SECTION_IDS.includes(section as Section) ? (section as Section) : 'dashboard';
+  const active = SECTION_IDS.includes(section as Section) ? (section as Section) : 'calendar';
 
   return (
-    <main className="yuga-page">
+    <main className={`yuga-page ${active === 'graph' ? 'is-graph' : ''}`}>
       <div className="yuga-main">
-        {active === 'dashboard' && <Dashboard onNavigate={navigate} />}
+        {active === 'graph' && <GraphView />}
         {active === 'calendar' && <CalendarView />}
         {active === 'tasks' && <TasksView />}
         {active === 'databases' && <DatabasesView onNavigate={navigate} />}
         {active === 'mail' && <MailClient />}
       </div>
     </main>
-  );
-}
-
-function Dashboard({ onNavigate }: { onNavigate: (path: string) => void }) {
-  const [files, setFiles] = useState<WorkspaceFile[] | null>(null);
-  const [pins, setPins] = useState<string[]>([]);
-  const [tasks] = useStored<YugaTask[]>(TASKS_KEY, []);
-  const [events] = useStored<Record<string, YugaEvent[]>>(EVENTS_KEY, {});
-  const { mailbox } = useMailbox();
-  const inbox = (mailbox?.messages ?? []).filter((message) => message.folder === 'inbox');
-  const unreadMail = inbox.filter((message) => !message.read).length;
-  const latestMail = inbox.sort((a, b) => b.date - a.date)[0];
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      const [rows, storedPins] = await Promise.all([
-        listFiles(),
-        getPref<string[]>(PINS_KEY, []),
-      ]);
-      if (cancelled) return;
-      setFiles(rows);
-      setPins(storedPins);
-    };
-    void load();
-    const onChange = () => void load();
-    window.addEventListener('yuga:files-changed', onChange);
-    window.addEventListener('yuga:pins-changed', onChange);
-    return () => {
-      cancelled = true;
-      window.removeEventListener('yuga:files-changed', onChange);
-      window.removeEventListener('yuga:pins-changed', onChange);
-    };
-  }, []);
-
-  const pinned = useMemo(
-    () => (files ?? []).filter((file) => pins.includes(file.id)),
-    [files, pins],
-  );
-  const recent = (files ?? []).slice(0, 6);
-  const openTasks = tasks.filter((task) => !task.done);
-  const today = events[dateKey(new Date())] ?? [];
-
-  return (
-    <div className="yuga-dashboard">
-      <section className="yuga-panel yuga-panel-wide">
-        <div className="yuga-panel-head">
-          <span className="yuga-panel-title">
-            <Pin size={13} /> Angepinnt
-          </span>
-          <button className="btn ghost sm" onClick={() => onNavigate('/')}>
-            Alle Dateien <ArrowUpRight size={11} />
-          </button>
-        </div>
-        {pinned.length === 0 ? (
-          <div className="yuga-empty">
-            <Pin size={18} />
-            <p>{tr('Noch nichts angepinnt. In Dateien auf das Pin-Symbol klicken.')}</p>
-            <button className="btn sm" onClick={() => onNavigate('/')}>
-              {tr('Dateien öffnen')}
-            </button>
-          </div>
-        ) : (
-          <div className="yuga-pin-grid">
-            {pinned.map((file) => {
-              const path = filePath(file);
-              const app = appById(file.app);
-              return (
-                <button
-                  key={file.id}
-                  className="yuga-pin"
-                  onClick={() => path && onNavigate(path)}
-                  style={{ ['--app-accent' as string]: app?.accent }}
-                >
-                  <span className="yuga-pin-app">{app?.name}</span>
-                  <span className="yuga-pin-name">{file.name}</span>
-                  <span className="yuga-pin-meta mono">{formatDate(file.updatedAt)}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      <section className="yuga-panel">
-        <div className="yuga-panel-head">
-          <span className="yuga-panel-title">
-            <FolderOpen size={13} /> Zuletzt geöffnet
-          </span>
-        </div>
-        {files === null ? (
-          <p className="yuga-muted">{tr('Lädt …')}</p>
-        ) : recent.length === 0 ? (
-          <p className="yuga-muted">{tr('Noch keine Dateien. Leg oben eine an.')}</p>
-        ) : (
-          <div className="yuga-mini-list">
-            {recent.map((file) => {
-              const path = filePath(file);
-              const app = appById(file.app);
-              return (
-                <button key={file.id} onClick={() => path && onNavigate(path)}>
-                  <span className="dot" style={{ background: app?.accent }} />
-                  <span className="truncate">{file.name}</span>
-                  <span className="yuga-mini-meta mono">{app?.name}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      <section className="yuga-panel">
-        <div className="yuga-panel-head">
-          <span className="yuga-panel-title">
-            <CheckSquare size={13} /> {tr('Offene Tasks')}
-          </span>
-          <button className="btn ghost sm" onClick={() => onNavigate('/yuga/tasks')}>
-            {tr('Alle')}
-          </button>
-        </div>
-        {openTasks.length === 0 ? (
-          <p className="yuga-muted">Alles erledigt.</p>
-        ) : (
-          <div className="yuga-mini-list">
-            {openTasks.slice(0, 4).map((task) => (
-              <button key={task.id} onClick={() => onNavigate('/yuga/tasks')}>
-                <span className="yuga-check" />
-                <span className="truncate">{task.title}</span>
-              </button>
-            ))}
-            {openTasks.length > 4 && (
-              <p className="yuga-muted" style={{ marginTop: 8 }}>
-                +{openTasks.length - 4} weitere
-              </p>
-            )}
-          </div>
-        )}
-      </section>
-
-      <section className="yuga-panel">
-        <div className="yuga-panel-head">
-          <span className="yuga-panel-title">
-            <CalendarDays size={13} /> Heute
-          </span>
-          <button className="btn ghost sm" onClick={() => onNavigate('/yuga/calendar')}>
-            Kalender
-          </button>
-        </div>
-        {today.length === 0 ? (
-          <p className="yuga-muted">{tr('Keine Termine für heute.')}</p>
-        ) : (
-          <div className="yuga-mini-list">
-            {today.map((event) => (
-              <div key={event.id} className="yuga-event-row">
-                <span className="yuga-event-dot" />
-                <span className="truncate">{event.title}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="yuga-panel">
-        <div className="yuga-panel-head">
-          <span className="yuga-panel-title">
-            <Mail size={13} /> E-Mail
-          </span>
-          <button className="btn ghost sm" onClick={() => onNavigate('/yuga/mail')}>
-            {tr('Öffnen')}
-          </button>
-        </div>
-        {unreadMail > 0 ? (
-          <div className="yuga-mini-list">
-            <button onClick={() => onNavigate('/yuga/mail')}>
-              <span className="dot" style={{ background: 'var(--accent)' }} />
-              <span className="truncate">{latestMail?.subject ?? tr('Neue Nachricht')}</span>
-              <span className="yuga-mini-meta mono">{unreadMail} neu</span>
-            </button>
-            <p className="yuga-muted" style={{ marginTop: 8 }}>
-              {unreadMail === 1 ? '1 ungelesene Nachricht.' : `${unreadMail} ungelesene Nachrichten.`}
-            </p>
-          </div>
-        ) : (
-          <p className="yuga-muted">{tr('Keine ungelesenen Nachrichten.')}</p>
-        )}
-      </section>
-    </div>
   );
 }
 

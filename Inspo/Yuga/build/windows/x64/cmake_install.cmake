@@ -1,4 +1,4 @@
-# Install script for directory: F:/Code/Flutter/Yuga/windows
+# Install script for directory: F:/Code/Yuga/Inspo/Yuga/windows
 
 # Set the install prefix
 if(NOT DEFINED CMAKE_INSTALL_PREFIX)
@@ -34,165 +34,165 @@ endif()
 
 if(NOT CMAKE_INSTALL_LOCAL_ONLY)
   # Include the install script for the subdirectory.
-  include("F:/Code/Flutter/Yuga/build/windows/x64/flutter/cmake_install.cmake")
+  include("F:/Code/Yuga/Inspo/Yuga/build/windows/x64/flutter/cmake_install.cmake")
 endif()
 
 if(NOT CMAKE_INSTALL_LOCAL_ONLY)
   # Include the install script for the subdirectory.
-  include("F:/Code/Flutter/Yuga/build/windows/x64/runner/cmake_install.cmake")
+  include("F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/cmake_install.cmake")
 endif()
 
 if(NOT CMAKE_INSTALL_LOCAL_ONLY)
   # Include the install script for the subdirectory.
-  include("F:/Code/Flutter/Yuga/build/windows/x64/plugins/audioplayers_windows/cmake_install.cmake")
+  include("F:/Code/Yuga/Inspo/Yuga/build/windows/x64/plugins/audioplayers_windows/cmake_install.cmake")
 endif()
 
 if(NOT CMAKE_INSTALL_LOCAL_ONLY)
   # Include the install script for the subdirectory.
-  include("F:/Code/Flutter/Yuga/build/windows/x64/plugins/jni/cmake_install.cmake")
+  include("F:/Code/Yuga/Inspo/Yuga/build/windows/x64/plugins/jni/cmake_install.cmake")
 endif()
 
 if(CMAKE_INSTALL_COMPONENT STREQUAL "Runtime" OR NOT CMAKE_INSTALL_COMPONENT)
   if(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Dd][Ee][Bb][Uu][Gg])$")
     list(APPEND CMAKE_ABSOLUTE_DESTINATION_FILES
-     "F:/Code/Flutter/Yuga/build/windows/x64/runner/Debug/yuga.exe")
+     "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Debug/yuga.exe")
     if(CMAKE_WARN_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(WARNING "ABSOLUTE path INSTALL DESTINATION : ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
     if(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(FATAL_ERROR "ABSOLUTE path INSTALL DESTINATION forbidden (by caller): ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
-    file(INSTALL DESTINATION "F:/Code/Flutter/Yuga/build/windows/x64/runner/Debug" TYPE EXECUTABLE FILES "F:/Code/Flutter/Yuga/build/windows/x64/runner/Debug/yuga.exe")
+    file(INSTALL DESTINATION "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Debug" TYPE EXECUTABLE FILES "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Debug/yuga.exe")
   elseif(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Pp][Rr][Oo][Ff][Ii][Ll][Ee])$")
     list(APPEND CMAKE_ABSOLUTE_DESTINATION_FILES
-     "F:/Code/Flutter/Yuga/build/windows/x64/runner/Profile/yuga.exe")
+     "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Profile/yuga.exe")
     if(CMAKE_WARN_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(WARNING "ABSOLUTE path INSTALL DESTINATION : ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
     if(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(FATAL_ERROR "ABSOLUTE path INSTALL DESTINATION forbidden (by caller): ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
-    file(INSTALL DESTINATION "F:/Code/Flutter/Yuga/build/windows/x64/runner/Profile" TYPE EXECUTABLE FILES "F:/Code/Flutter/Yuga/build/windows/x64/runner/Profile/yuga.exe")
+    file(INSTALL DESTINATION "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Profile" TYPE EXECUTABLE FILES "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Profile/yuga.exe")
   elseif(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Rr][Ee][Ll][Ee][Aa][Ss][Ee])$")
     list(APPEND CMAKE_ABSOLUTE_DESTINATION_FILES
-     "F:/Code/Flutter/Yuga/build/windows/x64/runner/Release/yuga.exe")
+     "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Release/yuga.exe")
     if(CMAKE_WARN_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(WARNING "ABSOLUTE path INSTALL DESTINATION : ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
     if(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(FATAL_ERROR "ABSOLUTE path INSTALL DESTINATION forbidden (by caller): ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
-    file(INSTALL DESTINATION "F:/Code/Flutter/Yuga/build/windows/x64/runner/Release" TYPE EXECUTABLE FILES "F:/Code/Flutter/Yuga/build/windows/x64/runner/Release/yuga.exe")
+    file(INSTALL DESTINATION "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Release" TYPE EXECUTABLE FILES "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Release/yuga.exe")
   endif()
 endif()
 
 if(CMAKE_INSTALL_COMPONENT STREQUAL "Runtime" OR NOT CMAKE_INSTALL_COMPONENT)
   if(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Dd][Ee][Bb][Uu][Gg])$")
     list(APPEND CMAKE_ABSOLUTE_DESTINATION_FILES
-     "F:/Code/Flutter/Yuga/build/windows/x64/runner/Debug/data/icudtl.dat")
+     "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Debug/data/icudtl.dat")
     if(CMAKE_WARN_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(WARNING "ABSOLUTE path INSTALL DESTINATION : ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
     if(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(FATAL_ERROR "ABSOLUTE path INSTALL DESTINATION forbidden (by caller): ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
-    file(INSTALL DESTINATION "F:/Code/Flutter/Yuga/build/windows/x64/runner/Debug/data" TYPE FILE FILES "F:/Code/Flutter/Yuga/windows/flutter/ephemeral/icudtl.dat")
+    file(INSTALL DESTINATION "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Debug/data" TYPE FILE FILES "F:/Code/Yuga/Inspo/Yuga/windows/flutter/ephemeral/icudtl.dat")
   elseif(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Pp][Rr][Oo][Ff][Ii][Ll][Ee])$")
     list(APPEND CMAKE_ABSOLUTE_DESTINATION_FILES
-     "F:/Code/Flutter/Yuga/build/windows/x64/runner/Profile/data/icudtl.dat")
+     "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Profile/data/icudtl.dat")
     if(CMAKE_WARN_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(WARNING "ABSOLUTE path INSTALL DESTINATION : ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
     if(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(FATAL_ERROR "ABSOLUTE path INSTALL DESTINATION forbidden (by caller): ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
-    file(INSTALL DESTINATION "F:/Code/Flutter/Yuga/build/windows/x64/runner/Profile/data" TYPE FILE FILES "F:/Code/Flutter/Yuga/windows/flutter/ephemeral/icudtl.dat")
+    file(INSTALL DESTINATION "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Profile/data" TYPE FILE FILES "F:/Code/Yuga/Inspo/Yuga/windows/flutter/ephemeral/icudtl.dat")
   elseif(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Rr][Ee][Ll][Ee][Aa][Ss][Ee])$")
     list(APPEND CMAKE_ABSOLUTE_DESTINATION_FILES
-     "F:/Code/Flutter/Yuga/build/windows/x64/runner/Release/data/icudtl.dat")
+     "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Release/data/icudtl.dat")
     if(CMAKE_WARN_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(WARNING "ABSOLUTE path INSTALL DESTINATION : ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
     if(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(FATAL_ERROR "ABSOLUTE path INSTALL DESTINATION forbidden (by caller): ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
-    file(INSTALL DESTINATION "F:/Code/Flutter/Yuga/build/windows/x64/runner/Release/data" TYPE FILE FILES "F:/Code/Flutter/Yuga/windows/flutter/ephemeral/icudtl.dat")
+    file(INSTALL DESTINATION "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Release/data" TYPE FILE FILES "F:/Code/Yuga/Inspo/Yuga/windows/flutter/ephemeral/icudtl.dat")
   endif()
 endif()
 
 if(CMAKE_INSTALL_COMPONENT STREQUAL "Runtime" OR NOT CMAKE_INSTALL_COMPONENT)
   if(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Dd][Ee][Bb][Uu][Gg])$")
     list(APPEND CMAKE_ABSOLUTE_DESTINATION_FILES
-     "F:/Code/Flutter/Yuga/build/windows/x64/runner/Debug/flutter_windows.dll")
+     "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Debug/flutter_windows.dll")
     if(CMAKE_WARN_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(WARNING "ABSOLUTE path INSTALL DESTINATION : ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
     if(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(FATAL_ERROR "ABSOLUTE path INSTALL DESTINATION forbidden (by caller): ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
-    file(INSTALL DESTINATION "F:/Code/Flutter/Yuga/build/windows/x64/runner/Debug" TYPE FILE FILES "F:/Code/Flutter/Yuga/windows/flutter/ephemeral/flutter_windows.dll")
+    file(INSTALL DESTINATION "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Debug" TYPE FILE FILES "F:/Code/Yuga/Inspo/Yuga/windows/flutter/ephemeral/flutter_windows.dll")
   elseif(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Pp][Rr][Oo][Ff][Ii][Ll][Ee])$")
     list(APPEND CMAKE_ABSOLUTE_DESTINATION_FILES
-     "F:/Code/Flutter/Yuga/build/windows/x64/runner/Profile/flutter_windows.dll")
+     "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Profile/flutter_windows.dll")
     if(CMAKE_WARN_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(WARNING "ABSOLUTE path INSTALL DESTINATION : ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
     if(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(FATAL_ERROR "ABSOLUTE path INSTALL DESTINATION forbidden (by caller): ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
-    file(INSTALL DESTINATION "F:/Code/Flutter/Yuga/build/windows/x64/runner/Profile" TYPE FILE FILES "F:/Code/Flutter/Yuga/windows/flutter/ephemeral/flutter_windows.dll")
+    file(INSTALL DESTINATION "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Profile" TYPE FILE FILES "F:/Code/Yuga/Inspo/Yuga/windows/flutter/ephemeral/flutter_windows.dll")
   elseif(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Rr][Ee][Ll][Ee][Aa][Ss][Ee])$")
     list(APPEND CMAKE_ABSOLUTE_DESTINATION_FILES
-     "F:/Code/Flutter/Yuga/build/windows/x64/runner/Release/flutter_windows.dll")
+     "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Release/flutter_windows.dll")
     if(CMAKE_WARN_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(WARNING "ABSOLUTE path INSTALL DESTINATION : ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
     if(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(FATAL_ERROR "ABSOLUTE path INSTALL DESTINATION forbidden (by caller): ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
-    file(INSTALL DESTINATION "F:/Code/Flutter/Yuga/build/windows/x64/runner/Release" TYPE FILE FILES "F:/Code/Flutter/Yuga/windows/flutter/ephemeral/flutter_windows.dll")
+    file(INSTALL DESTINATION "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Release" TYPE FILE FILES "F:/Code/Yuga/Inspo/Yuga/windows/flutter/ephemeral/flutter_windows.dll")
   endif()
 endif()
 
 if(CMAKE_INSTALL_COMPONENT STREQUAL "Runtime" OR NOT CMAKE_INSTALL_COMPONENT)
   if(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Dd][Ee][Bb][Uu][Gg])$")
     list(APPEND CMAKE_ABSOLUTE_DESTINATION_FILES
-     "F:/Code/Flutter/Yuga/build/windows/x64/runner/Debug/audioplayers_windows_plugin.dll;F:/Code/Flutter/Yuga/build/windows/x64/runner/Debug/dartjni.dll")
+     "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Debug/audioplayers_windows_plugin.dll;F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Debug/dartjni.dll")
     if(CMAKE_WARN_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(WARNING "ABSOLUTE path INSTALL DESTINATION : ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
     if(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(FATAL_ERROR "ABSOLUTE path INSTALL DESTINATION forbidden (by caller): ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
-    file(INSTALL DESTINATION "F:/Code/Flutter/Yuga/build/windows/x64/runner/Debug" TYPE FILE FILES
-      "F:/Code/Flutter/Yuga/build/windows/x64/plugins/audioplayers_windows/Debug/audioplayers_windows_plugin.dll"
-      "F:/Code/Flutter/Yuga/build/windows/x64/plugins/jni/shared/Debug/dartjni.dll"
+    file(INSTALL DESTINATION "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Debug" TYPE FILE FILES
+      "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/plugins/audioplayers_windows/Debug/audioplayers_windows_plugin.dll"
+      "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/plugins/jni/shared/Debug/dartjni.dll"
       )
   elseif(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Pp][Rr][Oo][Ff][Ii][Ll][Ee])$")
     list(APPEND CMAKE_ABSOLUTE_DESTINATION_FILES
-     "F:/Code/Flutter/Yuga/build/windows/x64/runner/Profile/audioplayers_windows_plugin.dll;F:/Code/Flutter/Yuga/build/windows/x64/runner/Profile/dartjni.dll")
+     "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Profile/audioplayers_windows_plugin.dll;F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Profile/dartjni.dll")
     if(CMAKE_WARN_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(WARNING "ABSOLUTE path INSTALL DESTINATION : ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
     if(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(FATAL_ERROR "ABSOLUTE path INSTALL DESTINATION forbidden (by caller): ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
-    file(INSTALL DESTINATION "F:/Code/Flutter/Yuga/build/windows/x64/runner/Profile" TYPE FILE FILES
-      "F:/Code/Flutter/Yuga/build/windows/x64/plugins/audioplayers_windows/Profile/audioplayers_windows_plugin.dll"
-      "F:/Code/Flutter/Yuga/build/windows/x64/plugins/jni/shared/Profile/dartjni.dll"
+    file(INSTALL DESTINATION "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Profile" TYPE FILE FILES
+      "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/plugins/audioplayers_windows/Profile/audioplayers_windows_plugin.dll"
+      "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/plugins/jni/shared/Profile/dartjni.dll"
       )
   elseif(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Rr][Ee][Ll][Ee][Aa][Ss][Ee])$")
     list(APPEND CMAKE_ABSOLUTE_DESTINATION_FILES
-     "F:/Code/Flutter/Yuga/build/windows/x64/runner/Release/audioplayers_windows_plugin.dll;F:/Code/Flutter/Yuga/build/windows/x64/runner/Release/dartjni.dll")
+     "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Release/audioplayers_windows_plugin.dll;F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Release/dartjni.dll")
     if(CMAKE_WARN_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(WARNING "ABSOLUTE path INSTALL DESTINATION : ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
     if(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(FATAL_ERROR "ABSOLUTE path INSTALL DESTINATION forbidden (by caller): ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
-    file(INSTALL DESTINATION "F:/Code/Flutter/Yuga/build/windows/x64/runner/Release" TYPE FILE FILES
-      "F:/Code/Flutter/Yuga/build/windows/x64/plugins/audioplayers_windows/Release/audioplayers_windows_plugin.dll"
-      "F:/Code/Flutter/Yuga/build/windows/x64/plugins/jni/shared/Release/dartjni.dll"
+    file(INSTALL DESTINATION "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Release" TYPE FILE FILES
+      "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/plugins/audioplayers_windows/Release/audioplayers_windows_plugin.dll"
+      "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/plugins/jni/shared/Release/dartjni.dll"
       )
   endif()
 endif()
@@ -200,49 +200,49 @@ endif()
 if(CMAKE_INSTALL_COMPONENT STREQUAL "Runtime" OR NOT CMAKE_INSTALL_COMPONENT)
   if(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Dd][Ee][Bb][Uu][Gg])$")
     list(APPEND CMAKE_ABSOLUTE_DESTINATION_FILES
-     "F:/Code/Flutter/Yuga/build/windows/x64/runner/Debug/")
+     "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Debug/")
     if(CMAKE_WARN_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(WARNING "ABSOLUTE path INSTALL DESTINATION : ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
     if(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(FATAL_ERROR "ABSOLUTE path INSTALL DESTINATION forbidden (by caller): ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
-    file(INSTALL DESTINATION "F:/Code/Flutter/Yuga/build/windows/x64/runner/Debug" TYPE DIRECTORY FILES "F:/Code/Flutter/Yuga/build/native_assets/windows/")
+    file(INSTALL DESTINATION "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Debug" TYPE DIRECTORY FILES "F:/Code/Yuga/Inspo/Yuga/build/native_assets/windows/")
   elseif(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Pp][Rr][Oo][Ff][Ii][Ll][Ee])$")
     list(APPEND CMAKE_ABSOLUTE_DESTINATION_FILES
-     "F:/Code/Flutter/Yuga/build/windows/x64/runner/Profile/")
+     "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Profile/")
     if(CMAKE_WARN_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(WARNING "ABSOLUTE path INSTALL DESTINATION : ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
     if(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(FATAL_ERROR "ABSOLUTE path INSTALL DESTINATION forbidden (by caller): ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
-    file(INSTALL DESTINATION "F:/Code/Flutter/Yuga/build/windows/x64/runner/Profile" TYPE DIRECTORY FILES "F:/Code/Flutter/Yuga/build/native_assets/windows/")
+    file(INSTALL DESTINATION "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Profile" TYPE DIRECTORY FILES "F:/Code/Yuga/Inspo/Yuga/build/native_assets/windows/")
   elseif(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Rr][Ee][Ll][Ee][Aa][Ss][Ee])$")
     list(APPEND CMAKE_ABSOLUTE_DESTINATION_FILES
-     "F:/Code/Flutter/Yuga/build/windows/x64/runner/Release/")
+     "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Release/")
     if(CMAKE_WARN_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(WARNING "ABSOLUTE path INSTALL DESTINATION : ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
     if(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(FATAL_ERROR "ABSOLUTE path INSTALL DESTINATION forbidden (by caller): ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
-    file(INSTALL DESTINATION "F:/Code/Flutter/Yuga/build/windows/x64/runner/Release" TYPE DIRECTORY FILES "F:/Code/Flutter/Yuga/build/native_assets/windows/")
+    file(INSTALL DESTINATION "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Release" TYPE DIRECTORY FILES "F:/Code/Yuga/Inspo/Yuga/build/native_assets/windows/")
   endif()
 endif()
 
 if(CMAKE_INSTALL_COMPONENT STREQUAL "Runtime" OR NOT CMAKE_INSTALL_COMPONENT)
   if(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Dd][Ee][Bb][Uu][Gg])$")
     
-  file(REMOVE_RECURSE "F:/Code/Flutter/Yuga/build/windows/x64/runner/Debug/data/flutter_assets")
+  file(REMOVE_RECURSE "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Debug/data/flutter_assets")
   
   elseif(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Pp][Rr][Oo][Ff][Ii][Ll][Ee])$")
     
-  file(REMOVE_RECURSE "F:/Code/Flutter/Yuga/build/windows/x64/runner/Profile/data/flutter_assets")
+  file(REMOVE_RECURSE "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Profile/data/flutter_assets")
   
   elseif(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Rr][Ee][Ll][Ee][Aa][Ss][Ee])$")
     
-  file(REMOVE_RECURSE "F:/Code/Flutter/Yuga/build/windows/x64/runner/Release/data/flutter_assets")
+  file(REMOVE_RECURSE "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Release/data/flutter_assets")
   
   endif()
 endif()
@@ -250,65 +250,65 @@ endif()
 if(CMAKE_INSTALL_COMPONENT STREQUAL "Runtime" OR NOT CMAKE_INSTALL_COMPONENT)
   if(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Dd][Ee][Bb][Uu][Gg])$")
     list(APPEND CMAKE_ABSOLUTE_DESTINATION_FILES
-     "F:/Code/Flutter/Yuga/build/windows/x64/runner/Debug/data/flutter_assets")
+     "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Debug/data/flutter_assets")
     if(CMAKE_WARN_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(WARNING "ABSOLUTE path INSTALL DESTINATION : ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
     if(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(FATAL_ERROR "ABSOLUTE path INSTALL DESTINATION forbidden (by caller): ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
-    file(INSTALL DESTINATION "F:/Code/Flutter/Yuga/build/windows/x64/runner/Debug/data" TYPE DIRECTORY FILES "F:/Code/Flutter/Yuga/build//flutter_assets")
+    file(INSTALL DESTINATION "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Debug/data" TYPE DIRECTORY FILES "F:/Code/Yuga/Inspo/Yuga/build//flutter_assets")
   elseif(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Pp][Rr][Oo][Ff][Ii][Ll][Ee])$")
     list(APPEND CMAKE_ABSOLUTE_DESTINATION_FILES
-     "F:/Code/Flutter/Yuga/build/windows/x64/runner/Profile/data/flutter_assets")
+     "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Profile/data/flutter_assets")
     if(CMAKE_WARN_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(WARNING "ABSOLUTE path INSTALL DESTINATION : ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
     if(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(FATAL_ERROR "ABSOLUTE path INSTALL DESTINATION forbidden (by caller): ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
-    file(INSTALL DESTINATION "F:/Code/Flutter/Yuga/build/windows/x64/runner/Profile/data" TYPE DIRECTORY FILES "F:/Code/Flutter/Yuga/build//flutter_assets")
+    file(INSTALL DESTINATION "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Profile/data" TYPE DIRECTORY FILES "F:/Code/Yuga/Inspo/Yuga/build//flutter_assets")
   elseif(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Rr][Ee][Ll][Ee][Aa][Ss][Ee])$")
     list(APPEND CMAKE_ABSOLUTE_DESTINATION_FILES
-     "F:/Code/Flutter/Yuga/build/windows/x64/runner/Release/data/flutter_assets")
+     "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Release/data/flutter_assets")
     if(CMAKE_WARN_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(WARNING "ABSOLUTE path INSTALL DESTINATION : ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
     if(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(FATAL_ERROR "ABSOLUTE path INSTALL DESTINATION forbidden (by caller): ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
-    file(INSTALL DESTINATION "F:/Code/Flutter/Yuga/build/windows/x64/runner/Release/data" TYPE DIRECTORY FILES "F:/Code/Flutter/Yuga/build//flutter_assets")
+    file(INSTALL DESTINATION "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Release/data" TYPE DIRECTORY FILES "F:/Code/Yuga/Inspo/Yuga/build//flutter_assets")
   endif()
 endif()
 
 if(CMAKE_INSTALL_COMPONENT STREQUAL "Runtime" OR NOT CMAKE_INSTALL_COMPONENT)
   if(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Pp][Rr][Oo][Ff][Ii][Ll][Ee])$")
     list(APPEND CMAKE_ABSOLUTE_DESTINATION_FILES
-     "F:/Code/Flutter/Yuga/build/windows/x64/runner/Profile/data/app.so")
+     "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Profile/data/app.so")
     if(CMAKE_WARN_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(WARNING "ABSOLUTE path INSTALL DESTINATION : ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
     if(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(FATAL_ERROR "ABSOLUTE path INSTALL DESTINATION forbidden (by caller): ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
-    file(INSTALL DESTINATION "F:/Code/Flutter/Yuga/build/windows/x64/runner/Profile/data" TYPE FILE FILES "F:/Code/Flutter/Yuga/build/windows/app.so")
+    file(INSTALL DESTINATION "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Profile/data" TYPE FILE FILES "F:/Code/Yuga/Inspo/Yuga/build/windows/app.so")
   elseif(CMAKE_INSTALL_CONFIG_NAME MATCHES "^([Rr][Ee][Ll][Ee][Aa][Ss][Ee])$")
     list(APPEND CMAKE_ABSOLUTE_DESTINATION_FILES
-     "F:/Code/Flutter/Yuga/build/windows/x64/runner/Release/data/app.so")
+     "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Release/data/app.so")
     if(CMAKE_WARN_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(WARNING "ABSOLUTE path INSTALL DESTINATION : ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
     if(CMAKE_ERROR_ON_ABSOLUTE_INSTALL_DESTINATION)
       message(FATAL_ERROR "ABSOLUTE path INSTALL DESTINATION forbidden (by caller): ${CMAKE_ABSOLUTE_DESTINATION_FILES}")
     endif()
-    file(INSTALL DESTINATION "F:/Code/Flutter/Yuga/build/windows/x64/runner/Release/data" TYPE FILE FILES "F:/Code/Flutter/Yuga/build/windows/app.so")
+    file(INSTALL DESTINATION "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Release/data" TYPE FILE FILES "F:/Code/Yuga/Inspo/Yuga/build/windows/app.so")
   endif()
 endif()
 
 string(REPLACE ";" "\n" CMAKE_INSTALL_MANIFEST_CONTENT
        "${CMAKE_INSTALL_MANIFEST_FILES}")
 if(CMAKE_INSTALL_LOCAL_ONLY)
-  file(WRITE "F:/Code/Flutter/Yuga/build/windows/x64/install_local_manifest.txt"
+  file(WRITE "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/install_local_manifest.txt"
      "${CMAKE_INSTALL_MANIFEST_CONTENT}")
 endif()
 if(CMAKE_INSTALL_COMPONENT)
@@ -324,6 +324,6 @@ else()
 endif()
 
 if(NOT CMAKE_INSTALL_LOCAL_ONLY)
-  file(WRITE "F:/Code/Flutter/Yuga/build/windows/x64/${CMAKE_INSTALL_MANIFEST}"
+  file(WRITE "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/${CMAKE_INSTALL_MANIFEST}"
      "${CMAKE_INSTALL_MANIFEST_CONTENT}")
 endif()

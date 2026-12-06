@@ -1,11 +1,16 @@
 import { tr } from '../lib/i18n';
 import { useEffect, useState } from 'react';
-import { LayoutGrid, Trash2, Upload } from 'lucide-react';
+import { LayoutGrid, Loader2, Trash2, Upload } from 'lucide-react';
 import { listFiles, onFilesChanged, type WorkspaceFile } from '../lib/storage';
 import { filePath } from '../lib/fileRoutes';
+import { toast } from '../lib/toast';
+import { uid } from '../lib/utils';
+import { renderPdfPages } from './pdf';
+import { useDocStore } from './store';
 import { DEFAULT_INTERVAL_PLAN, WIDGETS } from './widgets';
 import { GlyphPicker } from './GlyphPicker';
-import type { GlyphShape, WidgetElement, WidgetInterval } from './types';
+import { ColorPicker } from './ColorPicker';
+import type { GlyphShape, ImageElement, WidgetElement, WidgetInterval } from './types';
 
 const METERS: [number, number][] = [
   [2, 4],
@@ -29,7 +34,6 @@ const GLYPH_SHAPES: { value: GlyphShape; label: string }[] = [
 const MEDIA_ACCEPT: Record<string, string> = {
   audio: 'audio/*',
   video: 'video/*',
-  pdf: 'application/pdf',
 };
 
 const FALLBACK_ZONES = [
@@ -102,14 +106,10 @@ function Area({ value, onChange, rows = 3 }: { value: string; onChange: (v: stri
 
 function Color({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
-    <Row label={label}>
-      <input
-        type="color"
-        className="color-input"
-        value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#ffffff'}
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </Row>
+    <div className="insp-field">
+      <span>{label}</span>
+      <ColorPicker value={value} onChange={onChange} />
+    </div>
   );
 }
 
@@ -145,6 +145,68 @@ function FileSelect({ onPick, current }: { onPick: (file: WorkspaceFile) => void
         </option>
       ))}
     </select>
+  );
+}
+
+function PdfImport({ el }: { el: WidgetElement }) {
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <>
+      <div className="insp-field" style={{ color: 'var(--muted)', fontSize: 10 }}>
+        {tr('PDF-Seiten werden als einzelne Bildelemente eingefügt.')}
+      </div>
+      <label className="btn sm" style={{ cursor: 'pointer', justifyContent: 'center' }}>
+        {busy ? <Loader2 className="spin" size={12} /> : <Upload size={12} />}
+        {busy ? tr('PDF wird gelesen …') : tr('PDF importieren')}
+        <input
+          type="file"
+          accept="application/pdf"
+          disabled={busy}
+          style={{ display: 'none' }}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (!file) return;
+            setBusy(true);
+            void (async () => {
+              try {
+                const pages = await renderPdfPages(
+                  file,
+                  Math.min(560, Math.max(240, el.w || 420)),
+                );
+                if (!pages.length) {
+                  toast(tr('PDF enthält keine Seiten'), 'error');
+                  return;
+                }
+                const images: ImageElement[] = [];
+                let y = el.y;
+                for (const page of pages) {
+                  images.push({
+                    id: uid('i_'),
+                    type: 'image',
+                    x: el.x,
+                    y,
+                    w: page.width,
+                    h: page.height,
+                    src: page.src,
+                    radius: 8,
+                    underlay: true,
+                  });
+                  y += page.height + 16;
+                }
+                useDocStore.getState().addElements(images, [el.id], 'back');
+                toast(tr('PDF-Seiten eingefügt'));
+              } catch {
+                toast(tr('PDF konnte nicht gelesen werden'), 'error');
+              } finally {
+                setBusy(false);
+              }
+            })();
+          }}
+        />
+      </label>
+    </>
   );
 }
 
@@ -204,6 +266,29 @@ export function WidgetControls({
           </select>
         </div>
 
+        {(el.widget === 'pinned' ||
+          el.widget === 'recent' ||
+          el.widget === 'tasks' ||
+          el.widget === 'mail') && (
+          <>
+            <Row label={tr('Titel')}>
+              <Text value={el.title} onChange={(value) => patch({ title: value })} />
+            </Row>
+            <Row label={tr('Einträge')}>
+              <input
+                className="field"
+                type="number"
+                min={1}
+                max={8}
+                value={el.value}
+                onChange={(event) =>
+                  patch({ value: Math.max(1, Math.min(8, Number(event.target.value) || 4)) }, true)
+                }
+              />
+            </Row>
+          </>
+        )}
+
         {(el.widget === 'link' || el.widget === 'site') && (
           <>
             <Row label={tr('Titel')}>
@@ -232,7 +317,7 @@ export function WidgetControls({
           </>
         )}
 
-        {(el.widget === 'audio' || el.widget === 'video' || el.widget === 'pdf') && (
+        {(el.widget === 'audio' || el.widget === 'video') && (
           <>
             <Row label={tr('Adresse')}>
               <Text value={el.src} placeholder="https://…" onChange={(value) => patch({ src: value })} />
@@ -250,6 +335,8 @@ export function WidgetControls({
             </div>
           </>
         )}
+
+        {el.widget === 'pdf' && <PdfImport el={el} />}
 
         {el.widget === 'date' && (
           <>
@@ -294,18 +381,32 @@ export function WidgetControls({
 
         {el.widget === 'place' && (
           <>
-            <Row label={tr('Titel')}>
-              <Text value={el.title} onChange={(value) => patch({ title: value })} />
-            </Row>
             <Row label={tr('Adresse')}>
               <Text value={el.text} onChange={(value) => patch({ text: value })} />
             </Row>
-            <Row label="Karte">
+            <Row label={tr('Kartenlink')}>
               <Text
                 value={el.url}
-                placeholder="leer = Adresse suchen"
+                placeholder="https://www.openstreetmap.org/export/embed.html?…"
                 onChange={(value) => patch({ url: value })}
               />
+            </Row>
+            <div className="insp-empty" style={{ padding: '0 0 6px' }}>
+              {tr('Ein OSM-Embed-Link überschreibt die Adresssuche.')}
+            </div>
+            <Row label={tr('Zoom')}>
+              <div className="range-row" style={{ width: 126 }}>
+                <input
+                  type="range"
+                  min={2}
+                  max={19}
+                  value={el.mapZoom ?? 15}
+                  onChange={(event) =>
+                    patch({ mapZoom: Number(event.target.value) })
+                  }
+                />
+                <span className="val">{el.mapZoom ?? 15}</span>
+              </div>
             </Row>
           </>
         )}
@@ -585,12 +686,6 @@ export function WidgetControls({
           );
         })()}
 
-        {el.widget === 'place' && (
-          <p className="insp-empty" style={{ padding: '2px 0 0' }}>
-            {tr('Die Adresse wird über OpenStreetMap gesucht; eine OSM-Embed-URL überschreibt die Suche.')}
-          </p>
-        )}
-
         {el.widget === 'metronome' && (
           <>
             <div className="insp-field">
@@ -662,6 +757,90 @@ export function WidgetControls({
               <Text value={el.labels.join(', ')} onChange={(value) => patch({ labels: value.split(',').map((s) => s.trim()).filter(Boolean) })} />
             </Row>
           </>
+        )}
+
+        {(el.widget === 'quiz' || el.widget === 'poll') && (
+          <>
+            <Row label={tr('Frage')}>
+              <Area value={el.text} onChange={(value) => patch({ text: value })} />
+            </Row>
+            <Row label={tr('Optionen')}>
+              <Area
+                value={el.options.join('\n')}
+                onChange={(value) => {
+                  const options = value
+                    .split('\n')
+                    .map((line) => line.trim())
+                    .filter(Boolean);
+                  patch({
+                    options,
+                    ...(el.widget === 'poll'
+                      ? {
+                          pollVotes: options.map((_option, index) => el.pollVotes?.[index] ?? 0),
+                          pollChoice: -1,
+                        }
+                      : {
+                          quizCorrect: Math.min(
+                            el.quizCorrect ?? 0,
+                            Math.max(0, options.length - 1),
+                          ),
+                          quizChoice: -1,
+                        }),
+                  });
+                }}
+                rows={5}
+              />
+            </Row>
+            {el.widget === 'quiz' && (
+              <div className="insp-field">
+                <span>{tr('Richtige Antwort')}</span>
+                <select
+                  className="field"
+                  value={Math.min(
+                    el.quizCorrect ?? 0,
+                    Math.max(0, el.options.length - 1),
+                  )}
+                  onChange={(event) =>
+                    patch({ quizCorrect: Number(event.target.value), quizChoice: -1 })
+                  }
+                >
+                  {el.options.map((option, index) => (
+                    <option key={`${index}-${option}`} value={index}>
+                      {String.fromCharCode(65 + index)} · {option}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </>
+        )}
+
+        {el.widget === 'chess' && (
+          <div className="insp-field">
+            <span>{tr('Zeit')}</span>
+            <select
+              className="field"
+              value={Math.round(
+                (el.chessTimeControl ?? el.chessWhiteTime ?? 300) / 60,
+              )}
+              onChange={(event) => {
+                const seconds = Number(event.target.value) * 60;
+                patch({
+                  chessTimeControl: seconds,
+                  chessWhiteTime: seconds,
+                  chessBlackTime: seconds,
+                  chessClockAt: 0,
+                  chessRunning: false,
+                });
+              }}
+            >
+              {[1, 3, 5, 10, 15, 30].map((minutes) => (
+                <option key={minutes} value={minutes}>
+                  {minutes} min
+                </option>
+              ))}
+            </select>
+          </div>
         )}
 
         {el.widget === 'wheel' && (

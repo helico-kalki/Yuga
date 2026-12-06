@@ -19,7 +19,7 @@ export interface WidgetMeta {
 
 /* `Inhalt` widgets share the Basics grid in the insert menu; only the
    remaining groups get their own section. */
-export const WIDGET_GROUPS = ['Live', 'Rechnen'] as const;
+export const WIDGET_GROUPS = ['Live', 'Rechnen', 'Yuga'] as const;
 
 export const DEFAULT_INTERVAL_PLAN = [
   { label: 'Focus', seconds: 300 },
@@ -50,11 +50,18 @@ export const WIDGETS: WidgetMeta[] = [
   { kind: 'graph', label: 'Funktionsgraph', group: 'Rechnen', glyph: '📈', w: 340, h: 240 },
   { kind: 'chart', label: 'Diagramm', group: 'Rechnen', glyph: '📊', w: 340, h: 240 },
   { kind: 'flashcard', label: 'Flashcard', group: 'Live', glyph: '🃏', w: 300, h: 180 },
+  { kind: 'quiz', label: 'Quiz', group: 'Live', glyph: '❓', w: 340, h: 310 },
+  { kind: 'poll', label: 'Umfrage', group: 'Live', glyph: '📊', w: 340, h: 320 },
   { kind: 'wheel', label: 'Glücksrad', group: 'Live', glyph: '🎯', w: 300, h: 300 },
   { kind: 'dice', label: 'Würfel', group: 'Live', glyph: '🎲', w: 200, h: 210 },
   { kind: 'coin', label: 'Münzwurf', group: 'Live', glyph: '🪙', w: 200, h: 210 },
+  { kind: 'chess', label: 'Schach', group: 'Live', glyph: '♞', w: 380, h: 448 },
   { kind: 'audio', label: 'Audio', group: 'Inhalt', glyph: '▶', w: 360, h: 96 },
   { kind: 'video', label: 'Video', group: 'Inhalt', glyph: '🎬', w: 420, h: 250 },
+  { kind: 'pinned', label: 'Angepinnt', group: 'Yuga', glyph: '📌', w: 340, h: 260 },
+  { kind: 'recent', label: 'Zuletzt geöffnet', group: 'Yuga', glyph: '🕘', w: 340, h: 260 },
+  { kind: 'tasks', label: 'Offene Tasks', group: 'Yuga', glyph: '☑', w: 340, h: 250 },
+  { kind: 'mail', label: 'E-Mail', group: 'Yuga', glyph: '✉', w: 340, h: 240 },
 ];
 
 export const widgetMeta = (kind: WidgetKind) =>
@@ -78,7 +85,7 @@ export function widgetTitle(el: WidgetElement): string {
     case 'contact':
       return el.title?.trim() || 'Kontakt';
     case 'place':
-      return el.title?.trim() || el.text?.trim() || 'Ort';
+      return el.text?.trim() || 'Ort';
     case 'quote':
       return el.text?.trim() || 'Zitat';
     case 'task':
@@ -94,8 +101,19 @@ export function widgetTitle(el: WidgetElement): string {
       return el.title?.trim() || 'Diagramm';
     case 'flashcard':
       return el.text?.trim() || 'Flashcard';
+    case 'quiz':
+    case 'poll':
+      return el.text?.trim() || widgetMeta(el.widget).label;
     case 'wheel':
       return el.title?.trim() || 'Glücksrad';
+    case 'pinned':
+      return el.title?.trim() || 'Angepinnt';
+    case 'recent':
+      return el.title?.trim() || 'Zuletzt geöffnet';
+    case 'tasks':
+      return el.title?.trim() || 'Offene Tasks';
+    case 'mail':
+      return el.title?.trim() || 'E-Mail';
     default:
       return widgetMeta(el.widget).label;
   }
@@ -129,13 +147,7 @@ export function createWidget(
     w: meta.w,
     h: meta.h,
     title:
-      kind === 'site'
-        ? 'Website'
-        : kind === 'chart'
-          ? 'Diagramm'
-          : kind === 'place'
-            ? 'Ort'
-            : '',
+      kind === 'site' ? 'Website' : kind === 'chart' ? 'Diagramm' : '',
     text:
       kind === 'quote'
         ? 'cogito ergo sum'
@@ -143,9 +155,13 @@ export function createWidget(
           ? 'Neue Aufgabe'
           : kind === 'flashcard'
             ? 'Frage'
-            : kind === 'place'
-              ? 'Alexanderplatz, Berlin'
-              : '',
+            : kind === 'quiz'
+              ? 'Was ist die Hauptstadt von Frankreich?'
+              : kind === 'poll'
+                ? 'Was sollen wir als Nächstes bauen?'
+                : kind === 'place'
+                  ? 'Alexanderplatz, Berlin'
+                  : '',
     url: kind === 'site' ? 'https://example.com' : '',
     fileId: '',
     date: localDate(),
@@ -173,14 +189,31 @@ export function createWidget(
           : kind === 'graph'
             ? 'sin(x)'
             : '',
-    value: 1,
+    value: ['pinned', 'recent', 'tasks', 'mail'].includes(kind) ? 4 : 1,
     fromUnit: 'km',
     toUnit: 'mi',
     values: kind === 'chart' ? [3, 5, 2, 6, 4] : [],
     labels: kind === 'chart' ? ['Mo', 'Di', 'Mi', 'Do', 'Fr'] : [],
     back: kind === 'flashcard' ? 'Antwort' : '',
-    options: kind === 'wheel' ? ['Ja', 'Nein', 'Vielleicht', 'Später'] : [],
+    options:
+      kind === 'wheel'
+        ? ['Ja', 'Nein', 'Vielleicht', 'Später']
+        : kind === 'quiz'
+          ? ['Paris', 'Berlin', 'Madrid', 'Rom']
+          : kind === 'poll'
+            ? ['Canvas', 'Text', 'Pix', 'Vid']
+            : [],
     src: '',
+    chessMoves: [],
+    chessTimeControl: 300,
+    chessWhiteTime: 300,
+    chessBlackTime: 300,
+    chessClockAt: 0,
+    chessRunning: false,
+    quizCorrect: 0,
+    quizChoice: -1,
+    pollVotes: kind === 'poll' ? [0, 0, 0, 0] : [],
+    pollChoice: -1,
     fill: palette.surface,
     color: palette.ink,
     accent: palette.accent,

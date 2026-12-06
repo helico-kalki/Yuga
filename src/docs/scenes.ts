@@ -4,6 +4,8 @@ import { elementBounds } from './geometry';
 import type { CanvasScene, Doc, DocElement } from './types';
 
 export const SCENE_GRID = 8;
+/** Visible dot grid and magnetic canvas spacing. */
+export const CANVAS_GRID = 24;
 export const SCENE_ASPECT = 16 / 9;
 
 /** Largest centered 16:9 rectangle inside a world-space viewport. */

@@ -170,6 +170,11 @@
 .desk-tab:active {
   cursor: grabbing;
 }
+.desk-tab-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+}
 .desk-tab-label {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -183,6 +188,7 @@
   border-radius: 4px;
   color: var(--muted);
   flex: none;
+  cursor: default;
 }
 .desk-tab-close svg {
   width: 10px;
@@ -225,6 +231,47 @@
 .desk-window-actions .iconbtn svg {
   width: 12px;
   height: 12px;
+}
+
+.desk-bookmarks {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 28px;
+  padding: 0 7px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+  scrollbar-width: none;
+}
+.desk-bookmarks::-webkit-scrollbar {
+  display: none;
+}
+.desk-bookmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  max-width: 160px;
+  height: 21px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  font-size: 9.5px;
+  cursor: pointer;
+}
+.desk-bookmark:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.desk-bookmark span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* Frames are stacked and kept mounted; only the active tab is visible. */

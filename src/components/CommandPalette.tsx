@@ -9,19 +9,17 @@ import {
   FilePlus2,
   FolderOpen,
   Image as ImageIcon,
+  Map as MapIcon,
   PenLine,
-  Presentation,
   Search,
-  Shapes,
   Sparkles,
 } from 'lucide-react';
 import { APPS } from '../lib/apps';
 import { deskPath, type DeskLayout } from '../lib/desk';
 import { createDocFile } from '../docs/model';
-import { createStageFile } from '../stage/model';
 import { createMathFile } from '../math/model';
 import { createPicsFile } from '../pics/model';
-import { createVectorFile } from '../vector/model';
+import { createMapFile } from '../map/model';
 import { preloadRoute } from '../lib/lazyRoutes';
 import { useI18n } from '../lib/i18n';
 
@@ -88,15 +86,6 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         },
       },
       {
-        id: 'new-deck',
-        label: t('palette.newDeck'),
-        group: 'Stage',
-        icon: <Presentation />,
-        run: () => {
-          void createStageFile().then((file) => openPath(`/stage/${file.id}`, file.name));
-        },
-      },
-      {
         id: 'new-sheet',
         label: t('palette.newSheet'),
         group: 'Math',
@@ -115,12 +104,12 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         },
       },
       {
-        id: 'new-vector',
-        label: t('palette.newVector'),
-        group: 'Vector',
-        icon: <Shapes />,
+        id: 'new-map',
+        label: t('palette.newMap'),
+        group: 'Map',
+        icon: <MapIcon />,
         run: () => {
-          void createVectorFile().then((file) => openPath(`/vector/${file.id}`, file.name));
+          void createMapFile().then((file) => openPath(`/map/${file.id}`, file.name));
         },
       },
       {
@@ -170,7 +159,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         icon: <Columns4 />,
         run: () => openLayout(4),
       },
-      ...APPS.filter((a) => !['text', 'canvas', 'stage', 'files', 'math', 'pics', 'vid', 'vector'].includes(a.id)).map<Command>((app) => ({
+      ...APPS.filter((a) => !['text', 'canvas', 'files', 'math', 'pics', 'vid'].includes(a.id)).map<Command>((app) => ({
         id: 'app-' + app.id,
         label: t('palette.openApp', { name: app.name }),
         group: 'Apps',

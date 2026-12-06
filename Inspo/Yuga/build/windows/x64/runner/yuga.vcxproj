@@ -18,7 +18,7 @@
     </ProjectConfiguration>
   </ItemGroup>
   <PropertyGroup Label="Globals">
-    <ProjectGuid>{47ED52C0-A124-3600-BA44-AE11D0471038}</ProjectGuid>
+    <ProjectGuid>{9F743952-39E8-3CC3-8E27-E525E4382BB8}</ProjectGuid>
     <Keyword>Win32Proj</Keyword>
     <WindowsTargetPlatformVersion>10.0.26100.0</WindowsTargetPlatformVersion>
     <Platform>x64</Platform>
@@ -50,19 +50,19 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup>
     <_ProjectFileVersion>10.0.20506.1</_ProjectFileVersion>
-    <OutDir Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">F:\Code\Flutter\Yuga\build\windows\x64\runner\Debug\</OutDir>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">F:\Code\Yuga\Inspo\Yuga\build\windows\x64\runner\Debug\</OutDir>
     <IntDir Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">yuga.dir\Debug\</IntDir>
     <TargetName Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">yuga</TargetName>
     <TargetExt Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">.exe</TargetExt>
     <LinkIncremental Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</LinkIncremental>
     <GenerateManifest Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">true</GenerateManifest>
-    <OutDir Condition="'$(Configuration)|$(Platform)'=='Profile|x64'">F:\Code\Flutter\Yuga\build\windows\x64\runner\Profile\</OutDir>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Profile|x64'">F:\Code\Yuga\Inspo\Yuga\build\windows\x64\runner\Profile\</OutDir>
     <IntDir Condition="'$(Configuration)|$(Platform)'=='Profile|x64'">yuga.dir\Profile\</IntDir>
     <TargetName Condition="'$(Configuration)|$(Platform)'=='Profile|x64'">yuga</TargetName>
     <TargetExt Condition="'$(Configuration)|$(Platform)'=='Profile|x64'">.exe</TargetExt>
     <LinkIncremental Condition="'$(Configuration)|$(Platform)'=='Profile|x64'">false</LinkIncremental>
     <GenerateManifest Condition="'$(Configuration)|$(Platform)'=='Profile|x64'">true</GenerateManifest>
-    <OutDir Condition="'$(Configuration)|$(Platform)'=='Release|x64'">F:\Code\Flutter\Yuga\build\windows\x64\runner\Release\</OutDir>
+    <OutDir Condition="'$(Configuration)|$(Platform)'=='Release|x64'">F:\Code\Yuga\Inspo\Yuga\build\windows\x64\runner\Release\</OutDir>
     <IntDir Condition="'$(Configuration)|$(Platform)'=='Release|x64'">yuga.dir\Release\</IntDir>
     <TargetName Condition="'$(Configuration)|$(Platform)'=='Release|x64'">yuga</TargetName>
     <TargetExt Condition="'$(Configuration)|$(Platform)'=='Release|x64'">.exe</TargetExt>
@@ -71,7 +71,7 @@
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <ClCompile>
-      <AdditionalIncludeDirectories>F:\Code\Flutter\Yuga\windows;F:\Code\Flutter\Yuga\windows\flutter\ephemeral;F:\Code\Flutter\Yuga\windows\flutter\ephemeral\cpp_client_wrapper\include;F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>F:\Code\Yuga\Inspo\Yuga\windows;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\cpp_client_wrapper\include;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
       <BasicRuntimeChecks>EnableFastChecks</BasicRuntimeChecks>
       <BufferSecurityCheck></BufferSecurityCheck>
@@ -100,10 +100,10 @@
     </ClCompile>
     <ResourceCompile>
       <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_DEBUG;_WINDOWS;_HAS_EXCEPTIONS=0;FLUTTER_VERSION=\"1.0.0+1\";FLUTTER_VERSION_MAJOR=1;FLUTTER_VERSION_MINOR=0;FLUTTER_VERSION_PATCH=0;FLUTTER_VERSION_BUILD=1;NOMINMAX;UNICODE;_UNICODE;CMAKE_INTDIR=\"Debug\"</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>F:\Code\Flutter\Yuga\windows;F:\Code\Flutter\Yuga\windows\flutter\ephemeral;F:\Code\Flutter\Yuga\windows\flutter\ephemeral\cpp_client_wrapper\include;F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>F:\Code\Yuga\Inspo\Yuga\windows;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\cpp_client_wrapper\include;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ResourceCompile>
     <Midl>
-      <AdditionalIncludeDirectories>F:\Code\Flutter\Yuga\windows;F:\Code\Flutter\Yuga\windows\flutter\ephemeral;F:\Code\Flutter\Yuga\windows\flutter\ephemeral\cpp_client_wrapper\include;F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>F:\Code\Yuga\Inspo\Yuga\windows;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\cpp_client_wrapper\include;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <OutputDirectory>$(ProjectDir)/$(IntDir)</OutputDirectory>
       <HeaderFileName>%(Filename).h</HeaderFileName>
       <TypeLibraryName>%(Filename).tlb</TypeLibraryName>
@@ -111,16 +111,16 @@
       <ProxyFileName>%(Filename)_p.c</ProxyFileName>
     </Midl>
     <Link>
-      <AdditionalDependencies>..\flutter\Debug\flutter_wrapper_app.lib;dwmapi.lib;..\plugins\audioplayers_windows\Debug\audioplayers_windows_plugin.lib;F:\Code\Flutter\Yuga\windows\flutter\ephemeral\flutter_windows.dll.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;comdlg32.lib;advapi32.lib</AdditionalDependencies>
+      <AdditionalDependencies>..\flutter\Debug\flutter_wrapper_app.lib;dwmapi.lib;..\plugins\audioplayers_windows\Debug\audioplayers_windows_plugin.lib;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\flutter_windows.dll.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;comdlg32.lib;advapi32.lib</AdditionalDependencies>
       <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalOptions>%(AdditionalOptions) /machine:x64</AdditionalOptions>
       <DataExecutionPrevention></DataExecutionPrevention>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <IgnoreSpecificDefaultLibraries>%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
       <ImageHasSafeExceptionHandlers></ImageHasSafeExceptionHandlers>
-      <ImportLibrary>F:/Code/Flutter/Yuga/build/windows/x64/runner/Debug/yuga.lib</ImportLibrary>
+      <ImportLibrary>F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Debug/yuga.lib</ImportLibrary>
       <LinkErrorReporting></LinkErrorReporting>
-      <ProgramDataBaseFile>F:/Code/Flutter/Yuga/build/windows/x64/runner/Debug/yuga.pdb</ProgramDataBaseFile>
+      <ProgramDataBaseFile>F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Debug/yuga.pdb</ProgramDataBaseFile>
       <RandomizedBaseAddress></RandomizedBaseAddress>
       <SubSystem>Windows</SubSystem>
     </Link>
@@ -128,12 +128,12 @@
       <LinkLibraryDependencies>false</LinkLibraryDependencies>
     </ProjectReference>
     <Manifest>
-      <AdditionalManifestFiles>F:\Code\Flutter\Yuga\windows\runner\runner.exe.manifest;</AdditionalManifestFiles>
+      <AdditionalManifestFiles>F:\Code\Yuga\Inspo\Yuga\windows\runner\runner.exe.manifest;</AdditionalManifestFiles>
     </Manifest>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Profile|x64'">
     <ClCompile>
-      <AdditionalIncludeDirectories>F:\Code\Flutter\Yuga\windows;F:\Code\Flutter\Yuga\windows\flutter\ephemeral;F:\Code\Flutter\Yuga\windows\flutter\ephemeral\cpp_client_wrapper\include;F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>F:\Code\Yuga\Inspo\Yuga\windows;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\cpp_client_wrapper\include;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
       <BasicRuntimeChecks>Default</BasicRuntimeChecks>
       <BufferSecurityCheck></BufferSecurityCheck>
@@ -163,10 +163,10 @@
     </ClCompile>
     <ResourceCompile>
       <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;_HAS_EXCEPTIONS=0;FLUTTER_VERSION=\"1.0.0+1\";FLUTTER_VERSION_MAJOR=1;FLUTTER_VERSION_MINOR=0;FLUTTER_VERSION_PATCH=0;FLUTTER_VERSION_BUILD=1;NOMINMAX;UNICODE;_UNICODE;CMAKE_INTDIR=\"Profile\"</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>F:\Code\Flutter\Yuga\windows;F:\Code\Flutter\Yuga\windows\flutter\ephemeral;F:\Code\Flutter\Yuga\windows\flutter\ephemeral\cpp_client_wrapper\include;F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>F:\Code\Yuga\Inspo\Yuga\windows;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\cpp_client_wrapper\include;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ResourceCompile>
     <Midl>
-      <AdditionalIncludeDirectories>F:\Code\Flutter\Yuga\windows;F:\Code\Flutter\Yuga\windows\flutter\ephemeral;F:\Code\Flutter\Yuga\windows\flutter\ephemeral\cpp_client_wrapper\include;F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>F:\Code\Yuga\Inspo\Yuga\windows;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\cpp_client_wrapper\include;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <OutputDirectory>$(ProjectDir)/$(IntDir)</OutputDirectory>
       <HeaderFileName>%(Filename).h</HeaderFileName>
       <TypeLibraryName>%(Filename).tlb</TypeLibraryName>
@@ -174,16 +174,16 @@
       <ProxyFileName>%(Filename)_p.c</ProxyFileName>
     </Midl>
     <Link>
-      <AdditionalDependencies>..\flutter\Profile\flutter_wrapper_app.lib;dwmapi.lib;..\plugins\audioplayers_windows\Profile\audioplayers_windows_plugin.lib;F:\Code\Flutter\Yuga\windows\flutter\ephemeral\flutter_windows.dll.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;comdlg32.lib;advapi32.lib</AdditionalDependencies>
+      <AdditionalDependencies>..\flutter\Profile\flutter_wrapper_app.lib;dwmapi.lib;..\plugins\audioplayers_windows\Profile\audioplayers_windows_plugin.lib;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\flutter_windows.dll.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;comdlg32.lib;advapi32.lib</AdditionalDependencies>
       <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalOptions>%(AdditionalOptions) /machine:x64</AdditionalOptions>
       <DataExecutionPrevention></DataExecutionPrevention>
       <GenerateDebugInformation>false</GenerateDebugInformation>
       <IgnoreSpecificDefaultLibraries>%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
       <ImageHasSafeExceptionHandlers></ImageHasSafeExceptionHandlers>
-      <ImportLibrary>F:/Code/Flutter/Yuga/build/windows/x64/runner/Profile/yuga.lib</ImportLibrary>
+      <ImportLibrary>F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Profile/yuga.lib</ImportLibrary>
       <LinkErrorReporting></LinkErrorReporting>
-      <ProgramDataBaseFile>F:/Code/Flutter/Yuga/build/windows/x64/runner/Profile/yuga.pdb</ProgramDataBaseFile>
+      <ProgramDataBaseFile>F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Profile/yuga.pdb</ProgramDataBaseFile>
       <RandomizedBaseAddress></RandomizedBaseAddress>
       <SubSystem>Windows</SubSystem>
     </Link>
@@ -191,12 +191,12 @@
       <LinkLibraryDependencies>false</LinkLibraryDependencies>
     </ProjectReference>
     <Manifest>
-      <AdditionalManifestFiles>F:\Code\Flutter\Yuga\windows\runner\runner.exe.manifest;</AdditionalManifestFiles>
+      <AdditionalManifestFiles>F:\Code\Yuga\Inspo\Yuga\windows\runner\runner.exe.manifest;</AdditionalManifestFiles>
     </Manifest>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
-      <AdditionalIncludeDirectories>F:\Code\Flutter\Yuga\windows;F:\Code\Flutter\Yuga\windows\flutter\ephemeral;F:\Code\Flutter\Yuga\windows\flutter\ephemeral\cpp_client_wrapper\include;F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>F:\Code\Yuga\Inspo\Yuga\windows;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\cpp_client_wrapper\include;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AssemblerListingLocation>$(IntDir)</AssemblerListingLocation>
       <BasicRuntimeChecks>Default</BasicRuntimeChecks>
       <BufferSecurityCheck></BufferSecurityCheck>
@@ -226,10 +226,10 @@
     </ClCompile>
     <ResourceCompile>
       <PreprocessorDefinitions>%(PreprocessorDefinitions);WIN32;_WINDOWS;NDEBUG;_HAS_EXCEPTIONS=0;FLUTTER_VERSION=\"1.0.0+1\";FLUTTER_VERSION_MAJOR=1;FLUTTER_VERSION_MINOR=0;FLUTTER_VERSION_PATCH=0;FLUTTER_VERSION_BUILD=1;NOMINMAX;UNICODE;_UNICODE;CMAKE_INTDIR=\"Release\"</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>F:\Code\Flutter\Yuga\windows;F:\Code\Flutter\Yuga\windows\flutter\ephemeral;F:\Code\Flutter\Yuga\windows\flutter\ephemeral\cpp_client_wrapper\include;F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>F:\Code\Yuga\Inspo\Yuga\windows;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\cpp_client_wrapper\include;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ResourceCompile>
     <Midl>
-      <AdditionalIncludeDirectories>F:\Code\Flutter\Yuga\windows;F:\Code\Flutter\Yuga\windows\flutter\ephemeral;F:\Code\Flutter\Yuga\windows\flutter\ephemeral\cpp_client_wrapper\include;F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>F:\Code\Yuga\Inspo\Yuga\windows;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\cpp_client_wrapper\include;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <OutputDirectory>$(ProjectDir)/$(IntDir)</OutputDirectory>
       <HeaderFileName>%(Filename).h</HeaderFileName>
       <TypeLibraryName>%(Filename).tlb</TypeLibraryName>
@@ -237,16 +237,16 @@
       <ProxyFileName>%(Filename)_p.c</ProxyFileName>
     </Midl>
     <Link>
-      <AdditionalDependencies>..\flutter\Release\flutter_wrapper_app.lib;dwmapi.lib;..\plugins\audioplayers_windows\Release\audioplayers_windows_plugin.lib;F:\Code\Flutter\Yuga\windows\flutter\ephemeral\flutter_windows.dll.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;comdlg32.lib;advapi32.lib</AdditionalDependencies>
+      <AdditionalDependencies>..\flutter\Release\flutter_wrapper_app.lib;dwmapi.lib;..\plugins\audioplayers_windows\Release\audioplayers_windows_plugin.lib;F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\flutter_windows.dll.lib;kernel32.lib;user32.lib;gdi32.lib;winspool.lib;shell32.lib;ole32.lib;oleaut32.lib;uuid.lib;comdlg32.lib;advapi32.lib</AdditionalDependencies>
       <AdditionalLibraryDirectories>%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalOptions>%(AdditionalOptions) /machine:x64</AdditionalOptions>
       <DataExecutionPrevention></DataExecutionPrevention>
       <GenerateDebugInformation>false</GenerateDebugInformation>
       <IgnoreSpecificDefaultLibraries>%(IgnoreSpecificDefaultLibraries)</IgnoreSpecificDefaultLibraries>
       <ImageHasSafeExceptionHandlers></ImageHasSafeExceptionHandlers>
-      <ImportLibrary>F:/Code/Flutter/Yuga/build/windows/x64/runner/Release/yuga.lib</ImportLibrary>
+      <ImportLibrary>F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Release/yuga.lib</ImportLibrary>
       <LinkErrorReporting></LinkErrorReporting>
-      <ProgramDataBaseFile>F:/Code/Flutter/Yuga/build/windows/x64/runner/Release/yuga.pdb</ProgramDataBaseFile>
+      <ProgramDataBaseFile>F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/Release/yuga.pdb</ProgramDataBaseFile>
       <RandomizedBaseAddress></RandomizedBaseAddress>
       <SubSystem>Windows</SubSystem>
     </Link>
@@ -254,15 +254,15 @@
       <LinkLibraryDependencies>false</LinkLibraryDependencies>
     </ProjectReference>
     <Manifest>
-      <AdditionalManifestFiles>F:\Code\Flutter\Yuga\windows\runner\runner.exe.manifest;</AdditionalManifestFiles>
+      <AdditionalManifestFiles>F:\Code\Yuga\Inspo\Yuga\windows\runner\runner.exe.manifest;</AdditionalManifestFiles>
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <CustomBuild Include="F:\Code\Flutter\Yuga\windows\runner\CMakeLists.txt">
+    <CustomBuild Include="F:\Code\Yuga\Inspo\Yuga\windows\runner\CMakeLists.txt">
       <UseUtf8Encoding>Always</UseUtf8Encoding>
-      <Message Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Building Custom Rule F:/Code/Flutter/Yuga/windows/runner/CMakeLists.txt</Message>
+      <Message Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Building Custom Rule F:/Code/Yuga/Inspo/Yuga/windows/runner/CMakeLists.txt</Message>
       <Command Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">setlocal
-"C:\Program Files\Microsoft Visual Studio\18\Insiders\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -SF:/Code/Flutter/Yuga/windows -BF:/Code/Flutter/Yuga/build/windows/x64 --check-stamp-file F:/Code/Flutter/Yuga/build/windows/x64/runner/CMakeFiles/generate.stamp
+"C:\Program Files\Microsoft Visual Studio\18\Insiders\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -SF:/Code/Yuga/Inspo/Yuga/windows -BF:/Code/Yuga/Inspo/Yuga/build/windows/x64 --check-stamp-file F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/CMakeFiles/generate.stamp
 if %errorlevel% neq 0 goto :cmEnd
 :cmEnd
 endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
@@ -271,11 +271,11 @@ exit /b %1
 :cmDone
 if %errorlevel% neq 0 goto :VCEnd</Command>
       <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">%(AdditionalInputs)</AdditionalInputs>
-      <Outputs Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">F:\Code\Flutter\Yuga\build\windows\x64\runner\CMakeFiles\generate.stamp</Outputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">F:\Code\Yuga\Inspo\Yuga\build\windows\x64\runner\CMakeFiles\generate.stamp</Outputs>
       <LinkObjects Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</LinkObjects>
-      <Message Condition="'$(Configuration)|$(Platform)'=='Profile|x64'">Building Custom Rule F:/Code/Flutter/Yuga/windows/runner/CMakeLists.txt</Message>
+      <Message Condition="'$(Configuration)|$(Platform)'=='Profile|x64'">Building Custom Rule F:/Code/Yuga/Inspo/Yuga/windows/runner/CMakeLists.txt</Message>
       <Command Condition="'$(Configuration)|$(Platform)'=='Profile|x64'">setlocal
-"C:\Program Files\Microsoft Visual Studio\18\Insiders\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -SF:/Code/Flutter/Yuga/windows -BF:/Code/Flutter/Yuga/build/windows/x64 --check-stamp-file F:/Code/Flutter/Yuga/build/windows/x64/runner/CMakeFiles/generate.stamp
+"C:\Program Files\Microsoft Visual Studio\18\Insiders\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -SF:/Code/Yuga/Inspo/Yuga/windows -BF:/Code/Yuga/Inspo/Yuga/build/windows/x64 --check-stamp-file F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/CMakeFiles/generate.stamp
 if %errorlevel% neq 0 goto :cmEnd
 :cmEnd
 endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
@@ -284,11 +284,11 @@ exit /b %1
 :cmDone
 if %errorlevel% neq 0 goto :VCEnd</Command>
       <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='Profile|x64'">%(AdditionalInputs)</AdditionalInputs>
-      <Outputs Condition="'$(Configuration)|$(Platform)'=='Profile|x64'">F:\Code\Flutter\Yuga\build\windows\x64\runner\CMakeFiles\generate.stamp</Outputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='Profile|x64'">F:\Code\Yuga\Inspo\Yuga\build\windows\x64\runner\CMakeFiles\generate.stamp</Outputs>
       <LinkObjects Condition="'$(Configuration)|$(Platform)'=='Profile|x64'">false</LinkObjects>
-      <Message Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Building Custom Rule F:/Code/Flutter/Yuga/windows/runner/CMakeLists.txt</Message>
+      <Message Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Building Custom Rule F:/Code/Yuga/Inspo/Yuga/windows/runner/CMakeLists.txt</Message>
       <Command Condition="'$(Configuration)|$(Platform)'=='Release|x64'">setlocal
-"C:\Program Files\Microsoft Visual Studio\18\Insiders\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -SF:/Code/Flutter/Yuga/windows -BF:/Code/Flutter/Yuga/build/windows/x64 --check-stamp-file F:/Code/Flutter/Yuga/build/windows/x64/runner/CMakeFiles/generate.stamp
+"C:\Program Files\Microsoft Visual Studio\18\Insiders\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" -SF:/Code/Yuga/Inspo/Yuga/windows -BF:/Code/Yuga/Inspo/Yuga/build/windows/x64 --check-stamp-file F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/CMakeFiles/generate.stamp
 if %errorlevel% neq 0 goto :cmEnd
 :cmEnd
 endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
@@ -297,38 +297,38 @@ exit /b %1
 :cmDone
 if %errorlevel% neq 0 goto :VCEnd</Command>
       <AdditionalInputs Condition="'$(Configuration)|$(Platform)'=='Release|x64'">%(AdditionalInputs)</AdditionalInputs>
-      <Outputs Condition="'$(Configuration)|$(Platform)'=='Release|x64'">F:\Code\Flutter\Yuga\build\windows\x64\runner\CMakeFiles\generate.stamp</Outputs>
+      <Outputs Condition="'$(Configuration)|$(Platform)'=='Release|x64'">F:\Code\Yuga\Inspo\Yuga\build\windows\x64\runner\CMakeFiles\generate.stamp</Outputs>
       <LinkObjects Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</LinkObjects>
     </CustomBuild>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="F:\Code\Flutter\Yuga\windows\runner\flutter_window.cpp" />
-    <ClCompile Include="F:\Code\Flutter\Yuga\windows\runner\main.cpp" />
-    <ClCompile Include="F:\Code\Flutter\Yuga\windows\runner\utils.cpp" />
-    <ClCompile Include="F:\Code\Flutter\Yuga\windows\runner\win32_window.cpp" />
-    <ClCompile Include="F:\Code\Flutter\Yuga\windows\flutter\generated_plugin_registrant.cc" />
-    <ResourceCompile Include="F:\Code\Flutter\Yuga\windows\runner\Runner.rc" />
+    <ClCompile Include="F:\Code\Yuga\Inspo\Yuga\windows\runner\flutter_window.cpp" />
+    <ClCompile Include="F:\Code\Yuga\Inspo\Yuga\windows\runner\main.cpp" />
+    <ClCompile Include="F:\Code\Yuga\Inspo\Yuga\windows\runner\utils.cpp" />
+    <ClCompile Include="F:\Code\Yuga\Inspo\Yuga\windows\runner\win32_window.cpp" />
+    <ClCompile Include="F:\Code\Yuga\Inspo\Yuga\windows\flutter\generated_plugin_registrant.cc" />
+    <ResourceCompile Include="F:\Code\Yuga\Inspo\Yuga\windows\runner\Runner.rc" />
   </ItemGroup>
   <ItemGroup />
   <ItemGroup>
-    <ProjectReference Include="F:\Code\Flutter\Yuga\build\windows\x64\ZERO_CHECK.vcxproj">
-      <Project>{D76E9FB6-0D96-30BB-A3FB-5DAB0133B269}</Project>
+    <ProjectReference Include="F:\Code\Yuga\Inspo\Yuga\build\windows\x64\ZERO_CHECK.vcxproj">
+      <Project>{4B42DF8B-E1F3-3727-851C-2FA6E27668CA}</Project>
       <Name>ZERO_CHECK</Name>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
     </ProjectReference>
-    <ProjectReference Include="F:\Code\Flutter\Yuga\build\windows\x64\plugins\audioplayers_windows\audioplayers_windows_plugin.vcxproj">
-      <Project>{25A58A5A-45F5-3C2D-BD03-3DD0533D9170}</Project>
+    <ProjectReference Include="F:\Code\Yuga\Inspo\Yuga\build\windows\x64\plugins\audioplayers_windows\audioplayers_windows_plugin.vcxproj">
+      <Project>{250437CA-11FA-3F47-9EF0-21990A2DAEAA}</Project>
       <Name>audioplayers_windows_plugin</Name>
     </ProjectReference>
-    <ProjectReference Include="F:\Code\Flutter\Yuga\build\windows\x64\flutter\flutter_assemble.vcxproj">
-      <Project>{651A3F60-1D80-33FD-89AC-7B4D44A940E5}</Project>
+    <ProjectReference Include="F:\Code\Yuga\Inspo\Yuga\build\windows\x64\flutter\flutter_assemble.vcxproj">
+      <Project>{79CFFC39-A98B-3CA4-A96A-78B43FB686F2}</Project>
       <Name>flutter_assemble</Name>
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
     </ProjectReference>
-    <ProjectReference Include="F:\Code\Flutter\Yuga\build\windows\x64\flutter\flutter_wrapper_app.vcxproj">
-      <Project>{0D3F1155-4FC7-3ABD-977B-C09EC36B4D67}</Project>
+    <ProjectReference Include="F:\Code\Yuga\Inspo\Yuga\build\windows\x64\flutter\flutter_wrapper_app.vcxproj">
+      <Project>{CB4F85B8-D16D-341D-8EA1-E629F7FDD02D}</Project>
       <Name>flutter_wrapper_app</Name>
     </ProjectReference>
   </ItemGroup>

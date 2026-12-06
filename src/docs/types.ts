@@ -36,6 +36,8 @@ export interface ShapeElement extends BaseElement {
   dashed: boolean;
   radius: number;
   sides: number;
+  /** Inner radius of a star as a fraction of the outer radius (0–1). */
+  starRatio?: number;
 }
 
 export interface StrokeElement extends BaseElement {
@@ -49,6 +51,9 @@ export interface StrokeElement extends BaseElement {
   alpha: number;
 }
 
+export type LineHeadKind = 'round' | 'edge' | 'chevron' | 'triangle';
+export type NodeMirroring = 'free' | 'smooth' | 'symmetric';
+
 export interface LineElement extends BaseElement {
   type: 'line';
   color: string;
@@ -56,13 +61,29 @@ export interface LineElement extends BaseElement {
   dashed: boolean;
   startArrow: boolean;
   endArrow: boolean;
+  /** Shared cap style for both arrow ends; older lines are triangles. */
+  headKind?: LineHeadKind;
   curve: number;
+  /** Position of the bend along the chord, 0…1. */
+  bendAt?: number;
+  /** Editable intermediate nodes, offset from the line start. */
+  nodes?: [number, number][];
+  /** Handle mirroring per intermediate node; missing values stay sharp. */
+  nodeMirroring?: NodeMirroring[];
+  /** Closed vector paths join the last anchor back to the first. */
+  closed?: boolean;
+  /** Fill for closed vector paths; open lines never use it. */
+  fill?: string;
+  /** A one-anchor vector path; rendered as a dot at its x/y position. */
+  vectorPoint?: boolean;
 }
 
 export interface ImageElement extends BaseElement {
   type: 'image';
   src: string;
   radius: number;
+  /** PDF printout page: sits below ink so drawings stay on top by default. */
+  underlay?: boolean;
 }
 
 export interface TableElement extends BaseElement {
@@ -73,6 +94,7 @@ export interface TableElement extends BaseElement {
   color: string;
   fill: string;
   stroke: string;
+  radius?: number;
 }
 
 export interface CodeElement extends BaseElement {
@@ -82,6 +104,7 @@ export interface CodeElement extends BaseElement {
   fontSize: number;
   fill: string;
   color: string;
+  radius?: number;
 }
 
 export type WidgetKind =
@@ -108,11 +131,18 @@ export type WidgetKind =
   | 'graph'
   | 'chart'
   | 'flashcard'
+  | 'quiz'
+  | 'poll'
   | 'wheel'
   | 'dice'
   | 'coin'
+  | 'chess'
   | 'audio'
-  | 'video';
+  | 'video'
+  | 'pinned'
+  | 'recent'
+  | 'tasks'
+  | 'mail';
 
 /** Optional badge shape behind an emoji or symbol glyph. */
 export type GlyphShape = 'none' | 'circle' | 'square' | 'rounded' | 'diamond';
@@ -159,6 +189,22 @@ export interface WidgetElement extends BaseElement {
   back: string;
   options: string[];
   src: string;
+  /** Place widget: map zoom level, overrides the embed URL default. */
+  mapZoom?: number;
+  /** Chess widget: moves from the initial position, e.g. `e2e4`. */
+  chessMoves?: string[];
+  /** Chess clocks in seconds; the running side counts down from `chessClockAt`. */
+  chessTimeControl?: number;
+  chessWhiteTime?: number;
+  chessBlackTime?: number;
+  chessClockAt?: number;
+  chessRunning?: boolean;
+  /** Quiz widget: correct option and the option the reader picked. */
+  quizCorrect?: number;
+  quizChoice?: number;
+  /** Poll widget: votes per option and the option this reader picked. */
+  pollVotes?: number[];
+  pollChoice?: number;
   fill: string;
   color: string;
   accent: string;
@@ -189,7 +235,7 @@ export interface CanvasView {
   zoom: number;
 }
 
-/** 16:9 presentation frames placed on the infinite canvas. */
+/** Presentation frames placed on the infinite canvas. */
 export type SceneTransition = 'move' | 'jump';
 
 export type SceneStep = string | string[];
@@ -211,6 +257,8 @@ export interface CanvasScene {
    * Plain string entries are kept for documents from before step grouping.
    */
   sequence: SceneStep[];
+  /** Excluded scenes stay on the canvas but are skipped while presenting. */
+  excluded?: boolean;
 }
 
 export type PageFormat = 'a4' | 'letter' | 'a5';

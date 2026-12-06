@@ -1,8 +1,17 @@
 import { tr } from '../lib/i18n';
 import { getSettings } from '../lib/settings';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Clock, Mail, Pin, RotateCw, SquareCheckBig } from 'lucide-react';
+import { appById } from '../lib/apps';
+import { filePath } from '../lib/fileRoutes';
+import { TileMap } from '../components/TileMap';
+import { centerFromEmbed, geocode, type GeoPoint } from '../lib/geo';
 import { evaluateQuiet, formatNumber } from '../math/engine';
 import { useDocStore } from './store';
+import { ChessView } from './ChessView';
+import { PollView, QuizView } from './ChoiceWidgets';
+import { useWorkspaceData } from './widgetData';
 import {
   DEFAULT_INTERVAL_PLAN,
   convertUnit,
@@ -78,106 +87,118 @@ function beep(frequency = 660, duration = 90) {
 /* ------------------------------------------------------------------ */
 
 const OSM_EMBED_URL = /openstreetmap\.org\/export\/embed\.html/i;
-const geocodeCache = new Map<string, { lat: number; lon: number } | null>();
-
-function osmEmbedUrl(lat: number, lon: number) {
-  const d = 0.012;
-  const bbox = [lon - d, lat - d, lon + d, lat + d].join(',');
-  return `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${encodeURIComponent(`${lat},${lon}`)}`;
-}
 
 function PlaceView({ el }: { el: WidgetElement }) {
-  const query = (el.text || el.title).trim();
-  const direct = OSM_EMBED_URL.test(el.url) ? el.url : '';
-  const [point, setPoint] = useState<{ lat: number; lon: number } | null>(null);
-  const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>(
-    direct ? 'ready' : query ? 'loading' : 'idle',
+  /* Older documents only had the embed URL — keep their centre. */
+  const fromUrl = useMemo(
+    () => (OSM_EMBED_URL.test(el.url) ? centerFromEmbed(el.url) : null),
+    [el.url],
   );
+  const committed = (el.text || '').trim();
+  const navigate = useNavigate();
+  const [draft, setDraft] = useState(committed);
+  const [point, setPoint] = useState<GeoPoint | null>(null);
+  const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [reloadKey, setReloadKey] = useState(0);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => setDraft(committed), [committed]);
 
   useEffect(() => {
-    if (direct) {
-      setStatus('ready');
-      return;
-    }
-    if (!query) {
+    let alive = true;
+    if (!committed) {
       setPoint(null);
       setStatus('idle');
       return;
     }
-    const cached = geocodeCache.get(query);
-    if (cached !== undefined) {
-      setPoint(cached);
-      setStatus(cached ? 'ready' : 'error');
-      return;
-    }
-    let alive = true;
-    const controller = new AbortController();
     setStatus('loading');
-    /* Wait out typing before asking Nominatim; the cache catches repeats. */
-    const timer = window.setTimeout(() => {
-      fetch(
-        `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`,
-        { signal: controller.signal, headers: { Accept: 'application/json' } },
-      )
-        .then((response) => (response.ok ? response.json() : Promise.reject(new Error('geo'))))
-        .then((rows: { lat?: string; lon?: string }[]) => {
-          if (!alive) return;
-          const first = Array.isArray(rows) ? rows[0] : null;
-          const lat = Number(first?.lat);
-          const lon = Number(first?.lon);
-          if (Number.isFinite(lat) && Number.isFinite(lon)) {
-            const next = { lat, lon };
-            geocodeCache.set(query, next);
-            setPoint(next);
-            setStatus('ready');
-          } else {
-            geocodeCache.set(query, null);
-            setPoint(null);
-            setStatus('error');
-          }
-        })
-        .catch((error: Error) => {
-          if (alive && error.name !== 'AbortError') setStatus('error');
-        });
-    }, 450);
+    geocode(committed, attempt > 0).then((result) => {
+      if (!alive) return;
+      setPoint(result);
+      setStatus(result ? 'ready' : 'error');
+    });
     return () => {
       alive = false;
-      window.clearTimeout(timer);
-      controller.abort();
     };
-  }, [query, direct]);
+  }, [committed, attempt]);
 
-  const src = direct || (point ? osmEmbedUrl(point.lat, point.lon) : '');
-  const href =
-    el.url ||
-    `https://www.openstreetmap.org/search?query=${encodeURIComponent(query)}`;
+  const commit = () => {
+    const next = draft.trim();
+    if (next !== committed) patchWidget(el.id, { text: next });
+  };
+
+  const centre = point ?? fromUrl?.center ?? null;
+  const zoom = el.mapZoom ?? fromUrl?.zoom ?? 15;
+  const mapHref = centre
+    ? `/map/view?lat=${centre.lat.toFixed(6)}&lon=${centre.lon.toFixed(6)}&zoom=${zoom}${
+        committed ? `&q=${encodeURIComponent(committed)}` : ''
+      }`
+    : '/map/view';
 
   return (
     <div className="w-place" data-widget-hit>
       <div className="w-place-bar">
-        <span className="truncate">{el.title || tr('Ort')}</span>
-        <a href={href} target="_blank" rel="noreferrer">
-          OSM ↗
+        <input
+          className="w-place-input"
+          value={draft}
+          placeholder={tr('Adresse')}
+          aria-label={tr('Adresse')}
+          data-widget-hit
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              commit();
+              event.currentTarget.blur();
+            }
+          }}
+        />
+        <button
+          className="w-place-btn"
+          title={tr('Neu laden')}
+          aria-label={tr('Neu laden')}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={() => {
+            setReloadKey((value) => value + 1);
+            setAttempt((value) => value + 1);
+          }}
+        >
+          <RotateCw size={11} />
+        </button>
+        <a
+          className="w-place-link"
+          href={mapHref}
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+            event.preventDefault();
+            navigate(mapHref);
+          }}
+        >
+          MAP ↗
         </a>
       </div>
-      {src ? (
-        <iframe
-          className="w-place-map"
-          src={src}
-          title={el.title || tr('Ort')}
-          loading="lazy"
-          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-          data-widget-hit
-        />
-      ) : (
-        <div className="w-place-empty">
-          {status === 'loading'
-            ? tr('Karte wird geladen …')
-            : status === 'error'
-              ? tr('Adresse nicht gefunden')
-              : tr('Adresse im Inspector eintragen')}
-        </div>
-      )}
+      <div className="w-place-map">
+        {centre ? (
+          <TileMap
+            center={centre}
+            zoom={zoom}
+            pins={point ? [{ point }] : []}
+            reloadKey={reloadKey}
+          />
+        ) : (
+          <div className="w-place-state">
+            {status === 'loading'
+              ? tr('Karte wird geladen …')
+              : status === 'error'
+                ? tr('Adresse nicht gefunden')
+                : tr('Adresse eingeben')}
+          </div>
+        )}
+        {centre && status === 'loading' && (
+          <div className="w-place-state">{tr('Adresse wird gesucht …')}</div>
+        )}
+      </div>
     </div>
   );
 }
@@ -1010,7 +1031,193 @@ function MediaPlaceholder({ label }: { label: string }) {
   return <div className="w-media-empty">{label}</div>;
 }
 
-function WidgetBody({ el }: { el: WidgetElement }) {
+function WorkspaceCard({
+  title,
+  icon,
+  badge,
+  children,
+}: {
+  title: string;
+  icon: ReactNode;
+  badge?: string | number;
+  children: ReactNode;
+}) {
+  return (
+    <div className="w-workspace" data-widget-hit>
+      <div className="w-workspace-head">
+        <span className="w-workspace-icon">{icon}</span>
+        <span className="w-workspace-title">{title}</span>
+        {badge !== undefined && <span className="w-workspace-count mono">{badge}</span>}
+      </div>
+      <div className="w-workspace-list">{children}</div>
+    </div>
+  );
+}
+
+const workspaceLimit = (el: WidgetElement) =>
+  Math.max(1, Math.min(8, Math.round(Number(el.value) || 4)));
+
+function PinnedWidget({ el }: { el: WidgetElement }) {
+  const data = useWorkspaceData();
+  const navigate = useNavigate();
+  const pinned = data.pins
+    .flatMap((id) => {
+      const file = data.files.find((row) => row.id === id);
+      return file ? [file] : [];
+    })
+    .slice(0, workspaceLimit(el));
+
+  return (
+    <WorkspaceCard
+      title={el.title?.trim() || tr('Angepinnt')}
+      icon={<Pin size={12} />}
+      badge={pinned.length || undefined}
+    >
+      {!data.loaded ? (
+        <span className="w-workspace-empty">{tr('Lädt …')}</span>
+      ) : pinned.length === 0 ? (
+        <span className="w-workspace-empty">
+          {tr('Noch nichts angepinnt.')}
+        </span>
+      ) : (
+        pinned.map((file) => {
+          const app = appById(file.app);
+          const path = filePath(file);
+          return (
+            <button
+              key={file.id}
+              className="w-workspace-row"
+              onClick={() => path && navigate(path)}
+              disabled={!path}
+            >
+              <span className="w-workspace-dot" style={{ background: app?.accent }} />
+              <span className="w-workspace-name">{file.name}</span>
+              <span className="w-workspace-meta">{app?.name}</span>
+            </button>
+          );
+        })
+      )}
+    </WorkspaceCard>
+  );
+}
+
+function RecentWidget({ el }: { el: WidgetElement }) {
+  const data = useWorkspaceData();
+  const navigate = useNavigate();
+  const files = data.files.slice(0, workspaceLimit(el));
+
+  return (
+    <WorkspaceCard
+      title={el.title?.trim() || tr('Zuletzt geöffnet')}
+      icon={<Clock size={12} />}
+      badge={files.length || undefined}
+    >
+      {!data.loaded ? (
+        <span className="w-workspace-empty">{tr('Lädt …')}</span>
+      ) : files.length === 0 ? (
+        <span className="w-workspace-empty">{tr('Noch keine Dateien.')}</span>
+      ) : (
+        files.map((file) => {
+          const app = appById(file.app);
+          const path = filePath(file);
+          return (
+            <button
+              key={file.id}
+              className="w-workspace-row"
+              onClick={() => path && navigate(path)}
+              disabled={!path}
+            >
+              <span className="w-workspace-dot" style={{ background: app?.accent }} />
+              <span className="w-workspace-name">{file.name}</span>
+              <span className="w-workspace-meta">{app?.name}</span>
+            </button>
+          );
+        })
+      )}
+    </WorkspaceCard>
+  );
+}
+
+function TasksWidget({ el }: { el: WidgetElement }) {
+  const data = useWorkspaceData();
+  const navigate = useNavigate();
+  const open = data.tasks.filter((task) => !task.done);
+  const shown = open.slice(0, workspaceLimit(el));
+
+  return (
+    <WorkspaceCard
+      title={el.title?.trim() || tr('Offene Tasks')}
+      icon={<SquareCheckBig size={12} />}
+      badge={open.length || undefined}
+    >
+      {!data.loaded ? (
+        <span className="w-workspace-empty">{tr('Lädt …')}</span>
+      ) : shown.length === 0 ? (
+        <span className="w-workspace-empty">{tr('Alles erledigt.')}</span>
+      ) : (
+        shown.map((task) => (
+          <button
+            key={task.id}
+            className="w-workspace-row"
+            onClick={() => navigate('/yuga/tasks')}
+          >
+            <span className="w-workspace-check" />
+            <span className="w-workspace-name">{task.title}</span>
+          </button>
+        ))
+      )}
+    </WorkspaceCard>
+  );
+}
+
+function MailWidget({ el }: { el: WidgetElement }) {
+  const data = useWorkspaceData();
+  const navigate = useNavigate();
+  const inbox = (data.mailbox?.messages ?? [])
+    .filter((message) => message.folder === 'inbox')
+    .sort((a, b) => b.date - a.date);
+  const unread = inbox.filter((message) => !message.read);
+  const shown = (unread.length ? unread : inbox).slice(0, workspaceLimit(el));
+
+  return (
+    <WorkspaceCard
+      title={el.title?.trim() || tr('E-Mail')}
+      icon={<Mail size={12} />}
+      badge={unread.length || undefined}
+    >
+      {!data.loaded ? (
+        <span className="w-workspace-empty">{tr('Lädt …')}</span>
+      ) : shown.length === 0 ? (
+        <span className="w-workspace-empty">{tr('Keine Nachrichten.')}</span>
+      ) : (
+        shown.map((message) => (
+          <button
+            key={message.id}
+            className="w-workspace-row w-workspace-mail"
+            onClick={() => navigate('/yuga/mail')}
+          >
+            <span
+              className="w-workspace-dot"
+              style={{ background: message.read ? 'currentColor' : 'var(--w-accent)' }}
+            />
+            <span className="w-workspace-mail-main">
+              <span className="w-workspace-name">{message.subject || tr('Neue Nachricht')}</span>
+              <span className="w-workspace-sub">{message.from.name || message.from.address}</span>
+            </span>
+          </button>
+        ))
+      )}
+    </WorkspaceCard>
+  );
+}
+
+function WidgetBody({
+  el,
+  onPatch,
+}: {
+  el: WidgetElement;
+  onPatch?: (patch: Partial<WidgetElement>) => void;
+}) {
   const meta = widgetMeta(el.widget);
 
   switch (el.widget) {
@@ -1163,12 +1370,18 @@ function WidgetBody({ el }: { el: WidgetElement }) {
       return <ChartView el={el} />;
     case 'flashcard':
       return <FlashcardView el={el} />;
+    case 'quiz':
+      return <QuizView el={el} onPatch={onPatch} />;
+    case 'poll':
+      return <PollView el={el} onPatch={onPatch} />;
     case 'wheel':
       return <WheelView el={el} />;
     case 'dice':
       return <DiceView el={el} />;
     case 'coin':
       return <CoinView el={el} />;
+    case 'chess':
+      return <ChessView el={el} onPatch={onPatch} />;
     case 'audio':
       return el.src ? (
         <audio className="w-audio" src={el.src} controls data-widget-hit />
@@ -1185,7 +1398,7 @@ function WidgetBody({ el }: { el: WidgetElement }) {
       return el.src ? (
         <embed className="w-pdf" src={el.src} type="application/pdf" data-widget-hit />
       ) : (
-        <MediaPlaceholder label={tr('PDF im Inspector wählen')} />
+        <MediaPlaceholder label={tr('PDF im Inspector importieren')} />
       );
     case 'site':
       return el.src || el.url ? (
@@ -1200,6 +1413,14 @@ function WidgetBody({ el }: { el: WidgetElement }) {
       ) : (
         <MediaPlaceholder label={tr('Adresse im Inspector eintragen')} />
       );
+    case 'pinned':
+      return <PinnedWidget el={el} />;
+    case 'recent':
+      return <RecentWidget el={el} />;
+    case 'tasks':
+      return <TasksWidget el={el} />;
+    case 'mail':
+      return <MailWidget el={el} />;
     default:
       return <MediaPlaceholder label={meta.label} />;
   }
@@ -1209,10 +1430,12 @@ export function WidgetView({
   el,
   offset,
   interactive = true,
+  onPatch,
 }: {
   el: WidgetElement;
   offset?: { x: number; y: number };
   interactive?: boolean;
+  onPatch?: (patch: Partial<WidgetElement>) => void;
 }) {
   const ox = offset?.x ?? 0;
   const oy = offset?.y ?? 0;
@@ -1233,9 +1456,11 @@ export function WidgetView({
         color: el.color,
         fontSize: el.fontSize,
         ['--w-accent' as string]: el.accent,
+        ['--w-fill' as string]: el.fill,
+        ['--w-ink' as string]: el.color,
       }}
     >
-      <WidgetBody el={el} />
+      <WidgetBody el={el} onPatch={onPatch} />
     </div>
   );
 }

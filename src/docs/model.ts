@@ -53,6 +53,13 @@ export async function createDocFile(
 export function textOfNode(node: JSONContent): string {
   if (!node) return '';
   if (node.type === 'text') return node.text ?? '';
+  if (node.type === 'canvasBlock') {
+    const elements = (node.attrs?.elements ?? []) as { type?: string; text?: string }[];
+    return elements
+      .filter((element) => element.type === 'note' && element.text)
+      .map((element) => element.text)
+      .join('\n');
+  }
   const children = (node.content ?? []).map(textOfNode).join(
     node.type === 'paragraph' || node.type === 'heading' ? '\n' : '',
   );
@@ -142,6 +149,13 @@ export function pageToMarkdown(node: JSONContent, depth = 0): string {
       );
       if (!rows.length) return '';
       return [rows[0], rows[0].replace(/[^|]/g, '-'), ...rows.slice(1)].join('\n');
+    }
+    case 'canvasBlock': {
+      const elements = (node.attrs?.elements ?? []) as { type?: string; text?: string }[];
+      const notes = elements
+        .filter((element) => element.type === 'note' && element.text)
+        .map((element) => `> ${element.text}`);
+      return notes.length ? notes.join('\n') : '<!-- Canvas -->';
     }
     default:
       return children.map((c) => pageToMarkdown(c, depth)).join('\n');

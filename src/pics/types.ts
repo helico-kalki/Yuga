@@ -1,3 +1,23 @@
+/** Canvas blend modes offered for each layer. */
+export type LayerBlendMode =
+  | 'source-over'
+  | 'multiply'
+  | 'screen'
+  | 'overlay'
+  | 'darken'
+  | 'lighten'
+  | 'color-dodge'
+  | 'color-burn'
+  | 'hard-light'
+  | 'soft-light'
+  | 'difference'
+  | 'exclusion'
+  | 'hue'
+  | 'saturation'
+  | 'color'
+  | 'luminosity'
+  | 'xor';
+
 export interface PicsLayer {
   id: string;
   name: string;
@@ -5,6 +25,8 @@ export interface PicsLayer {
   src: string;
   visible: boolean;
   opacity: number;
+  /** How the layer blends with everything below it. */
+  mode?: LayerBlendMode;
 }
 
 export interface PicsDoc {

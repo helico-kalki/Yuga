@@ -1,20 +1,20 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="18.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <CustomBuild Include="F:\Code\Flutter\Yuga\build\windows\x64\CMakeFiles\914e8ec94629ba30c3be17ea639ac2d5\flutter_windows.dll.rule">
+    <CustomBuild Include="F:\Code\Yuga\Inspo\Yuga\build\windows\x64\CMakeFiles\939e171e05a5edf0e1deab07f4bcb769\flutter_windows.dll.rule">
       <Filter>CMake Rules</Filter>
     </CustomBuild>
-    <CustomBuild Include="F:\Code\Flutter\Yuga\build\windows\x64\CMakeFiles\6c3ed8397ea2be866affde9fc596233a\flutter_assemble.rule">
+    <CustomBuild Include="F:\Code\Yuga\Inspo\Yuga\build\windows\x64\CMakeFiles\642969be06120af782e29d4a7242b49f\flutter_assemble.rule">
       <Filter>CMake Rules</Filter>
     </CustomBuild>
-    <CustomBuild Include="F:\Code\Flutter\Yuga\windows\flutter\CMakeLists.txt" />
+    <CustomBuild Include="F:\Code\Yuga\Inspo\Yuga\windows\flutter\CMakeLists.txt" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="F:\Code\Flutter\Yuga\build\windows\x64\flutter\CMakeFiles\flutter_assemble" />
+    <None Include="F:\Code\Yuga\Inspo\Yuga\build\windows\x64\flutter\CMakeFiles\flutter_assemble" />
   </ItemGroup>
   <ItemGroup>
     <Filter Include="CMake Rules">
-      <UniqueIdentifier>{DD15D0AA-BD6D-3C80-933D-E7FE209B005F}</UniqueIdentifier>
+      <UniqueIdentifier>{8D99D652-31EF-355A-8D1E-64026158F088}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
 </Project>

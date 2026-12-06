@@ -1,3 +1,3 @@
-F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/CMakeFiles/nuget-populate.dir
-F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/CMakeFiles/ALL_BUILD.dir
-F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/CMakeFiles/ZERO_CHECK.dir
+F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-subbuild/CMakeFiles/nuget-populate.dir
+F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-subbuild/CMakeFiles/ALL_BUILD.dir
+F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-subbuild/CMakeFiles/ZERO_CHECK.dir

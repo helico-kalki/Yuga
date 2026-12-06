@@ -1,13 +1,13 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="18.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <CustomBuild Include="F:\Code\Flutter\Yuga\build\windows\x64\CMakeFiles\e32587962c31f95027b397f083b91311\INSTALL_force.rule">
+    <CustomBuild Include="F:\Code\Yuga\Inspo\Yuga\build\windows\x64\CMakeFiles\66e11275b7ebfb42e6386fa670d64944\INSTALL_force.rule">
       <Filter>CMake Rules</Filter>
     </CustomBuild>
   </ItemGroup>
   <ItemGroup>
     <Filter Include="CMake Rules">
-      <UniqueIdentifier>{DD15D0AA-BD6D-3C80-933D-E7FE209B005F}</UniqueIdentifier>
+      <UniqueIdentifier>{8D99D652-31EF-355A-8D1E-64026158F088}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
 </Project>

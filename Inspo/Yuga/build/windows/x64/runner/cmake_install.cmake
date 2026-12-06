@@ -1,4 +1,4 @@
-# Install script for directory: F:/Code/Flutter/Yuga/windows/runner
+# Install script for directory: F:/Code/Yuga/Inspo/Yuga/windows/runner
 
 # Set the install prefix
 if(NOT DEFINED CMAKE_INSTALL_PREFIX)
@@ -35,6 +35,6 @@ endif()
 string(REPLACE ";" "\n" CMAKE_INSTALL_MANIFEST_CONTENT
        "${CMAKE_INSTALL_MANIFEST_FILES}")
 if(CMAKE_INSTALL_LOCAL_ONLY)
-  file(WRITE "F:/Code/Flutter/Yuga/build/windows/x64/runner/install_local_manifest.txt"
+  file(WRITE "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/install_local_manifest.txt"
      "${CMAKE_INSTALL_MANIFEST_CONTENT}")
 endif()

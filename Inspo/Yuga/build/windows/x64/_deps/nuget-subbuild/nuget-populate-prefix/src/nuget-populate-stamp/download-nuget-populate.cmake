@@ -22,14 +22,14 @@ function(check_file_hash has_hash hash_is_good)
   set("${has_hash}" TRUE PARENT_SCOPE)
 
   message(VERBOSE "verifying file...
-       file='F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe'")
+       file='F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe'")
 
-  file("SHA256" "F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe" actual_value)
+  file("SHA256" "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe" actual_value)
 
   if(NOT "${actual_value}" STREQUAL "d5fce5185de92b7356ea9264b997a620e35c6f6c3c061e471e0dc3a84b3d74fd")
     set("${hash_is_good}" FALSE PARENT_SCOPE)
     message(VERBOSE "SHA256 hash of
-    F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe
+    F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe
   does not match expected value
     expected: 'd5fce5185de92b7356ea9264b997a620e35c6f6c3c061e471e0dc3a84b3d74fd'
       actual: '${actual_value}'")
@@ -71,32 +71,32 @@ function(sleep_before_download attempt)
   execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep "${sleep_seconds}")
 endfunction()
 
-if(EXISTS "F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe")
+if(EXISTS "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe")
   check_file_hash(has_hash hash_is_good)
   if(has_hash)
     if(hash_is_good)
       message(VERBOSE "File already exists and hash match (skip download):
-  file='F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe'
+  file='F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe'
   SHA256='d5fce5185de92b7356ea9264b997a620e35c6f6c3c061e471e0dc3a84b3d74fd'"
       )
       return()
     else()
       message(VERBOSE "File already exists but hash mismatch. Removing...")
-      file(REMOVE "F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe")
+      file(REMOVE "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe")
     endif()
   else()
     message(VERBOSE "File already exists but no hash specified (use URL_HASH):
-  file='F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe'
+  file='F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe'
 Old file will be removed and new file downloaded from URL."
     )
-    file(REMOVE "F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe")
+    file(REMOVE "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe")
   endif()
 endif()
 
 set(retry_number 5)
 
 message(VERBOSE "Downloading...
-   dst='F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe'
+   dst='F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe'
    timeout='none'
    inactivity timeout='none'"
 )
@@ -119,7 +119,7 @@ foreach(i RANGE ${retry_number})
 
       file(
         DOWNLOAD
-        "${url}" "F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe"
+        "${url}" "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe"
         SHOW_PROGRESS
         # no TIMEOUT
         # no INACTIVITY_TIMEOUT
@@ -136,7 +136,7 @@ foreach(i RANGE ${retry_number})
         check_file_hash(has_hash hash_is_good)
         if(has_hash AND NOT hash_is_good)
           message(VERBOSE "Hash mismatch, removing...")
-          file(REMOVE "F:/Code/Flutter/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe")
+          file(REMOVE "F:/Code/Yuga/Inspo/Yuga/build/windows/x64/_deps/nuget-subbuild/nuget-populate-prefix/src/nuget.exe")
         else()
           message(VERBOSE "Downloading... done")
           return()

@@ -11,9 +11,6 @@ export const TextEditor = lazy(() =>
 export const CanvasEditor = lazy(() =>
   import('../routes/DocEditor').then((m) => ({ default: m.CanvasEditor })),
 );
-export const StageEditor = lazy(() =>
-  import('../routes/StageEditor').then((m) => ({ default: m.StageEditor })),
-);
 export const MathApp = lazy(() =>
   import('../routes/MathPage').then((m) => ({ default: m.MathPage })),
 );
@@ -23,8 +20,8 @@ export const VidApp = lazy(() =>
 export const PicsApp = lazy(() =>
   import('../routes/PicsPage').then((m) => ({ default: m.PicsPage })),
 );
-export const VectorApp = lazy(() =>
-  import('../routes/VectorPage').then((m) => ({ default: m.VectorPage })),
+export const MapApp = lazy(() =>
+  import('../routes/MapPage').then((m) => ({ default: m.MapPage })),
 );
 export const TerminalApp = lazy(() =>
   import('../routes/TerminalPage').then((m) => ({ default: m.TerminalPage })),
@@ -33,12 +30,13 @@ export const TerminalApp = lazy(() =>
 const loaders: { test: RegExp; load: () => Promise<unknown> }[] = [
   { test: /^\/text(\/|$)/, load: () => import('../routes/DocEditor') },
   { test: /^\/canvas(\/|$)/, load: () => import('../routes/DocEditor') },
-  { test: /^\/stage(\/|$)/, load: () => import('../routes/StageEditor') },
+  { test: /^\/stage(\/|$)/, load: () => import('../routes/DocEditor') },
   { test: /^\/math(\/|$)/, load: () => import('../routes/MathPage') },
   { test: /^\/vid(\/|$)/, load: () => import('../routes/VidPage') },
   { test: /^\/pix(\/|$)/, load: () => import('../routes/PicsPage') },
   { test: /^\/pics(\/|$)/, load: () => import('../routes/PicsPage') },
-  { test: /^\/vector(\/|$)/, load: () => import('../routes/VectorPage') },
+  { test: /^\/vector(\/|$)/, load: () => import('../routes/DocEditor') },
+  { test: /^\/map(\/|$)/, load: () => import('../routes/MapPage') },
   { test: /^\/terminal(\/|$)/, load: () => import('../routes/TerminalPage') },
 ];
 

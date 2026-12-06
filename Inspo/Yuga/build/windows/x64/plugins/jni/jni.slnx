@@ -6,19 +6,19 @@
 		<BuildType Name="Release"/>
 		<Platform Name="x64"/>
 	</Configurations>
-	<Project Path="ALL_BUILD.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="e9b27e40-5f22-376d-947d-42939d785690" DefaultStartup="true">
+	<Project Path="ALL_BUILD.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="9c7f6bf9-1fc3-3253-9df7-ff8291e74a5c" DefaultStartup="true">
 		<BuildDependency Project="../../ZERO_CHECK.vcxproj"/>
 		<BuildDependency Project="shared/jni.vcxproj"/>
 	</Project>
-	<Project Path="INSTALL.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="eb5b34bc-64de-3932-8bbd-45290e4685d9">
+	<Project Path="INSTALL.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="a1bdbe9d-5203-337c-8e5b-e4bcb185ca7c">
 		<BuildDependency Project="ALL_BUILD.vcxproj"/>
 		<BuildDependency Project="../../ZERO_CHECK.vcxproj"/>
 		<Build Solution="Debug|*" Project="false"/>
 		<Build Solution="Profile|*" Project="false"/>
 		<Build Solution="Release|*" Project="false"/>
 	</Project>
-	<Project Path="../../ZERO_CHECK.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="d76e9fb6-0d96-30bb-a3fb-5dab0133b269"/>
-	<Project Path="shared/jni.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="ae2ef9ac-2bc0-3e65-8267-53e1792e2c41">
+	<Project Path="../../ZERO_CHECK.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="4b42df8b-e1f3-3727-851c-2fa6e27668ca"/>
+	<Project Path="shared/jni.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="a78a3348-8ff2-3dc0-9103-4e29bac69bbc">
 		<BuildDependency Project="../../ZERO_CHECK.vcxproj"/>
 	</Project>
 </Solution>

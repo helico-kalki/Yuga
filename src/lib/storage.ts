@@ -8,19 +8,30 @@ export interface WorkspaceFile<T = unknown> {
   app: AppId;
   name: string;
   kind: string;
+  /** Optional folder assignment; files without one live at the root. */
+  folderId?: string | null;
   createdAt: number;
   updatedAt: number;
   data: T;
   meta?: Record<string, unknown>;
 }
 
+export interface WorkspaceFolder {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
 const DB_NAME = 'yuga-workspace';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const FILES = 'files';
+const FOLDERS = 'folders';
 const PREFS = 'prefs';
 
 let dbPromise: Promise<IDBPDatabase | null> | null = null;
 const memory = new Map<string, WorkspaceFile>();
+const memoryFolders = new Map<string, WorkspaceFolder>();
 let memoryMode = false;
 
 function open() {
@@ -33,6 +44,9 @@ function open() {
             const store = db.createObjectStore(FILES, { keyPath: 'id' });
             store.createIndex('app', 'app');
             store.createIndex('updatedAt', 'updatedAt');
+          }
+          if (!db.objectStoreNames.contains(FOLDERS)) {
+            db.createObjectStore(FOLDERS, { keyPath: 'id' });
           }
           if (!db.objectStoreNames.contains(PREFS)) {
             db.createObjectStore(PREFS, { keyPath: 'key' });
@@ -74,12 +88,28 @@ function open() {
   return dbPromise;
 }
 
-const emit = () =>
+const emit = () => {
   window.dispatchEvent(new CustomEvent('yuga:files-changed'));
+  // The desk runs in the parent frame and keeps tab chips in sync.
+  try {
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: 'yuga:files-changed' }, window.location.origin);
+    }
+  } catch {
+    /* cross-frame messaging may be blocked in unusual hosts */
+  }
+};
+const emitFolders = () =>
+  window.dispatchEvent(new CustomEvent('yuga:folders-changed'));
 
 export function onFilesChanged(cb: () => void) {
   window.addEventListener('yuga:files-changed', cb);
   return () => window.removeEventListener('yuga:files-changed', cb);
+}
+
+export function onFoldersChanged(cb: () => void) {
+  window.addEventListener('yuga:folders-changed', cb);
+  return () => window.removeEventListener('yuga:folders-changed', cb);
 }
 
 export async function listFiles(app?: AppId): Promise<WorkspaceFile[]> {
@@ -129,6 +159,90 @@ export async function deleteFile(id: string): Promise<void> {
   emit();
 }
 
+/** Rename a file without treating the rename as a document edit. */
+export async function renameFile(id: string, name: string): Promise<void> {
+  const db = await open();
+  const file = db
+    ? ((await db.get(FILES, id)) as WorkspaceFile | undefined)
+    : memory.get(id);
+  if (!file) return;
+  const next = { ...file, name };
+  if (db) await db.put(FILES, next);
+  else memory.set(id, next);
+  emit();
+}
+
+/** Patch presentation metadata without bumping the file's modified time. */
+export async function updateFileMeta(
+  id: string,
+  patch: Record<string, unknown | null>,
+): Promise<void> {
+  const db = await open();
+  const file = db
+    ? ((await db.get(FILES, id)) as WorkspaceFile | undefined)
+    : memory.get(id);
+  if (!file) return;
+  const meta = { ...file.meta };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) delete meta[key];
+    else meta[key] = value;
+  }
+  const next = { ...file, meta };
+  if (db) await db.put(FILES, next);
+  else memory.set(id, next);
+  emit();
+}
+
+export async function listFolders(): Promise<WorkspaceFolder[]> {
+  const db = await open();
+  const folders: WorkspaceFolder[] = db
+    ? await db.getAll(FOLDERS)
+    : [...memoryFolders.values()];
+  return folders.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+}
+
+export async function createFolder(name: string): Promise<WorkspaceFolder> {
+  const db = await open();
+  const now = Date.now();
+  const folder: WorkspaceFolder = { id: uid('fold_'), name, createdAt: now, updatedAt: now };
+  if (db) await db.put(FOLDERS, folder);
+  else memoryFolders.set(folder.id, folder);
+  emitFolders();
+  return folder;
+}
+
+export async function renameFolder(id: string, name: string): Promise<void> {
+  const db = await open();
+  const folder = db
+    ? ((await db.get(FOLDERS, id)) as WorkspaceFolder | undefined)
+    : memoryFolders.get(id);
+  if (!folder) return;
+  const next = { ...folder, name, updatedAt: Date.now() };
+  if (db) await db.put(FOLDERS, next);
+  else memoryFolders.set(id, next);
+  emitFolders();
+}
+
+export async function deleteFolder(id: string): Promise<void> {
+  const db = await open();
+  if (db) {
+    const tx = db.transaction([FILES, FOLDERS], 'readwrite');
+    const files = (await tx.objectStore(FILES).getAll()) as WorkspaceFile[];
+    for (const file of files) {
+      if (file.folderId === id) await tx.objectStore(FILES).put({ ...file, folderId: null });
+    }
+    await tx.objectStore(FOLDERS).delete(id);
+    await tx.done;
+  } else {
+    memoryFolders.delete(id);
+    for (const file of memory.values()) {
+      if (file.folderId === id) memory.set(file.id, { ...file, folderId: null });
+    }
+  }
+  emit();
+  emitFolders();
+}
+
 export async function getPref<T = unknown>(key: string, fallback: T): Promise<T> {
   const db = await open();
   if (!db) {
@@ -147,9 +261,10 @@ export async function setPref<T = unknown>(key: string, value: T): Promise<void>
   const db = await open();
   if (!db) {
     localStorage.setItem('yuga:pref:' + key, JSON.stringify(value));
-    return;
+  } else {
+    await db.put(PREFS, { key, value });
   }
-  await db.put(PREFS, { key, value });
+  window.dispatchEvent(new CustomEvent('yuga:prefs-changed', { detail: { key } }));
 }
 
 export const storageIsMemory = () => memoryMode;

@@ -2,11 +2,10 @@ export type AppId =
   | 'text'
   | 'canvas'
   | 'math'
-  | 'stage'
   | 'vid'
   | 'files'
   | 'pics'
-  | 'vector'
+  | 'map'
   | 'terminal'
   | 'settings'
   | 'yuga';
@@ -69,23 +68,9 @@ export const APPS: AppMeta[] = [
     category: 'Mathematik',
   },
   {
-    id: 'stage',
-    slug: 'stage',
-    name: 'Stage',
-    tagline: 'Präsentieren wie Design',
-    description:
-      'Designorientiertes Präsentationsprogramm näher an Figma als an PowerPoint. Folien als Canvas, nicht als Platzhalter.',
-    accent: '#FF5C38',
-    accentSoft: 'rgba(255, 92, 56, 0.14)',
-    path: '/stage',
-    status: 'beta',
-    glyph: 'S',
-    category: 'Präsentieren',
-  },
-  {
     id: 'vid',
     slug: 'vid',
-    name: 'Vid',
+    name: 'Trax',
     tagline: 'Video und Audio schneiden',
     description:
       'Einfache Timeline für Video, Audio und Bilder: Clips anordnen, Vorschau abspielen und das Ergebnis als WebM rendern.',
@@ -93,7 +78,7 @@ export const APPS: AppMeta[] = [
     accentSoft: 'rgba(192, 132, 252, 0.14)',
     path: '/vid',
     status: 'beta',
-    glyph: 'V',
+    glyph: 'T',
     category: 'Medien',
   },
   {
@@ -125,18 +110,18 @@ export const APPS: AppMeta[] = [
     category: 'Bild',
   },
   {
-    id: 'vector',
-    slug: 'vector',
-    name: 'Vector',
-    tagline: 'Vektoren zeichnen',
+    id: 'map',
+    slug: 'map',
+    name: 'Map',
+    tagline: 'Karten und Routen',
     description:
-      'Formen, Linien und Text auf einer Fläche, mit Inspector, Ebenen und sauberem SVG-Export.',
-    accent: '#35D6C4',
-    accentSoft: 'rgba(53, 214, 196, 0.14)',
-    path: '/vector',
+      'OpenStreetMap mit Suche und Routing: Marker setzen, Strecken planen und mit dem Lasso einen Kartenausschnitt im Dokument speichern.',
+    accent: '#5CC8A1',
+    accentSoft: 'rgba(92, 200, 161, 0.14)',
+    path: '/map',
     status: 'beta',
-    glyph: 'V',
-    category: 'Vektor',
+    glyph: '⌖',
+    category: 'Orientierung',
   },
   {
     id: 'terminal',
@@ -170,9 +155,9 @@ export const APPS: AppMeta[] = [
     id: 'yuga',
     slug: 'yuga',
     name: 'Yuga',
-    tagline: 'Dashboard & Alltag',
+    tagline: 'Alltag organisieren',
     description:
-      'Dashboard mit angepinnten Dateien, Kalender, Tasks, Datenbankansicht und lokale Mail-Entwürfe – der ruhige Mittelpunkt der Suite.',
+      'Kalender, Tasks, Datenbankansicht, lokale Mail und der Graph aller Workspace-Inhalte – der ruhige Mittelpunkt der Suite.',
     accent: '#B08CFF',
     accentSoft: 'rgba(176, 140, 255, 0.14)',
     path: '/yuga',

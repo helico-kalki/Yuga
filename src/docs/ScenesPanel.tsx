@@ -1,8 +1,11 @@
 import { useState } from 'react';
-import { Clapperboard, Play, Plus, Trash2 } from 'lucide-react';
+import { Clapperboard, Download, Eye, EyeOff, Play, Plus, Trash2 } from 'lucide-react';
 import { useUiText } from '../lib/i18n';
+import { download, slugify } from '../lib/utils';
 import { useDocStore } from './store';
 import { sceneElements, sceneSteps, sceneTitle } from './scenes';
+import { sceneSvg } from './export';
+import { ColorPicker } from './ColorPicker';
 import type { CanvasScene, DocElement, SceneTransition } from './types';
 
 const sceneName = (el: DocElement) => {
@@ -16,6 +19,14 @@ const sceneName = (el: DocElement) => {
 const TRANSITIONS: { value: SceneTransition; label: string }[] = [
   { value: 'move', label: 'Bewegt · Fahrt' },
   { value: 'jump', label: 'Sprung · Fade' },
+];
+
+const ASPECTS = [
+  { id: '16:9', label: '16:9', ratio: 16 / 9 },
+  { id: '4:3', label: '4:3', ratio: 4 / 3 },
+  { id: '1:1', label: '1:1', ratio: 1 },
+  { id: '9:16', label: '9:16', ratio: 9 / 16 },
+  { id: '3:2', label: '3:2', ratio: 3 / 2 },
 ];
 
 export function ScenesPanel() {
@@ -33,15 +44,25 @@ export function ScenesPanel() {
   if (!doc || doc.mode !== 'canvas') return null;
 
   const scenes = doc.scenes ?? [];
+  const includedScenes = scenes.filter((item) => !item.excluded);
   const scene = scenes.find((item) => item.id === selectedScene) ?? null;
   const elements = scene ? sceneElements(doc, scene) : [];
   const steps = scene ? sceneSteps(doc, scene) : [];
+  const aspect = scene
+    ? (ASPECTS.find((item) => Math.abs(scene.w / scene.h - item.ratio) < 0.01)?.id ??
+      'custom')
+    : 'custom';
 
   const addScene = () =>
     window.dispatchEvent(new CustomEvent('yuga:add-scene'));
 
   const present = (id?: string) =>
     window.dispatchEvent(new CustomEvent('yuga:present-scene', { detail: { id } }));
+
+  const exportScene = (item: CanvasScene, index: number) => {
+    const name = slugify(sceneTitle(doc, item, index)) || `Szene-${index + 1}`;
+    download(`${name}.svg`, sceneSvg(doc, item), 'image/svg+xml;charset=utf-8');
+  };
 
   const setSequence = (order: string[][]) => {
     if (!scene) return;
@@ -70,7 +91,11 @@ export function ScenesPanel() {
         <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <Clapperboard size={11} /> {tx('Szenen')}
         </span>
-        <span>{scenes.length}</span>
+        <span>
+          {includedScenes.length === scenes.length
+            ? scenes.length
+            : `${includedScenes.length}/${scenes.length}`}
+        </span>
       </div>
 
       <div className="scene-actions">
@@ -79,8 +104,8 @@ export function ScenesPanel() {
         </button>
         <button
           className="btn sm"
-          disabled={scenes.length === 0}
-          onClick={() => present(scene?.id)}
+          disabled={includedScenes.length === 0}
+          onClick={() => present(scene && !scene.excluded ? scene.id : undefined)}
           title={tx('Szenen präsentieren')}
         >
           <Play size={12} /> {tx('Präsentieren')}
@@ -94,8 +119,10 @@ export function ScenesPanel() {
             <div
               key={item.id}
               className={`scene-row ${item.id === selectedScene ? 'on' : ''} ${
-                dragScene === item.id ? 'dragging' : ''
-              } ${overScene === item.id ? 'drag-over' : ''}`}
+                item.excluded ? 'excluded' : ''
+              } ${dragScene === item.id ? 'dragging' : ''} ${
+                overScene === item.id ? 'drag-over' : ''
+              }`}
               draggable
               onClick={() => selectScene(item.id)}
               onDragStart={(event) => {
@@ -128,6 +155,30 @@ export function ScenesPanel() {
               <span className="scene-name">{sceneTitle(doc, item, index)}</span>
               <span className={`scene-transition ${item.transition}`} title={tx(TRANSITIONS.find((t) => t.value === item.transition)?.label ?? '')} />
               <button
+                className="scene-mini"
+                title={tx('Szene als SVG exportieren')}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  exportScene(item, index);
+                }}
+              >
+                <Download size={11} />
+              </button>
+              <button
+                className="scene-mini"
+                title={tx(
+                  item.excluded
+                    ? 'Szene in die Präsentation aufnehmen'
+                    : 'Szene von der Präsentation ausschließen',
+                )}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  updateScene(item.id, { excluded: !item.excluded }, true);
+                }}
+              >
+                {item.excluded ? <EyeOff size={11} /> : <Eye size={11} />}
+              </button>
+              <button
                 className="scene-mini danger"
                 title={tx('Szene löschen')}
                 onClick={(event) => {
@@ -146,23 +197,10 @@ export function ScenesPanel() {
         <div className="scene-detail">
           <div className="insp-field">
             <span>{tx('Hintergrund')}</span>
-            <div className="scene-color">
-              <input
-                type="color"
-                className="color-input"
-                value={/^#[0-9a-f]{6}$/i.test(scene.background) ? scene.background : '#101014'}
-                onChange={(event) =>
-                  updateScene(scene.id, { background: event.target.value }, true)
-                }
-              />
-              <input
-                className="field mono"
-                value={scene.background}
-                onChange={(event) =>
-                  updateScene(scene.id, { background: event.target.value }, true)
-                }
-              />
-            </div>
+            <ColorPicker
+              value={scene.background}
+              onChange={(color) => updateScene(scene.id, { background: color }, true)}
+            />
           </div>
           <div className="insp-field">
             <span>{tx('Übergang')}</span>
@@ -183,6 +221,80 @@ export function ScenesPanel() {
                 </option>
               ))}
             </select>
+          </div>
+          <div className="insp-field">
+            <span>{tx('Format')}</span>
+            <select
+              className="field"
+              value={aspect}
+              onChange={(event) => {
+                const next = ASPECTS.find((item) => item.id === event.target.value);
+                if (!next) return;
+                updateScene(
+                  scene.id,
+                  { w: Math.max(160, Math.round(scene.h * next.ratio)) },
+                  true,
+                );
+              }}
+            >
+              {aspect === 'custom' && (
+                <option value="custom" disabled>
+                  {tx('Frei')}
+                </option>
+              )}
+              {ASPECTS.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="scene-size-grid">
+            <div className="insp-field">
+              <span>{tx('Breite')}</span>
+              <input
+                className="field"
+                type="number"
+                min={160}
+                step={8}
+                value={Math.round(scene.w)}
+                onChange={(event) =>
+                  updateScene(
+                    scene.id,
+                    { w: Math.max(160, Number(event.target.value) || 160) },
+                    true,
+                  )
+                }
+              />
+            </div>
+            <div className="insp-field">
+              <span>{tx('Höhe')}</span>
+              <input
+                className="field"
+                type="number"
+                min={90}
+                step={8}
+                value={Math.round(scene.h)}
+                onChange={(event) =>
+                  updateScene(
+                    scene.id,
+                    { h: Math.max(90, Number(event.target.value) || 90) },
+                    true,
+                  )
+                }
+              />
+            </div>
+          </div>
+          <div className="insp-field">
+            <span>{tx('Präsentation')}</span>
+            <button
+              className={`btn sm ${scene.excluded ? '' : 'primary'}`}
+              style={{ height: 25, padding: '0 9px' }}
+              aria-pressed={!scene.excluded}
+              onClick={() => updateScene(scene.id, { excluded: !scene.excluded }, true)}
+            >
+              {scene.excluded ? tx('Ausgeschlossen') : tx('Enthalten')}
+            </button>
           </div>
 
           <div className="insp-sec-title" style={{ marginTop: 8 }}>
@@ -280,7 +392,7 @@ export function ScenesPanel() {
 
       {scenes.length === 0 && (
         <p className="insp-empty" style={{ padding: '4px 6px' }}>
-          {tx('Szenen sind 16:9-Rahmen über dem Canvas. „Aus Ansicht“ legt eine Szene exakt über den aktuellen Ausschnitt.')}
+          {tx('Szenen sind frei skalierbare Rahmen über dem Canvas. „Aus Ansicht“ legt eine 16:9-Szene über den aktuellen Ausschnitt.')}
         </p>
       )}
     </div>

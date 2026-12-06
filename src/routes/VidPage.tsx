@@ -1,32 +1,84 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type PointerEvent,
+} from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  CopyPlus,
+  Diamond,
   Download,
   Film,
   Image as ImageIcon,
+  LayoutGrid,
   Loader2,
   Music,
   Pause,
   Play,
   Plus,
   SkipBack,
+  SkipForward,
   Trash2,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
-import { getFile, putFile, type WorkspaceFile } from '../lib/storage';
+import {
+  getFile,
+  listFiles,
+  onFilesChanged,
+  putFile,
+  type WorkspaceFile,
+} from '../lib/storage';
 import { download, slugify } from '../lib/utils';
 import { toast } from '../lib/toast';
 import { tr } from '../lib/i18n';
-import { createTrack, createVidFile, normalizeVidDoc, vidExcerpt } from '../vid/model';
-import type { VidClip, VidClipKind, VidDoc, VidMidiNote, VidWave } from '../vid/types';
+import {
+  clipAlpha,
+  clipGain,
+  clipValue,
+  createTrack,
+  createVidFile,
+  KEYFRAME_RANGE,
+  normalizeClip,
+  normalizeVidDoc,
+  vidExcerpt,
+} from '../vid/model';
+import { Notation } from '../vid/Notation';
+import { SoundSelect } from '../vid/SoundSelect';
+import { instrumentForClip, scheduleMidi } from '../vid/sounds';
+import type { Doc } from '../docs/types';
+import type { PicsDoc } from '../pics/types';
+import type {
+  VidClip,
+  VidClipKind,
+  VidDoc,
+  VidKeyframe,
+  VidKeyframeProperty,
+  VidMidiNote,
+} from '../vid/types';
 
 type SaveState = 'saved' | 'saving' | 'dirty';
+type VidContextMenu = {
+  x: number;
+  y: number;
+  clipId: string | null;
+  time: number;
+  trackId?: string | null;
+};
 type DragState =
   | { kind: 'move'; id: string; startX: number; start: number }
   | { kind: 'trim'; id: string; startX: number; duration: number }
+  | {
+      kind: 'keyframe';
+      id: string;
+      keyframeId: string;
+      startX: number;
+      at: number;
+    }
   | null;
 
 const uid = () => `clip_${Math.random().toString(36).slice(2, 9)}`;
@@ -35,50 +87,86 @@ const TRACK_H = 54;
 const MIDI_LOW = 48;
 const MIDI_HIGH = 72;
 const ROW_H = 14;
+
+const keyframeLabel = (property: VidKeyframeProperty) => {
+  switch (property) {
+    case 'opacity':
+      return tr('Deckkraft');
+    case 'volume':
+      return tr('Lautstärke');
+    case 'x':
+      return tr('Position X');
+    case 'y':
+      return tr('Position Y');
+    case 'scale':
+      return tr('Skalierung');
+    case 'rotation':
+      return tr('Drehung');
+  }
+};
+
+const keyframeValueText = (key: VidKeyframe) => {
+  switch (key.property) {
+    case 'rotation':
+      return `${Math.round(key.value)}°`;
+    case 'x':
+    case 'y':
+      return `${Math.round(key.value)}%`;
+    default:
+      return `${Math.round(key.value * 100)}%`;
+  }
+};
+
+const keyframeInput = (key: VidKeyframe) => {
+  const [min, max] = KEYFRAME_RANGE[key.property];
+  const factor = key.property === 'scale' ? 100 : 1;
+  return {
+    min: min * factor,
+    max: max * factor,
+    step: key.property === 'opacity' || key.property === 'volume' ? 0.01 : 1,
+    factor,
+    value: Number((key.value * factor).toFixed(2)),
+  };
+};
+
+const keyframePropertiesFor = (clip: VidClip): VidKeyframeProperty[] => {
+  switch (clip.kind) {
+    case 'image':
+      return ['x', 'y', 'scale', 'rotation', 'opacity'];
+    case 'video':
+      return ['opacity', 'volume'];
+    case 'midi':
+      return ['opacity', 'volume'];
+    case 'audio':
+      return ['volume'];
+    default:
+      return ['opacity', 'volume'];
+  }
+};
+
+const imageTransform = (clip: VidClip, time: number) =>
+  `translate(${clipValue(clip, 'x', time)}%, ${clipValue(clip, 'y', time)}%) rotate(${clipValue(
+    clip,
+    'rotation',
+    time,
+  )}deg) scale(${clipValue(clip, 'scale', time)})`;
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const noteName = (pitch: number) => `${NOTE_NAMES[pitch % 12]}${Math.floor(pitch / 12) - 1}`;
-const midiFrequency = (pitch: number) => 440 * 2 ** ((pitch - 69) / 12);
 const snapNote = (value: number) => Math.round(value / 0.25) * 0.25;
-
-/** Schedule every MIDI note that overlaps [from, ∞) on the given audio target. */
-const scheduleMidi = (
-  ctx: AudioContext,
-  target: AudioNode,
-  clips: VidClip[],
-  from: number,
-  at: number,
-) => {
-  const nodes: OscillatorNode[] = [];
-  for (const clip of clips) {
-    if (clip.kind !== 'midi') continue;
-    for (const note of clip.notes ?? []) {
-      const noteStart = clip.start + note.start;
-      const noteEnd = Math.min(clip.start + clip.duration, noteStart + note.duration);
-      if (noteEnd <= from || noteStart >= clip.start + clip.duration) continue;
-      const begin = Math.max(noteStart, from);
-      const length = noteEnd - begin;
-      if (length <= 0) continue;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = clip.wave ?? 'triangle';
-      osc.frequency.value = midiFrequency(note.pitch);
-      const peak = Math.max(0.0005, note.velocity * clip.volume * 0.2);
-      const when = Math.max(at, at + (begin - from));
-      gain.gain.setValueAtTime(0.0001, when);
-      gain.gain.exponentialRampToValueAtTime(peak, when + 0.015);
-      gain.gain.setValueAtTime(peak, Math.max(when + 0.02, when + length - 0.04));
-      gain.gain.exponentialRampToValueAtTime(0.0001, when + length);
-      osc.connect(gain);
-      gain.connect(target);
-      osc.start(when);
-      osc.stop(when + length + 0.03);
-      nodes.push(osc);
-    }
-  }
-  return nodes;
-};
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
+
+/** Common 16:9 export sizes, from tiny previews to UHD. */
+const RESOLUTION_PRESETS = [
+  { id: '144p', label: '144p', width: 256, height: 144 },
+  { id: '240p', label: '240p', width: 426, height: 240 },
+  { id: '360p', label: '360p', width: 640, height: 360 },
+  { id: '480p', label: '480p', width: 854, height: 480 },
+  { id: '720p', label: '720p', width: 1280, height: 720 },
+  { id: '1080p', label: '1080p', width: 1920, height: 1080 },
+  { id: '1440p', label: '1440p', width: 2560, height: 1440 },
+  { id: '4k', label: '4K', width: 3840, height: 2160 },
+] as const;
 
 const readAsDataUrl = (file: File) =>
   new Promise<string>((resolve, reject) => {
@@ -117,13 +205,40 @@ export function VidPage() {
   const [rendering, setRendering] = useState(false);
   const [progress, setProgress] = useState(0);
   const [midiOpen, setMidiOpen] = useState<string | null>(null);
+  const [midiView, setMidiView] = useState<'roll' | 'score'>('roll');
   const [activeTrack, setActiveTrack] = useState<string | null>(null);
+  const [selectedKeyframe, setSelectedKeyframe] = useState<string | null>(null);
+  const [imageSizes, setImageSizes] = useState<
+    Record<string, { width: number; height: number }>
+  >({});
+  const [contextMenu, setContextMenu] = useState<VidContextMenu | null>(null);
+  const [projectOpen, setProjectOpen] = useState(false);
+  const [projectFiles, setProjectFiles] = useState<WorkspaceFile[]>([]);
+  const [projectLoading, setProjectLoading] = useState(false);
+  const [projectBusy, setProjectBusy] = useState<string | null>(null);
+  const [stageSize, setStageSize] = useState<{ width: number; height: number } | null>(null);
+  const [dropTarget, setDropTarget] = useState<{
+    trackId: string | null;
+    time: number;
+  } | null>(null);
 
   const mediaInput = useRef<HTMLInputElement>(null);
+  const mediaPlacement = useRef<{
+    start?: number;
+    trackId?: string | null;
+  } | null>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<AudioContext | null>(null);
-  const midiNodesRef = useRef<OscillatorNode[]>([]);
+  const midiNodesRef = useRef<AudioScheduledSourceNode[]>([]);
   const mediaRefs = useRef(new Map<string, HTMLMediaElement>());
   const drag = useRef<DragState>(null);
+  const scaleDrag = useRef<{
+    id: string;
+    scale: number;
+    cx: number;
+    cy: number;
+    distance: number;
+  } | null>(null);
   const midiDrag = useRef<
     | { kind: 'move' | 'resize'; id: string; x: number; y: number; note: VidMidiNote }
     | null
@@ -136,6 +251,7 @@ export function VidPage() {
     title: '',
   });
   const dirtyRef = useRef(false);
+  const projectSyncBusy = useRef(false);
 
   docRef.current = doc;
   playheadRef.current = playhead;
@@ -156,8 +272,59 @@ export function VidPage() {
       setTitle(next.name);
       setActiveTrack(data.tracks[0]?.id ?? null);
       setLoading(false);
+      void syncProjectClips(data);
     });
   }, [id]);
+
+  /* Pix/Canvas files announce their saves; Trax remaps linked clips. */
+  useEffect(() => {
+    let timer = 0;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void syncProjectClips(), 250);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') schedule();
+    };
+    const stopListening = onFilesChanged(schedule);
+    window.addEventListener('focus', schedule);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearTimeout(timer);
+      stopListening();
+      window.removeEventListener('focus', schedule);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
+
+  /* Size the stage to the preview area without distorting the project aspect. */
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !doc) return;
+    const fitStage = () => {
+      const availableWidth = canvas.clientWidth;
+      const availableHeight = canvas.clientHeight;
+      if (!availableWidth || !availableHeight) return;
+      const ratio = doc.width / doc.height;
+      let width = Math.min(availableWidth, 1000);
+      let height = width / ratio;
+      if (height > availableHeight) {
+        height = availableHeight;
+        width = height * ratio;
+      }
+      setStageSize((current) =>
+        current &&
+        Math.abs(current.width - width) < 0.5 &&
+        Math.abs(current.height - height) < 0.5
+          ? current
+          : { width, height },
+      );
+    };
+    fitStage();
+    const observer = new ResizeObserver(fitStage);
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [doc?.width, doc?.height]);
 
   /* Autosave the project after edits settle. */
   useEffect(() => {
@@ -206,19 +373,188 @@ export function VidPage() {
     setDoc((current) => (current ? { ...current, ...changes } : current));
   };
 
+  /** Re-render project clips when their Pix or Canvas source has changed. */
+  const syncProjectClips = async (sourceDoc?: VidDoc | null) => {
+    const current = sourceDoc ?? docRef.current;
+    if (!current || projectSyncBusy.current) return;
+    const linked = current.clips.filter((clip) => clip.project);
+    if (!linked.length) return;
+    projectSyncBusy.current = true;
+    try {
+      const media = await import('../vid/projectMedia');
+      const updates = new Map<
+        string,
+        { src: string; project: NonNullable<VidClip['project']> }
+      >();
+      for (const clip of linked) {
+        const ref = clip.project!;
+        const file = await getFile(ref.fileId);
+        if (!file || file.app !== ref.app) continue;
+        if (!clip.src || ref.updatedAt !== file.updatedAt) {
+          try {
+            const src =
+              ref.app === 'pics'
+                ? await media.renderPicsProject(file.data as PicsDoc)
+                : await media.renderCanvasProject(file.data as Doc);
+            if (src) {
+              updates.set(clip.id, {
+                src,
+                project: { ...ref, updatedAt: file.updatedAt },
+              });
+            }
+          } catch {
+            /* keep the last good render if a source cannot be drawn */
+          }
+        }
+      }
+      if (!updates.size) return;
+      setDoc((latest) =>
+        latest
+          ? {
+              ...latest,
+              clips: latest.clips.map((clip) => {
+                const next = updates.get(clip.id);
+                return next ? { ...clip, ...next } : clip;
+              }),
+            }
+          : latest,
+      );
+      dirtyRef.current = true;
+      setSaveState('dirty');
+    } finally {
+      projectSyncBusy.current = false;
+    }
+  };
+
   const patchClip = (clipId: string, changes: Partial<VidClip>) => {
     setDoc((current) =>
       current
         ? {
             ...current,
             clips: current.clips.map((clip) =>
-              clip.id === clipId ? { ...clip, ...changes } : clip,
+              clip.id === clipId ? normalizeClip({ ...clip, ...changes }) : clip,
             ),
           }
         : current,
     );
     dirtyRef.current = true;
     setSaveState('dirty');
+  };
+
+  const addAllKeyframes = (clip: VidClip) => {
+    const at = Number(clamp(playhead - clip.start, 0, clip.duration).toFixed(2));
+    const existing = clip.keyframes ?? [];
+    const missing = keyframePropertiesFor(clip).filter(
+      (property) =>
+        !existing.some(
+          (key) => key.property === property && Math.abs(key.at - at) < 0.005,
+        ),
+    );
+    if (!missing.length) {
+      const match = existing.find(
+        (key) => Math.abs(key.at - at) < 0.005,
+      );
+      if (match) setSelectedKeyframe(match.id);
+      return;
+    }
+    const keyframes: VidKeyframe[] = [
+      ...existing,
+      ...missing.map((property) => ({
+        id: uid(),
+        property,
+        at,
+        value: clipValue(clip, property, playhead),
+      })),
+    ];
+    patchClip(clip.id, { keyframes });
+    setSelectedKeyframe(keyframes[keyframes.length - missing.length].id);
+  };
+
+  const addKeyframe = (clip: VidClip, property: VidKeyframeProperty) => {
+    const keyframe: VidKeyframe = {
+      id: uid(),
+      property,
+      at: Number(clamp(playhead - clip.start, 0, clip.duration).toFixed(2)),
+      value: clipValue(clip, property, playhead),
+    };
+    patchClip(clip.id, { keyframes: [...(clip.keyframes ?? []), keyframe] });
+    setSelectedKeyframe(keyframe.id);
+  };
+
+  /** Diamond button that sets a keyframe for one property at the playhead. */
+  const keyframeAdder = (clip: VidClip, property: VidKeyframeProperty) => (
+    <button
+      type="button"
+      className="vid-key-set"
+      title={tr('Keyframe setzen')}
+      aria-label={`${tr('Keyframe setzen')} · ${keyframeLabel(property)}`}
+      onClick={(event) => {
+        event.preventDefault();
+        addKeyframe(clip, property);
+      }}
+    >
+      <Diamond size={11} />
+    </button>
+  );
+
+  const updateKeyframe = (
+    clip: VidClip,
+    keyframeId: string,
+    changes: Partial<VidKeyframe>,
+  ) => {
+    patchClip(clip.id, {
+      keyframes: (clip.keyframes ?? []).map((key) =>
+        key.id === keyframeId ? { ...key, ...changes } : key,
+      ),
+    });
+  };
+
+  const removeKeyframe = (clip: VidClip, keyframeId: string) => {
+    patchClip(clip.id, {
+      keyframes: (clip.keyframes ?? []).filter((key) => key.id !== keyframeId),
+    });
+    setSelectedKeyframe((current) => (current === keyframeId ? null : current));
+  };
+
+  const beginScale = (event: PointerEvent<HTMLElement>, clip: VidClip) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setSelected(clip.id);
+    const stage = event.currentTarget.closest('.vid-stage');
+    if (!(stage instanceof HTMLElement)) return;
+    const rect = stage.getBoundingClientRect();
+    const cx =
+      rect.left +
+      rect.width / 2 +
+      (clipValue(clip, 'x', playheadRef.current) / 100) * rect.width;
+    const cy =
+      rect.top +
+      rect.height / 2 +
+      (clipValue(clip, 'y', playheadRef.current) / 100) * rect.height;
+    scaleDrag.current = {
+      id: clip.id,
+      scale: clip.scale ?? 1,
+      cx,
+      cy,
+      distance: Math.max(1, Math.hypot(event.clientX - cx, event.clientY - cy)),
+    };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      /* synthetic pointers have no capture target */
+    }
+  };
+
+  const moveScale = (event: PointerEvent<HTMLElement>) => {
+    const state = scaleDrag.current;
+    if (!state) return;
+    const distance = Math.hypot(event.clientX - state.cx, event.clientY - state.cy);
+    const scale = clamp(state.scale * (distance / state.distance), 0.1, 4);
+    patchClip(state.id, { scale: Number(scale.toFixed(2)) });
+  };
+
+  const endScale = () => {
+    scaleDrag.current = null;
   };
 
   const trackIdForNewClip = activeTrack ?? doc?.tracks[0]?.id ?? null;
@@ -289,7 +625,7 @@ export function VidPage() {
       if (inside) {
         const local = clamp(time - clip.start, 0, Math.max(0, clip.duration - 0.05));
         if (Math.abs(el.currentTime - local) > 0.25) el.currentTime = local;
-        el.volume = isMuted(clip) ? 0 : clip.volume;
+        el.volume = isMuted(clip) ? 0 : clipGain(clip, time);
         if (shouldPlay) void el.play().catch(() => undefined);
         else el.pause();
       } else {
@@ -370,6 +706,24 @@ export function VidPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [midiOpen]);
 
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = () => setContextMenu(null);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
+    };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', close);
+    window.addEventListener('blur', close);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('blur', close);
+    };
+  }, [contextMenu]);
+
   const toggle = () => {
     if (playing) {
       setPlaying(false);
@@ -385,12 +739,16 @@ export function VidPage() {
     setPlaying(true);
   };
 
-  const addMedia = async (files: FileList | File[]) => {
+  const addMedia = async (
+    files: FileList | File[],
+    placement?: { start?: number; trackId?: string | null },
+  ) => {
     if (!doc) return;
     const list = Array.from(files);
     if (!list.length) return;
     const clips: VidClip[] = [];
-    let cursor = playhead;
+    let cursor = Math.max(0, placement?.start ?? playhead);
+    const trackId = placement?.trackId ?? trackIdForNewClip;
     for (const media of list) {
       const kind: VidClipKind = media.type.startsWith('video')
         ? 'video'
@@ -404,18 +762,95 @@ export function VidPage() {
         kind,
         name: media.name.replace(/\.[^.]+$/, ''),
         src,
-        trackId: trackIdForNewClip ?? undefined,
+        trackId: trackId ?? undefined,
         start: cursor,
         duration,
         volume: 1,
+        opacity: 1,
       });
       cursor += duration;
     }
     update({ clips: [...doc.clips, ...clips] });
+    if (placement?.trackId) setActiveTrack(placement.trackId);
     if (clips[0]) setSelected(clips[0].id);
   };
 
-  const addMidi = () => {
+  const openProjects = async () => {
+    setProjectOpen(true);
+    setProjectLoading(true);
+    try {
+      const [pics, canvases] = await Promise.all([
+        listFiles('pics'),
+        listFiles('canvas'),
+      ]);
+      setProjectFiles(
+        [...canvases, ...pics].sort((a, b) => b.updatedAt - a.updatedAt),
+      );
+    } finally {
+      setProjectLoading(false);
+    }
+  };
+
+  const addProjectClip = async (file: WorkspaceFile) => {
+    if (!doc) return;
+    setProjectBusy(file.id);
+    try {
+      const media = await import('../vid/projectMedia');
+      const src =
+        file.app === 'pics'
+          ? await media.renderPicsProject(file.data as PicsDoc)
+          : await media.renderCanvasProject(file.data as Doc);
+      if (!src) {
+        toast(tr('Projekt hat noch kein Bild'), 'error');
+        return;
+      }
+      const clip: VidClip = {
+        id: uid(),
+        kind: 'image',
+        name: file.name,
+        src,
+        trackId: trackIdForNewClip ?? undefined,
+        start: Math.max(0, playhead),
+        duration: 5,
+        volume: 1,
+        opacity: 1,
+        project: {
+          app: file.app as 'pics' | 'canvas',
+          fileId: file.id,
+          updatedAt: file.updatedAt,
+        },
+      };
+      update({ clips: [...doc.clips, clip] });
+      setSelected(clip.id);
+      setProjectOpen(false);
+    } catch {
+      toast(tr('Projekt konnte nicht geladen werden'), 'error');
+    } finally {
+      setProjectBusy(null);
+    }
+  };
+
+  const dragHasFiles = (event: DragEvent<HTMLElement>) =>
+    Array.from(event.dataTransfer.types).includes('Files');
+
+  const dropPoint = (event: DragEvent<HTMLDivElement>) => {
+    if (!doc) return null;
+    const el = event.currentTarget;
+    const rect = el.getBoundingClientRect();
+    const time = clamp(
+      (event.clientX - rect.left + el.scrollLeft) / PPS,
+      0,
+      total,
+    );
+    const index = clamp(
+      Math.floor((event.clientY - rect.top) / TRACK_H),
+      0,
+      Math.max(0, doc.tracks.length - 1),
+    );
+    return { time, trackId: doc.tracks[index]?.id ?? null };
+  };
+
+  const addMidi = (at = playhead) => {
     if (!doc) return;
     setPlaying(false);
     stopMidi();
@@ -425,10 +860,10 @@ export function VidPage() {
       name: tr('MIDI-Clip'),
       src: '',
       trackId: trackIdForNewClip ?? undefined,
-      start: playhead,
+      start: Math.max(0, at),
       duration: 4,
       volume: 0.9,
-      wave: 'triangle',
+      sound: 'piano',
       notes: [
         { id: uid(), pitch: 60, start: 0, duration: 0.5, velocity: 0.8 },
         { id: uid(), pitch: 64, start: 0.75, duration: 0.5, velocity: 0.8 },
@@ -454,6 +889,32 @@ export function VidPage() {
     }
     update({ clips: doc.clips.filter((clip) => clip.id !== clipId) });
     if (selected === clipId) setSelected(null);
+  };
+
+  const duplicateClip = (clip: VidClip) => {
+    if (!doc) return;
+    const copy: VidClip = {
+      ...clip,
+      id: uid(),
+      start: Math.max(0, clip.start + clip.duration),
+      keyframes: clip.keyframes?.map((key) => ({ ...key, id: uid() })),
+      notes: clip.notes?.map((note) => ({ ...note, id: uid() })),
+      project: clip.project ? { ...clip.project } : undefined,
+    };
+    update({ clips: [...doc.clips, copy] });
+    setSelected(copy.id);
+    setContextMenu(null);
+  };
+
+  const seekTo = (time: number) => {
+    const next = Math.max(0, time);
+    playheadRef.current = next;
+    setPlayhead(next);
+  };
+
+  const insertMediaAt = (time: number, trackId?: string | null) => {
+    mediaPlacement.current = { start: Math.max(0, time), trackId };
+    mediaInput.current?.click();
   };
 
   /* ---------------------------------------------------------- *
@@ -547,6 +1008,7 @@ export function VidPage() {
       ctx.fillRect(0, 0, width, height);
       for (const clip of [...doc.clips].sort((a, b) => trackIndexFor(b) - trackIndexFor(a))) {
         const inside = t >= clip.start && t < clip.start + clip.duration;
+        const alpha = clipAlpha(clip, t);
         const el = media.get(clip.id);
         if (el && clip.kind !== 'image') {
           const local = t - clip.start;
@@ -555,12 +1017,13 @@ export function VidPage() {
               el.currentTime = Math.max(0, local);
             }
             if (el.paused) void el.play().catch(() => undefined);
-            el.volume = isMuted(clip) ? 0 : clip.volume;
+            el.volume = isMuted(clip) ? 0 : clipGain(clip, t);
           } else if (!el.paused) {
             el.pause();
           }
         }
         if (!inside) continue;
+        ctx.globalAlpha = alpha;
         if (clip.kind === 'video' && el instanceof HTMLVideoElement) {
           const scale = Math.min(width / el.videoWidth, height / el.videoHeight);
           const w = el.videoWidth * scale;
@@ -569,12 +1032,20 @@ export function VidPage() {
         } else if (clip.kind === 'image') {
           const img = images.get(clip.id);
           if (img?.complete && img.naturalWidth) {
-            const scale = Math.min(width / img.naturalWidth, height / img.naturalHeight);
-            const w = img.naturalWidth * scale;
-            const h = img.naturalHeight * scale;
-            ctx.drawImage(img, (width - w) / 2, (height - h) / 2, w, h);
+            const fit = Math.min(width / img.naturalWidth, height / img.naturalHeight);
+            const scale = clipValue(clip, 'scale', t);
+            const w = img.naturalWidth * fit * scale;
+            const h = img.naturalHeight * fit * scale;
+            const x = (clipValue(clip, 'x', t) / 100) * width;
+            const y = (clipValue(clip, 'y', t) / 100) * height;
+            ctx.save();
+            ctx.translate(width / 2 + x, height / 2 + y);
+            ctx.rotate((clipValue(clip, 'rotation', t) * Math.PI) / 180);
+            ctx.drawImage(img, -w / 2, -h / 2, w, h);
+            ctx.restore();
           }
         }
+        ctx.globalAlpha = 1;
       }
       return true;
     };
@@ -600,7 +1071,7 @@ export function VidPage() {
   if (!id) {
     return (
       <main className="vid vid-empty">
-        <span className="eyebrow">Vid</span>
+        <span className="eyebrow">Trax</span>
         <h1>{tr('Video und Audio schneiden')}</h1>
         <p className="vid-muted">{tr('Clips auf eine Timeline legen, in der Vorschau prüfen und als WebM rendern.')}</p>
         <button
@@ -619,7 +1090,7 @@ export function VidPage() {
   if (notFound) {
     return (
       <main className="vid vid-empty">
-        <span className="eyebrow">Vid</span>
+        <span className="eyebrow">Trax</span>
         <h1>{tr('Projekt nicht gefunden')}</h1>
         <button className="btn primary" onClick={() => navigate('/?app=vid')}>
           {tr('Zu Files')}
@@ -631,7 +1102,7 @@ export function VidPage() {
   if (loading || !doc) {
     return (
       <main className="vid vid-empty" aria-busy="true">
-        <span className="eyebrow">Vid</span>
+        <span className="eyebrow">Trax</span>
         <div className="page-loading-dots" aria-hidden>
           <i /> <i /> <i />
         </div>
@@ -640,6 +1111,12 @@ export function VidPage() {
   }
 
   const selectedClip = doc.clips.find((clip) => clip.id === selected) ?? null;
+  const contextClip = contextMenu?.clipId
+    ? doc.clips.find((clip) => clip.id === contextMenu.clipId) ?? null
+    : null;
+  const selectedKey =
+    selectedClip?.keyframes?.find((key) => key.id === selectedKeyframe) ?? null;
+  const selectedKeyInput = selectedKey ? keyframeInput(selectedKey) : null;
   const midiClip = doc.clips.find((clip) => clip.id === midiOpen && clip.kind === 'midi') ?? null;
   const midiRows = Array.from({ length: MIDI_HIGH - MIDI_LOW + 1 }, (_, index) => MIDI_HIGH - index);
   const status =
@@ -656,7 +1133,7 @@ export function VidPage() {
           <ArrowLeft size={16} />
         </button>
         <div className="vid-title-wrap">
-          <span className="eyebrow">Vid · Timeline</span>
+          <span className="eyebrow">Trax · Timeline</span>
           <input
             className="vid-title"
             value={title}
@@ -673,7 +1150,14 @@ export function VidPage() {
           <button className="btn sm" onClick={() => mediaInput.current?.click()}>
             <Plus size={13} /> {tr('Medien')}
           </button>
-          <button className="btn sm" onClick={addMidi} title={tr('MIDI-Clip anlegen')}>
+          <button
+            className="btn sm"
+            onClick={() => void openProjects()}
+            title={tr('Pix-Projekt oder Canvas einfügen')}
+          >
+            <LayoutGrid size={13} /> {tr('Projekte')}
+          </button>
+          <button className="btn sm" onClick={() => addMidi()} title={tr('MIDI-Clip anlegen')}>
             <Music size={13} /> MIDI
           </button>
           <button className="btn primary sm" onClick={() => void render()} disabled={!doc.clips.length || rendering}>
@@ -692,7 +1176,16 @@ export function VidPage() {
             if (event.dataTransfer.files?.length) void addMedia(event.dataTransfer.files);
           }}
         >
-          <div className="vid-stage" style={{ aspectRatio: `${doc.width} / ${doc.height}`, background: doc.background }}>
+          <div className="vid-canvas" ref={canvasRef}>
+          <div
+            className="vid-stage"
+            style={{
+              width: stageSize?.width,
+              height: stageSize?.height,
+              aspectRatio: `${doc.width} / ${doc.height}`,
+              background: doc.background,
+            }}
+          >
             {[...doc.clips]
               .sort((a, b) => trackIndexFor(b) - trackIndexFor(a))
               .map((clip) => {
@@ -710,9 +1203,14 @@ export function VidPage() {
                 );
               }
               const inside = playhead >= clip.start && playhead < clip.start + clip.duration;
+              const alpha = inside ? clipAlpha(clip, playhead) : 0;
               if (clip.kind === 'midi') {
                 return (
-                  <div key={clip.id} className={`vid-layer vid-midi-layer ${inside ? 'on' : ''}`}>
+                  <div
+                    key={clip.id}
+                    className={`vid-layer vid-midi-layer ${inside ? 'on' : ''}`}
+                    style={inside ? { opacity: alpha } : undefined}
+                  >
                     <Music size={28} />
                     <span>{clip.name}</span>
                     <span className="mono">{clip.notes?.length ?? 0} {tr('Noten')}</span>
@@ -724,6 +1222,14 @@ export function VidPage() {
                   key={clip.id}
                   className={`vid-layer ${inside ? 'on' : ''}`}
                   data-clip={clip.id}
+                  style={
+                    inside
+                      ? {
+                          opacity: alpha,
+                          pointerEvents: clip.kind === 'image' ? 'auto' : undefined,
+                        }
+                      : undefined
+                  }
                 >
                   {clip.kind === 'video' ? (
                     <video
@@ -737,11 +1243,104 @@ export function VidPage() {
                       onLoadedMetadata={() => syncMedia(playheadRef.current, false)}
                     />
                   ) : (
-                    <img src={clip.src} alt={clip.name} />
+                    <img
+                      src={clip.src}
+                      alt={clip.name}
+                      style={{ transform: imageTransform(clip, playhead) }}
+                      onPointerDown={() => setSelected(clip.id)}
+                      onLoad={(event) => {
+                        const image = event.currentTarget;
+                        setImageSizes((current) => {
+                          const prev = current[clip.id];
+                          if (
+                            prev?.width === image.naturalWidth &&
+                            prev?.height === image.naturalHeight
+                          ) {
+                            return current;
+                          }
+                          return {
+                            ...current,
+                            [clip.id]: {
+                              width: image.naturalWidth,
+                              height: image.naturalHeight,
+                            },
+                          };
+                        });
+                      }}
+                    />
                   )}
                 </div>
               );
             })}
+            {selectedClip?.kind === 'image' &&
+              (() => {
+                const natural = imageSizes[selectedClip.id];
+                const inside =
+                  playhead >= selectedClip.start &&
+                  playhead < selectedClip.start + selectedClip.duration;
+                if (!natural || !inside) return null;
+                const stageAspect = doc.width / doc.height;
+                const imageAspect = natural.width / natural.height;
+                const width =
+                  imageAspect > stageAspect ? 100 : (imageAspect / stageAspect) * 100;
+                const height =
+                  imageAspect > stageAspect ? (stageAspect / imageAspect) * 100 : 100;
+                const left = (100 - width) / 2;
+                const top = (100 - height) / 2;
+                const scale = clipValue(selectedClip, 'scale', playhead);
+                const x = clipValue(selectedClip, 'x', playhead);
+                const y = clipValue(selectedClip, 'y', playhead);
+                const rotation = clipValue(selectedClip, 'rotation', playhead);
+                const corners = [
+                  { key: 'nw', x: left, y: top },
+                  { key: 'ne', x: left + width, y: top },
+                  { key: 'sw', x: left, y: top + height },
+                  { key: 'se', x: left + width, y: top + height },
+                ];
+                return (
+                  <div
+                    className="vid-scaler"
+                    role="group"
+                    aria-label={tr('Bild skalieren')}
+                  >
+                    <span
+                      className="vid-scaler-frame"
+                      style={{
+                        transform: `translate(${x}%, ${y}%) rotate(${rotation}deg) scale(${scale})`,
+                      }}
+                    >
+                      <span
+                        className="vid-scaler-box"
+                        style={{
+                          left: `${left}%`,
+                          top: `${top}%`,
+                          width: `${width}%`,
+                          height: `${height}%`,
+                        }}
+                      />
+                      {corners.map((corner) => (
+                        <span
+                          key={corner.key}
+                          className={`vid-scale-handle ${corner.key}`}
+                          title={tr('Bild skalieren')}
+                          style={{
+                            left: `${corner.x}%`,
+                            top: `${corner.y}%`,
+                            transform: `scale(${1 / scale}) translate(-50%, -50%)`,
+                          }}
+                          onPointerDown={(event) => beginScale(event, selectedClip)}
+                          onPointerMove={moveScale}
+                          onPointerUp={endScale}
+                          onPointerCancel={endScale}
+                        />
+                      ))}
+                    </span>
+                    <span className="vid-scale-value mono">
+                      {Math.round(scale * 100)} %
+                    </span>
+                  </div>
+                );
+              })()}
             {!doc.clips.length && (
               <button className="vid-drop" onClick={() => mediaInput.current?.click()}>
                 <Film size={22} />
@@ -760,6 +1359,7 @@ export function VidPage() {
                 {playhead.toFixed(2)} / {total.toFixed(2)} s
               </span>
             </div>
+          </div>
           </div>
           <div className="vid-preview-meta mono">
             <span>
@@ -810,16 +1410,10 @@ export function VidPage() {
                   </button>
                   <label className="vid-field">
                     <span>{tr('Klang')}</span>
-                    <select
-                      className="field"
-                      value={selectedClip.wave ?? 'triangle'}
-                      onChange={(event) => patchClip(selectedClip.id, { wave: event.target.value as VidWave })}
-                    >
-                      <option value="sine">Sine</option>
-                      <option value="triangle">Triangle</option>
-                      <option value="square">Square</option>
-                      <option value="sawtooth">Saw</option>
-                    </select>
+                    <SoundSelect
+                      value={instrumentForClip(selectedClip)}
+                      onChange={(sound) => patchClip(selectedClip.id, { sound })}
+                    />
                   </label>
                 </>
               )}
@@ -849,9 +1443,89 @@ export function VidPage() {
                   }
                 />
               </label>
+              {selectedClip.kind === 'image' && (
+                <>
+                  <div className="vid-panel-head mono" style={{ marginTop: 4 }}>
+                    {tr('Geometrie')}
+                  </div>
+                  <div className="vid-fade-fields">
+                    <label className="vid-field">
+                      <span>
+                        X (%)
+                        {keyframeAdder(selectedClip, 'x')}
+                      </span>
+                      <input
+                        className="field"
+                        type="number"
+                        min={-100}
+                        max={100}
+                        step={1}
+                        value={Number((selectedClip.x ?? 0).toFixed(1))}
+                        onChange={(event) =>
+                          patchClip(selectedClip.id, { x: Number(event.target.value) || 0 })
+                        }
+                      />
+                    </label>
+                    <label className="vid-field">
+                      <span>
+                        Y (%)
+                        {keyframeAdder(selectedClip, 'y')}
+                      </span>
+                      <input
+                        className="field"
+                        type="number"
+                        min={-100}
+                        max={100}
+                        step={1}
+                        value={Number((selectedClip.y ?? 0).toFixed(1))}
+                        onChange={(event) =>
+                          patchClip(selectedClip.id, { y: Number(event.target.value) || 0 })
+                        }
+                      />
+                    </label>
+                  </div>
+                  <label className="vid-field">
+                    <span>
+                      {tr('Skalierung')} (%)
+                      {keyframeAdder(selectedClip, 'scale')}
+                    </span>
+                    <input
+                      className="field"
+                      type="number"
+                      min={10}
+                      max={400}
+                      step={1}
+                      value={Math.round((selectedClip.scale ?? 1) * 100)}
+                      onChange={(event) =>
+                        patchClip(selectedClip.id, {
+                          scale: (Number(event.target.value) || 100) / 100,
+                        })
+                      }
+                    />
+                  </label>
+                  <label className="vid-field">
+                    <span>
+                      {tr('Drehung')} (°)
+                      {keyframeAdder(selectedClip, 'rotation')}
+                    </span>
+                    <input
+                      className="field"
+                      type="number"
+                      min={-180}
+                      max={180}
+                      step={1}
+                      value={Math.round(selectedClip.rotation ?? 0)}
+                      onChange={(event) =>
+                        patchClip(selectedClip.id, { rotation: Number(event.target.value) || 0 })
+                      }
+                    />
+                  </label>
+                </>
+              )}
               <label className="vid-field">
                 <span>
                   <Volume2 size={12} /> {tr('Lautstärke')}
+                  {keyframeAdder(selectedClip, 'volume')}
                 </span>
                 <input
                   type="range"
@@ -862,6 +1536,165 @@ export function VidPage() {
                   onChange={(event) => patchClip(selectedClip.id, { volume: Number(event.target.value) })}
                 />
               </label>
+              <label className="vid-field">
+                <span>
+                  {tr('Deckkraft')}
+                  {keyframeAdder(selectedClip, 'opacity')}
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={selectedClip.opacity ?? 1}
+                  onChange={(event) =>
+                    patchClip(selectedClip.id, { opacity: Number(event.target.value) })
+                  }
+                />
+              </label>
+              <div className="vid-fade-fields">
+                <label className="vid-field">
+                  <span>{tr('Einblenden (s)')}</span>
+                  <input
+                    className="field"
+                    type="number"
+                    min={0}
+                    max={Math.max(
+                      0,
+                      selectedClip.duration - (selectedClip.fadeOut ?? 0),
+                    )}
+                    step={0.1}
+                    value={Number((selectedClip.fadeIn ?? 0).toFixed(2))}
+                    onChange={(event) =>
+                      patchClip(selectedClip.id, {
+                        fadeIn: clamp(
+                          Number(event.target.value) || 0,
+                          0,
+                          Math.max(
+                            0,
+                            selectedClip.duration - (selectedClip.fadeOut ?? 0),
+                          ),
+                        ),
+                      })
+                    }
+                  />
+                </label>
+                <label className="vid-field">
+                  <span>{tr('Ausblenden (s)')}</span>
+                  <input
+                    className="field"
+                    type="number"
+                    min={0}
+                    max={Math.max(
+                      0,
+                      selectedClip.duration - (selectedClip.fadeIn ?? 0),
+                    )}
+                    step={0.1}
+                    value={Number((selectedClip.fadeOut ?? 0).toFixed(2))}
+                    onChange={(event) =>
+                      patchClip(selectedClip.id, {
+                        fadeOut: clamp(
+                          Number(event.target.value) || 0,
+                          0,
+                          Math.max(
+                            0,
+                            selectedClip.duration - (selectedClip.fadeIn ?? 0),
+                          ),
+                        ),
+                      })
+                    }
+                  />
+                </label>
+              </div>
+              <div className="vid-key-all">
+                <button
+                  className="btn sm"
+                  onClick={() => addAllKeyframes(selectedClip)}
+                  title={tr('Keyframe für alle Attribute setzen')}
+                >
+                  <Diamond size={11} /> {tr('Alle Attribute')}
+                </button>
+                <span className="mono">
+                  {Number(
+                    clamp(
+                      playhead - selectedClip.start,
+                      0,
+                      selectedClip.duration,
+                    ).toFixed(2),
+                  )}
+                  s
+                </span>
+              </div>
+              {(selectedClip.keyframes ?? []).length ? (
+                <>
+                  <div className="vid-panel-head mono" style={{ marginTop: 4 }}>
+                    {tr('Keyframes')}
+                  </div>
+                  <div className="vid-key-list">
+                    {(selectedClip.keyframes ?? []).map((key) => (
+                      <button
+                        key={key.id}
+                        className={`vid-key-chip ${key.property} ${selectedKeyframe === key.id ? 'on' : ''}`}
+                        onClick={() => setSelectedKeyframe(key.id)}
+                      >
+                        <span className="mono">{key.at.toFixed(2)}s</span>
+                        <span>
+                          {keyframeLabel(key.property)}
+                        </span>
+                        <span className="mono">{keyframeValueText(key)}</span>
+                      </button>
+                    ))}
+                  </div>
+                  {selectedKey && selectedKeyInput && (
+                    <div className="vid-key-edit">
+                      <div className="vid-fade-fields">
+                        <label className="vid-field">
+                          <span>{tr('Zeit (s)')}</span>
+                          <input
+                            className="field"
+                            type="number"
+                            min={0}
+                            max={selectedClip.duration}
+                            step={0.05}
+                            value={Number(selectedKey.at.toFixed(2))}
+                            onChange={(event) =>
+                              updateKeyframe(selectedClip, selectedKey.id, {
+                                at: Number(event.target.value) || 0,
+                              })
+                            }
+                          />
+                        </label>
+                        <label className="vid-field">
+                          <span>{tr('Wert')}</span>
+                          <input
+                            className="field"
+                            type="number"
+                            min={selectedKeyInput.min}
+                            max={selectedKeyInput.max}
+                            step={selectedKeyInput.step}
+                            value={selectedKeyInput.value}
+                            onChange={(event) =>
+                              updateKeyframe(selectedClip, selectedKey.id, {
+                                value: clamp(
+                                  (Number(event.target.value) || 0) / selectedKeyInput.factor,
+                                  KEYFRAME_RANGE[selectedKey.property][0],
+                                  KEYFRAME_RANGE[selectedKey.property][1],
+                                ),
+                              })
+                            }
+                          />
+                        </label>
+                      </div>
+                      <button
+                        className="btn sm danger"
+                        onClick={() => removeKeyframe(selectedClip, selectedKey.id)}
+                      >
+                        <Trash2 size={12} /> {tr('Keyframe löschen')}
+                      </button>
+                    </div>
+                  )}
+                </>
+              ) : null}
               <button className="btn sm danger" onClick={() => removeClip(selectedClip.id)}>
                 <Trash2 size={12} /> {tr('Clip löschen')}
               </button>
@@ -873,6 +1706,28 @@ export function VidPage() {
           <div className="vid-panel-head mono" style={{ marginTop: 8 }}>
             {tr('Projekt')}
           </div>
+          <label className="vid-field">
+            <span>{tr('Auflösung')}</span>
+            <select
+              className="field"
+              value={
+                RESOLUTION_PRESETS.find(
+                  (preset) => preset.width === doc.width && preset.height === doc.height,
+                )?.id ?? 'custom'
+              }
+              onChange={(event) => {
+                const preset = RESOLUTION_PRESETS.find((item) => item.id === event.target.value);
+                if (preset) update({ width: preset.width, height: preset.height });
+              }}
+            >
+              {RESOLUTION_PRESETS.map((preset) => (
+                <option key={preset.id} value={preset.id}>
+                  {preset.label} · {preset.width} × {preset.height}
+                </option>
+              ))}
+              <option value="custom">{tr('Benutzerdefiniert')}</option>
+            </select>
+          </label>
           <label className="vid-field">
             <span>{tr('Breite')}</span>
             <input
@@ -974,6 +1829,51 @@ export function VidPage() {
             <div
               className="vid-tracks"
               style={{ height: doc.tracks.length * TRACK_H }}
+              onDragOver={(event) => {
+                if (!dragHasFiles(event)) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'copy';
+                const point = dropPoint(event);
+                if (point) setDropTarget(point);
+              }}
+              onDragLeave={(event) => {
+                if (event.currentTarget.contains(event.relatedTarget as Node)) return;
+                setDropTarget(null);
+              }}
+              onDrop={(event) => {
+                if (!dragHasFiles(event)) return;
+                event.preventDefault();
+                const point = dropPoint(event);
+                setDropTarget(null);
+                if (event.dataTransfer.files.length) {
+                  void addMedia(event.dataTransfer.files, {
+                    start: point ? Number(point.time.toFixed(2)) : undefined,
+                    trackId: point?.trackId,
+                  });
+                }
+              }}
+              onContextMenu={(event) => {
+                if ((event.target as HTMLElement).closest('[data-clip]')) return;
+                event.preventDefault();
+                const rect = event.currentTarget.getBoundingClientRect();
+                const time = clamp(
+                  (event.clientX - rect.left + event.currentTarget.scrollLeft) / PPS,
+                  0,
+                  total,
+                );
+                const index = clamp(
+                  Math.floor((event.clientY - rect.top) / TRACK_H),
+                  0,
+                  Math.max(0, doc.tracks.length - 1),
+                );
+                setContextMenu({
+                  x: event.clientX,
+                  y: event.clientY,
+                  clipId: null,
+                  time: Number(time.toFixed(2)),
+                  trackId: doc.tracks[index]?.id ?? null,
+                });
+              }}
               onPointerDown={(event) => {
                 if ((event.target as HTMLElement).closest('[data-clip]')) return;
                 const rect = event.currentTarget.getBoundingClientRect();
@@ -985,7 +1885,7 @@ export function VidPage() {
               {doc.tracks.map((track, index) => (
                 <div
                   key={track.id}
-                  className={`vid-track-row ${activeTrack === track.id ? 'on' : ''}`}
+                  className={`vid-track-row ${activeTrack === track.id ? 'on' : ''} ${dropTarget?.trackId === track.id ? 'drop' : ''}`}
                   style={{ top: index * TRACK_H, height: TRACK_H }}
                   title={track.name}
                 />
@@ -994,15 +1894,33 @@ export function VidPage() {
                 .sort((a, b) => trackIndexFor(a) - trackIndexFor(b))
                 .map((clip) => {
                 const trackIndex = trackIndexFor(clip);
+                const clipWidth = Math.max(18, clip.duration * PPS);
+                const fadeIn = clamp(clip.fadeIn ?? 0, 0, clip.duration);
+                const fadeOut = clamp(clip.fadeOut ?? 0, 0, clip.duration);
+                const inPx = Math.min(clipWidth, fadeIn * PPS);
+                const outPx = Math.min(clipWidth, fadeOut * PPS);
+                const isSelected = selected === clip.id;
                 return (
                   <div
                     key={clip.id}
                     data-clip={clip.id}
-                    className={`vid-clip ${clip.kind} ${selected === clip.id ? 'on' : ''} ${isMuted(clip) ? 'muted' : ''}`}
+                    className={`vid-clip ${clip.kind} ${isSelected ? 'on' : ''} ${isMuted(clip) ? 'muted' : ''}`}
                     style={{
                       top: trackIndex * TRACK_H + 5,
                       left: clip.start * PPS,
-                      width: Math.max(18, clip.duration * PPS),
+                      width: clipWidth,
+                    }}
+                    onContextMenu={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setSelected(clip.id);
+                      setActiveTrack(clip.trackId ?? null);
+                      setContextMenu({
+                        x: event.clientX,
+                        y: event.clientY,
+                        clipId: clip.id,
+                        time: clip.start,
+                      });
                     }}
                     onPointerDown={(event) => {
                       event.stopPropagation();
@@ -1045,9 +1963,34 @@ export function VidPage() {
                     }}
                   >
                     <span className="vid-clip-name">
-                      {clip.kind === 'video' ? <Film size={11} /> : clip.kind === 'audio' || clip.kind === 'midi' ? <Music size={11} /> : <ImageIcon size={11} />}
+                      {clip.kind === 'video' ? (
+                        <Film size={11} />
+                      ) : clip.kind === 'audio' || clip.kind === 'midi' ? (
+                        <Music size={11} />
+                      ) : clip.project ? (
+                        <LayoutGrid size={11} />
+                      ) : (
+                        <ImageIcon size={11} />
+                      )}
                       {clip.name || clip.kind}
                     </span>
+                    {(inPx > 0.5 || outPx > 0.5) && (
+                      <svg
+                        className="vid-clip-fades"
+                        viewBox={`0 0 ${clipWidth} 44`}
+                        preserveAspectRatio="none"
+                        aria-hidden="true"
+                      >
+                        {inPx > 0.5 && (
+                          <path d={`M 0 0 L ${inPx} 0 L 0 44 Z`} />
+                        )}
+                        {outPx > 0.5 && (
+                          <path
+                            d={`M ${clipWidth} 0 L ${clipWidth - outPx} 0 L ${clipWidth} 44 Z`}
+                          />
+                        )}
+                      </svg>
+                    )}
                     <span
                       className="vid-clip-trim"
                       onPointerDown={(event) => {
@@ -1075,9 +2018,77 @@ export function VidPage() {
                         drag.current = null;
                       }}
                     />
+                    {(clip.keyframes ?? []).map((key) => (
+                      <span
+                        key={key.id}
+                        className={`vid-keyframe ${key.property} ${selectedKeyframe === key.id ? 'on' : ''}`}
+                        style={{
+                          left: Math.max(3, Math.min(clipWidth - 3, key.at * PPS)),
+                        }}
+                        title={`${keyframeLabel(key.property)} · ${key.at.toFixed(
+                          2,
+                        )}s · ${keyframeValueText(key)}`}
+                        onPointerDown={(event) => {
+                          event.stopPropagation();
+                          setSelected(clip.id);
+                          setSelectedKeyframe(key.id);
+                          try {
+                            event.currentTarget.setPointerCapture(event.pointerId);
+                          } catch {
+                            /* synthetic pointers have no capture target */
+                          }
+                          drag.current = {
+                            kind: 'keyframe',
+                            id: clip.id,
+                            keyframeId: key.id,
+                            startX: event.clientX,
+                            at: key.at,
+                          };
+                        }}
+                        onPointerMove={(event) => {
+                          const state = drag.current;
+                          if (
+                            !state ||
+                            state.kind !== 'keyframe' ||
+                            state.keyframeId !== key.id
+                          )
+                            return;
+                          const at = clamp(
+                            state.at + (event.clientX - state.startX) / PPS,
+                            0,
+                            clip.duration,
+                          );
+                          updateKeyframe(clip, key.id, {
+                            at: Number(at.toFixed(2)),
+                          });
+                        }}
+                        onPointerUp={() => {
+                          drag.current = null;
+                        }}
+                        onDoubleClick={(event) => {
+                          event.stopPropagation();
+                          removeKeyframe(clip, key.id);
+                        }}
+                      />
+                    ))}
                   </div>
                 );
               })}
+              {dropTarget && (
+                <div
+                  className="vid-drop-target"
+                  style={{
+                    left: dropTarget.time * PPS,
+                    top:
+                      Math.max(
+                        0,
+                        doc.tracks.findIndex(
+                          (track) => track.id === dropTarget.trackId,
+                        ),
+                      ) * TRACK_H,
+                  }}
+                />
+              )}
               <div className="vid-playhead" style={{ left: playhead * PPS }} />
             </div>
           </div>
@@ -1091,10 +2102,213 @@ export function VidPage() {
         multiple
         style={{ display: 'none' }}
         onChange={(event) => {
-          if (event.target.files) void addMedia(event.target.files);
+          if (event.target.files) {
+            void addMedia(event.target.files, mediaPlacement.current ?? undefined);
+          }
+          mediaPlacement.current = null;
           event.target.value = '';
         }}
       />
+
+      {contextMenu && (
+        <div
+          className="popover vid-context-menu"
+          style={{
+            left: Math.min(contextMenu.x, window.innerWidth - 220),
+            top: Math.min(contextMenu.y, window.innerHeight - 270),
+          }}
+          role="menu"
+          onPointerDown={(event) => event.stopPropagation()}
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          <div className="vid-context-title mono">
+            {contextClip
+              ? contextClip.name || contextClip.kind
+              : `${tr('Timeline')} · ${contextMenu.time.toFixed(2)}s`}
+          </div>
+          {contextClip ? (
+            <>
+              <button
+                className="menu-item"
+                onClick={() => duplicateClip(contextClip)}
+                role="menuitem"
+              >
+                <CopyPlus /> {tr('Duplizieren')}
+              </button>
+              {contextClip.kind === 'midi' && (
+                <button
+                  className="menu-item"
+                  onClick={() => {
+                    setSelected(contextClip.id);
+                    setPlaying(false);
+                    stopMidi();
+                    setMidiOpen(contextClip.id);
+                    setContextMenu(null);
+                  }}
+                  role="menuitem"
+                >
+                  <Music /> {tr('MIDI bearbeiten')}
+                </button>
+              )}
+              <button
+                className="menu-item"
+                onClick={() => {
+                  seekTo(contextClip.start);
+                  setContextMenu(null);
+                }}
+                role="menuitem"
+              >
+                <SkipBack /> {tr('Zum Clip-Anfang')}
+              </button>
+              <button
+                className="menu-item"
+                onClick={() => {
+                  patchClip(contextClip.id, { start: Math.max(0, playhead) });
+                  setContextMenu(null);
+                }}
+                role="menuitem"
+              >
+                <SkipForward /> {tr('Start am Abspielkopf')}
+              </button>
+              <div className="menu-sep" />
+              <button
+                className="menu-item danger"
+                onClick={() => {
+                  removeClip(contextClip.id);
+                  setContextMenu(null);
+                }}
+                role="menuitem"
+              >
+                <Trash2 /> {tr('Löschen')}
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                className="menu-item"
+                onClick={() => {
+                  insertMediaAt(contextMenu.time, contextMenu.trackId);
+                  setContextMenu(null);
+                }}
+                role="menuitem"
+              >
+                <Plus /> {tr('Medien hinzufügen')}
+              </button>
+              <button
+                className="menu-item"
+                onClick={() => {
+                  setActiveTrack(contextMenu.trackId ?? null);
+                  addMidi(contextMenu.time);
+                  setContextMenu(null);
+                }}
+                role="menuitem"
+              >
+                <Music /> {tr('MIDI-Clip')}
+              </button>
+              <button
+                className="menu-item"
+                onClick={() => {
+                  seekTo(contextMenu.time);
+                  setContextMenu(null);
+                  void openProjects();
+                }}
+                role="menuitem"
+              >
+                <LayoutGrid /> {tr('Pix / Canvas einfügen')}
+              </button>
+              <div className="menu-sep" />
+              <button
+                className="menu-item"
+                onClick={() => {
+                  addTrack();
+                  setContextMenu(null);
+                }}
+                role="menuitem"
+              >
+                <Plus /> {tr('Neue Spur')}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {projectOpen && (
+        <div
+          className="vid-project-scrim"
+          onPointerDown={(event) => {
+            if (event.target === event.currentTarget && !projectBusy) {
+              setProjectOpen(false);
+            }
+          }}
+        >
+          <div
+            className="vid-project-modal"
+            role="dialog"
+            aria-label={tr('Pix & Canvas einfügen')}
+          >
+            <div className="vid-project-head">
+              <span>
+                <LayoutGrid size={15} /> {tr('Pix & Canvas einfügen')}
+              </span>
+              <button
+                className="iconbtn"
+                onClick={() => setProjectOpen(false)}
+                title={tr('Schließen')}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <p className="vid-project-hint">
+              {tr(
+                'Das Projekt wird als Bild-Clip eingefügt und kann danach mit Keyframes animiert werden.',
+              )}
+            </p>
+            <div className="vid-project-list">
+              {projectLoading && (
+                <div className="vid-project-empty">
+                  <Loader2 className="spin" size={15} /> {tr('Projekte werden geladen')}
+                </div>
+              )}
+              {!projectLoading &&
+                projectFiles.map((file) => {
+                  const empty =
+                    file.app === 'pics' && !(file.data as PicsDoc).src;
+                  const busy = projectBusy === file.id;
+                  return (
+                    <button
+                      key={file.id}
+                      className="vid-project-item"
+                      onClick={() => void addProjectClip(file)}
+                      disabled={empty || !!projectBusy}
+                    >
+                      <span className={`vid-project-icon ${file.app}`}>
+                        {file.app === 'pics' ? (
+                          <ImageIcon size={15} />
+                        ) : (
+                          <LayoutGrid size={15} />
+                        )}
+                      </span>
+                      <span className="vid-project-main">
+                        <span className="vid-project-name">{file.name}</span>
+                        <span className="vid-project-meta mono">
+                          {file.app === 'pics' ? 'Pix' : 'Canvas'} ·{' '}
+                          {new Date(file.updatedAt).toLocaleDateString('de-DE')}
+                          {empty ? ` · ${tr('kein Bild')}` : ''}
+                        </span>
+                      </span>
+                      {busy && <Loader2 className="spin" size={14} />}
+                    </button>
+                  );
+                })}
+              {!projectLoading && !projectFiles.length && (
+                <div className="vid-project-empty">
+                  {tr('Keine Pix-Projekte oder Canvas-Dokumente gefunden')}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {midiClip && (
         <div className="vid-midi-scrim">
@@ -1109,18 +2323,28 @@ export function VidPage() {
                   aria-label={tr('Name')}
                 />
               </div>
+              <div className="vid-midi-view" role="group" aria-label={tr('Ansicht')}>
+                <button
+                  data-view="roll"
+                  className={midiView === 'roll' ? 'on' : ''}
+                  onClick={() => setMidiView('roll')}
+                >
+                  {tr('Klavierrolle')}
+                </button>
+                <button
+                  data-view="score"
+                  className={midiView === 'score' ? 'on' : ''}
+                  onClick={() => setMidiView('score')}
+                >
+                  {tr('Notation')}
+                </button>
+              </div>
               <label className="vid-midi-wave">
                 {tr('Klang')}
-                <select
-                  className="field"
-                  value={midiClip.wave ?? 'triangle'}
-                  onChange={(event) => patchClip(midiClip.id, { wave: event.target.value as VidWave })}
-                >
-                  <option value="sine">Sine</option>
-                  <option value="triangle">Triangle</option>
-                  <option value="square">Square</option>
-                  <option value="sawtooth">Saw</option>
-                </select>
+                <SoundSelect
+                  value={instrumentForClip(midiClip)}
+                  onChange={(sound) => patchClip(midiClip.id, { sound })}
+                />
               </label>
               <button
                 className="btn sm"
@@ -1135,6 +2359,8 @@ export function VidPage() {
             </div>
 
             <div className="vid-midi-body">
+              {midiView === 'roll' ? (
+                <>
               <div className="vid-midi-keys" style={{ height: midiRows.length * ROW_H }}>
                 {midiRows.map((pitch) => (
                   <span
@@ -1274,10 +2500,20 @@ export function VidPage() {
                   </div>
                 ))}
               </div>
+                </>
+              ) : (
+                <Notation
+                  notes={midiClip.notes ?? []}
+                  duration={midiClip.duration}
+                  onChange={(notes) => updateNotes(midiClip.id, notes)}
+                />
+              )}
             </div>
 
             <div className="vid-midi-foot mono">
-              {tr('Klick: Note hinzufügen · Ziehen: Tonhöhe/Position · Rechter Rand: Länge · Doppelklick: löschen')}
+              {midiView === 'roll'
+                ? tr('Klick: Note hinzufügen · Ziehen: Tonhöhe/Position · Rechter Rand: Länge · Doppelklick: löschen')
+                : tr('Klick: Note hinzufügen · Ziehen: Tonhöhe/Position · Doppelklick: löschen · Dauer unten wählen')}
             </div>
           </div>
         </div>

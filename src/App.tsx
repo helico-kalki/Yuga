@@ -20,10 +20,9 @@ import {
   MathApp,
   VidApp,
   PicsApp,
-  StageEditor,
   TerminalApp,
   TextEditor,
-  VectorApp,
+  MapApp,
   preloadRoute,
 } from './lib/lazyRoutes';
 import { deskPath } from './lib/desk';
@@ -43,6 +42,12 @@ function Lazy({ children, label }: { children: ReactNode; label?: string }) {
 function LegacyPixRedirect() {
   const { id } = useParams<{ id?: string }>();
   return <Navigate to={id ? `/pix/${id}` : '/pix'} replace />;
+}
+
+/** Old Vector and Stage files were migrated to Canvas; keep their ids. */
+function LegacyCanvasRedirect() {
+  const { id } = useParams<{ id?: string }>();
+  return <Navigate to={id ? `/canvas/${id}` : '/?app=canvas'} replace />;
 }
 
 function WorkspaceGate() {
@@ -122,21 +127,14 @@ export function App() {
             }
           />
 
-          <Route path="/stage" element={<Navigate to="/?app=stage" replace />} />
-          <Route
-            path="/stage/:id"
-            element={
-              <Lazy label={tr('Stage wird geöffnet')}>
-                <StageEditor />
-              </Lazy>
-            }
-          />
+          <Route path="/stage" element={<LegacyCanvasRedirect />} />
+          <Route path="/stage/:id" element={<LegacyCanvasRedirect />} />
 
           <Route path="/vid" element={<Navigate to="/?app=vid" replace />} />
           <Route
             path="/vid/:id"
             element={
-              <Lazy label={tr('Vid wird geöffnet')}>
+              <Lazy label={tr('Trax wird geöffnet')}>
                 <VidApp />
               </Lazy>
             }
@@ -154,12 +152,23 @@ export function App() {
           <Route path="/pics" element={<Navigate to="/pix" replace />} />
           <Route path="/pics/:id" element={<LegacyPixRedirect />} />
 
-          <Route path="/vector" element={<Navigate to="/?app=vector" replace />} />
+          <Route path="/vector" element={<LegacyCanvasRedirect />} />
+          <Route path="/vector/:id" element={<LegacyCanvasRedirect />} />
+
+          <Route path="/map" element={<Navigate to="/?app=map" replace />} />
           <Route
-            path="/vector/:id"
+            path="/map/view"
             element={
-              <Lazy label={tr('Vector wird geöffnet')}>
-                <VectorApp />
+              <Lazy label={tr('Karte wird geöffnet')}>
+                <MapApp />
+              </Lazy>
+            }
+          />
+          <Route
+            path="/map/:id"
+            element={
+              <Lazy label={tr('Karte wird geöffnet')}>
+                <MapApp />
               </Lazy>
             }
           />

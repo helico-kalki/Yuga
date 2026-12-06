@@ -2,22 +2,22 @@
 <Project>
   <ProjectOutputs>
     <ProjectOutput>
-      <FullPath>F:\Code\Flutter\Yuga\build\windows\x64\x64\Debug\ZERO_CHECK</FullPath>
+      <FullPath>F:\Code\Yuga\Inspo\Yuga\build\windows\x64\x64\Debug\ZERO_CHECK</FullPath>
     </ProjectOutput>
     <ProjectOutput>
-      <FullPath>F:\Code\Flutter\Yuga\build\windows\x64\flutter\x64\Debug\flutter_assemble</FullPath>
+      <FullPath>F:\Code\Yuga\Inspo\Yuga\build\windows\x64\flutter\x64\Debug\flutter_assemble</FullPath>
     </ProjectOutput>
     <ProjectOutput>
-      <FullPath>F:\Code\Flutter\Yuga\build\windows\x64\plugins\audioplayers_windows\Debug\audioplayers_windows_plugin.dll</FullPath>
+      <FullPath>F:\Code\Yuga\Inspo\Yuga\build\windows\x64\plugins\audioplayers_windows\Debug\audioplayers_windows_plugin.dll</FullPath>
     </ProjectOutput>
     <ProjectOutput>
-      <FullPath>F:\Code\Flutter\Yuga\build\windows\x64\plugins\jni\shared\Debug\dartjni.dll</FullPath>
+      <FullPath>F:\Code\Yuga\Inspo\Yuga\build\windows\x64\plugins\jni\shared\Debug\dartjni.dll</FullPath>
     </ProjectOutput>
     <ProjectOutput>
-      <FullPath>F:\Code\Flutter\Yuga\build\windows\x64\runner\Debug\yuga.exe</FullPath>
+      <FullPath>F:\Code\Yuga\Inspo\Yuga\build\windows\x64\runner\Debug\yuga.exe</FullPath>
     </ProjectOutput>
     <ProjectOutput>
-      <FullPath>F:\Code\Flutter\Yuga\build\windows\x64\x64\Debug\ALL_BUILD</FullPath>
+      <FullPath>F:\Code\Yuga\Inspo\Yuga\build\windows\x64\x64\Debug\ALL_BUILD</FullPath>
     </ProjectOutput>
   </ProjectOutputs>
   <ContentFiles />

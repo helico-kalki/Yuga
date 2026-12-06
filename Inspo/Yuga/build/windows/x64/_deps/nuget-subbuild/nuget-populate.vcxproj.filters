@@ -1,47 +1,47 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="18.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <CustomBuild Include="F:\Code\Flutter\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\dc07d0d74193e3442db6bba07deb0c31\nuget-populate-mkdir.rule">
+    <CustomBuild Include="F:\Code\Yuga\Inspo\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\a7c5123c310a52b24c3daa313cca1bc4\nuget-populate-mkdir.rule">
       <Filter>CMake Rules</Filter>
     </CustomBuild>
-    <CustomBuild Include="F:\Code\Flutter\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\dc07d0d74193e3442db6bba07deb0c31\nuget-populate-download.rule">
+    <CustomBuild Include="F:\Code\Yuga\Inspo\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\a7c5123c310a52b24c3daa313cca1bc4\nuget-populate-download.rule">
       <Filter>CMake Rules</Filter>
     </CustomBuild>
-    <CustomBuild Include="F:\Code\Flutter\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\dc07d0d74193e3442db6bba07deb0c31\nuget-populate-update.rule">
+    <CustomBuild Include="F:\Code\Yuga\Inspo\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\a7c5123c310a52b24c3daa313cca1bc4\nuget-populate-update.rule">
       <Filter>CMake Rules</Filter>
     </CustomBuild>
-    <CustomBuild Include="F:\Code\Flutter\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\dc07d0d74193e3442db6bba07deb0c31\nuget-populate-patch.rule">
+    <CustomBuild Include="F:\Code\Yuga\Inspo\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\a7c5123c310a52b24c3daa313cca1bc4\nuget-populate-patch.rule">
       <Filter>CMake Rules</Filter>
     </CustomBuild>
-    <CustomBuild Include="F:\Code\Flutter\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\dc07d0d74193e3442db6bba07deb0c31\nuget-populate-copyfile.rule">
+    <CustomBuild Include="F:\Code\Yuga\Inspo\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\a7c5123c310a52b24c3daa313cca1bc4\nuget-populate-copyfile.rule">
       <Filter>CMake Rules</Filter>
     </CustomBuild>
-    <CustomBuild Include="F:\Code\Flutter\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\dc07d0d74193e3442db6bba07deb0c31\nuget-populate-configure.rule">
+    <CustomBuild Include="F:\Code\Yuga\Inspo\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\a7c5123c310a52b24c3daa313cca1bc4\nuget-populate-configure.rule">
       <Filter>CMake Rules</Filter>
     </CustomBuild>
-    <CustomBuild Include="F:\Code\Flutter\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\dc07d0d74193e3442db6bba07deb0c31\nuget-populate-build.rule">
+    <CustomBuild Include="F:\Code\Yuga\Inspo\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\a7c5123c310a52b24c3daa313cca1bc4\nuget-populate-build.rule">
       <Filter>CMake Rules</Filter>
     </CustomBuild>
-    <CustomBuild Include="F:\Code\Flutter\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\dc07d0d74193e3442db6bba07deb0c31\nuget-populate-install.rule">
+    <CustomBuild Include="F:\Code\Yuga\Inspo\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\a7c5123c310a52b24c3daa313cca1bc4\nuget-populate-install.rule">
       <Filter>CMake Rules</Filter>
     </CustomBuild>
-    <CustomBuild Include="F:\Code\Flutter\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\dc07d0d74193e3442db6bba07deb0c31\nuget-populate-test.rule">
+    <CustomBuild Include="F:\Code\Yuga\Inspo\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\a7c5123c310a52b24c3daa313cca1bc4\nuget-populate-test.rule">
       <Filter>CMake Rules</Filter>
     </CustomBuild>
-    <CustomBuild Include="F:\Code\Flutter\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\64f0020bb5908d39f0851aefe7bf1706\nuget-populate-complete.rule">
+    <CustomBuild Include="F:\Code\Yuga\Inspo\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\455dd90523e56e8abaf33a96fd7db093\nuget-populate-complete.rule">
       <Filter>CMake Rules</Filter>
     </CustomBuild>
-    <CustomBuild Include="F:\Code\Flutter\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\a16f4166070569f8bdd31943978ba594\nuget-populate.rule">
+    <CustomBuild Include="F:\Code\Yuga\Inspo\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\ffe0238f7e008b27f746201b2c477794\nuget-populate.rule">
       <Filter>CMake Rules</Filter>
     </CustomBuild>
-    <CustomBuild Include="F:\Code\Flutter\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeLists.txt" />
+    <CustomBuild Include="F:\Code\Yuga\Inspo\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeLists.txt" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="F:\Code\Flutter\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\nuget-populate" />
+    <None Include="F:\Code\Yuga\Inspo\Yuga\build\windows\x64\_deps\nuget-subbuild\CMakeFiles\nuget-populate" />
   </ItemGroup>
   <ItemGroup>
     <Filter Include="CMake Rules">
-      <UniqueIdentifier>{8EDF911E-4F85-3DEA-9EF2-EF3B3298BC0C}</UniqueIdentifier>
+      <UniqueIdentifier>{3C844814-B1E8-3A3D-BF6D-4B8B5AD5B3EC}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
 </Project>

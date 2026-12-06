@@ -6,10 +6,9 @@ import { filePath } from '../lib/fileRoutes';
 import { listFiles, type WorkspaceFile } from '../lib/storage';
 import { formatDate } from '../lib/utils';
 import { createDocFile } from '../docs/model';
-import { createStageFile } from '../stage/model';
 import { createMathFile } from '../math/model';
 import { createPicsFile } from '../pics/model';
-import { createVectorFile } from '../vector/model';
+import { createMapFile } from '../map/model';
 import { useI18n } from '../lib/i18n';
 
 type Line = { text: string; tone?: 'cmd' | 'dim' | 'err' };
@@ -17,10 +16,9 @@ type Line = { text: string; tone?: 'cmd' | 'dim' | 'err' };
 const CREATORS: Record<string, () => Promise<WorkspaceFile>> = {
   text: () => createDocFile('page'),
   canvas: () => createDocFile('canvas'),
-  stage: () => createStageFile(),
   math: () => createMathFile(),
   pics: () => createPicsFile(),
-  vector: () => createVectorFile(),
+  map: () => createMapFile(),
 };
 
 /**

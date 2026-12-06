@@ -127,11 +127,11 @@ Ebenen (Bildebenen mit Sichtbarkeit, Deckkraft, Reihenfolge), ein
 Verlaufsmenü, Pixelraster, X/Y- und Auswahlgrößen-Anzeige im Bild, Runde Ecken,
 Pfeillinien, Shift-Snapping, Kontur-Werkzeug, Kurven, Pinselstile
 (Rund/Weich) mit AA-Schalter sowie Farbvorschläge (Komplementär, analog,
-Triade). **Vid** ist neu: eine App für Video, Audio und Bilder mit Timeline,
+Triade). **Trax** (früher Vid) ist eine App für Video, Audio und Bilder mit Timeline,
 Vorschau, Clips mit Start/Länge/Lautstärke und einem WebM-Renderer über
 `canvas.captureStream` und `MediaRecorder`.
 
-0.9.49 ergänzt in Vid **MIDI-Clips**. Der Button „MIDI“ legt einen Clip mit
+0.9.49 ergänzt in Trax **MIDI-Clips**. Der Button „MIDI“ legt einen Clip mit
 drei Beispielnoten an; im Clip-Panel öffnet „MIDI bearbeiten“ ein Piano-Roll
 mit 25 Tasten (C3–C5). Klick auf das Raster fügt eine Note ein, Ziehen ändert
 Tonhöhe und Position, der rechte Rand die Länge, Doppelklick löscht sie.
@@ -139,7 +139,7 @@ Die Klangfarbe (Sine/Triangle/Square/Saw) und die Noten werden im Projekt
 gespeichert. Beim Abspielen erzeugt ein WebAudio-Oszillator den Klang, beim
 WebM-Rendern wird dieselbe Synthese in die Tonspur gemischt.
 
-0.9.50 gibt der Vid-Timeline **mehrere Spuren**. „Track“ legt eine weitere
+0.9.50 gibt der Trax-Timeline **mehrere Spuren**. „Track“ legt eine weitere
 Spur an; jede Spur hat eine editierbare Nummer und Name, eine Stummschaltung
 und einen Löschknopf (die Clips wandern dann auf die erste verbleibende Spur).
 Neue Clips landen auf der ausgewählten Spur, im Clip-Panel lässt sich die Spur

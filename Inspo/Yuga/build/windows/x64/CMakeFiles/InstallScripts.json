@@ -1,12 +1,12 @@
 {
 	"InstallScripts" : 
 	[
-		"F:/Code/Flutter/Yuga/build/windows/x64/cmake_install.cmake",
-		"F:/Code/Flutter/Yuga/build/windows/x64/flutter/cmake_install.cmake",
-		"F:/Code/Flutter/Yuga/build/windows/x64/runner/cmake_install.cmake",
-		"F:/Code/Flutter/Yuga/build/windows/x64/plugins/audioplayers_windows/cmake_install.cmake",
-		"F:/Code/Flutter/Yuga/build/windows/x64/plugins/jni/cmake_install.cmake",
-		"F:/Code/Flutter/Yuga/build/windows/x64/plugins/jni/shared/cmake_install.cmake"
+		"F:/Code/Yuga/Inspo/Yuga/build/windows/x64/cmake_install.cmake",
+		"F:/Code/Yuga/Inspo/Yuga/build/windows/x64/flutter/cmake_install.cmake",
+		"F:/Code/Yuga/Inspo/Yuga/build/windows/x64/runner/cmake_install.cmake",
+		"F:/Code/Yuga/Inspo/Yuga/build/windows/x64/plugins/audioplayers_windows/cmake_install.cmake",
+		"F:/Code/Yuga/Inspo/Yuga/build/windows/x64/plugins/jni/cmake_install.cmake",
+		"F:/Code/Yuga/Inspo/Yuga/build/windows/x64/plugins/jni/shared/cmake_install.cmake"
 	],
 	"Parallel" : false
 }

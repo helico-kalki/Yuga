@@ -1,48 +1,48 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="18.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <ClCompile Include="F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\audioplayers_windows_plugin.cpp">
+    <ClCompile Include="F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\audioplayers_windows_plugin.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\audio_player.cpp">
+    <ClCompile Include="F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\audio_player.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\MediaEngineExtension.cpp">
+    <ClCompile Include="F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\MediaEngineExtension.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\MediaEngineWrapper.cpp">
+    <ClCompile Include="F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\MediaEngineWrapper.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\audio_player.h">
+    <ClInclude Include="F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\audio_player.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\audioplayers_helpers.h">
+    <ClInclude Include="F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\audioplayers_helpers.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\event_stream_handler.h">
+    <ClInclude Include="F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\event_stream_handler.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\MediaEngineExtension.h">
+    <ClInclude Include="F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\MediaEngineExtension.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\MediaFoundationHelpers.h">
+    <ClInclude Include="F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\MediaFoundationHelpers.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\MediaEngineWrapper.h">
+    <ClInclude Include="F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\MediaEngineWrapper.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
-    <CustomBuild Include="F:\Code\Flutter\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\CMakeLists.txt" />
+    <CustomBuild Include="F:\Code\Yuga\Inspo\Yuga\windows\flutter\ephemeral\.plugin_symlinks\audioplayers_windows\windows\CMakeLists.txt" />
   </ItemGroup>
   <ItemGroup>
     <Filter Include="Header Files">
-      <UniqueIdentifier>{13C3BD80-5F3C-370E-8415-BDF4783367C1}</UniqueIdentifier>
+      <UniqueIdentifier>{322D1865-9BA8-3612-A8BB-A98410476EA4}</UniqueIdentifier>
     </Filter>
     <Filter Include="Source Files">
-      <UniqueIdentifier>{FFA65C6B-FA56-3611-A7A4-D422FFE939AE}</UniqueIdentifier>
+      <UniqueIdentifier>{C6F43384-EB07-35C7-A43B-2A4678DCF069}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
 </Project>

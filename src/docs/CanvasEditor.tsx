@@ -8,17 +8,16 @@ import {
   Copy,
   Eraser,
   GripVertical,
-  Hand,
   Highlighter,
   Image as ImageIcon,
-  Link2,
   Maximize,
-  Minus,
   MousePointer2,
   PenTool,
   Play,
   Plus,
+  Spline,
   Square,
+  StickyNote,
   Table2,
   Trash2,
   Type,
@@ -34,7 +33,7 @@ import { ScenePresenter } from './ScenePresenter';
 import { WidgetView } from './WidgetView';
 import { WIDGETS, WIDGET_GROUPS, createWidget } from './widgets';
 import { WidgetIcon } from './elementIcons';
-import { SCENE_GRID, sceneFromViewport } from './scenes';
+import { CANVAS_GRID, SCENE_GRID, sceneFromViewport } from './scenes';
 import { addTableColumn, addTableRow } from './tableOps';
 import { useDocStore, type Tool } from './store';
 import { isTextual } from './types';
@@ -52,17 +51,115 @@ import type {
   WidgetKind,
 } from './types';
 import {
-  arrowHead,
   connectionGeometry,
   elementBounds,
-  lineControls,
+  lineArrowDirections,
+  lineGeometry,
   shapePath,
   strokeOutline,
   strokePath,
   strokeWidths,
+  vectorPointRadius,
 } from './geometry';
+import { LineHead } from './LineHead';
 
 type Point = { x: number; y: number };
+type Rect = { x: number; y: number; w: number; h: number };
+type SnapGuide = {
+  x?: { at: number; from: number; to: number };
+  y?: { at: number; from: number; to: number };
+};
+
+const SNAP_PX = 6;
+
+const snapGuideFor = (
+  target: { at: number; from: number; to: number },
+  axis: 'x' | 'y',
+): SnapGuide =>
+  axis === 'x'
+    ? { x: { at: target.at, from: target.from, to: target.to } }
+    : { y: { at: target.at, from: target.from, to: target.to } };
+
+/** Nearest scene edge/center for one axis, with a guide spanning that scene. */
+const snapAxis = (
+  current: number,
+  size: number,
+  scenes: CanvasScene[],
+  axis: 'x' | 'y',
+  threshold: number,
+) => {
+  let best:
+    | { value: number; at: number; from: number; to: number; distance: number }
+    | null = null;
+  for (const scene of scenes) {
+    const start = axis === 'x' ? scene.x : scene.y;
+    const length = axis === 'x' ? scene.w : scene.h;
+    const crossStart = axis === 'x' ? scene.y : scene.x;
+    const crossLength = axis === 'x' ? scene.h : scene.w;
+    for (const at of [start, start + length / 2, start + length]) {
+      for (const offset of [0, size / 2, size]) {
+        const value = at - offset;
+        const distance = Math.abs(value - current);
+        if (distance <= threshold && (!best || distance < best.distance)) {
+          best = {
+            value,
+            at,
+            from: crossStart - 24,
+            to: crossStart + crossLength + 24,
+            distance,
+          };
+        }
+      }
+    }
+  }
+  return best;
+};
+
+/** Snap a whole box to the canvas grid, then override with scene magnets. */
+const snapBoxPosition = (box: Rect, scenes: CanvasScene[], zoom: number) => {
+  const threshold = SNAP_PX / Math.max(0.01, zoom);
+  const x = snapAxis(box.x, box.w, scenes, 'x', threshold);
+  const y = snapAxis(box.y, box.h, scenes, 'y', threshold);
+  const guide: SnapGuide = {};
+  if (x) guide.x = { at: x.at, from: x.from, to: x.to };
+  if (y) guide.y = { at: y.at, from: y.from, to: y.to };
+  return {
+    x: x?.value ?? Math.round(box.x / CANVAS_GRID) * CANVAS_GRID,
+    y: y?.value ?? Math.round(box.y / CANVAS_GRID) * CANVAS_GRID,
+    guide: guide.x || guide.y ? guide : null,
+  };
+};
+
+/** Snap one resized edge to the canvas grid or a scene magnet. */
+const snapEdge = (
+  value: number,
+  scenes: CanvasScene[],
+  axis: 'x' | 'y',
+  zoom: number,
+) => {
+  const target = snapAxis(value, 0, scenes, axis, SNAP_PX / Math.max(0.01, zoom));
+  if (target) return { value: target.at, guide: snapGuideFor(target, axis) };
+  return {
+    value: Math.round(value / CANVAS_GRID) * CANVAS_GRID,
+    guide: null as SnapGuide | null,
+  };
+};
+
+const selectionBounds = (elements: DocElement[]): Rect => {
+  if (!elements.length) return { x: 0, y: 0, w: 0, h: 0 };
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const el of elements) {
+    const b = elementBounds(el);
+    minX = Math.min(minX, b.x);
+    minY = Math.min(minY, b.y);
+    maxX = Math.max(maxX, b.x + b.w);
+    maxY = Math.max(maxY, b.y + b.h);
+  }
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+};
 
 const pointInPolygon = (point: Point, polygon: Point[]) => {
   let inside = false;
@@ -136,6 +233,7 @@ type Gesture =
       kind: 'drag';
       startWorld: Point;
       positions: Map<string, Point>;
+      startBounds: Rect;
       recorded: boolean;
     }
   | { kind: 'lasso'; points: Point[]; additive: boolean }
@@ -146,7 +244,7 @@ type Gesture =
       tool: 'pen' | 'marker';
     }
   | { kind: 'shape'; start: Point; shape: ShapeKind }
-  | { kind: 'line'; start: Point }
+  | { kind: 'line'; start: Point; fromId: string | null }
   | { kind: 'erase'; ids: Set<string> }
   | {
       kind: 'resize';
@@ -158,6 +256,17 @@ type Gesture =
       stroke?: { points: [number, number][]; size: number };
     }
   | { kind: 'endpoint'; id: string; which: 'start' | 'end'; start: LineElement }
+  | { kind: 'line-bend'; id: string; start: LineElement }
+  | { kind: 'line-node'; id: string; index: number; start: LineElement }
+  | {
+      kind: 'radius';
+      id: string;
+      radius: number;
+      box: Rect;
+      startWorld: Point;
+    }
+  | { kind: 'star-ratio'; id: string; start: ShapeElement }
+  | { kind: 'shape-count'; id: string; start: ShapeElement; startWorld: Point }
   | {
       kind: 'scene-drag';
       id: string;
@@ -174,15 +283,13 @@ type Gesture =
 
 const TOOLS: { id: Tool; label: string; icon: React.ReactNode; key: string }[] = [
   { id: 'select', label: 'Auswahl', icon: <MousePointer2 />, key: 'V' },
-  { id: 'hand', label: 'Verschieben', icon: <Hand />, key: 'H' },
   { id: 'pen', label: 'Stift', icon: <PenTool />, key: 'P' },
   { id: 'marker', label: 'Marker', icon: <Highlighter />, key: 'M' },
   { id: 'eraser', label: 'Radierer', icon: <Eraser />, key: 'E' },
-  { id: 'line', label: 'Linie', icon: <Minus />, key: 'L' },
+  { id: 'vector', label: 'Vektor / Linie', icon: <Spline />, key: 'G / L' },
+  { id: 'text', label: 'Text', icon: <Type />, key: 'T' },
   { id: 'shape', label: 'Form', icon: <Square />, key: 'R' },
-  { id: 'note', label: 'Notiz', icon: <Type />, key: 'T' },
-  { id: 'image', label: 'Bild', icon: <ImageIcon />, key: 'I' },
-  { id: 'connect', label: 'Verbinden', icon: <Link2 />, key: 'C' },
+  { id: 'note', label: 'Notiz', icon: <StickyNote />, key: 'N' },
 ];
 
 const SHAPE_OPTIONS: { id: ShapeKind; path: string; label: string }[] = [
@@ -202,6 +309,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const style = useDocStore((s) => s.style);
   const setStyle = useDocStore((s) => s.setStyle);
   const selected = useDocStore((s) => s.selected);
+  const selectedNode = useDocStore((s) => s.selectedNode);
   const selectedScene = useDocStore((s) => s.selectedScene);
   const connectingFrom = useDocStore((s) => s.connectingFrom);
   const view = doc.view;
@@ -217,13 +325,29 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const [draftPoints, setDraftPoints] = useState<[number, number][] | null>(null);
   const [draftRect, setDraftRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [draftLine, setDraftLine] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [vectorDraft, setVectorDraft] = useState<Point[] | null>(null);
+  const [vectorCursor, setVectorCursor] = useState<Point | null>(null);
   const [lasso, setLasso] = useState<Point[] | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [flyout, setFlyout] = useState<'shape' | 'insert' | null>(null);
   const [connectCursor, setConnectCursor] = useState<Point | null>(null);
+  const [cursorWorld, setCursorWorld] = useState<Point | null>(null);
+  const [snapGuide, setSnapGuide] = useState<SnapGuide | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  /* Property labels stay hidden until their node is clicked or dragged. */
+  const [activeProp, setActiveProp] = useState<'radius' | 'ratio' | 'count' | null>(null);
   const [presenting, setPresenting] = useState(false);
   const [presentFrom, setPresentFrom] = useState<string | null>(null);
+
+  /** Corner radius shown and edited for rectangular elements and shapes. */
+  const boxRadius = (el: DocElement): number | null => {
+    if (el.type === 'table') return el.radius ?? 8;
+    if (el.type === 'code') return el.radius ?? 10;
+    if (el.type === 'note' || el.type === 'image' || el.type === 'shape' || el.type === 'widget') {
+      return el.radius;
+    }
+    return null;
+  };
 
   const toWorld = (clientX: number, clientY: number): Point => {
     const stage = stageRef.current!;
@@ -308,7 +432,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     const onAdd = () => addSceneFromView();
     const onPresent = () => {
       const state = useDocStore.getState();
-      if (!state.doc?.scenes?.length) return;
+      if (!(state.doc?.scenes ?? []).some((scene) => !scene.excluded)) return;
       setPresentFrom(state.selectedScene);
       setPresenting(true);
     };
@@ -425,6 +549,9 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       }
       if (key === 'escape') {
         setEditingId(null);
+        setVectorDraft(null);
+        setVectorCursor(null);
+        setSnapGuide(null);
         state.select([]);
         state.selectScene(null);
         state.setConnectingFrom(null);
@@ -454,14 +581,14 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       }
       const shortcuts: Record<string, Tool> = {
         v: 'select',
-        h: 'hand',
         p: 'pen',
         m: 'marker',
         e: 'eraser',
-        l: 'line',
+        l: 'vector',
+        g: 'vector',
         r: 'shape',
-        t: 'note',
-        i: 'image',
+        t: 'text',
+        n: 'note',
         c: 'connect',
       };
       if (!mod && shortcuts[key]) setTool(shortcuts[key]);
@@ -483,6 +610,12 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     window.addEventListener('mousedown', close);
     return () => window.removeEventListener('mousedown', close);
   }, [contextMenu]);
+
+  useEffect(() => {
+    if (tool === 'vector') return;
+    setVectorDraft(null);
+    setVectorCursor(null);
+  }, [tool]);
 
   /* creation helpers --------------------------------------- */
   const createNote = (point: Point) => {
@@ -525,7 +658,8 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       stroke: style.stroke,
       strokeWidth: style.strokeWidth,
       dashed: style.dashed,
-      radius: 12,
+      /* Only rectangles round by default; other shapes use the radius node. */
+      radius: style.shape === 'rect' ? 12 : 0,
       sides: style.shape === 'star' ? 5 : 6,
     };
     useDocStore.getState().addElement(el);
@@ -546,12 +680,130 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       startArrow: false,
       endArrow: style.arrowEnd,
       curve: 0,
+      bendAt: 0.5,
     };
     const store = useDocStore.getState();
     store.addElement(el);
-    /* A freshly drawn line stays unselected so the next stroke does not edit it. */
-    store.select([]);
-    setTool('select');
+    /* Keep drawing: the merged vector tool stays active, while the new line is
+       ready for style and node edits in the inspector. */
+    setTool('vector');
+    store.select([el.id]);
+    if (!store.inspectorOpen) store.toggleInspector();
+  };
+
+  const finishVector = (closed: boolean) => {
+    const points = vectorDraft ?? [];
+    if (!points.length) {
+      setVectorDraft(null);
+      setVectorCursor(null);
+      return;
+    }
+
+    /* A single anchor is a real vector point; it keeps working with the line
+       inspector and exports as a dot. */
+    if (points.length === 1 && !closed) {
+      const point = points[0];
+      const el: LineElement = {
+        id: uid('v_'),
+        type: 'line',
+        x: Math.round(point.x),
+        y: Math.round(point.y),
+        w: 0,
+        h: 0,
+        color: style.penColor,
+        width: Math.max(1.5, style.strokeWidth),
+        dashed: false,
+        startArrow: false,
+        endArrow: false,
+        curve: 0,
+        bendAt: 0.5,
+        closed: false,
+        fill: 'transparent',
+        vectorPoint: true,
+      };
+      const store = useDocStore.getState();
+      store.addElement(el);
+      store.select([el.id]);
+      setVectorDraft(null);
+      setVectorCursor(null);
+      setTool('select');
+      if (!store.inspectorOpen) store.toggleInspector();
+      return;
+    }
+
+    const first = points[0];
+    const last = points[points.length - 1];
+    const x = Math.round(first.x);
+    const y = Math.round(first.y);
+    const isClosed = closed && points.length > 2;
+    const el: LineElement = {
+      id: uid('v_'),
+      type: 'line',
+      x,
+      y,
+      w: Math.round(last.x) - x,
+      h: Math.round(last.y) - y,
+      color: style.penColor,
+      width: Math.max(1, style.strokeWidth),
+      dashed: false,
+      startArrow: false,
+      /* Open vector paths inherit the line tool's arrow-head setting. */
+      endArrow: isClosed ? false : style.arrowEnd,
+      curve: 0,
+      bendAt: 0.5,
+      nodes: points.slice(1, -1).map((point) => [
+        Math.round(point.x) - x,
+        Math.round(point.y) - y,
+      ]),
+      nodeMirroring: points.slice(1, -1).map(() => 'free' as const),
+      closed: isClosed,
+      fill: isClosed ? style.fill : 'transparent',
+    };
+    const store = useDocStore.getState();
+    store.addElement(el);
+    store.select([el.id]);
+    setVectorDraft(null);
+    setVectorCursor(null);
+    /* Open paths keep the vector tool ready for the next line; a closed shape
+       hands over to selection so its handles can be edited directly. */
+    setTool(isClosed ? 'select' : 'vector');
+    if (!store.inspectorOpen) store.toggleInspector();
+  };
+
+  const addLineNode = (line: LineElement, segment: number) => {
+    const nodes = line.nodes ?? [];
+    const anchors: [number, number][] = [[0, 0], ...nodes, [line.w, line.h]];
+    const a = anchors[segment];
+    const b = anchors[segment + 1];
+    if (!a || !b) return;
+    const next = [...nodes];
+    next.splice(segment, 0, [
+      Math.round((a[0] + b[0]) / 2),
+      Math.round((a[1] + b[1]) / 2),
+    ]);
+    const mirroring = Array.from(
+      { length: nodes.length },
+      (_, i) => line.nodeMirroring?.[i] ?? 'free',
+    );
+    mirroring.splice(segment, 0, 'free');
+    const state = useDocStore.getState();
+    state.pushHistory();
+    state.updateElement(line.id, { nodes: next, nodeMirroring: mirroring });
+    state.selectNode(line.id, segment);
+  };
+
+  const removeLineNode = (line: LineElement, index: number) => {
+    const state = useDocStore.getState();
+    state.pushHistory();
+    const mirroring = Array.from(
+      { length: line.nodes?.length ?? 0 },
+      (_, i) => line.nodeMirroring?.[i] ?? 'free',
+    );
+    state.updateElement(line.id, {
+      nodes: (line.nodes ?? []).filter((_, i) => i !== index),
+      nodeMirroring: mirroring.filter((_, i) => i !== index),
+    });
+    state.selectNode(line.id, null);
   };
 
   const insertAtCenter = (kind: 'table' | 'code' | 'note') => {
@@ -574,6 +826,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         color: style.textColor,
         fill: p.background,
         stroke: p.ink,
+        radius: 8,
       };
       useDocStore.getState().addElement(el);
     } else if (kind === 'code') {
@@ -589,6 +842,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         fontSize: 12.5,
         fill: p.surface,
         color: p.ink,
+        radius: 10,
       };
       useDocStore.getState().addElement(el);
     } else {
@@ -636,6 +890,8 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
 
   /* pointer handlers --------------------------------------- */
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    setSnapGuide(null);
+    setActiveProp(null);
     if (e.button === 2) return;
     const stage = stageRef.current;
     if (!stage) return;
@@ -644,17 +900,35 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     if (target.closest('button,input,select,textarea,a')) return;
     /* Menus over the canvas keep their own pointer gestures (scrollbar, clicks). */
     if (target.closest('.insert-flyout')) return;
-    /* Widget surfaces handle their own gestures (wheel, flashcard, media). */
-    if (target.closest('[data-widget-hit]')) return;
     const state = useDocStore.getState();
     const d = state.doc;
     if (!d) return;
     const world = toWorld(e.clientX, e.clientY);
     const targetId = target.closest('[data-el-id]')?.getAttribute('data-el-id') ?? null;
+    /* Widgets keep their controls and gestures, but clicking their empty
+       background selects the card and reveals the inspector. */
+    if (target.closest('[data-widget-hit]')) {
+      /* Map widgets own their whole surface: a click there is a map click. */
+      if (target.closest('.tilemap')) return;
+      if (state.tool !== 'select' || !targetId) return;
+      const hit = d.elements.find((el) => el.id === targetId);
+      if (!hit) return;
+      let ids = state.selected;
+      if (e.shiftKey) {
+        ids = ids.includes(hit.id)
+          ? ids.filter((id) => id !== hit.id)
+          : [...ids, hit.id];
+      } else if (!ids.includes(hit.id)) {
+        ids = [hit.id];
+      }
+      state.select(ids);
+      if (!state.inspectorOpen) state.toggleInspector();
+      return;
+    }
     const edgeHit = !!target.closest('[data-el-edge]');
     const currentTool = state.tool;
 
-    if (currentTool === 'hand' || space || e.button === 1) {
+    if (space || e.button === 1) {
       stage.setPointerCapture(e.pointerId);
       gesture.current = {
         kind: 'pan',
@@ -685,7 +959,13 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           if (ids.includes(el.id)) positions.set(el.id, { x: el.x, y: el.y });
         }
         stage.setPointerCapture(e.pointerId);
-        gesture.current = { kind: 'drag', startWorld: world, positions, recorded: false };
+        gesture.current = {
+          kind: 'drag',
+          startWorld: world,
+          positions,
+          startBounds: selectionBounds(d.elements.filter((el) => ids.includes(el.id))),
+          recorded: false,
+        };
         return;
       }
       const sceneId = target.closest('[data-scene-id]')?.getAttribute('data-scene-id');
@@ -723,6 +1003,38 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       return;
     }
 
+    if (currentTool === 'vector') {
+      const points = vectorDraft ?? [];
+      const closeRadius = 12 / Math.max(0.01, view.zoom);
+      if (
+        points.length >= 3 &&
+        Math.hypot(world.x - points[0].x, world.y - points[0].y) <= closeRadius
+      ) {
+        finishVector(true);
+        return;
+      }
+
+      /* Without an active path, a drag draws a straight line in one gesture;
+         a click starts a point/path instead. */
+      if (!points.length) {
+        stage.setPointerCapture(e.pointerId);
+        gesture.current = { kind: 'line', start: world, fromId: targetId };
+        setDraftLine({ x: world.x, y: world.y, w: 0, h: 0 });
+        return;
+      }
+
+      const previous = points[points.length - 1];
+      /* Double-click finishing also fires pointerdown twice; keep one anchor. */
+      if (
+        previous &&
+        Math.hypot(world.x - previous.x, world.y - previous.y) < 4 / Math.max(0.01, view.zoom)
+      )
+        return;
+      setVectorDraft([...points, world]);
+      setVectorCursor(world);
+      return;
+    }
+
     if (currentTool === 'pen' || currentTool === 'marker') {
       stage.setPointerCapture(e.pointerId);
       const points: [number, number][] = [[world.x, world.y]];
@@ -744,13 +1056,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       return;
     }
 
-    if (currentTool === 'line') {
-      stage.setPointerCapture(e.pointerId);
-      gesture.current = { kind: 'line', start: world };
-      setDraftLine({ x: world.x, y: world.y, w: 0, h: 0 });
-      return;
-    }
-
     if (currentTool === 'shape') {
       stage.setPointerCapture(e.pointerId);
       gesture.current = { kind: 'shape', start: world, shape: style.shape };
@@ -758,7 +1063,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       return;
     }
 
-    if (currentTool === 'note') {
+    if (currentTool === 'note' || currentTool === 'text') {
       createNote(world);
       return;
     }
@@ -789,12 +1094,15 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     const g = gesture.current;
     const state = useDocStore.getState();
     const world = toWorld(e.clientX, e.clientY);
+    setCursorWorld(world);
 
     if (state.tool === 'connect' && state.connectingFrom) {
       setConnectCursor(world);
     } else if (connectCursor) {
       setConnectCursor(null);
     }
+
+    if (!g && state.tool === 'vector') setVectorCursor(world);
 
     if (!g) return;
     switch (g.kind) {
@@ -814,24 +1122,23 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         }
         if (!g.recorded) break;
         const d = state.doc!;
+        const snapped = snapBoxPosition(
+          {
+            x: g.startBounds.x + dx,
+            y: g.startBounds.y + dy,
+            w: g.startBounds.w,
+            h: g.startBounds.h,
+          },
+          d.scenes ?? [],
+          d.view.zoom,
+        );
+        setSnapGuide(snapped.guide);
+        const ndx = snapped.x - g.startBounds.x;
+        const ndy = snapped.y - g.startBounds.y;
         for (const [id, pos] of g.positions) {
-          const el = d.elements.find((item) => item.id === id);
-          const centerX = pos.x + dx + (el?.w ?? 0) / 2;
-          const centerY = pos.y + dy + (el?.h ?? 0) / 2;
-          const snapped = (d.scenes ?? []).some(
-            (scene) =>
-              centerX >= scene.x &&
-              centerX <= scene.x + scene.w &&
-              centerY >= scene.y &&
-              centerY <= scene.y + scene.h,
-          );
           state.updateElement(id, {
-            x: snapped
-              ? Math.round((pos.x + dx) / SCENE_GRID) * SCENE_GRID
-              : Math.round(pos.x + dx),
-            y: snapped
-              ? Math.round((pos.y + dy) / SCENE_GRID) * SCENE_GRID
-              : Math.round(pos.y + dy),
+            x: Math.round(pos.x + ndx),
+            y: Math.round(pos.y + ndy),
           });
         }
         break;
@@ -890,20 +1197,46 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           y = g.start.y + g.start.h - h;
         }
         const d = state.doc!;
-        const cx = x + w / 2;
-        const cy = y + h / 2;
-        const snapped = (d.scenes ?? []).some(
-          (scene) =>
-            cx >= scene.x &&
-            cx <= scene.x + scene.w &&
-            cy >= scene.y &&
-            cy <= scene.y + scene.h,
-        );
+        const scenes = d.scenes ?? [];
+        let left = x;
+        let right = x + w;
+        let top = y;
+        let bottom = y + h;
+        const guide: SnapGuide = {};
+        if (g.corner.includes('w')) {
+          const edge = snapEdge(left, scenes, 'x', d.view.zoom);
+          left = edge.value;
+          if (edge.guide?.x) guide.x = edge.guide.x;
+        }
+        if (g.corner.includes('e')) {
+          const edge = snapEdge(right, scenes, 'x', d.view.zoom);
+          right = edge.value;
+          if (edge.guide?.x) guide.x = edge.guide.x;
+        }
+        if (g.corner.includes('n')) {
+          const edge = snapEdge(top, scenes, 'y', d.view.zoom);
+          top = edge.value;
+          if (edge.guide?.y) guide.y = edge.guide.y;
+        }
+        if (g.corner.includes('s')) {
+          const edge = snapEdge(bottom, scenes, 'y', d.view.zoom);
+          bottom = edge.value;
+          if (edge.guide?.y) guide.y = edge.guide.y;
+        }
+        if (right - left < 16) {
+          if (g.corner.includes('w')) left = right - 16;
+          else right = left + 16;
+        }
+        if (bottom - top < 16) {
+          if (g.corner.includes('n')) top = bottom - 16;
+          else bottom = top + 16;
+        }
+        setSnapGuide(guide.x || guide.y ? guide : null);
         const box = {
-          x: snapped ? Math.round(x / SCENE_GRID) * SCENE_GRID : Math.round(x),
-          y: snapped ? Math.round(y / SCENE_GRID) * SCENE_GRID : Math.round(y),
-          w: snapped ? Math.round(w / SCENE_GRID) * SCENE_GRID : Math.round(w),
-          h: snapped ? Math.round(h / SCENE_GRID) * SCENE_GRID : Math.round(h),
+          x: Math.round(left),
+          y: Math.round(top),
+          w: Math.max(16, Math.round(right - left)),
+          h: Math.max(16, Math.round(bottom - top)),
         };
         if (g.stroke) {
           const sx = box.w / Math.max(1, g.start.w);
@@ -939,11 +1272,14 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       case 'scene-resize': {
         const dx = world.x - g.startWorld.x;
         const dy = world.y - g.startWorld.y;
-        const width = Math.max(
-          160,
-          Math.round((g.start.w + Math.max(dx, dy * (16 / 9))) / 16) * 16,
-        );
-        state.updateScene(g.id, { w: width, h: (width * 9) / 16 });
+        let width = Math.max(160, Math.round((g.start.w + dx) / SCENE_GRID) * SCENE_GRID);
+        let height = Math.max(90, Math.round((g.start.h + dy) / SCENE_GRID) * SCENE_GRID);
+        if (e.shiftKey) {
+          const ratio = g.start.w / Math.max(1, g.start.h);
+          if (Math.abs(dx) >= Math.abs(dy)) height = Math.max(90, Math.round(width / ratio));
+          else width = Math.max(160, Math.round(height * ratio));
+        }
+        state.updateScene(g.id, { w: width, h: height });
         break;
       }
       case 'endpoint': {
@@ -963,10 +1299,76 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         }
         break;
       }
+      case 'line-bend': {
+        const el = g.start;
+        const dx = el.w;
+        const dy = el.h;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        const t = clamp(
+          ((world.x - el.x) * dx + (world.y - el.y) * dy) / (len * len),
+          0.06,
+          0.94,
+        );
+        const ax = el.x + dx * t;
+        const ay = el.y + dy * t;
+        const offset = (world.x - ax) * nx + (world.y - ay) * ny;
+        state.updateElement(el.id, {
+          curve: clamp(offset / (len * 0.5), -1, 1),
+          bendAt: t,
+        });
+        break;
+      }
+      case 'line-node': {
+        const el = g.start;
+        const nodes = [...(el.nodes ?? [])];
+        nodes[g.index] = [
+          Math.round(world.x - el.x),
+          Math.round(world.y - el.y),
+        ];
+        state.updateElement(el.id, { nodes });
+        break;
+      }
+      case 'radius': {
+        /* Dragging the round handle inward grows the corner radius. */
+        const max = Math.floor(Math.min(g.box.w, g.box.h) / 2);
+        const next = clamp(
+          Math.round(g.radius + (g.startWorld.x - world.x)),
+          0,
+          max,
+        );
+        state.updateElement(g.id, { radius: next });
+        break;
+      }
+      case 'star-ratio': {
+        const el = g.start;
+        const next = clamp(
+          (el.y + el.h / 2 - world.y) / Math.max(1, el.h / 2),
+          0.08,
+          0.95,
+        );
+        state.updateElement(el.id, { starRatio: Number(next.toFixed(2)) });
+        break;
+      }
+      case 'shape-count': {
+        const el = g.start;
+        /* The node travels over 40% of the width for 3…20 points, so its
+           movement matches the pointer during the drag. */
+        const step = Math.max(4, (el.w * 0.4) / 17);
+        const next = clamp(
+          Math.round(el.sides + (world.x - g.startWorld.x) / step),
+          3,
+          20,
+        );
+        state.updateElement(el.id, { sides: next });
+        break;
+      }
     }
   };
 
-  const onPointerUp = () => {
+  const onPointerUp = (e?: React.PointerEvent<HTMLDivElement>) => {
+    setSnapGuide(null);
     const g = gesture.current;
     gesture.current = null;
     if (!g) return;
@@ -1016,10 +1418,26 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         break;
       }
       case 'line': {
-        const line = draftLine;
         setDraftLine(null);
-        if (line && Math.hypot(line.w, line.h) > 6)
-          createLine({ x: line.x, y: line.y }, { x: line.x + line.w, y: line.y + line.h });
+        const end = e ? toWorld(e.clientX, e.clientY) : g.start;
+        const target = e
+          ? (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)
+          : null;
+        const toId =
+          target?.closest('[data-el-id]')?.getAttribute('data-el-id') ?? null;
+        /* Dragging from one element to another still connects them instead of
+           drawing a free line. */
+        if (g.fromId && toId && toId !== g.fromId) {
+          state.addConnection(g.fromId, toId);
+          break;
+        }
+        if (Math.hypot(end.x - g.start.x, end.y - g.start.y) > 6) {
+          createLine(g.start, end);
+        } else {
+          /* A plain click starts a point or an open multi-point path. */
+          setVectorDraft([g.start]);
+          setVectorCursor(g.start);
+        }
         break;
       }
       case 'erase': {
@@ -1030,6 +1448,11 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   };
 
   const onDoubleClick = (e: React.MouseEvent) => {
+    if (tool === 'vector' && vectorDraft && vectorDraft.length >= 1) {
+      e.preventDefault();
+      finishVector(false);
+      return;
+    }
     // Pointer capture retargets the native dblclick to the stage, so hit-test
     // by pointer position instead of trusting the event target.
     const pointHit =
@@ -1130,12 +1553,37 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
   })();
 
+  const vectorPreview = (() => {
+    if (!vectorDraft) return null;
+    const points = [...vectorDraft];
+    if (vectorCursor) {
+      const first = points[0];
+      const last = points[points.length - 1];
+      if (
+        points.length >= 3 &&
+        Math.hypot(vectorCursor.x - first.x, vectorCursor.y - first.y) <=
+          12 / Math.max(0.01, view.zoom)
+      ) {
+        points.push(first);
+      } else if (Math.hypot(vectorCursor.x - last.x, vectorCursor.y - last.y) > 1) {
+        points.push(vectorCursor);
+      }
+    }
+    return {
+      points,
+      path: `M ${points.map((point) => `${point.x} ${point.y}`).join(' L ')}`,
+    };
+  })();
+
   const stageCursor =
-    tool === 'pen' || tool === 'marker' || tool === 'line' || tool === 'shape'
+    tool === 'pen' ||
+    tool === 'marker' ||
+    tool === 'vector' ||
+    tool === 'shape'
       ? 'crosshair'
-      : tool === 'note'
+      : tool === 'note' || tool === 'text'
         ? 'text'
-        : tool === 'hand' || space
+        : space
           ? 'grab'
           : 'default';
 
@@ -1145,7 +1593,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
 
   return (
     <div className="doc-body">
-      {presenting && (doc.scenes ?? []).length > 0 && (
+      {presenting && (doc.scenes ?? []).some((scene) => !scene.excluded) && (
         <ScenePresenter
           doc={doc}
           startScene={presentFrom}
@@ -1153,7 +1601,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         />
       )}
       <div
-        className={`canvas-stage grid ${tool === 'hand' || space ? 'panning' : ''}`}
+        className={`canvas-stage grid ${space ? 'panning' : ''}`}
         ref={stageRef}
         style={{
           background: p.background,
@@ -1163,14 +1611,15 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           ['--doc-bg' as string]: p.background,
           ['--doc-surface' as string]: p.surface,
           ['--doc-muted' as string]: p.muted,
-          ['--grid-size' as string]: `${24 * view.zoom}px`,
-          ['--grid-x' as string]: `${view.x % (24 * view.zoom)}px`,
-          ['--grid-y' as string]: `${view.y % (24 * view.zoom)}px`,
+          ['--grid-size' as string]: `${CANVAS_GRID * view.zoom}px`,
+          ['--grid-x' as string]: `${view.x % (CANVAS_GRID * view.zoom)}px`,
+          ['--grid-y' as string]: `${view.y % (CANVAS_GRID * view.zoom)}px`,
         }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
+        onPointerLeave={() => setCursorWorld(null)}
         onDoubleClick={onDoubleClick}
         onContextMenu={onContextMenu}
       >
@@ -1244,29 +1693,81 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                 );
               }
               if (el.type === 'line') {
-                const { x1, y1, x2, y2, cx, cy } = lineControls(el);
-                const endAngle = Math.atan2(y2 - cy, x2 - cx);
-                const startAngle = Math.atan2(cy - y1, cx - x1);
+                if (el.vectorPoint) {
+                  return (
+                    <g key={el.id}>
+                      <circle
+                        cx={el.x}
+                        cy={el.y}
+                        r={
+                          vectorPointRadius(el) +
+                          8 / Math.max(0.01, view.zoom)
+                        }
+                        data-el-id={el.id}
+                        fill="transparent"
+                        style={{
+                          pointerEvents: 'all',
+                          cursor: tool === 'select' ? 'move' : undefined,
+                        }}
+                      />
+                      <circle
+                        cx={el.x}
+                        cy={el.y}
+                        r={vectorPointRadius(el)}
+                        fill={el.color}
+                        style={{ pointerEvents: 'none' }}
+                      />
+                    </g>
+                  );
+                }
+                const g = lineGeometry(el);
+                const arrows = lineArrowDirections(el);
                 return (
                   <g key={el.id} style={{ pointerEvents: 'none' }}>
+                    {/* Transparent hit area so the line itself can be tapped
+                        and selected, not just its bounding-box edges. */}
                     <path
-                      d={`M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`}
-                      fill="none"
+                      d={g.path}
+                      data-el-id={el.id}
+                      fill={el.closed ? 'transparent' : 'none'}
+                      stroke="transparent"
+                      strokeWidth={Math.max(el.width + 10, 18 / Math.max(0.01, view.zoom))}
+                      style={{
+                        /* Closed paths are pickable by their area, open ones
+                           only near the drawn line. */
+                        pointerEvents: el.closed ? 'all' : 'stroke',
+                        cursor: tool === 'select' ? 'move' : undefined,
+                      }}
+                    />
+                    <path
+                      d={g.path}
+                      fill={
+                        el.closed && el.fill && el.fill !== 'transparent' ? el.fill : 'none'
+                      }
                       stroke={el.color}
                       strokeWidth={el.width}
                       strokeDasharray={el.dashed ? '7 6' : undefined}
                       strokeLinecap="round"
+                      strokeLinejoin="round"
                     />
                     {el.endArrow && (
-                      <path
-                        d={arrowHead(x2, y2, endAngle, 8 + el.width * 1.4)}
-                        fill={el.color}
+                      <LineHead
+                        x={g.x2}
+                        y={g.y2}
+                        angle={arrows.end}
+                        width={el.width}
+                        kind={el.headKind}
+                        color={el.color}
                       />
                     )}
                     {el.startArrow && (
-                      <path
-                        d={arrowHead(x1, y1, startAngle, 8 + el.width * 1.4)}
-                        fill={el.color}
+                      <LineHead
+                        x={g.x1}
+                        y={g.y1}
+                        angle={arrows.start}
+                        width={el.width}
+                        kind={el.headKind}
+                        color={el.color}
                       />
                     )}
                   </g>
@@ -1287,7 +1788,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                 >
                   <svg width="100%" height="100%" viewBox={`0 0 ${el.w} ${el.h}`}>
                     <path
-                      d={shapePath(el.shape, el.w, el.h, el.radius, el.sides)}
+                      d={shapePath(el.shape, el.w, el.h, el.radius, el.sides, el.starRatio)}
                       fill={el.fill === 'transparent' ? 'none' : el.fill}
                       stroke={el.stroke}
                       strokeWidth={el.strokeWidth}
@@ -1312,7 +1813,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               return (
                 <div
                   key={el.id}
-                  className="el image"
+                  className={`el image ${el.underlay ? 'underlay' : ''}`}
                   data-el-id={el.id}
                   style={{
                     left: el.x,
@@ -1354,20 +1855,28 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
             return null;
           })}
 
-          {doc.elements.map((el) => (
-            <div
-              key={`edge-${el.id}`}
-              className="el-edge"
-              data-el-id={el.id}
-              data-el-edge
-              style={{ left: el.x, top: el.y, width: el.w, height: el.h }}
-            >
-              <span className="el-edge-t" />
-              <span className="el-edge-r" />
-              <span className="el-edge-b" />
-              <span className="el-edge-l" />
-            </div>
-          ))}
+          {doc.elements.map((el) => {
+            const bounds = elementBounds(el);
+            return (
+              <div
+                key={`edge-${el.id}`}
+                className="el-edge"
+                data-el-id={el.id}
+                data-el-edge
+                style={{
+                  left: bounds.x,
+                  top: bounds.y,
+                  width: Math.max(2, bounds.w),
+                  height: Math.max(2, bounds.h),
+                }}
+              >
+                <span className="el-edge-t" />
+                <span className="el-edge-r" />
+                <span className="el-edge-b" />
+                <span className="el-edge-l" />
+              </div>
+            );
+          })}
 
           {selectedScene && (() => {
             const scene = (doc.scenes ?? []).find((item) => item.id === selectedScene);
@@ -1386,11 +1895,38 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                 <div
                   className="scene-resize-handle"
                   data-scene-handle
-                  title={tx('16:9-Größe ändern')}
+                  title={tx('Größe ändern · Shift hält das Format')}
                 />
               </div>
             );
           })()}
+
+          {snapGuide && (
+            <svg className="canvas-ink canvas-snap" width="1" height="1" aria-hidden="true">
+              {snapGuide.x && (
+                <line
+                  x1={snapGuide.x.at}
+                  y1={snapGuide.x.from}
+                  x2={snapGuide.x.at}
+                  y2={snapGuide.x.to}
+                  stroke={p.accent}
+                  strokeWidth={1.2}
+                  vectorEffect="non-scaling-stroke"
+                />
+              )}
+              {snapGuide.y && (
+                <line
+                  x1={snapGuide.y.from}
+                  y1={snapGuide.y.at}
+                  x2={snapGuide.y.to}
+                  y2={snapGuide.y.at}
+                  stroke={p.accent}
+                  strokeWidth={1.2}
+                  vectorEffect="non-scaling-stroke"
+                />
+              )}
+            </svg>
+          )}
 
           {selBounds && (
             <>
@@ -1419,6 +1955,9 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                     kind: 'drag',
                     startWorld: toWorld(e.clientX, e.clientY),
                     positions,
+                    startBounds: selectionBounds(
+                      d.elements.filter((el) => state.selected.includes(el.id)),
+                    ),
                     recorded: false,
                   };
                 }}
@@ -1475,20 +2014,154 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                   />
                 ))
               )}
-              {single?.type === 'line' && (
-                <>
-                  {(['start', 'end'] as const).map((which) => {
-                    const lx = which === 'start' ? single.x : single.x + single.w;
-                    const ly = which === 'start' ? single.y : single.y + single.h;
-                    return (
+              {single && (() => {
+                const radius = boxRadius(single);
+                const shape = single.type === 'shape' ? single : null;
+                const hasCount = shape?.shape === 'star' || shape?.shape === 'ngon';
+                const cx = selBounds.x + selBounds.w / 2;
+                const cy = selBounds.y + selBounds.h / 2;
+                return (
+                  <>
+                    {radius !== null && (
                       <div
-                        key={which}
-                        className="handle"
+                        className={`prop-handle at-right${
+                          activeProp === 'radius' ? ' show-label' : ''
+                        }`}
+                        title={tx('Abrundung ziehen')}
                         style={{
-                          left: lx - 4,
-                          top: ly - 4,
+                          left: selBounds.x + selBounds.w - 16 - radius,
+                          top: selBounds.y + 14,
+                        }}
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setActiveProp('radius');
+                          const state = useDocStore.getState();
+                          state.pushHistory();
+                          stageRef.current?.setPointerCapture(e.pointerId);
+                          gesture.current = {
+                            kind: 'radius',
+                            id: single.id,
+                            radius,
+                            box: { x: single.x, y: single.y, w: single.w, h: single.h },
+                            startWorld: toWorld(e.clientX, e.clientY),
+                          };
+                        }}
+                      >
+                        <span className="prop-handle-dot" />
+                        <span className="prop-handle-label mono">
+                          {tx('Abrundung')} {Math.round(radius)}
+                        </span>
+                      </div>
+                    )}
+                    {shape?.shape === 'star' && (
+                      <div
+                        className={`prop-handle${activeProp === 'ratio' ? ' show-label' : ''}`}
+                        title={tx('Verhältnis ziehen')}
+                        style={{
+                          left: cx,
+                          top: cy - (selBounds.h / 2) * (shape.starRatio ?? 0.42),
+                        }}
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setActiveProp('ratio');
+                          const state = useDocStore.getState();
+                          state.pushHistory();
+                          stageRef.current?.setPointerCapture(e.pointerId);
+                          gesture.current = { kind: 'star-ratio', id: shape.id, start: shape };
+                        }}
+                      >
+                        <span className="prop-handle-dot" />
+                        <span className="prop-handle-label mono">
+                          {tx('Verhältnis')} {Math.round((shape.starRatio ?? 0.42) * 100)}%
+                        </span>
+                      </div>
+                    )}
+                    {hasCount && shape && (
+                      <div
+                        className={`prop-handle at-right${
+                          activeProp === 'count' ? ' show-label' : ''
+                        }`}
+                        title={tx(shape.shape === 'star' ? 'Spitzen ziehen' : 'Ecken ziehen')}
+                        style={{
+                          left:
+                            selBounds.x +
+                            selBounds.w * (0.5 + ((shape.sides - 3) / 17) * 0.4),
+                          top: cy,
+                        }}
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setActiveProp('count');
+                          const state = useDocStore.getState();
+                          state.pushHistory();
+                          stageRef.current?.setPointerCapture(e.pointerId);
+                          gesture.current = {
+                            kind: 'shape-count',
+                            id: shape.id,
+                            start: shape,
+                            startWorld: toWorld(e.clientX, e.clientY),
+                          };
+                        }}
+                      >
+                        <span className="prop-handle-dot" />
+                        <span className="prop-handle-label mono">
+                          {tx(shape.shape === 'star' ? 'Spitzen' : 'Ecken')} {shape.sides}
+                        </span>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+              {single?.type === 'line' && (() => {
+                const line = single;
+                if (line.vectorPoint) return null;
+                const g = lineGeometry(line);
+                const nodes = line.nodes ?? [];
+                const showBend = nodes.length === 0;
+                return (
+                  <>
+                    {(['start', 'end'] as const).map((which) => {
+                      const lx = which === 'start' ? line.x : line.x + line.w;
+                      const ly = which === 'start' ? line.y : line.y + line.h;
+                      return (
+                        <div
+                          key={which}
+                          className="handle"
+                          style={{
+                            left: lx - 4,
+                            top: ly - 4,
+                            borderRadius: '50%',
+                            cursor: 'crosshair',
+                          }}
+                          onPointerDown={(e) => {
+                            e.stopPropagation();
+                            const state = useDocStore.getState();
+                            state.pushHistory();
+                            stageRef.current?.setPointerCapture(e.pointerId);
+                            gesture.current = {
+                              kind: 'endpoint',
+                              id: line.id,
+                              which,
+                              start: line,
+                            };
+                          }}
+                        />
+                      );
+                    })}
+                    {showBend && (
+                      <div
+                        className="handle"
+                        title={tx('Biegung ziehen')}
+                        style={{
+                          left: g.bendX - 5,
+                          top: g.bendY - 5,
+                          width: 10,
+                          height: 10,
                           borderRadius: '50%',
-                          cursor: 'crosshair',
+                          background: 'var(--doc-accent)',
+                          cursor: 'move',
                         }}
                         onPointerDown={(e) => {
                           e.stopPropagation();
@@ -1496,17 +2169,105 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                           state.pushHistory();
                           stageRef.current?.setPointerCapture(e.pointerId);
                           gesture.current = {
-                            kind: 'endpoint',
-                            id: single.id,
-                            which,
-                            start: single,
+                            kind: 'line-bend',
+                            id: line.id,
+                            start: line,
                           };
                         }}
                       />
-                    );
-                  })}
-                </>
-              )}
+                    )}
+                    {(() => {
+                      const anchors: [number, number][] = [
+                        [0, 0],
+                        ...nodes,
+                        [line.w, line.h],
+                      ];
+                      const chord = Math.hypot(line.w, line.h) || 1;
+                      const nx = -line.h / chord;
+                      const ny = line.w / chord;
+                      const shift = showBend ? 15 * (line.curve > 0 ? -1 : 1) : 0;
+                      return anchors.slice(0, -1).map((a, index) => {
+                        const b = anchors[index + 1];
+                        if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 10) return null;
+                        const wx = line.x + (a[0] + b[0]) / 2 + nx * shift;
+                        const wy = line.y + (a[1] + b[1]) / 2 + ny * shift;
+                        return (
+                          <div
+                            key={`add-${index}`}
+                            className="handle"
+                            title={tx('Knoten hinzufügen')}
+                            style={{
+                              left: wx - 7,
+                              top: wy - 7,
+                              width: 14,
+                              height: 14,
+                              display: 'grid',
+                              placeItems: 'center',
+                              borderRadius: '50%',
+                              borderStyle: 'dashed',
+                              background: 'var(--doc-bg)',
+                              cursor: 'copy',
+                              zIndex: 20,
+                            }}
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              addLineNode(line, index);
+                            }}
+                          >
+                            <Plus size={8} />
+                          </div>
+                        );
+                      });
+                    })()}
+                    {nodes.map(([nodeX, nodeY], index) => {
+                      const isSelectedNode =
+                        selectedNode?.id === line.id && selectedNode.index === index;
+                      return (
+                        <div
+                          key={`node-${index}`}
+                          className="handle"
+                          title={tx('Knoten auswählen und ziehen · Doppelklick entfernt')}
+                          style={{
+                            left: line.x + nodeX - (isSelectedNode ? 8 : 7),
+                            top: line.y + nodeY - (isSelectedNode ? 8 : 7),
+                            width: isSelectedNode ? 16 : 14,
+                            height: isSelectedNode ? 16 : 14,
+                            borderRadius: '50%',
+                            background: isSelectedNode
+                              ? 'var(--doc-bg)'
+                              : 'var(--doc-accent)',
+                            borderColor: isSelectedNode
+                              ? 'var(--doc-accent)'
+                              : 'var(--doc-bg)',
+                            borderWidth: isSelectedNode ? 2 : 1,
+                            cursor: 'move',
+                            zIndex: 22,
+                          }}
+                          onPointerDown={(e) => {
+                            e.stopPropagation();
+                            const state = useDocStore.getState();
+                            state.selectNode(line.id, index);
+                            if (!state.inspectorOpen) state.toggleInspector();
+                            state.pushHistory();
+                            stageRef.current?.setPointerCapture(e.pointerId);
+                            gesture.current = {
+                              kind: 'line-node',
+                              id: line.id,
+                              index,
+                              start: line,
+                            };
+                          }}
+                          onDoubleClick={(e) => {
+                            e.stopPropagation();
+                            removeLineNode(line, index);
+                          }}
+                        />
+                      );
+                    })}
+                  </>
+                );
+              })()}
             </>
           )}
 
@@ -1582,6 +2343,35 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
             </svg>
           )}
 
+          {vectorPreview && (
+            <svg
+              className="canvas-ink"
+              width="1"
+              height="1"
+              style={{ position: 'absolute', overflow: 'visible' }}
+            >
+              <path
+                d={vectorPreview.path}
+                fill="none"
+                stroke={style.penColor}
+                strokeWidth={Math.max(1, style.strokeWidth)}
+                strokeDasharray="5 4"
+                strokeLinejoin="miter"
+              />
+              {vectorDraft?.map((point, index) => (
+                <circle
+                  key={index}
+                  cx={point.x}
+                  cy={point.y}
+                  r={index === 0 && vectorDraft.length > 2 ? 6 : 4}
+                  fill={index === 0 ? p.accent : p.background}
+                  stroke={style.penColor}
+                  strokeWidth={1.4}
+                />
+              ))}
+            </svg>
+          )}
+
           {lasso && lasso.length > 1 && (
             <svg className="canvas-ink canvas-lasso" width="1" height="1">
               <path
@@ -1600,7 +2390,14 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           </div>
         )}
 
-        <div className="canvas-zoom">
+        {tool === 'vector' && (
+          <div className="connect-hint">
+            <span style={{ color: 'var(--accent)' }}>{tx('Vektor:')}</span>{' '}
+            {tx('Klicken: Punkt oder Pfad · Ziehen: Linie · Erster Punkt schließt · Doppelklick beendet')}
+          </div>
+        )}
+
+        <div className="canvas-zoom zoom-chip">
           <button
             className="iconbtn"
             onClick={() => {
@@ -1626,16 +2423,14 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
             <Maximize />
           </button>
           <span className="zoom-sep" />
+          <span className="zoom-pos mono">
+            x {cursorWorld ? Math.round(cursorWorld.x) : '—'} · y{' '}
+            {cursorWorld ? Math.round(cursorWorld.y) : '—'}
+          </span>
+          <span className="zoom-sep" />
           <button
             className="iconbtn"
-            onClick={addSceneFromView}
-            title={tx('Neue Szene aus der aktuellen Ansicht')}
-          >
-            <Clapperboard />
-          </button>
-          <button
-            className="iconbtn"
-            disabled={(doc.scenes ?? []).length === 0}
+            disabled={!(doc.scenes ?? []).some((scene) => !scene.excluded)}
             onClick={() => {
               setPresentFrom(selectedScene);
               setPresenting(true);
@@ -1654,10 +2449,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                 onClick={() => {
                   setTool(t.id);
                   if (t.id === 'shape') setFlyout(flyout === 'shape' ? null : 'shape');
-                  if (t.id === 'image') {
-                    imagePos.current = worldCenter();
-                    fileInput.current?.click();
-                  }
                 }}
                 title={`${tx(t.label)} (${t.key})`}
               >
@@ -1688,7 +2479,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               )}
             </div>
           ))}
-          <div className="rail-sep" />
           <div style={{ position: 'relative' }}>
             <button
               className="tool"
@@ -1699,6 +2489,14 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               <span className="rail-tip">{tx('Einfügen')}</span>
             </button>
           </div>
+          <button
+            className="tool"
+            onClick={addSceneFromView}
+            title={tx('Neue Szene aus der aktuellen Ansicht')}
+          >
+            <Clapperboard />
+            <span className="rail-tip">{tx('Neue Szene')}</span>
+          </button>
         </div>
 
         {flyout === 'insert' && (
@@ -1993,6 +2791,8 @@ function TableView({
         color: el.color,
         fontSize: el.fontSize,
         background: el.fill === 'transparent' ? background : el.fill,
+        borderRadius: el.radius ?? 8,
+        overflow: 'hidden',
         zIndex: editing ? 30 : undefined,
       }}
       onBlur={(event) => {
@@ -2076,6 +2876,7 @@ function CodeView({
         background: el.fill,
         color: el.color,
         fontSize: el.fontSize,
+        borderRadius: el.radius ?? 10,
         zIndex: editing ? 30 : undefined,
       }}
     >

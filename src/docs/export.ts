@@ -2,18 +2,28 @@ import type { JSONContent } from '@tiptap/react';
 import { paletteById } from '../lib/palettes';
 import { escapeHtml } from '../lib/utils';
 import { docPages } from './model';
+import { sceneElements } from './scenes';
 import { DEFAULT_PAGE_SETUP, pageMetrics } from './types';
 import {
-  arrowHead,
   connectionGeometry,
   elementBounds,
-  lineControls,
-  linePath,
+  lineArrowDirections,
+  lineGeometry,
+  lineHead,
+  lineHeadSize,
   shapePath,
   strokeOutline,
   strokeWidths,
+  vectorPointRadius,
 } from './geometry';
-import type { Doc, DocElement, NoteElement, WidgetElement } from './types';
+import type {
+  CanvasScene,
+  Doc,
+  DocElement,
+  LineElement,
+  NoteElement,
+  WidgetElement,
+} from './types';
 import { widgetTitle } from './widgets';
 
 /* ------------------------------- HTML page ------------------------------- */
@@ -71,6 +81,13 @@ function inlineHtml(node: JSONContent): string {
   return inner;
 }
 
+function canvasBlockSvg(elements: DocElement[], height: number): string {
+  const width = 720;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" style="display:block;width:100%;height:auto">${elements
+    .map(elementSvg)
+    .join('')}</svg>`;
+}
+
 function blockHtml(node: JSONContent): string {
   const kids = node.content ?? [];
   switch (node.type) {
@@ -113,6 +130,14 @@ function blockHtml(node: JSONContent): string {
       return `<th>${kids.map(blockHtml).join('')}</th>`;
     case 'tableCell':
       return `<td>${kids.map(blockHtml).join('')}</td>`;
+    case 'canvasBlock': {
+      const elements = (node.attrs?.elements ?? []) as DocElement[];
+      const height = Number(node.attrs?.height) || 320;
+      return `<div style="margin:1.3em 0;border:1px solid #8884;border-radius:10px;overflow:hidden;background:rgba(128,128,128,.04)">${canvasBlockSvg(
+        elements,
+        height,
+      )}</div>`;
+    }
     default:
       return kids.map(blockHtml).join('');
   }
@@ -239,12 +264,28 @@ function noteSvg(el: NoteElement): string {
   return parts.join('');
 }
 
+function lineHeadSvg(el: LineElement, x: number, y: number, angle: number): string {
+  const head = lineHead(
+    x,
+    y,
+    angle,
+    lineHeadSize(el.width),
+    el.headKind ?? 'triangle',
+    el.width,
+  );
+  return `<path d="${head.d}" fill="${head.fill ? el.color : 'none'}"${
+    head.fill
+      ? ''
+      : ` stroke="${el.color}" stroke-width="${head.strokeWidth}"`
+  } stroke-linecap="${head.linecap}" stroke-linejoin="round" />`;
+}
+
 function elementSvg(el: DocElement): string {
   switch (el.type) {
     case 'note':
       return noteSvg(el);
     case 'shape': {
-      const d = shapePath(el.shape, el.w, el.h, el.radius, el.sides);
+      const d = shapePath(el.shape, el.w, el.h, el.radius, el.sides, el.starRatio);
       return `<g transform="translate(${el.x} ${el.y})"><path d="${d}" fill="${el.fill}" stroke="${el.stroke}" stroke-width="${el.strokeWidth}" ${el.dashed ? 'stroke-dasharray="7 6"' : ''} stroke-linejoin="round" /></g>`;
     }
     case 'stroke': {
@@ -252,14 +293,15 @@ function elementSvg(el: DocElement): string {
       return `<path d="${strokeOutline(pts, strokeWidths(el.size, pts.length, el.pressures))}" fill="${el.color}" fill-opacity="${el.alpha}" />`;
     }
     case 'line': {
-      const { x1, y1, x2, y2, cx, cy } = lineControls(el);
-      const endAngle = Math.atan2(y2 - cy, x2 - cx);
-      const startAngle = Math.atan2(cy - y1, cx - x1);
-      let out = `<path d="${linePath(el)}" fill="none" stroke="${el.color}" stroke-width="${el.width}" ${el.dashed ? 'stroke-dasharray="7 6"' : ''} stroke-linecap="round" />`;
-      if (el.endArrow)
-        out += `<path d="${arrowHead(x2, y2, endAngle, 8 + el.width * 1.4)}" fill="${el.color}" />`;
-      if (el.startArrow)
-        out += `<path d="${arrowHead(x1, y1, startAngle, 8 + el.width * 1.4)}" fill="${el.color}" />`;
+      if (el.vectorPoint) {
+        return `<circle cx="${el.x}" cy="${el.y}" r="${vectorPointRadius(el)}" fill="${el.color}" />`;
+      }
+      const g = lineGeometry(el);
+      const arrows = lineArrowDirections(el);
+      const fill = el.closed && el.fill && el.fill !== 'transparent' ? el.fill : 'none';
+      let out = `<path d="${g.path}" fill="${fill}" stroke="${el.color}" stroke-width="${el.width}" ${el.dashed ? 'stroke-dasharray="7 6"' : ''} stroke-linecap="round" stroke-linejoin="round" />`;
+      if (el.endArrow) out += lineHeadSvg(el, g.x2, g.y2, arrows.end);
+      if (el.startArrow) out += lineHeadSvg(el, g.x1, g.y1, arrows.start);
       return out;
     }
     case 'image':
@@ -268,7 +310,7 @@ function elementSvg(el: DocElement): string {
       const cellW = el.w / Math.max(1, el.rows[0]?.length ?? 1);
       const cellH = el.h / Math.max(1, el.rows.length);
       const parts = [
-        `<rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" fill="${el.fill}" />`,
+        `<rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${el.radius ?? 8}" fill="${el.fill}" />`,
       ];
       el.rows.forEach((row, ri) =>
         row.forEach((cell, ci) => {
@@ -296,7 +338,7 @@ function elementSvg(el: DocElement): string {
     }
     case 'code': {
       const lines = (el.code || '').split('\n');
-      return `<g><rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="10" fill="${el.fill}" /><text fill="${el.color}" font-family="JetBrains Mono, monospace" font-size="${el.fontSize}">${lines
+      return `<g><rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${el.radius ?? 10}" fill="${el.fill}" /><text fill="${el.color}" font-family="JetBrains Mono, monospace" font-size="${el.fontSize}">${lines
         .map(
           (l, i) =>
             `<tspan x="${el.x + 16}" y="${el.y + 24 + i * el.fontSize * 1.55}">${escapeHtml(l) || ' '}</tspan>`,
@@ -353,6 +395,32 @@ ${body}
 </g>
 </svg>`;
   return { svg, width, height };
+}
+
+export function sceneSvg(doc: Doc, scene: CanvasScene): string {
+  const p = paletteById(doc.palette);
+  const elements = sceneElements(doc, scene);
+  const ids = new Set(elements.map((el) => el.id));
+  const byId = new Map(elements.map((el) => [el.id, el]));
+  const connections = doc.connections
+    .filter((connection) => ids.has(connection.from) && ids.has(connection.to))
+    .map((connection) => {
+      const a = byId.get(connection.from);
+      const b = byId.get(connection.to);
+      if (!a || !b) return '';
+      const g = connectionGeometry(a, b);
+      return `<path d="${g.d}" fill="none" stroke="${p.muted}" stroke-opacity=".55" stroke-width="1.4" stroke-dasharray="5 5" /><circle cx="${g.ax}" cy="${g.ay}" r="3" fill="${p.accent}" /><circle cx="${g.bx}" cy="${g.by}" r="3" fill="${p.accent}" />`;
+    })
+    .join('');
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${scene.w}" height="${scene.h}" viewBox="${scene.x} ${scene.y} ${scene.w} ${scene.h}">
+<defs><clipPath id="scene-clip"><rect x="${scene.x}" y="${scene.y}" width="${scene.w}" height="${scene.h}" /></clipPath></defs>
+<rect x="${scene.x}" y="${scene.y}" width="${scene.w}" height="${scene.h}" fill="${scene.background}" />
+<g clip-path="url(#scene-clip)">
+${connections}
+${elements.map(elementSvg).join('\n')}
+</g>
+</svg>`;
 }
 
 export async function svgToPng(svg: string, width: number, height: number): Promise<Blob> {
