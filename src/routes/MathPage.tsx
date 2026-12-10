@@ -6,6 +6,7 @@ import {
   EyeOff,
   Plus,
   RotateCcw,
+  Terminal as TerminalIcon,
   Trash2,
   ZoomIn,
   ZoomOut,
@@ -21,6 +22,8 @@ import { download, formatDate, slugify, uid } from '../lib/utils';
 import { toast } from '../lib/toast';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { createMathFile, sheetExcerpt } from '../math/model';
+import { openTerminalForFile } from '../lib/openTerminal';
+import { useFileUpdated } from '../lib/aiActions';
 import { evaluate, formatNumber } from '../math/engine';
 import { MathPlot } from '../math/Plot';
 import { tr } from '../lib/i18n';
@@ -75,6 +78,31 @@ export function MathPage() {
   const [error, setError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [rangeOpen, setRangeOpen] = useState(false);
+
+  /* The chat can flip the angle unit or rename the sheet from its own tab. */
+  useFileUpdated(file?.id, (update) => {
+    if (update.name) setTitle(update.name);
+    const data = update.data as Partial<MathSheet> | undefined;
+    if (typeof data?.degrees !== 'boolean') return;
+    setSheet((current) =>
+      !current || current.degrees === data.degrees ? current : { ...current, degrees: data.degrees! },
+    );
+  });
+
+  const openTerminalForSheet = async () => {
+    if (!file || !sheet) return;
+    await putFile({
+      ...file,
+      name: title.trim() || 'Math Sheet',
+      data: sheet,
+      meta: {
+        expressions: sheet.history.length,
+        functions: sheet.functions.filter((f) => f.expression.trim()).length,
+        excerpt: sheetExcerpt(sheet),
+      },
+    });
+    openTerminalForFile(navigate, file.id);
+  };
 
   const inputRef = useRef<HTMLInputElement>(null);
   const readyRef = useRef<string | null>(null);
@@ -404,12 +432,20 @@ export function MathPage() {
             className="math-title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Unbenanntes Sheet"
+            placeholder="Math Sheet"
             aria-label="Sheet-Name"
           />
         </div>
         <div className="math-head-actions">
           <span className={`math-save mono ${saveState}`}>{statusLabel}</span>
+          <button
+            className="btn ghost sm"
+            onClick={() => void openTerminalForSheet()}
+            disabled={!file}
+            title={tr('Chat mit diesem Sheet als Kontext')}
+          >
+            <TerminalIcon size={13} /> Terminal
+          </button>
           <button className="btn ghost sm" onClick={exportJson} title="Als JSON exportieren">
             <Download size={13} /> JSON
           </button>

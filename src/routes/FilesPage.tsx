@@ -1,25 +1,26 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  ArrowDown,
   ArrowLeft,
-  ArrowUpRight,
+  ArrowUp,
   Calculator,
   ClipboardPaste,
+  Code2,
   Copy,
   CopyPlus,
   Database,
   Download,
   FileText,
   Film,
-  Folder,
   FolderOpen,
   FolderPlus,
-  HardDrive,
   Image as ImageIcon,
   LayoutGrid,
   List,
   Map as MapIcon,
   Orbit,
+  Palette,
   PenLine,
   Pencil,
   Pin,
@@ -31,6 +32,7 @@ import {
   Search,
   Trash2,
   Upload,
+  X,
   type LucideIcon,
 } from 'lucide-react';
 import { APPS, appById } from '../lib/apps';
@@ -39,12 +41,18 @@ import {
   createFolder,
   deleteFile,
   deleteFolder,
+  emptyTrash,
   listFiles,
+  listTrash,
+  restoreFile,
+  trashFile,
   listFolders,
   putFile,
+  moveFolder,
   renameFile,
   renameFolder,
   updateFileMeta,
+  updateFolderMeta,
   type WorkspaceFile,
   type WorkspaceFolder,
   getPref,
@@ -54,6 +62,7 @@ import { filePath } from '../lib/fileRoutes';
 import { ColorPicker } from '../docs/ColorPicker';
 import {
   FileGlyph,
+  FILE_ICON_MAP,
   FILE_ICON_OPTIONS,
   fileIconColor,
   fileIconKey,
@@ -67,6 +76,8 @@ import { createMathFile } from '../math/model';
 import { createPicsFile, picsExcerpt } from '../pics/model';
 import { createVidFile } from '../vid/model';
 import { createMapDoc, createMapFile, mapExcerpt } from '../map/model';
+import { createCodeFile, codeExcerpt, normalizeCodeDoc } from '../code/model';
+import type { CodeDoc } from '../code/model';
 import type { Doc } from '../docs/types';
 import type { MathSheet } from '../math/types';
 import type { PicsDoc } from '../pics/types';
@@ -82,7 +93,7 @@ let fileCache: WorkspaceFile[] | null = null;
 /** Apps that can create a file, mapped to the creator used by the chips. */
 const CREATE_KINDS: Record<
   string,
-  'page' | 'canvas' | 'math' | 'pics' | 'vid' | 'map'
+  'page' | 'canvas' | 'math' | 'pics' | 'vid' | 'map' | 'code'
 > = {
   text: 'page',
   canvas: 'canvas',
@@ -90,6 +101,7 @@ const CREATE_KINDS: Record<
   vid: 'vid',
   pics: 'pics',
   map: 'map',
+  code: 'code',
 };
 
 const APP_CHIP_ICONS: Record<string, LucideIcon> = {
@@ -99,26 +111,67 @@ const APP_CHIP_ICONS: Record<string, LucideIcon> = {
   vid: Film,
   pics: ImageIcon,
   map: MapIcon,
+  code: Code2,
   files: FolderOpen,
   yuga: Orbit,
 };
 
 type FilesView = 'list' | 'grid';
-type FileClipboard = { mode: 'copy' | 'cut'; fileId: string };
-type FilesContextMenu = { x: number; y: number; file: WorkspaceFile | null };
+type FileClipboard = { mode: 'copy' | 'cut'; fileIds: string[] };
+type FilesContextMenu = {
+  x: number;
+  y: number;
+  file: WorkspaceFile | null;
+  folder?: WorkspaceFolder | null;
+};
+type FilesSortKey = 'name' | 'type' | 'size' | 'modified';
+type FilesSort = { key: FilesSortKey; dir: 'asc' | 'desc' };
+type Marquee = { x: number; y: number; w: number; h: number };
+type MarqueeOrigin = {
+  left: number;
+  top: number;
+  zoom: number;
+  x0: number;
+  y0: number;
+  base: string[];
+};
 
-const LIST_COLUMNS = '34px minmax(0, 1fr) 100px 150px 124px';
+const fileKey = (id: string) => `file:${id}`;
+const folderKey = (id: string) => `folder:${id}`;
+
+/** Folder silhouette used as the badge behind a folder's glyph. The viewBox is
+ *  square so the badge reads as a box rather than a wide strip. */
+const FolderShape = () => (
+  <svg className="files-folder-shape" viewBox="0 0 30 30" aria-hidden>
+    <path d="M1 27.5V6.5A1.5 1.5 0 0 1 2.5 5h7.1a1.5 1.5 0 0 1 1.15.56L13.1 8H27.5A1.5 1.5 0 0 1 29 9.5v18A1.5 1.5 0 0 1 27.5 29h-25A1.5 1.5 0 0 1 1 27.5Z" />
+  </svg>
+);
+
+/** The app scales #root with `zoom: var(--ui)`; pointer and rect values are
+ *  reported in that scaled space, so layout offsets must be divided by it. */
+const uiZoom = () => {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue('--ui');
+  const value = Number.parseFloat(raw);
+  return Number.isFinite(value) && value > 0 ? value : 1;
+};
+
+const fileBytes = (file: WorkspaceFile) => JSON.stringify(file.data).length;
+const formatBytes = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
+const fileTypeLabel = (file: WorkspaceFile) => appById(file.app)?.name ?? file.app;
+const compareNames = (a: string, b: string) =>
+  a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
 
 const cloneData = <T,>(value: T): T => {
   if (typeof structuredClone === 'function') return structuredClone(value);
   return JSON.parse(JSON.stringify(value)) as T;
 };
 
-function copyName(name: string, files: WorkspaceFile[]): string {
+function copyName(name: string, used: Set<string>): string {
   const base = name.replace(/ Kopie(?: \d+)?$/, '');
   let candidate = `${base} Kopie`;
   let index = 2;
-  while (files.some((file) => file.name === candidate)) candidate = `${base} Kopie ${index++}`;
+  while (used.has(candidate)) candidate = `${base} Kopie ${index++}`;
+  used.add(candidate);
   return candidate;
 }
 
@@ -134,6 +187,7 @@ export function FilesPage() {
   const [iconEditor, setIconEditor] = useState<string | null>(null);
   const [iconQuery, setIconQuery] = useState('');
   const [view, setView] = useState<FilesView>('list');
+  const [sort, setSort] = useState<FilesSort>({ key: 'modified', dir: 'desc' });
   const [clipboard, setClipboard] = useState<FileClipboard | null>(null);
   const [contextMenu, setContextMenu] = useState<FilesContextMenu | null>(null);
   const [renamingFile, setRenamingFile] = useState<{ id: string; name: string } | null>(null);
@@ -144,7 +198,16 @@ export function FilesPage() {
   const [draggingFile, setDraggingFile] = useState<string | null>(null);
   const [dropFolder, setDropFolder] = useState<string | null>(null);
   const [fileDragActive, setFileDragActive] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [marquee, setMarquee] = useState<Marquee | null>(null);
+  const [pendingBulkDelete, setPendingBulkDelete] = useState(false);
+  const [trashOpen, setTrashOpen] = useState(false);
+  const [trash, setTrash] = useState<WorkspaceFile[]>([]);
+  const [emptyTrashOpen, setEmptyTrashOpen] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const marqueeEl = useRef<HTMLDivElement | null>(null);
+  const marqueeOrigin = useRef<MarqueeOrigin | null>(null);
+  const selectAnchor = useRef<string | null>(null);
 
   const requested = params.get('app');
   const requestedApp = requested ? appById(requested) : undefined;
@@ -157,6 +220,7 @@ export function FilesPage() {
     else nextParams.set('app', next);
     setParams(nextParams, { replace: true });
     setContextMenu(null);
+    setSelected([]);
   };
   const setFolderFilter = (next: string | null) => {
     const nextParams = new URLSearchParams(params);
@@ -164,6 +228,7 @@ export function FilesPage() {
     else nextParams.delete('folder');
     setParams(nextParams, { replace: true });
     setContextMenu(null);
+    setSelected([]);
   };
 
   const reload = () =>
@@ -176,7 +241,11 @@ export function FilesPage() {
     reload();
     reloadFolders();
     void getPref<string[]>('yuga:pins', []).then(setPins);
-    const onChange = () => reload();
+    const onChange = () => {
+      reload();
+      void listTrash().then(setTrash);
+    };
+    void listTrash().then(setTrash);
     const onFolders = () => reloadFolders();
     const onNewFile = () => setNewMenu(true);
     window.addEventListener('yuga:files-changed', onChange);
@@ -203,8 +272,7 @@ export function FilesPage() {
     });
   }, []);
 
-  const togglePin = (id: string) => {
-    const next = pins.includes(id) ? pins.filter((pin) => pin !== id) : [...pins, id];
+  const writePins = (next: string[]) => {
     setPins(next);
     void setPref('yuga:pins', next).then(() => {
       window.dispatchEvent(new CustomEvent('yuga:pins-changed'));
@@ -218,6 +286,10 @@ export function FilesPage() {
     });
   };
 
+  const togglePin = (id: string) => {
+    writePins(pins.includes(id) ? pins.filter((pin) => pin !== id) : [...pins, id]);
+  };
+
   const changeView = (next: FilesView) => {
     setView(next);
     void setPref('yuga:files-view', next);
@@ -227,8 +299,40 @@ export function FilesPage() {
     const name = folderDraft?.trim() ?? '';
     setFolderDraft(null);
     if (!name) return;
-    const folder = await createFolder(name);
-    setFolderFilter(folder.id);
+    await createFolder(name, currentFolder?.id ?? null);
+    toast(t('files.folderCreated'));
+  };
+
+  /** Creates a folder in the open folder and starts renaming it right away. */
+  const newFolderHere = async () => {
+    setContextMenu(null);
+    const used = new Set(folders.map((folder) => folder.name));
+    const base = t('files.newFolder');
+    let name = base;
+    let index = 2;
+    while (used.has(name)) name = `${base} ${index++}`;
+    const folder = await createFolder(name, currentFolder?.id ?? null);
+    setEditingFolder({ id: folder.id, name: folder.name });
+    toast(t('files.folderCreated'));
+  };
+
+  /** Creates a folder and moves the given files/folders into it. */
+  const moveToNewFolder = async (
+    fileTargets: WorkspaceFile[],
+    folderTargets: WorkspaceFolder[],
+  ) => {
+    setContextMenu(null);
+    if (!fileTargets.length && !folderTargets.length) return;
+    const used = new Set(folders.map((folder) => folder.name));
+    const base = t('files.newFolder');
+    let name = base;
+    let index = 2;
+    while (used.has(name)) name = `${base} ${index++}`;
+    const folder = await createFolder(name, currentFolder?.id ?? null);
+    for (const file of fileTargets) await putFile({ ...file, folderId: folder.id });
+    for (const item of folderTargets) await moveFolder(item.id, folder.id);
+    clearSelection();
+    setEditingFolder({ id: folder.id, name: folder.name });
     toast(t('files.folderCreated'));
   };
 
@@ -267,53 +371,79 @@ export function FilesPage() {
   const openContextMenu = (
     event: React.MouseEvent,
     file: WorkspaceFile | null = null,
+    folder: WorkspaceFolder | null = null,
   ) => {
-    if ((event.target as Element).closest('.file-icon-popover')) return;
+    const target = event.target as Element;
+    if (target.closest('.file-icon-popover')) return;
+    /* Empty areas get the background menu, except on the page chrome. */
+    if (
+      !file &&
+      !folder &&
+      target.closest(
+        'input, textarea, select, .files-top, .lib-toolbar, .files-path-bar, .files-selection-bar, .files-list-head',
+      )
+    )
+      return;
     event.preventDefault();
-    if (file) event.stopPropagation();
-    const height = file ? 296 : 86;
+    if (file || folder) event.stopPropagation();
+    const height = folder ? 136 : file ? 336 : 124;
     setIconEditor(null);
     setContextMenu({
       x: Math.max(8, Math.min(event.clientX, window.innerWidth - 222)),
       y: Math.max(8, Math.min(event.clientY, window.innerHeight - height)),
       file,
+      folder,
     });
   };
 
-  const setFileClipboard = (mode: 'copy' | 'cut', file: WorkspaceFile) => {
-    setClipboard({ mode, fileId: file.id });
+  const setFileClipboard = (mode: 'copy' | 'cut', fileIds: string[]) => {
+    if (!fileIds.length) return;
+    setClipboard({ mode, fileIds });
     setContextMenu(null);
     toast(mode === 'copy' ? t('files.copied') : t('files.cutDone'));
   };
 
-  const duplicateFile = async (file: WorkspaceFile) => {
+  const duplicateFiles = async (targets: WorkspaceFile[]) => {
     setContextMenu(null);
-    const siblings = (files ?? []).filter(
-      (item) => (item.folderId ?? null) === (file.folderId ?? null),
-    );
-    await createFile({
-      app: file.app,
-      name: copyName(file.name, siblings),
-      kind: file.kind,
-      folderId: file.folderId ?? null,
-      data: cloneData(file.data),
-      meta: file.meta ? cloneData(file.meta) : undefined,
-    });
+    const used = new Set((files ?? []).map((item) => item.name));
+    for (const file of targets) {
+      await createFile({
+        app: file.app,
+        name: copyName(file.name, used),
+        kind: file.kind,
+        folderId: file.folderId ?? null,
+        data: cloneData(file.data),
+        meta: file.meta ? cloneData(file.meta) : undefined,
+      });
+    }
     toast(t('files.duplicated'));
   };
 
-  const moveFileToFolder = async (fileId: string, folderId: string | null) => {
+  const moveFilesToFolder = async (ids: string[], folderId: string | null) => {
     setDraggingFile(null);
     setDropFolder(null);
-    const file = files?.find((item) => item.id === fileId);
-    if (!file || (file.folderId ?? null) === folderId) return;
-    await putFile({ ...file, folderId });
-    toast(t('files.moved'));
+    let moved = 0;
+    for (const id of ids) {
+      const file = files?.find((item) => item.id === id);
+      if (!file || (file.folderId ?? null) === folderId) continue;
+      await putFile({ ...file, folderId });
+      moved += 1;
+    }
+    if (moved) {
+      clearSelection();
+      toast(t('files.moved'));
+    }
   };
 
   const startFileDrag = (event: React.DragEvent, file: WorkspaceFile) => {
+    /* Grabbing one item of a selection drags the whole selection. */
+    const ids =
+      selectedSet.has(fileKey(file.id)) && selectedFiles.length
+        ? selectedFiles.map((item) => item.id)
+        : [file.id];
     setDraggingFile(file.id);
     event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('application/x-yuga-files', JSON.stringify(ids));
     event.dataTransfer.setData('application/x-yuga-file', file.id);
     event.dataTransfer.setData('text/plain', file.id);
   };
@@ -324,57 +454,72 @@ export function FilesPage() {
   };
 
   const dropOnFolder = (event: React.DragEvent, folderId: string | null) => {
-    const id =
-      event.dataTransfer.getData('application/x-yuga-file') ||
-      event.dataTransfer.getData('text/plain') ||
-      draggingFile;
-    if (!id) return;
+    let ids: string[] = [];
+    const raw = event.dataTransfer.getData('application/x-yuga-files');
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as unknown;
+        if (Array.isArray(parsed))
+          ids = parsed.filter((id): id is string => typeof id === 'string');
+      } catch {
+        /* malformed payload: fall back to the single id below */
+      }
+    }
+    if (!ids.length) {
+      const single =
+        event.dataTransfer.getData('application/x-yuga-file') ||
+        event.dataTransfer.getData('text/plain') ||
+        draggingFile;
+      if (single) ids = [single];
+    }
+    if (!ids.length) return;
     event.preventDefault();
     event.stopPropagation();
-    void moveFileToFolder(id, folderId);
+    void moveFilesToFolder(ids, folderId);
   };
 
   const pasteClipboard = async () => {
     if (!clipboard) return;
     setContextMenu(null);
-    const source = files?.find((file) => file.id === clipboard.fileId);
-    if (!source) {
+    const sources = clipboard.fileIds
+      .map((id) => files?.find((file) => file.id === id))
+      .filter((file): file is WorkspaceFile => Boolean(file));
+    if (!sources.length) {
       setClipboard(null);
       return;
     }
     const targetFolderId = currentFolder?.id ?? null;
-    if (clipboard.mode === 'cut') {
-      if ((source.folderId ?? null) === targetFolderId) {
-        setClipboard(null);
-        toast(t('files.alreadyHere'));
-        return;
-      }
-      await putFile({ ...source, folderId: targetFolderId });
-      setClipboard(null);
-      toast(t('files.moved'));
-      return;
-    }
     const targetFiles = (files ?? []).filter(
       (file) => (file.folderId ?? null) === targetFolderId,
     );
-    const name = targetFiles.some((file) => file.name === source.name)
-      ? copyName(source.name, targetFiles)
-      : source.name;
-    await createFile({
-      app: source.app,
-      name,
-      kind: source.kind,
-      folderId: targetFolderId,
-      data: cloneData(source.data),
-      meta: source.meta ? cloneData(source.meta) : undefined,
-    });
+    if (clipboard.mode === 'cut') {
+      const moving = sources.filter((file) => (file.folderId ?? null) !== targetFolderId);
+      for (const source of moving) await putFile({ ...source, folderId: targetFolderId });
+      setClipboard(null);
+      toast(moving.length ? t('files.moved') : t('files.alreadyHere'));
+      return;
+    }
+    const used = new Set(targetFiles.map((file) => file.name));
+    for (const source of sources) {
+      let name = source.name;
+      if (used.has(name)) name = copyName(name, used);
+      else used.add(name);
+      await createFile({
+        app: source.app,
+        name,
+        kind: source.kind,
+        folderId: targetFolderId,
+        data: cloneData(source.data),
+        meta: source.meta ? cloneData(source.meta) : undefined,
+      });
+    }
     toast(t('files.pasted'));
   };
 
   const removeFolder = async (folder: WorkspaceFolder) => {
     setPendingFolderDelete(null);
     await deleteFolder(folder.id);
-    if (currentFolder?.id === folder.id) setFolderFilter(null);
+    if (currentFolder?.id === folder.id) setFolderFilter(folder.parentId ?? null);
     toast(t('files.folderDeleted'));
   };
 
@@ -395,10 +540,12 @@ export function FilesPage() {
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setIconEditor(null);
     };
-    window.addEventListener('mousedown', close);
+    /* pointerdown, not mousedown: the page swallows mouse events when a
+       selection rectangle starts, which would keep the popover open. */
+    window.addEventListener('pointerdown', close);
     window.addEventListener('keydown', closeOnEscape);
     return () => {
-      window.removeEventListener('mousedown', close);
+      window.removeEventListener('pointerdown', close);
       window.removeEventListener('keydown', closeOnEscape);
     };
   }, [iconEditor]);
@@ -427,9 +574,14 @@ export function FilesPage() {
   };
 
   const create = async (
-    kind: 'page' | 'canvas' | 'math' | 'pics' | 'vid' | 'map',
+    kind: 'page' | 'canvas' | 'math' | 'pics' | 'vid' | 'map' | 'code',
   ) => {
     setNewMenu(false);
+    if (kind === 'code') {
+      const file = await createCodeFile();
+      await enterCreated(file, `/code/${file.id}`);
+      return;
+    }
     if (kind === 'vid') {
       const file = await createVidFile();
       await enterCreated(file, `/vid/${file.id}`);
@@ -467,10 +619,47 @@ export function FilesPage() {
   }, [files, query, filter, activeFolderId]);
 
   const shownFolders = useMemo(() => {
-    if (currentFolder || filter !== 'all') return [];
+    if (filter !== 'all') return [];
     const q = query.trim().toLowerCase();
-    return folders.filter((folder) => !q || folder.name.toLowerCase().includes(q));
-  }, [currentFolder, filter, query, folders]);
+    return folders.filter(
+      (folder) =>
+        (folder.parentId ?? null) === activeFolderId &&
+        (!q || folder.name.toLowerCase().includes(q)),
+    );
+  }, [activeFolderId, filter, query, folders]);
+
+  /** Breadcrumb from the root down to the open folder. */
+  const folderChain = useMemo(() => {
+    const chain: WorkspaceFolder[] = [];
+    const seen = new Set<string>();
+    let current = currentFolder;
+    while (current && !seen.has(current.id) && chain.length < 32) {
+      seen.add(current.id);
+      chain.unshift(current);
+      const parentId = current.parentId ?? null;
+      current = parentId ? folders.find((folder) => folder.id === parentId) : undefined;
+    }
+    return chain;
+  }, [currentFolder, folders]);
+
+  const toggleSort = (key: FilesSortKey) => {
+    setSort((current) =>
+      current.key === key
+        ? { key, dir: current.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: key === 'size' || key === 'modified' ? 'desc' : 'asc' },
+    );
+  };
+
+  const sortedFiles = useMemo(() => {
+    const dir = sort.dir === 'asc' ? 1 : -1;
+    return [...shown].sort((a, b) => {
+      if (sort.key === 'name') return compareNames(a.name, b.name) * dir;
+      if (sort.key === 'type')
+        return (compareNames(fileTypeLabel(a), fileTypeLabel(b)) || compareNames(a.name, b.name)) * dir;
+      if (sort.key === 'size') return (fileBytes(a) - fileBytes(b)) * dir;
+      return (a.updatedAt - b.updatedAt) * dir;
+    });
+  }, [shown, sort]);
 
   const folderCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -479,6 +668,246 @@ export function FilesPage() {
     }
     return counts;
   }, [files]);
+
+  /** A folder's size is the sum of the files it contains. */
+  const folderSizes = useMemo(() => {
+    const sizes = new Map<string, number>();
+    for (const file of files ?? []) {
+      if (!file.folderId) continue;
+      sizes.set(file.folderId, (sizes.get(file.folderId) ?? 0) + fileBytes(file));
+    }
+    return sizes;
+  }, [files]);
+
+  const sortedFolders = useMemo(() => {
+    const dir = sort.dir === 'asc' ? 1 : -1;
+    return [...shownFolders].sort((a, b) => {
+      if (sort.key === 'size')
+        return ((folderSizes.get(a.id) ?? 0) - (folderSizes.get(b.id) ?? 0)) * dir;
+      if (sort.key === 'modified') return (a.updatedAt - b.updatedAt) * dir;
+      return compareNames(a.name, b.name) * dir;
+    });
+  }, [shownFolders, sort, folderSizes]);
+
+  const orderedKeys = useMemo(
+    () => [
+      ...sortedFolders.map((folder) => folderKey(folder.id)),
+      ...sortedFiles.map((file) => fileKey(file.id)),
+    ],
+    [sortedFolders, sortedFiles],
+  );
+
+  const selectedSet = useMemo(() => new Set(selected), [selected]);
+  const selectedFiles = useMemo(
+    () => (files ?? []).filter((file) => selectedSet.has(fileKey(file.id))),
+    [files, selectedSet],
+  );
+  const selectedFolders = useMemo(
+    () => folders.filter((folder) => selectedSet.has(folderKey(folder.id))),
+    [folders, selectedSet],
+  );
+
+  const clearSelection = () => {
+    setSelected([]);
+    selectAnchor.current = null;
+  };
+
+  const selectItem = (event: React.MouseEvent, key: string) => {
+    const additive = event.metaKey || event.ctrlKey;
+    const anchor = selectAnchor.current;
+    if (event.shiftKey && anchor && anchor !== key) {
+      const from = orderedKeys.indexOf(anchor);
+      const to = orderedKeys.indexOf(key);
+      if (from >= 0 && to >= 0) {
+        const range = orderedKeys.slice(Math.min(from, to), Math.max(from, to) + 1);
+        setSelected(additive ? Array.from(new Set([...selected, ...range])) : range);
+        return;
+      }
+    }
+    if (additive) {
+      setSelected((current) =>
+        current.includes(key)
+          ? current.filter((item) => item !== key)
+          : [...current, key],
+      );
+      selectAnchor.current = key;
+      return;
+    }
+    setSelected([key]);
+    selectAnchor.current = key;
+  };
+
+  const startMarquee = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    const target = event.target as Element;
+    if (
+      target.closest(
+        '[data-select-key], button, input, select, a, .files-list-head, .files-top, .lib-toolbar, .files-path-bar, .files-selection-bar, .files-context-menu, .file-icon-popover',
+      )
+    )
+      return;
+    const container = event.currentTarget;
+    const rect = container.getBoundingClientRect();
+    const zoom = uiZoom();
+    const x0 = (event.clientX - rect.left) / zoom;
+    const y0 = (event.clientY - rect.top) / zoom;
+    const additive = event.metaKey || event.ctrlKey || event.shiftKey;
+    marqueeEl.current = container;
+    marqueeOrigin.current = {
+      left: rect.left,
+      top: rect.top,
+      zoom,
+      x0,
+      y0,
+      base: additive ? selected : [],
+    };
+    if (!additive) clearSelection();
+    setMarquee({ x: x0, y: y0, w: 0, h: 0 });
+    event.preventDefault();
+  };
+
+  const marqueeActive = marquee !== null;
+  useEffect(() => {
+    if (!marqueeActive) return;
+    const origin = marqueeOrigin.current;
+    const container = marqueeEl.current;
+    if (!origin || !container) return;
+    const move = (event: PointerEvent) => {
+      const x = (event.clientX - origin.left) / origin.zoom;
+      const y = (event.clientY - origin.top) / origin.zoom;
+      setMarquee({ x: origin.x0, y: origin.y0, w: x - origin.x0, h: y - origin.y0 });
+      const left = Math.min(origin.x0, x);
+      const right = Math.max(origin.x0, x);
+      const top = Math.min(origin.y0, y);
+      const bottom = Math.max(origin.y0, y);
+      const hits: string[] = [];
+      container.querySelectorAll<HTMLElement>('[data-select-key]').forEach((el) => {
+        const box = el.getBoundingClientRect();
+        const elLeft = (box.left - origin.left) / origin.zoom;
+        const elRight = (box.right - origin.left) / origin.zoom;
+        const elTop = (box.top - origin.top) / origin.zoom;
+        const elBottom = (box.bottom - origin.top) / origin.zoom;
+        if (elLeft < right && elRight > left && elTop < bottom && elBottom > top) {
+          const key = el.dataset.selectKey;
+          if (key) hits.push(key);
+        }
+      });
+      setSelected(Array.from(new Set([...origin.base, ...hits])));
+    };
+    const end = () => {
+      setMarquee(null);
+      marqueeOrigin.current = null;
+      marqueeEl.current = null;
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+    };
+  }, [marqueeActive]);
+
+  useEffect(() => {
+    setSelected((current) => {
+      const next = current.filter((key) => {
+        const id = key.slice(key.indexOf(':') + 1);
+        return key.startsWith('file:')
+          ? (files ?? []).some((file) => file.id === id)
+          : folders.some((folder) => folder.id === id);
+      });
+      return next.length === current.length ? current : next;
+    });
+  }, [files, folders]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest('input, textarea, [contenteditable="true"]')
+      )
+        return;
+      if (event.key === 'Escape') {
+        if (selected.length) clearSelection();
+        return;
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
+        if (!orderedKeys.length) return;
+        event.preventDefault();
+        setSelected(orderedKeys);
+        return;
+      }
+      if (event.key === 'F2') {
+        const onlyFile =
+          selectedFiles.length === 1 && selectedFolders.length === 0 ? selectedFiles[0] : null;
+        const onlyFolder =
+          selectedFolders.length === 1 && selectedFiles.length === 0 ? selectedFolders[0] : null;
+        if (onlyFile) {
+          event.preventDefault();
+          setRenamingFile({ id: onlyFile.id, name: onlyFile.name });
+        } else if (onlyFolder) {
+          event.preventDefault();
+          setEditingFolder({ id: onlyFolder.id, name: onlyFolder.name });
+        }
+        return;
+      }
+      if ((event.key === 'Delete' || event.key === 'Backspace') && selected.length) {
+        event.preventDefault();
+        setPendingBulkDelete(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [orderedKeys, selected.length, selectedFiles, selectedFolders]);
+
+  const pinSelection = () => {
+    const ids = selectedFiles.map((file) => file.id);
+    if (!ids.length) return;
+    const allPinned = ids.every((id) => pins.includes(id));
+    writePins(
+      allPinned
+        ? pins.filter((pin) => !ids.includes(pin))
+        : Array.from(new Set([...pins, ...ids])),
+    );
+  };
+
+  const exportSelection = () => {
+    selectedFiles.forEach((file) => exportJson(file));
+  };
+
+  const copySelection = () => setFileClipboard('copy', selectedFiles.map((file) => file.id));
+
+  const cutSelection = () => setFileClipboard('cut', selectedFiles.map((file) => file.id));
+
+  const duplicateSelection = () => void duplicateFiles(selectedFiles);
+
+  const renameSelection = () => {
+    if (selectedFolders.length === 1 && selectedFiles.length === 0) {
+      const folder = selectedFolders[0];
+      setEditingFolder({ id: folder.id, name: folder.name });
+      return;
+    }
+    if (selectedFiles.length === 1 && selectedFolders.length === 0) {
+      const file = selectedFiles[0];
+      setRenamingFile({ id: file.id, name: file.name });
+    }
+  };
+
+  const moveSelectionToNewFolder = () =>
+    void moveToNewFolder(selectedFiles, selectedFolders);
+
+  const deleteSelection = async () => {
+    setPendingBulkDelete(false);
+    const fileIds = selectedFiles.map((file) => file.id);
+    const folderIds = selectedFolders.map((folder) => folder.id);
+    for (const id of fileIds) await trashFile(id);
+    for (const id of folderIds) await deleteFolder(id);
+    if (currentFolder && folderIds.includes(currentFolder.id)) setFolderFilter(null);
+    clearSelection();
+    toast(t('files.deletedCount', { count: fileIds.length + folderIds.length }));
+  };
 
   const visibleIcons = useMemo(() => {
     const q = iconQuery.trim().toLowerCase();
@@ -497,8 +926,27 @@ export function FilesPage() {
 
   const remove = async (file: WorkspaceFile) => {
     setPendingDelete(null);
-    await deleteFile(file.id);
+    await trashFile(file.id);
     toast(t('files.deleted'));
+  };
+
+  /* Trash ------------------------------------------------------------------
+   * Deleted files rest here until they are restored or removed for good.
+   */
+  const restoreFromTrash = async (file: WorkspaceFile) => {
+    await restoreFile(file.id);
+    toast(t('files.restored'));
+  };
+
+  const destroyFromTrash = async (file: WorkspaceFile) => {
+    await deleteFile(file.id);
+    toast(t('files.deletedForever'));
+  };
+
+  const clearTrash = async () => {
+    setEmptyTrashOpen(false);
+    await emptyTrash();
+    toast(t('files.deletedForever'));
   };
 
   const importFile = (f: File) => {
@@ -608,6 +1056,26 @@ export function FilesPage() {
           navigate(`/map/${created.id}`);
           return;
         }
+        if (
+          parsed.app === 'code' &&
+          parsed.data &&
+          typeof (parsed.data as CodeDoc).content === 'string'
+        ) {
+          const doc = normalizeCodeDoc(parsed.data as CodeDoc);
+          const created = await createFile<CodeDoc>({
+            app: 'code',
+            name: (parsed.name || f.name.replace(/\.json$/i, '') || 'main.py').replace(
+              / Kopie$/,
+              '',
+            ),
+            kind: 'code.file',
+            data: doc,
+            meta: { imported: true, excerpt: codeExcerpt(doc) },
+          });
+          toast(t('files.codeImported'));
+          navigate(`/code/${created.id}`);
+          return;
+        }
         const data = parsed.document ?? (parsed.data as Doc | undefined);
         if (!data) throw new Error('no data');
         const isCanvas = data.mode === 'canvas';
@@ -631,25 +1099,130 @@ export function FilesPage() {
     reader.readAsText(f);
   };
 
-  const fileSize = (file: WorkspaceFile) =>
-    `${(JSON.stringify(file.data).length / 1024).toFixed(1)} KB`;
+  const fileSize = (file: WorkspaceFile) => formatBytes(fileBytes(file));
 
-  const fileDescription = (file: WorkspaceFile) => {
-    const app = appById(file.app);
-    return `${app?.name ?? ''}${
-      file.app === 'text'
-        ? ` · ${t('files.document')}`
-        : file.app === 'canvas'
-          ? ''
-          : file.app === 'math'
-              ? ` · ${(file.data as MathSheet).history.length} ${t('files.expressions')}`
-              : file.app === 'pics'
-                ? ` · ${(file.data as PicsDoc).src ? `${(file.data as PicsDoc).width}×${(file.data as PicsDoc).height}` : t('files.noImage')}`
-                : file.app === 'map'
-                    ? ` · ${mapExcerpt(file.data as MapDoc)}`
-                    : ''
-    }`;
+  /** Shared icon/color editor body for files, selections and folders. */
+  const renderIconPopover = (
+    currentIcon: string,
+    currentColor: string,
+    apply: (patch: { icon?: string | null; iconColor?: string | null }) => void,
+  ) => {
+    return (
+      <div
+        className="file-icon-popover"
+        onMouseDown={(event) => event.stopPropagation()}
+        onContextMenu={(event) => event.stopPropagation()}
+      >
+        <div className="file-icon-popover-head">
+          <span>{t('files.icon')}</span>
+          <span className="file-icon-popover-actions">
+            <button
+              className="iconbtn"
+              onClick={() => apply({ icon: null, iconColor: null })}
+              title={t('files.resetIcon')}
+              aria-label={t('files.resetIcon')}
+            >
+              <RotateCcw size={11} />
+            </button>
+            <button
+              className="iconbtn"
+              onClick={() => setIconEditor(null)}
+              title={t('files.close')}
+              aria-label={t('files.close')}
+            >
+              <X size={11} />
+            </button>
+          </span>
+        </div>
+        <label className="file-icon-search">
+          <Search size={11} />
+          <input
+            className="field"
+            value={iconQuery}
+            onChange={(event) => setIconQuery(event.target.value)}
+            placeholder={t('files.searchIcons')}
+            aria-label={t('files.searchIcons')}
+          />
+        </label>
+        <div className="file-icon-grid">
+                        {visibleIcons.map((option) => {
+                const Icon = option.Icon;
+                const selected = currentIcon === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    className={`file-icon-choice ${selected ? 'active' : ''}`}
+                    onClick={() => apply({ icon: option.id })}
+                title={option.label}
+                aria-label={option.label}
+                aria-pressed={selected}
+              >
+                <Icon size={15} />
+              </button>
+            );
+          })}
+          {visibleIcons.length === 0 && (
+            <span className="file-icon-empty">{t('files.noIcons')}</span>
+          )}
+        </div>
+        <div className="file-icon-color">
+          <span>{t('files.iconColor')}</span>
+          <ColorPicker
+            value={currentColor}
+            showVariables={false}
+            onChange={(color) => apply({ iconColor: color })}
+          />
+        </div>
+      </div>
+    );
   };
+
+  const renderFileIconPopover = (targets: WorkspaceFile[]) => {
+    const primary = targets[0];
+    if (!primary) return null;
+    const app = appById(primary.app);
+    return renderIconPopover(
+      fileIconKey(primary),
+      fileIconColor(primary, app?.accent ?? '#F5B23D'),
+      (patch) => {
+        for (const item of targets) void updateFileLook(item, patch);
+      },
+    );
+  };
+
+  const folderAccent = appById('files')?.accent ?? '#F5B23D';
+  /** Folder glyphs reuse the file icon set, defaulting to the folder symbol. */
+  const folderLook = (folder: WorkspaceFolder) => ({
+    app: 'files' as const,
+    meta: { icon: folder.icon, iconColor: folder.iconColor } as Record<string, unknown>,
+  });
+  const folderTint = (folder: WorkspaceFolder) => folder.iconColor ?? folderAccent;
+
+  /** Icon/colour editor for a mixed selection: files and folders alike. */
+  const renderSelectionIconPopover = () => {
+    const file = selectedFiles[0];
+    const folder = selectedFolders[0];
+    if (!file && !folder) return null;
+    const currentIcon = file
+      ? fileIconKey(file)
+      : folder.icon && FILE_ICON_MAP[folder.icon]
+        ? folder.icon
+        : 'folder';
+    const currentColor = file
+      ? fileIconColor(file, appById(file.app)?.accent ?? folderAccent)
+      : folderTint(folder);
+    return renderIconPopover(currentIcon, currentColor, (patch) => {
+      for (const item of selectedFiles) void updateFileLook(item, patch);
+      for (const item of selectedFolders) void updateFolderMeta(item.id, patch);
+    });
+  };
+
+  const renderFolderIconPopover = (folder: WorkspaceFolder) =>
+    renderIconPopover(
+      folder.icon && FILE_ICON_MAP[folder.icon] ? folder.icon : 'folder',
+      folderTint(folder),
+      (patch) => void updateFolderMeta(folder.id, patch),
+    );
 
   const renderIconControl = (
     file: WorkspaceFile,
@@ -690,65 +1263,27 @@ export function FilesPage() {
         >
           <FileGlyph file={file} size={iconSize} />
         </button>
-        {open && (
-          <div
-            className="file-icon-popover"
-            onMouseDown={(event) => event.stopPropagation()}
-            onContextMenu={(event) => event.stopPropagation()}
-          >
-            <div className="file-icon-popover-head">
-              <span>{t('files.icon')}</span>
-              <button
-                className="iconbtn"
-                onClick={() => void updateFileLook(file, { icon: null, iconColor: null })}
-                title={t('files.resetIcon')}
-                aria-label={t('files.resetIcon')}
-              >
-                <RotateCcw size={11} />
-              </button>
-            </div>
-            <label className="file-icon-search">
-              <Search size={11} />
-              <input
-                className="field"
-                value={iconQuery}
-                onChange={(event) => setIconQuery(event.target.value)}
-                placeholder={t('files.searchIcons')}
-                aria-label={t('files.searchIcons')}
-              />
-            </label>
-            <div className="file-icon-grid">
-              {visibleIcons.map((option) => {
-                const Icon = option.Icon;
-                const selected = fileIconKey(file) === option.id;
-                return (
-                  <button
-                    key={option.id}
-                    className={`file-icon-choice ${selected ? 'active' : ''}`}
-                    onClick={() => void updateFileLook(file, { icon: option.id })}
-                    title={option.label}
-                    aria-label={option.label}
-                    aria-pressed={selected}
-                  >
-                    <Icon size={15} />
-                  </button>
-                );
-              })}
-              {visibleIcons.length === 0 && (
-                <span className="file-icon-empty">{t('files.noIcons')}</span>
-              )}
-            </div>
-            <div className="file-icon-color">
-              <span>{t('files.iconColor')}</span>
-              <ColorPicker
-                value={fileIconColor(file, app?.accent ?? '#F5B23D')}
-                onChange={(color) => void updateFileLook(file, { iconColor: color })}
-              />
-            </div>
-          </div>
-        )}
+        {open && renderFileIconPopover([file])}
       </span>
     );
+  };
+
+  const sortHeader = (key: FilesSortKey, label: string, className = '') => (
+    <button
+      type="button"
+      className={`files-sort ${sort.key === key ? 'active' : ''} ${className}`.trim()}
+      onClick={() => toggleSort(key)}
+      title={label}
+    >
+      <span>{label}</span>
+      {sort.key === key &&
+        (sort.dir === 'asc' ? <ArrowUp size={10} /> : <ArrowDown size={10} />)}
+    </button>
+  );
+
+  const exportJson = (file: WorkspaceFile) => {
+    setContextMenu(null);
+    download(slugify(file.name) + '.json', JSON.stringify(file, null, 2), 'application/json');
   };
 
   const renderFolderRow = (folder: WorkspaceFolder) => {
@@ -759,7 +1294,10 @@ export function FilesPage() {
         key={folder.id}
         className={`files-row files-row-folder ${
           dropFolder === folder.id ? 'drop-target' : ''
+        } ${selectedSet.has(folderKey(folder.id)) ? 'is-selected' : ''} ${
+          iconEditor === folderKey(folder.id) ? 'has-icon-popover' : ''
         }`}
+        data-select-key={folderKey(folder.id)}
         onDragOver={(event) => {
           if (!draggingFile) return;
           event.preventDefault();
@@ -771,18 +1309,34 @@ export function FilesPage() {
           setDropFolder((current) => (current === folder.id ? null : current));
         }}
         onDrop={(event) => dropOnFolder(event, folder.id)}
-        style={{
-          display: 'grid',
-          gridTemplateColumns: LIST_COLUMNS,
-          gap: 12,
-          alignItems: 'center',
-          padding: '11px 4px',
-          borderBottom: '1px solid var(--line)',
-        }}
-        onClick={() => setFolderFilter(folder.id)}
+        onClick={(event) => selectItem(event, folderKey(folder.id))}
+        onDoubleClick={() => setFolderFilter(folder.id)}
+        onContextMenu={(event) => openContextMenu(event, null, folder)}
       >
-        <span className="files-folder-glyph">
-          <Folder size={14} />
+        <span className="files-folder-glyph" data-file-icon-editor>
+          <button
+            className="files-folder-btn"
+            style={{ color: folderTint(folder) }}
+            onClick={(event) => {
+              event.stopPropagation();
+              const opening = iconEditor !== folderKey(folder.id);
+              setIconEditor(opening ? folderKey(folder.id) : null);
+              if (opening) {
+                setIconQuery('');
+                setContextMenu(null);
+              }
+            }}
+            title={t('files.changeIcon')}
+            aria-label={t('files.changeIcon')}
+            aria-expanded={iconEditor === folderKey(folder.id)}
+          >
+            <FolderShape />
+            <span className="files-folder-symbol">
+              <FileGlyph file={folderLook(folder)} size={12} />
+            </span>
+          </button>
+          {count > 0 && <span className="files-folder-count">{count}</span>}
+          {iconEditor === folderKey(folder.id) && renderFolderIconPopover(folder)}
         </span>
         <div className="files-name-cell">
           {editing ? (
@@ -804,34 +1358,11 @@ export function FilesPage() {
           ) : (
             <div className="truncate files-name-text">{folder.name}</div>
           )}
-          <div className="mono files-subline">
-            {t('files.itemCount', { count })}
-          </div>
         </div>
-        <span className="mono files-size">—</span>
+        <span className="mono truncate files-type">{t('files.folder')}</span>
+        <span className="mono files-size">{formatBytes(folderSizes.get(folder.id) ?? 0)}</span>
         <span className="mono files-date">{formatDate(folder.updatedAt)}</span>
-        <span
-          className="files-actions"
-          style={{ display: 'flex', gap: 2, justifyContent: 'flex-end' }}
-          onClick={(event) => event.stopPropagation()}
-        >
-          <button
-            className="iconbtn"
-            onClick={() => setEditingFolder({ id: folder.id, name: folder.name })}
-            title={t('files.renameFolder')}
-            aria-label={t('files.renameFolder')}
-          >
-            <Pencil />
-          </button>
-          <button
-            className="iconbtn"
-            onClick={() => setPendingFolderDelete(folder)}
-            title={t('files.deleteFolder')}
-            aria-label={t('files.deleteFolder')}
-          >
-            <Trash2 />
-          </button>
-        </span>
+        <span />
       </div>
     );
   };
@@ -844,8 +1375,10 @@ export function FilesPage() {
         key={folder.id}
         className={`files-card files-card-folder ${
           dropFolder === folder.id ? 'drop-target' : ''
+        } ${selectedSet.has(folderKey(folder.id)) ? 'is-selected' : ''} ${
+          iconEditor === folderKey(folder.id) ? 'has-icon-popover' : ''
         }`}
-        onClick={() => setFolderFilter(folder.id)}
+        data-select-key={folderKey(folder.id)}
         onDragOver={(event) => {
           if (!draggingFile) return;
           event.preventDefault();
@@ -857,30 +1390,34 @@ export function FilesPage() {
           setDropFolder((current) => (current === folder.id ? null : current));
         }}
         onDrop={(event) => dropOnFolder(event, folder.id)}
+        onClick={(event) => selectItem(event, folderKey(folder.id))}
+        onDoubleClick={() => setFolderFilter(folder.id)}
+        onContextMenu={(event) => openContextMenu(event, null, folder)}
       >
-        <div
-          className="files-card-actions"
-          onClick={(event) => event.stopPropagation()}
-        >
+        <span className="files-card-art files-card-folder-art" data-file-icon-editor>
           <button
-            className="iconbtn"
-            onClick={() => setEditingFolder({ id: folder.id, name: folder.name })}
-            title={t('files.renameFolder')}
-            aria-label={t('files.renameFolder')}
+            className="files-folder-btn files-card-folder-btn"
+            style={{ color: folderTint(folder) }}
+            onClick={(event) => {
+              event.stopPropagation();
+              const opening = iconEditor !== folderKey(folder.id);
+              setIconEditor(opening ? folderKey(folder.id) : null);
+              if (opening) {
+                setIconQuery('');
+                setContextMenu(null);
+              }
+            }}
+            title={t('files.changeIcon')}
+            aria-label={t('files.changeIcon')}
+            aria-expanded={iconEditor === folderKey(folder.id)}
           >
-            <Pencil />
+            <FolderShape />
+            <span className="files-folder-symbol">
+              <FileGlyph file={folderLook(folder)} size={20} />
+            </span>
           </button>
-          <button
-            className="iconbtn"
-            onClick={() => setPendingFolderDelete(folder)}
-            title={t('files.deleteFolder')}
-            aria-label={t('files.deleteFolder')}
-          >
-            <Trash2 />
-          </button>
-        </div>
-        <span className="files-card-art files-card-folder-art">
-          <Folder size={27} />
+          {count > 0 && <span className="files-folder-count">{count}</span>}
+          {iconEditor === folderKey(folder.id) && renderFolderIconPopover(folder)}
         </span>
         {editing ? (
           <input
@@ -901,34 +1438,27 @@ export function FilesPage() {
         ) : (
           <div className="truncate files-card-name">{folder.name}</div>
         )}
-        <div className="mono files-card-meta">
-          {t('files.itemCount', { count })}
-        </div>
       </div>
     );
   };
 
   const renderFileRow = (file: WorkspaceFile) => {
-    const app = appById(file.app);
-    const cut = clipboard?.mode === 'cut' && clipboard.fileId === file.id;
+    const cut = clipboard?.mode === 'cut' && clipboard.fileIds.includes(file.id);
     const renaming = renamingFile?.id === file.id;
     return (
       <div
         key={file.id}
         className={`files-row ${cut ? 'is-cut' : ''} ${
-          draggingFile === file.id ? 'is-dragging' : ''
+          draggingFile !== null && selectedSet.has(fileKey(file.id)) ? 'is-dragging' : ''
+        } ${selectedSet.has(fileKey(file.id)) ? 'is-selected' : ''} ${
+          iconEditor === file.id ? 'has-icon-popover' : ''
         }`}
+        data-select-key={fileKey(file.id)}
         draggable
         onDragStart={(event) => startFileDrag(event, file)}
         onDragEnd={endFileDrag}
-        style={{
-          display: 'grid',
-          gridTemplateColumns: LIST_COLUMNS,
-          gap: 12,
-          alignItems: 'center',
-          padding: '11px 4px',
-          borderBottom: '1px solid var(--line)',
-        }}
+        onClick={(event) => selectItem(event, fileKey(file.id))}
+        onDoubleClick={() => open(file)}
         onContextMenu={(event) => openContextMenu(event, file)}
       >
         {renderIconControl(file, 26, 13, 'list')}
@@ -959,50 +1489,24 @@ export function FilesPage() {
                 const path = filePath(file);
                 if (path) preloadRoute(path);
               }}
-              onClick={() => open(file)}
+              onClick={(event) => {
+                event.stopPropagation();
+                selectItem(event, fileKey(file.id));
+              }}
+              onDoubleClick={(event) => {
+                event.stopPropagation();
+                open(file);
+              }}
             >
               <div className="truncate files-name-text">{file.name}</div>
-              <div className="mono truncate files-subline">{fileDescription(file)}</div>
             </button>
           )}
         </div>
+        <span className="mono truncate files-type">{fileTypeLabel(file)}</span>
         <span className="mono files-size">{fileSize(file)}</span>
         <span className="mono files-date">{formatDate(file.updatedAt)}</span>
-        <span
-          className="files-actions"
-          style={{ display: 'flex', gap: 2, justifyContent: 'flex-end' }}
-        >
-          <button
-            className={`iconbtn ${pins.includes(file.id) ? 'active' : ''}`}
-            onClick={() => togglePin(file.id)}
-            title={pins.includes(file.id) ? t('files.unpin') : t('files.pin')}
-            aria-pressed={pins.includes(file.id)}
-          >
-            <Pin fill={pins.includes(file.id) ? 'currentColor' : 'none'} />
-          </button>
-          <button className="iconbtn" onClick={() => open(file)} title={t('files.open')}>
-            <ArrowUpRight />
-          </button>
-          <button
-            className="iconbtn"
-            title={t('files.exportJson')}
-            onClick={() =>
-              download(
-                slugify(file.name) + '.json',
-                JSON.stringify(file, null, 2),
-                'application/json',
-              )
-            }
-          >
-            <Download />
-          </button>
-          <button
-            className="iconbtn"
-            onClick={() => setPendingDelete(file)}
-            title={t('files.delete')}
-          >
-            <Trash2 />
-          </button>
+        <span className="files-pin">
+          {pins.includes(file.id) && <Pin size={12} fill="currentColor" />}
         </span>
       </div>
     );
@@ -1010,18 +1514,22 @@ export function FilesPage() {
 
   const renderFileCard = (file: WorkspaceFile) => {
     const app = appById(file.app);
-    const cut = clipboard?.mode === 'cut' && clipboard.fileId === file.id;
+    const cut = clipboard?.mode === 'cut' && clipboard.fileIds.includes(file.id);
     const renaming = renamingFile?.id === file.id;
     return (
       <div
         key={file.id}
         className={`files-card files-card-file ${cut ? 'is-cut' : ''} ${
-          draggingFile === file.id ? 'is-dragging' : ''
+          draggingFile !== null && selectedSet.has(fileKey(file.id)) ? 'is-dragging' : ''
+        } ${selectedSet.has(fileKey(file.id)) ? 'is-selected' : ''} ${
+          iconEditor === file.id ? 'has-icon-popover' : ''
         }`}
+        data-select-key={fileKey(file.id)}
         draggable
         onDragStart={(event) => startFileDrag(event, file)}
         onDragEnd={endFileDrag}
-        onClick={() => open(file)}
+        onClick={(event) => selectItem(event, fileKey(file.id))}
+        onDoubleClick={() => open(file)}
         onContextMenu={(event) => openContextMenu(event, file)}
       >
         <div
@@ -1064,6 +1572,21 @@ export function FilesPage() {
     );
   };
 
+  const selectionPinned =
+    selectedFiles.length > 0 && selectedFiles.every((file) => pins.includes(file.id));
+
+  const marqueeBox = marquee ? (
+    <div
+      className="files-marquee"
+      style={{
+        left: Math.min(marquee.x, marquee.x + marquee.w),
+        top: Math.min(marquee.y, marquee.y + marquee.h),
+        width: Math.abs(marquee.w),
+        height: Math.abs(marquee.h),
+      }}
+    />
+  ) : null;
+
   const emptyState = (
     <div className="lib-empty files-empty">
       <FolderOpen size={20} style={{ margin: '0 auto 12px' }} />
@@ -1077,7 +1600,10 @@ export function FilesPage() {
 
   return (
     <main
-      className="fit-page"
+      className="fit-page files-page"
+      ref={marqueeEl}
+      onPointerDown={startMarquee}
+      onContextMenu={openContextMenu}
       onDragOver={(event) => {
         if (draggingFile) return;
         if (!Array.from(event.dataTransfer.types).includes('Files')) return;
@@ -1154,6 +1680,12 @@ export function FilesPage() {
                       Map
                     </span>
                   </button>
+                  <button className="menu-item" onClick={() => void create('code')}>
+                    <Code2 /> Code
+                    <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
+                      Code
+                    </span>
+                  </button>
                 </div>
               )}
             </div>
@@ -1194,15 +1726,23 @@ export function FilesPage() {
         </div>
       </div>
 
-      {currentFolder && (
-        <div className="files-explorer-bar">
+      <nav className="files-path-bar" aria-label={t('files.path')}>
+        {currentFolder && (
           <button
-            className={`iconbtn files-back ${
+            className="iconbtn files-back"
+            onClick={() => setFolderFilter(currentFolder.parentId ?? null)}
+            title={t('files.back')}
+            aria-label={t('files.back')}
+          >
+            <ArrowLeft />
+          </button>
+        )}
+        <div className="files-breadcrumb">
+          <button
+            className={`files-crumb ${currentFolder ? '' : 'current'} ${
               dropFolder === '__root__' ? 'drop-target' : ''
             }`}
             onClick={() => setFolderFilter(null)}
-            title={t('files.back')}
-            aria-label={t('files.back')}
             onDragOver={(event) => {
               if (!draggingFile) return;
               event.preventDefault();
@@ -1215,16 +1755,36 @@ export function FilesPage() {
             }}
             onDrop={(event) => dropOnFolder(event, null)}
           >
-            <ArrowLeft />
+            <FolderOpen size={12} />
+            {t('files.allFiles')}
           </button>
-          <nav className="files-breadcrumb" aria-label={t('files.path')}>
-            <span className="current truncate">
-              <Folder size={12} />
-              {currentFolder.name}
-            </span>
-          </nav>
+          {folderChain.map((folder, index) => (
+            <Fragment key={folder.id}>
+              <span className="files-crumb-sep">/</span>
+              <button
+                className={`files-crumb truncate ${
+                  index === folderChain.length - 1 ? 'current' : ''
+                } ${dropFolder === folder.id ? 'drop-target' : ''}`}
+                onClick={() => setFolderFilter(folder.id)}
+                title={folder.name}
+                onDragOver={(event) => {
+                  if (!draggingFile) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = 'move';
+                  setDropFolder(folder.id);
+                }}
+                onDragLeave={(event) => {
+                  if (event.currentTarget.contains(event.relatedTarget as Node)) return;
+                  setDropFolder((current) => (current === folder.id ? null : current));
+                }}
+                onDrop={(event) => dropOnFolder(event, folder.id)}
+              >
+                {folder.name}
+              </button>
+            </Fragment>
+          ))}
         </div>
-      )}
+      </nav>
 
       <div className="lib-toolbar">
         <div className="search" style={{ position: 'relative', width: 280 }}>
@@ -1241,29 +1801,40 @@ export function FilesPage() {
           />
         </div>
         <div className="spacer" />
-        {!currentFolder &&
-          (folderDraft === null ? (
-            <button
-              className="btn ghost sm files-new-folder"
-              onClick={() => setFolderDraft('')}
-            >
-              <FolderPlus size={12} /> {t('files.newFolder')}
-            </button>
-          ) : (
-            <input
-              className="field folder-input"
-              autoFocus
-              value={folderDraft}
-              placeholder={t('files.folderName')}
-              onChange={(event) => setFolderDraft(event.target.value)}
-              onBlur={() => void addFolder()}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') event.currentTarget.blur();
-                if (event.key === 'Escape') setFolderDraft(null);
-              }}
-              aria-label={t('files.folderName')}
-            />
-          ))}
+        {folderDraft === null ? (
+          <button
+            className="btn ghost sm files-new-folder"
+            onClick={() => setFolderDraft('')}
+          >
+            <FolderPlus size={12} /> {t('files.newFolder')}
+          </button>
+        ) : (
+          <input
+            className="field folder-input"
+            autoFocus
+            value={folderDraft}
+            placeholder={t('files.folderName')}
+            onChange={(event) => setFolderDraft(event.target.value)}
+            onBlur={() => void addFolder()}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.currentTarget.blur();
+              if (event.key === 'Escape') setFolderDraft(null);
+            }}
+            aria-label={t('files.folderName')}
+          />
+        )}
+        <button
+          className={`btn ghost sm${trashOpen ? ' active' : ''}`}
+          onClick={() => {
+            setTrashOpen((open) => !open);
+            setSelected([]);
+          }}
+          title={t('files.trash')}
+          aria-pressed={trashOpen}
+        >
+          <Trash2 size={12} /> {t('files.trash')}
+          {trash.length > 0 && <span style={{ opacity: 0.6 }}>{trash.length}</span>}
+        </button>
         <div className="files-view-toggle" role="group">
           <button
             className={view === 'list' ? 'active' : ''}
@@ -1286,39 +1857,205 @@ export function FilesPage() {
         </div>
         <span className="lib-count" style={{ display: 'flex', gap: 14 }}>
           <span style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
-            <Database size={11} /> {(size / 1024).toFixed(1)} KB
-          </span>
-          <span style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
-            <HardDrive size={11} /> IndexedDB
+            <Database size={11} /> {formatBytes(size)}
           </span>
         </span>
       </div>
 
-      {files === null ? (
+      {trashOpen ? (
+        <div className="files-trash">
+          <div className="files-trash-head">
+            <span className="mono">{t('files.trashHint')}</span>
+            <button
+              className="btn sm"
+              disabled={trash.length === 0}
+              onClick={() => setEmptyTrashOpen(true)}
+            >
+              <Trash2 size={12} /> {t('files.emptyTrash')}
+            </button>
+          </div>
+          <div className="files-list">
+            {trash.map((file) => (
+              <div className="files-row files-row-trash" key={file.id}>
+                <span className="files-trash-glyph">
+                  <FileGlyph file={file} size={13} />
+                </span>
+                <div className="files-name-cell">
+                  <div className="truncate files-name-text">{file.name}</div>
+                </div>
+                <span className="mono truncate files-type">{fileTypeLabel(file)}</span>
+                <span className="mono files-size">{fileSize(file)}</span>
+                <span className="mono files-date">
+                  {formatDate(file.trashedAt ?? file.updatedAt)}
+                </span>
+                <span className="files-trash-actions">
+                  <button
+                    className="iconbtn"
+                    title={t('files.restore')}
+                    aria-label={t('files.restore')}
+                    onClick={() => void restoreFromTrash(file)}
+                  >
+                    <RotateCcw />
+                  </button>
+                  <button
+                    className="iconbtn"
+                    title={t('files.deleteForever')}
+                    aria-label={t('files.deleteForever')}
+                    onClick={() => void destroyFromTrash(file)}
+                  >
+                    <Trash2 />
+                  </button>
+                </span>
+              </div>
+            ))}
+            {trash.length === 0 && (
+              <div className="files-trash-empty mono">{t('files.trashEmpty')}</div>
+            )}
+          </div>
+        </div>
+      ) : files === null ? (
         <LibrarySkeleton count={5} />
       ) : view === 'list' ? (
-        <div className="files-list" onContextMenu={openContextMenu}>
+        <div className="files-list">
           {(shownFolders.length > 0 || shown.length > 0) && (
-            <div
-              className="files-list-head"
-              style={{ gridTemplateColumns: LIST_COLUMNS }}
-            >
+            <div className="files-list-head">
               <span />
-              <span>{t('files.name')}</span>
-              <span>{t('files.size')}</span>
-              <span>{t('files.modified')}</span>
+              {sortHeader('name', t('files.name'))}
+              {sortHeader('type', t('files.type'))}
+              {sortHeader('size', t('files.size'), 'files-col-size')}
+              {sortHeader('modified', t('files.modified'), 'files-col-date')}
               <span />
             </div>
           )}
-          {shownFolders.map(renderFolderRow)}
-          {shown.map(renderFileRow)}
+          {sortedFolders.map(renderFolderRow)}
+          {sortedFiles.map(renderFileRow)}
           {shownFolders.length === 0 && shown.length === 0 && emptyState}
         </div>
       ) : (
-        <div className="files-grid" onContextMenu={openContextMenu}>
-          {shownFolders.map(renderFolderCard)}
-          {shown.map(renderFileCard)}
+        <div className="files-grid">
+          {sortedFolders.map(renderFolderCard)}
+          {sortedFiles.map(renderFileCard)}
           {shownFolders.length === 0 && shown.length === 0 && emptyState}
+        </div>
+      )}
+
+      {selected.length > 0 && (
+        <div className="files-selection-bar" role="toolbar" aria-label={t('files.selection')}>
+          <span className="files-selection-count">
+            {t('files.selectionCount', { count: selected.length })}
+          </span>
+          {selected.length === 1 && (
+            <button
+              className="iconbtn"
+              onClick={renameSelection}
+              title={t('files.rename')}
+              aria-label={t('files.rename')}
+            >
+              <Pencil />
+            </button>
+          )}
+          <span className="files-selection-icon" data-file-icon-editor>
+            <button
+              className={`iconbtn ${iconEditor === 'selection' ? 'active' : ''}`}
+              onClick={() => {
+                setIconEditor(iconEditor === 'selection' ? null : 'selection');
+                setIconQuery('');
+              }}
+              title={t('files.changeIcon')}
+              aria-label={t('files.changeIcon')}
+              aria-expanded={iconEditor === 'selection'}
+            >
+              <Palette />
+            </button>
+            {iconEditor === 'selection' && renderSelectionIconPopover()}
+          </span>
+          {selectedFiles.length > 0 && (
+            <>
+              <button
+                className="iconbtn"
+                onClick={copySelection}
+                title={t('files.copy')}
+                aria-label={t('files.copy')}
+              >
+                <Copy />
+              </button>
+              <button
+                className="iconbtn"
+                onClick={cutSelection}
+                title={t('files.cut')}
+                aria-label={t('files.cut')}
+              >
+                <Scissors />
+              </button>
+            </>
+          )}
+          <button
+            className="iconbtn"
+            onClick={() => void pasteClipboard()}
+            disabled={!clipboard}
+            title={t('files.paste')}
+            aria-label={t('files.paste')}
+          >
+            <ClipboardPaste />
+          </button>
+          {selectedFiles.length > 0 && (
+            <>
+              <button
+                className="iconbtn"
+                onClick={duplicateSelection}
+                title={t('files.duplicate')}
+                aria-label={t('files.duplicate')}
+              >
+                <CopyPlus />
+              </button>
+            </>
+          )}
+          <button
+            className="iconbtn"
+            onClick={moveSelectionToNewFolder}
+            title={t('files.moveToNewFolder')}
+            aria-label={t('files.moveToNewFolder')}
+          >
+            <FolderPlus />
+          </button>
+          {selectedFiles.length > 0 && (
+            <>
+              <span className="files-selection-sep" />
+              <button
+                className="iconbtn"
+                onClick={pinSelection}
+                title={selectionPinned ? t('files.unpin') : t('files.pin')}
+                aria-label={selectionPinned ? t('files.unpin') : t('files.pin')}
+              >
+                <Pin fill={selectionPinned ? 'currentColor' : 'none'} />
+              </button>
+              <button
+                className="iconbtn"
+                onClick={exportSelection}
+                title={t('files.exportJson')}
+                aria-label={t('files.exportJson')}
+              >
+                <Download />
+              </button>
+            </>
+          )}
+          <span className="files-selection-sep" />
+          <button
+            className="iconbtn files-selection-delete"
+            onClick={() => setPendingBulkDelete(true)}
+            title={t('files.delete')}
+            aria-label={t('files.delete')}
+          >
+            <Trash2 />
+          </button>
+          <button
+            className="iconbtn"
+            onClick={clearSelection}
+            title={t('files.clearSelection')}
+            aria-label={t('files.clearSelection')}
+          >
+            <X />
+          </button>
         </div>
       )}
 
@@ -1329,7 +2066,41 @@ export function FilesPage() {
           role="menu"
           onContextMenu={(event) => event.preventDefault()}
         >
-          {contextMenu.file ? (
+          {contextMenu.folder ? (
+            <>
+              <button
+                className="menu-item"
+                onClick={() => {
+                  const folder = contextMenu.folder!;
+                  setContextMenu(null);
+                  setEditingFolder({ id: folder.id, name: folder.name });
+                }}
+                role="menuitem"
+              >
+                <Pencil /> {t('files.rename')}
+              </button>
+              <div className="menu-sep" />
+              <button
+                className="menu-item"
+                onClick={() => void moveToNewFolder([], [contextMenu.folder!])}
+                role="menuitem"
+              >
+                <FolderPlus /> {t('files.moveToNewFolder')}
+              </button>
+              <div className="menu-sep" />
+              <button
+                className="menu-item danger"
+                onClick={() => {
+                  const folder = contextMenu.folder!;
+                  setContextMenu(null);
+                  setPendingFolderDelete(folder);
+                }}
+                role="menuitem"
+              >
+                <Trash2 /> {t('files.delete')}
+              </button>
+            </>
+          ) : contextMenu.file ? (
             <>
               <button
                 className="menu-item"
@@ -1340,24 +2111,38 @@ export function FilesPage() {
               </button>
               <button
                 className="menu-item"
-                onClick={() => setFileClipboard('copy', contextMenu.file!)}
+                onClick={() => setFileClipboard('copy', [contextMenu.file!.id])}
                 role="menuitem"
               >
                 <Copy /> {t('files.copy')}
               </button>
               <button
                 className="menu-item"
-                onClick={() => setFileClipboard('cut', contextMenu.file!)}
+                onClick={() => setFileClipboard('cut', [contextMenu.file!.id])}
                 role="menuitem"
               >
                 <Scissors /> {t('files.cut')}
               </button>
               <button
                 className="menu-item"
-                onClick={() => void duplicateFile(contextMenu.file!)}
+                onClick={() => void duplicateFiles([contextMenu.file!])}
                 role="menuitem"
               >
                 <CopyPlus /> {t('files.duplicate')}
+              </button>
+              <button
+                className="menu-item"
+                onClick={() => exportJson(contextMenu.file!)}
+                role="menuitem"
+              >
+                <Download /> {t('files.exportJson')}
+              </button>
+              <button
+                className="menu-item"
+                onClick={() => void moveToNewFolder([contextMenu.file!], [])}
+                role="menuitem"
+              >
+                <FolderPlus /> {t('files.moveToNewFolder')}
               </button>
               <div className="menu-sep" />
               <button
@@ -1389,14 +2174,24 @@ export function FilesPage() {
               </button>
             </>
           ) : (
-            <button
-              className="menu-item"
-              disabled={!clipboard}
-              onClick={() => void pasteClipboard()}
-              role="menuitem"
-            >
-              <ClipboardPaste /> {t('files.paste')}
-            </button>
+            <>
+              <button
+                className="menu-item"
+                onClick={() => void newFolderHere()}
+                role="menuitem"
+              >
+                <FolderPlus /> {t('files.newFolder')}
+              </button>
+              <div className="menu-sep" />
+              <button
+                className="menu-item"
+                disabled={!clipboard}
+                onClick={() => void pasteClipboard()}
+                role="menuitem"
+              >
+                <ClipboardPaste /> {t('files.paste')}
+              </button>
+            </>
           )}
         </div>
       )}
@@ -1429,6 +2224,22 @@ export function FilesPage() {
         }}
       />
 
+      <ConfirmDialog
+        open={pendingBulkDelete}
+        title={t('files.deleteSelectionTitle')}
+        message={t('files.deleteSelectionMessage', { count: selected.length })}
+        onCancel={() => setPendingBulkDelete(false)}
+        onConfirm={() => void deleteSelection()}
+      />
+
+      <ConfirmDialog
+        open={emptyTrashOpen}
+        title={t('files.emptyTrashTitle')}
+        message={t('files.emptyTrashMessage', { count: trash.length })}
+        onCancel={() => setEmptyTrashOpen(false)}
+        onConfirm={() => void clearTrash()}
+      />
+
       <input
         ref={fileInput}
         type="file"
@@ -1447,6 +2258,8 @@ export function FilesPage() {
           <span>{t('files.dropImport')}</span>
         </div>
       )}
+
+      {marqueeBox}
     </main>
   );
 }

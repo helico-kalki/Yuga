@@ -8,7 +8,14 @@ import {
   type WorkspaceFile,
   type WorkspaceFolder,
 } from '../lib/storage';
-import { EVENTS_KEY, PINS_KEY, TASKS_KEY, type YugaEvent, type YugaTask } from '../yuga/types';
+import { PINS_KEY, type YugaEvent, type YugaTask } from '../yuga/types';
+import {
+  appointmentFromFile,
+  isAppointmentFile,
+  isTaskFile,
+  migrateYugaRecords,
+  taskFromFile,
+} from '../yuga/records';
 import { MAILBOX_KEY, type Mailbox } from '../mail/types';
 
 export interface WorkspaceData {
@@ -41,21 +48,28 @@ const emit = () => {
 
 const load = () => {
   if (loadPromise) return loadPromise;
-  loadPromise = Promise.all([
-    listFiles(),
-    listFolders(),
-    getPref<string[]>(PINS_KEY, []),
-    getPref<YugaTask[]>(TASKS_KEY, []),
-    getPref<Record<string, YugaEvent[]>>(EVENTS_KEY, {}),
-    getPref<Mailbox | null>(MAILBOX_KEY, null),
-  ])
-    .then(([files, folders, pins, tasks, events, mailbox]) => {
+  loadPromise = migrateYugaRecords()
+    .then(() =>
+      Promise.all([
+        listFiles(),
+        listFolders(),
+        getPref<string[]>(PINS_KEY, []),
+        getPref<Mailbox | null>(MAILBOX_KEY, null),
+      ]),
+    )
+    .then(([files, folders, pins, mailbox]) => {
+      const tasks: YugaTask[] = files.filter(isTaskFile).map(taskFromFile);
+      const events: Record<string, YugaEvent[]> = {};
+      for (const file of files.filter(isAppointmentFile)) {
+        const event = appointmentFromFile(file);
+        (events[event.date] ??= []).push(event);
+      }
       snapshot = {
         files,
         folders: Array.isArray(folders) ? folders : [],
         pins: Array.isArray(pins) ? pins : [],
-        tasks: Array.isArray(tasks) ? tasks : [],
-        events: events && typeof events === 'object' ? events : {},
+        tasks,
+        events,
         mailbox: mailbox && Array.isArray(mailbox.messages) ? mailbox : null,
         loaded: true,
       };

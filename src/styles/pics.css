@@ -563,6 +563,11 @@
   font-size: 9px;
   color: var(--muted);
 }
+.pics-font-trigger {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+}
 .pics-field input[type='range'] {
   width: 100%;
   accent-color: var(--accent);

@@ -2,7 +2,7 @@ import type { JSONContent } from '@tiptap/react';
 import { createFile, type WorkspaceFile } from '../lib/storage';
 import { DEFAULT_PAGE_SETUP, type Doc, type DocMode, type NoteElement } from './types';
 
-export const DOC_FONT = 'Inter';
+export const DOC_FONT = 'Geist';
 
 export function emptyPage(): JSONContent {
   return {
@@ -38,7 +38,7 @@ export function docPages(doc: Doc): JSONContent[] {
 
 export async function createDocFile(
   mode: DocMode,
-  title = mode === 'page' ? 'Unbenannt' : 'Unbenannter Canvas',
+  title = mode === 'page' ? 'Doc' : 'Canvas',
 ): Promise<WorkspaceFile<Doc>> {
   const data = createDoc(mode);
   return createFile<Doc>({

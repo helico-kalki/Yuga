@@ -7,10 +7,13 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import {
+  MAP_INFO_LAYERS,
+  MAX_ZOOM,
   clampLat,
   clampZoom,
   latToY,
   lonToX,
+  mapInfoTileUrl,
   TILE_SIZE,
   tileUrl,
   wrapLon,
@@ -20,6 +23,7 @@ import {
   type GeoPoint,
   type MapLayer,
 } from '../lib/geo';
+import { osmTileFilter, useSettings } from '../lib/settings';
 
 export interface MapPin {
   point: GeoPoint;
@@ -56,6 +60,8 @@ interface Props {
   zoom: number;
   pins?: MapPin[];
   route?: GeoPoint[] | null;
+  /** Transit legs of the route: walked legs stay dashed, rides use line colour. */
+  routeSegments?: { points: GeoPoint[]; mode?: string; color?: string }[] | null;
   /** Extra guide line, e.g. the measure tool. */
   guide?: GeoPoint[] | null;
   polygon?: GeoPoint[] | null;
@@ -63,12 +69,21 @@ interface Props {
   interactive?: boolean;
   lasso?: boolean;
   layer?: MapLayer;
+  /** Draw the OSM street/label tiles over the satellite imagery. */
+  overlay?: boolean;
   /** Map uses middle-drag; the canvas widget keeps left-drag. */
   panWith?: 'left' | 'middle';
   reloadKey?: number;
   className?: string;
   onView?: (center: GeoPoint, zoom: number) => void;
   onPick?: (point: GeoPoint) => void;
+  /** Right click, e.g. the destination of a route. */
+  onPickEnd?: (point: GeoPoint) => void;
+  /** Middle click without dragging, e.g. an intermediate route stop. */
+  onPickVia?: (point: GeoPoint) => void;
+  /** Makes the marker pin draggable and reports every drag step. */
+  onMarkerMove?: (point: GeoPoint) => void;
+  onMarkerDragStart?: () => void;
   onLasso?: (polygon: GeoPoint[]) => void;
 }
 
@@ -78,23 +93,78 @@ const offsetFor = (view: View, size: Size) => {
   return { left: cx - size.w / 2, top: cy - size.h / 2 };
 };
 
+interface RenderTile {
+  key: string;
+  src: string;
+  left: number;
+  top: number;
+  size: number;
+}
+
+/**
+ * Tiles for the viewport, optionally fetched one level deeper (`shift > 0`)
+ * or shallower (`shift < 0`) and scaled accordingly. This keeps imagery
+ * sharp without the slow export API, and lets label tiles grow or shrink.
+ */
+const buildTileGrid = (
+  prefix: string,
+  tileZoom: number,
+  shift: number,
+  left: number,
+  top: number,
+  size: Size,
+  source: (x: number, y: number, zoom: number) => string,
+): RenderTile[] => {
+  const scale = 2 ** shift;
+  const perSide = 2 ** tileZoom;
+  const renderLeft = left * scale;
+  const renderTop = top * scale;
+  const x0 = Math.floor(renderLeft / TILE_SIZE);
+  const x1 = Math.floor((renderLeft + size.w * scale - 1) / TILE_SIZE);
+  const y0 = Math.max(0, Math.floor(renderTop / TILE_SIZE));
+  const y1 = Math.min(
+    perSide - 1,
+    Math.floor((renderTop + size.h * scale - 1) / TILE_SIZE),
+  );
+  const tiles: RenderTile[] = [];
+  for (let y = y0; y <= y1; y += 1) {
+    for (let x = x0; x <= x1; x += 1) {
+      const wrapped = ((x % perSide) + perSide) % perSide;
+      tiles.push({
+        key: `${prefix}/${tileZoom}/${wrapped}/${y}`,
+        src: source(wrapped, y, tileZoom),
+        left: (x * TILE_SIZE) / scale - left,
+        top: (y * TILE_SIZE) / scale - top,
+        size: TILE_SIZE / scale,
+      });
+    }
+  }
+  return tiles;
+};
+
 export const TileMap = forwardRef<TileMapHandle, Props>(function TileMap(
   {
     center,
     zoom,
     pins = [],
     route = null,
+    routeSegments = null,
     guide = null,
     polygon = null,
     area = null,
     interactive = true,
     lasso = false,
     layer = 'map',
+    overlay = false,
     panWith = 'left',
     reloadKey = 0,
     className = '',
     onView,
     onPick,
+    onPickEnd,
+    onPickVia,
+    onMarkerMove,
+    onMarkerDragStart,
     onLasso,
   },
   ref,
@@ -110,10 +180,23 @@ export const TileMap = forwardRef<TileMapHandle, Props>(function TileMap(
   } | null>(null);
   const lassoPoints = useRef<{ x: number; y: number }[] | null>(null);
   const clickStart = useRef<{ x: number; y: number } | null>(null);
+  const rightClick = useRef<{ x: number; y: number } | null>(null);
+  const markerDrag = useRef(false);
   const viewRef = useRef<View>({ center, zoom });
   const sizeRef = useRef<Size>({ w: 0, h: 0 });
   const layerRef = useRef<MapLayer>(layer);
   layerRef.current = layer;
+  const overlayRef = useRef(overlay);
+  overlayRef.current = overlay;
+  const tilesRef = useRef<RenderTile[]>([]);
+  const overlayTilesRef = useRef<RenderTile[]>([]);
+  const settings = useSettings();
+  const osmFilter = osmTileFilter(settings);
+  const opacityRef = useRef({ streets: 1, labels: 1 });
+  opacityRef.current = {
+    streets: settings.mapStreetOpacity / 100,
+    labels: settings.mapLabelOpacity / 100,
+  };
 
   const [size, setSize] = useState<Size>({ w: 0, h: 0 });
   const [view, setView] = useState<View>({ center, zoom });
@@ -183,6 +266,12 @@ export const TileMap = forwardRef<TileMapHandle, Props>(function TileMap(
     if (!interactive || !rootRef.current) return;
     const target = event.target as HTMLElement;
     if (target.closest('a, button')) return;
+    if (event.button === 2) {
+      rightClick.current = { x: event.clientX, y: event.clientY };
+      /* Capture keeps the matching pointerup on the map, not on a tile edge. */
+      rootRef.current.setPointerCapture(event.pointerId);
+      return;
+    }
     const drawing = lasso && event.button === 0;
     const panning =
       panWith === 'middle' ? event.button === 1 : event.button === 0;
@@ -237,6 +326,21 @@ export const TileMap = forwardRef<TileMapHandle, Props>(function TileMap(
   };
 
   const handleUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const right = rightClick.current;
+    rightClick.current = null;
+    if (right) {
+      if (lassoPoints.current) {
+        lassoPoints.current = null;
+        setDraftLasso([]);
+      }
+      if (
+        event.button === 2 &&
+        Math.hypot(event.clientX - right.x, event.clientY - right.y) < 4
+      ) {
+        onPickEnd?.(fromClient(event.clientX, event.clientY));
+      }
+      return;
+    }
     if (lassoPoints.current) {
       const points = lassoPoints.current;
       lassoPoints.current = null;
@@ -272,6 +376,9 @@ export const TileMap = forwardRef<TileMapHandle, Props>(function TileMap(
     }
     if (event.button === 0) {
       onPick?.(fromClient(event.clientX, event.clientY));
+    } else if (event.button === 1) {
+      /* A middle click that did not drag adds an intermediate stop. */
+      onPickVia?.(fromClient(event.clientX, event.clientY));
     }
   };
 
@@ -341,26 +448,25 @@ export const TileMap = forwardRef<TileMapHandle, Props>(function TileMap(
         });
         ctx.closePath();
         ctx.clip();
-        const tilesPerSide = 2 ** current.zoom;
-        const x0 = Math.floor((left + minX) / TILE_SIZE);
-        const x1 = Math.floor((left + maxX - 1) / TILE_SIZE);
-        const y0 = Math.max(0, Math.floor((top + minY) / TILE_SIZE));
-        const y1 = Math.min(tilesPerSide - 1, Math.floor((top + maxY - 1) / TILE_SIZE));
-        for (let y = y0; y <= y1; y += 1) {
-          for (let x = x0; x <= x1; x += 1) {
-            const wrapped = ((x % tilesPerSide) + tilesPerSide) % tilesPerSide;
-            const image = tileEls.current.get(
-              `${layerRef.current}/${current.zoom}/${wrapped}/${y}`,
-            );
+        /* Reuse the positions of the currently rendered tile grids. */
+        ctx.filter = layerRef.current === 'map' ? (osmFilter ?? 'none') : 'none';
+        for (const tile of tilesRef.current) {
+          const image = tileEls.current.get(tile.key);
+          if (!image?.complete || !image.naturalWidth) continue;
+          ctx.drawImage(image, tile.left - minX, tile.top - minY, tile.size, tile.size);
+        }
+        /* The visible reference overlay is part of the captured picture too. */
+        if (layerRef.current === 'satellite' && overlayRef.current) {
+          ctx.filter = 'none';
+          for (const tile of overlayTilesRef.current) {
+            const image = tileEls.current.get(tile.key);
             if (!image?.complete || !image.naturalWidth) continue;
-            ctx.drawImage(
-              image,
-              x * TILE_SIZE - left - minX,
-              y * TILE_SIZE - top - minY,
-              TILE_SIZE,
-              TILE_SIZE,
-            );
+            ctx.globalAlpha = tile.key.startsWith('info/World_Transportation/')
+              ? opacityRef.current.streets
+              : opacityRef.current.labels;
+            ctx.drawImage(image, tile.left - minX, tile.top - minY, tile.size, tile.size);
           }
+          ctx.globalAlpha = 1;
         }
         ctx.restore();
         let image: string;
@@ -387,27 +493,50 @@ export const TileMap = forwardRef<TileMapHandle, Props>(function TileMap(
   );
 
   const { left, top } = offsetFor(view, size);
-  const tilesPerSide = 2 ** view.zoom;
-  const tiles: { key: string; src: string; left: number; top: number }[] = [];
-  if (size.w > 0 && size.h > 0) {
-    const x0 = Math.floor(left / TILE_SIZE);
-    const x1 = Math.floor((left + size.w - 1) / TILE_SIZE);
-    const y0 = Math.max(0, Math.floor(top / TILE_SIZE));
-    const y1 = Math.min(tilesPerSide - 1, Math.floor((top + size.h - 1) / TILE_SIZE));
-    for (let y = y0; y <= y1; y += 1) {
-      for (let x = x0; x <= x1; x += 1) {
-        const wrapped = ((x % tilesPerSide) + tilesPerSide) % tilesPerSide;
-        tiles.push({
-          key: `${layer}/${view.zoom}/${wrapped}/${y}`,
-          src: tileUrl(wrapped, y, view.zoom, layer),
-          left: x * TILE_SIZE - left,
-          top: y * TILE_SIZE - top,
-        });
-      }
-    }
-  }
+  const showOverlay = layer === 'satellite' && overlay;
+  /* Satellite imagery has no text, so tiles one level deeper stay sharp when
+     the UI scale enlarges them. OSM tiles keep their native zoom so labels
+     do not shrink. */
+  const baseShift = layer === 'satellite' && view.zoom < MAX_ZOOM ? 1 : 0;
+  const baseZoom = view.zoom + baseShift;
+  const tiles: RenderTile[] =
+    size.w > 0 && size.h > 0
+      ? buildTileGrid(String(layer), baseZoom, baseShift, left, top, size, (x, y, z) =>
+          tileUrl(x, y, z, layer),
+        )
+      : [];
+  const overlayTiles: RenderTile[] =
+    showOverlay && size.w > 0 && size.h > 0
+      ? MAP_INFO_LAYERS.flatMap((infoLayer) =>
+          buildTileGrid(
+            `info/${infoLayer}`,
+            view.zoom,
+            0,
+            left,
+            top,
+            size,
+            (x, y, z) => mapInfoTileUrl(x, y, z, infoLayer),
+          ),
+        )
+      : [];
+  tilesRef.current = tiles;
+  overlayTilesRef.current = overlayTiles;
 
   const routePoints = route?.map((point) => toScreen(point));
+  const isRide = (mode?: string) => Boolean(mode) && mode !== 'WALK' && mode !== 'BIKE';
+  const segmentLines = (routeSegments ?? [])
+    .map((segment) => ({ ...segment, screen: segment.points.map((point) => toScreen(point)) }))
+    .filter((segment) => segment.screen.length > 1);
+  /* Between two rides the traveller changes: mark where to get off and on.
+     A platform walk in between does not remove the transfer. */
+  const rideLines = segmentLines.filter((segment) => isRide(segment.mode));
+  const transferMarks = rideLines.slice(1).flatMap((segment, index) => {
+    const previous = rideLines[index];
+    const alight = previous.screen[previous.screen.length - 1];
+    const board = segment.screen[0];
+    const sameStop = Math.hypot(alight.x - board.x, alight.y - board.y) < 8;
+    return sameStop ? [alight] : [alight, board];
+  });
   const guidePoints = guide?.map((point) => toScreen(point));
   const polygonPoints = polygon?.map((point) => toScreen(point));
   const areaBox = area
@@ -429,6 +558,9 @@ export const TileMap = forwardRef<TileMapHandle, Props>(function TileMap(
       onPointerCancel={handleUp}
       onMouseDown={(event) => {
         if (event.button === 1) event.preventDefault();
+      }}
+      onContextMenu={(event) => {
+        if (interactive) event.preventDefault();
       }}
       onAuxClick={(event) => {
         if (event.button === 1) event.preventDefault();
@@ -452,7 +584,13 @@ export const TileMap = forwardRef<TileMapHandle, Props>(function TileMap(
           draggable={false}
           crossOrigin="anonymous"
           loading="eager"
-          style={{ left: tile.left, top: tile.top }}
+          style={{
+            left: tile.left,
+            top: tile.top,
+            width: tile.size,
+            height: tile.size,
+            filter: layer === 'map' ? osmFilter : undefined,
+          }}
           ref={(node) => {
             if (!node) return;
             tileEls.current.set(tile.key, node);
@@ -473,14 +611,78 @@ export const TileMap = forwardRef<TileMapHandle, Props>(function TileMap(
         />
       )}
 
-      {routePoints && routePoints.length > 1 && (
+      {overlayTiles.map((tile) => (
+        <img
+          key={`${tile.key}:${reloadKey}`}
+          className="tilemap-tile tilemap-info-overlay"
+          src={tile.src}
+          alt=""
+          draggable={false}
+          crossOrigin="anonymous"
+          loading="eager"
+          style={{
+            left: tile.left,
+            top: tile.top,
+            width: tile.size,
+            height: tile.size,
+            opacity: tile.key.startsWith('info/World_Transportation/')
+              ? settings.mapStreetOpacity / 100
+              : settings.mapLabelOpacity / 100,
+          }}
+          ref={(node) => {
+            if (!node) return;
+            tileEls.current.set(tile.key, node);
+            return () => {
+              if (tileEls.current.get(tile.key) === node) tileEls.current.delete(tile.key);
+            };
+          }}
+        />
+      ))}
+
+      {segmentLines.length > 0 ? (
+        <>
+          {segmentLines.map((segment, index) => (
+            <svg
+              key={`${index}-${segment.mode}`}
+              className="tilemap-overlay"
+              width={size.w}
+              height={size.h}
+            >
+              {!isRide(segment.mode) && (
+                <polyline
+                  className="tilemap-route walk-casing"
+                  points={segment.screen.map((point) => `${point.x},${point.y}`).join(' ')}
+                />
+              )}
+              <polyline
+                className={`tilemap-route ${isRide(segment.mode) ? 'ride' : 'walk'}`}
+                stroke={isRide(segment.mode) && segment.color ? segment.color : undefined}
+                points={segment.screen.map((point) => `${point.x},${point.y}`).join(' ')}
+              />
+            </svg>
+          ))}
+          {transferMarks.length > 0 && (
+            <svg className="tilemap-overlay" width={size.w} height={size.h}>
+              {transferMarks.map((point, index) => (
+                <circle
+                  key={index}
+                  className="tilemap-transfer"
+                  cx={point.x}
+                  cy={point.y}
+                  r={5}
+                />
+              ))}
+            </svg>
+          )}
+        </>
+      ) : routePoints && routePoints.length > 1 ? (
         <svg className="tilemap-overlay" width={size.w} height={size.h}>
           <polyline
             className="tilemap-route"
             points={routePoints.map((point) => `${point.x},${point.y}`).join(' ')}
           />
         </svg>
-      )}
+      ) : null}
 
       {guidePoints && guidePoints.length > 1 && (
         <svg className="tilemap-overlay" width={size.w} height={size.h}>
@@ -511,11 +713,47 @@ export const TileMap = forwardRef<TileMapHandle, Props>(function TileMap(
 
       {pins.map((pin, index) => {
         const point = toScreen(pin.point);
+        /* Only the plain marker pin (no label) can be dragged. */
+        const draggable = !!onMarkerMove && pin.tone !== 'from' && pin.tone !== 'to' &&
+          pin.tone !== 'via' && !pin.label;
         return (
           <div
-            key={`${pin.point.lat}:${pin.point.lon}:${index}`}
-            className={`tilemap-pin ${pin.tone ?? 'pin'}`}
+            key={draggable ? 'marker' : `${pin.point.lat}:${pin.point.lon}:${index}`}
+            className={`tilemap-pin ${pin.tone ?? 'pin'}${draggable ? ' draggable' : ''}`}
             style={{ left: point.x, top: point.y }}
+            onPointerDown={
+              draggable
+                ? (event) => {
+                    if (event.button !== 0) return;
+                    event.stopPropagation();
+                    markerDrag.current = true;
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                    onMarkerDragStart?.();
+                  }
+                : undefined
+            }
+            onPointerMove={
+              draggable
+                ? (event) => {
+                    if (!markerDrag.current) return;
+                    onMarkerMove?.(fromClient(event.clientX, event.clientY));
+                  }
+                : undefined
+            }
+            onPointerUp={
+              draggable
+                ? () => {
+                    markerDrag.current = false;
+                  }
+                : undefined
+            }
+            onPointerCancel={
+              draggable
+                ? () => {
+                    markerDrag.current = false;
+                  }
+                : undefined
+            }
           >
             {pin.label && <span>{pin.label}</span>}
           </div>
@@ -527,20 +765,30 @@ export const TileMap = forwardRef<TileMapHandle, Props>(function TileMap(
         href={
           layer === 'satellite'
             ? 'https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9'
-            : 'https://www.openstreetmap.org/copyright'
+            : layer === 'bike'
+              ? 'https://www.cyclosm.org/'
+              : 'https://www.openstreetmap.org/copyright'
         }
         target="_blank"
         rel="noreferrer"
         onPointerDown={(event) => event.stopPropagation()}
         title={
           layer === 'satellite'
-            ? 'Esri, Maxar, Earthstar Geographics, and the GIS User Community'
-            : '© OpenStreetMap contributors'
+            ? showOverlay
+              ? 'Esri, Maxar, Earthstar Geographics · Esri Reference'
+              : 'Esri, Maxar, Earthstar Geographics, and the GIS User Community'
+            : layer === 'bike'
+              ? '© CyclOSM · OpenStreetMap contributors'
+              : '© OpenStreetMap contributors'
         }
       >
         {layer === 'satellite'
-          ? '© Esri, Maxar, Earthstar Geographics'
-          : '© OpenStreetMap contributors'}
+          ? showOverlay
+            ? '© Esri, Maxar · Esri Reference'
+            : '© Esri, Maxar, Earthstar Geographics'
+          : layer === 'bike'
+            ? '© CyclOSM · OpenStreetMap'
+            : '© OpenStreetMap contributors'}
       </a>
     </div>
   );

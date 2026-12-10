@@ -39,8 +39,26 @@ export function useMailbox() {
         if (stored) setMailbox(stored);
       });
     };
+    const onPrefs = (event: Event) => {
+      const key = (event as CustomEvent<{ key?: string }>).detail?.key;
+      if (!key || key === MAILBOX_KEY) reload();
+    };
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel('yuga:prefs-changed');
+      channel.onmessage = (event: MessageEvent<{ key?: string }>) => {
+        if (!event.data?.key || event.data.key === MAILBOX_KEY) reload();
+      };
+    } catch {
+      /* older browsers keep the same-document event */
+    }
     window.addEventListener(CHANGE_EVENT, reload);
-    return () => window.removeEventListener(CHANGE_EVENT, reload);
+    window.addEventListener('yuga:prefs-changed', onPrefs);
+    return () => {
+      window.removeEventListener(CHANGE_EVENT, reload);
+      window.removeEventListener('yuga:prefs-changed', onPrefs);
+      channel?.close();
+    };
   }, []);
 
   const update = useCallback((next: (current: Mailbox) => Mailbox) => {

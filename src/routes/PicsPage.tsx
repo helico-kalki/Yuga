@@ -42,6 +42,7 @@ import {
   SquareDashed,
   Sparkles,
   Square,
+  Terminal as TerminalIcon,
   Thermometer,
   Trash2,
   Triangle,
@@ -61,6 +62,8 @@ import { toast } from '../lib/toast';
 import { FONTS } from '../lib/fonts';
 import { pressureWidth } from '../lib/settings';
 import { createPicsDoc, picsExcerpt } from '../pics/model';
+import { openTerminalForFile } from '../lib/openTerminal';
+import { useFileUpdated } from '../lib/aiActions';
 import { ColorControls, SliderRow } from '../pics/ColorControls';
 import { CurvesDialog } from '../pics/CurvesDialog';
 import { applyCurvesToCanvas, createCurves, type CurvesState } from '../pics/curves';
@@ -72,6 +75,7 @@ import {
   type PicsLayer,
 } from '../pics/types';
 import { tr } from '../lib/i18n';
+import { FontMenu } from '../docs/FontMenu';
 import {
   EFFECTS,
   EFFECT_PARAMS,
@@ -104,6 +108,7 @@ import {
   rotateCanvas,
   selectionFromPoints,
   selectionPath,
+  strokeSelectionOutline,
   type EffectId,
   type Point,
   type Selection,
@@ -126,6 +131,9 @@ type Tool =
   | 'outline';
 type SelKind = Selection['kind'];
 type LineStyle = 'solid' | 'dashed' | 'dotted';
+type CornerStyle = 'miter' | 'round' | 'bevel';
+/** Where the outline sits relative to the selection edge. */
+type OutlineLocation = 'inside' | 'outside' | 'center';
 type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
 const LAYER_BLENDS: { value: LayerBlendMode; label: string }[] = [
@@ -368,6 +376,8 @@ export function PicsPage() {
   const [size, setSize] = useState(6);
   const [opacity, setOpacity] = useState(1);
   const [lineStyle, setLineStyle] = useState<LineStyle>('solid');
+  const [cornerStyle, setCornerStyle] = useState<CornerStyle>('miter');
+  const [outlineLocation, setOutlineLocation] = useState<OutlineLocation>('center');
   const [shapeKind, setShapeKind] = useState<ShapeKind>('rect');
   const [shapeFill, setShapeFill] = useState<'solid' | 'gradient'>('solid');
   const [capStyle, setCapStyle] = useState<'round' | 'flat'>('round');
@@ -391,7 +401,7 @@ export function PicsPage() {
   const [hoverEffect, setHoverEffect] = useState<EffectId | null>(null);
   const hoverEffectRef = useRef<EffectId | null>(null);
   const effectPreviewCache = useRef(new Map<string, HTMLCanvasElement>());
-  const [textFont, setTextFont] = useState('Inter');
+  const [textFont, setTextFont] = useState(FONTS[0].family);
   const [textSize, setTextSize] = useState(48);
   const [textBold, setTextBold] = useState(false);
   const [textDraft, setTextDraft] = useState<{ x: number; y: number; value: string } | null>(
@@ -440,6 +450,18 @@ export function PicsPage() {
 
   const gesture = useRef<Gesture>(null);
   const spaceRef = useRef(false);
+  /* The chat can adjust the picture or rename it from its own tab. */
+  useFileUpdated(file?.id, (update) => {
+    if (update.name) setTitle(update.name);
+    const data = update.data as Partial<PicsDoc> | undefined;
+    if (!data) return;
+    const keys = ['brightness', 'contrast', 'saturation', 'grayscale', 'sepia'] as const;
+    const patch: Partial<Record<(typeof keys)[number], number>> = {};
+    for (const key of keys) if (typeof data[key] === 'number') patch[key] = data[key];
+    if (!Object.keys(patch).length) return;
+    setDoc((current) => (current ? { ...current, ...patch } : current));
+  });
+
   const docRef = useRef<PicsDoc | null>(null);
   const viewRef = useRef(view);
   const toolSmoothRef = useRef(toolSmooth);
@@ -855,7 +877,7 @@ export function PicsPage() {
       setSaveState('saving');
       await putFile({
         ...file,
-        name: title.trim() || 'Bild',
+        name: title.trim() || 'Pic',
         data: doc,
         meta: {
           hasImage: !!doc.src,
@@ -882,7 +904,7 @@ export function PicsPage() {
       dirtyRef.current = false;
       void putFile({
         ...latest.file,
-        name: latest.title.trim() || 'Bild',
+        name: latest.title.trim() || 'Pic',
         data: latest.doc,
         meta: {
           hasImage: !!latest.doc.src,
@@ -1515,13 +1537,13 @@ export function PicsPage() {
         return;
       }
       pushHistory();
-      ctx.save();
-      ctx.strokeStyle = paintColor.current;
-      ctx.lineWidth = Math.max(1, size);
-      ctx.lineJoin = 'round';
-      ctx.setLineDash(dashFor(lineStyle));
-      ctx.stroke(selectionPath(sel));
-      ctx.restore();
+      strokeSelectionOutline(ctx, sel, {
+        width: size,
+        color: paintColor.current,
+        dash: dashFor(lineStyle),
+        corner: cornerStyle,
+        location: outlineLocation,
+      });
       commitSurface();
       toast(tr('Kontur gezeichnet'));
       return;
@@ -1973,7 +1995,7 @@ export function PicsPage() {
     ctx.globalAlpha = alpha;
     ctx.fillStyle = paintColor.current;
     ctx.textBaseline = 'top';
-    ctx.font = `${textBold ? '700 ' : ''}${textSize}px "${textFont}", Inter, sans-serif`;
+    ctx.font = `${textBold ? '700 ' : ''}${textSize}px "${textFont}", system-ui, sans-serif`;
     text.split('\n').forEach((line, index) => {
       ctx.fillText(line, draft.x, draft.y + index * textSize * 1.25);
     });
@@ -2682,6 +2704,17 @@ export function PicsPage() {
     );
   }
 
+  const openTerminalForPic = async () => {
+    if (!file || !doc) return;
+    await putFile({
+      ...file,
+      name: title.trim() || 'Pic',
+      data: doc,
+      meta: { ...file.meta, hasImage: !!doc.src, width: doc.width, height: doc.height },
+    });
+    openTerminalForFile(navigate, file.id);
+  };
+
   const statusLabel = tr(
     saveState === 'saved' ? 'gespeichert' : saveState === 'saving' ? 'speichert …' : 'ungespeichert',
   );
@@ -2729,7 +2762,7 @@ export function PicsPage() {
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder={tr('Bild')}
+            placeholder={tr('Pic')}
             aria-label={tr('Bildname')}
           />
         </div>
@@ -2737,6 +2770,14 @@ export function PicsPage() {
         <span className="pics-status mono">{statusLabel}</span>
 
         <div className="pics-top-actions">
+          <button
+            className="pics-top"
+            onClick={() => void openTerminalForPic()}
+            disabled={!file}
+            title={tr('Chat mit diesem Bild als Kontext')}
+          >
+            <TerminalIcon size={14} />
+          </button>
           <div className="pics-group">
             <button className="pics-top" onClick={undo} disabled={!past.current.length} title={tr('Rückgängig (⌘Z)')}>
               <Undo2 size={14} />
@@ -2954,7 +2995,7 @@ export function PicsPage() {
                     top: textDraft.y * view.zoom,
                     color: paintColor.current,
                     fontSize: textSize * view.zoom,
-                    fontFamily: `"${textFont}", Inter, sans-serif`,
+                    fontFamily: `"${textFont}", system-ui, sans-serif`,
                     fontWeight: textBold ? 700 : 400,
                   }}
                   placeholder={tr('Text tippen…')}
@@ -3095,7 +3136,7 @@ export function PicsPage() {
             </>
           )}
 
-          {['brush', 'eraser', 'shape'].includes(tool) && (
+          {['brush', 'eraser', 'shape', 'outline'].includes(tool) && (
             <SliderRow
               label={tr(tool === 'eraser' ? 'Radierer' : 'Stärke')}
               min={1}
@@ -3127,9 +3168,63 @@ export function PicsPage() {
           )}
 
           {tool === 'outline' && (
-            <p className="pics-hint mono">
-              {tr('Zeichnet die Kontur der aktiven Auswahl mit der aktuellen Farbe und Stärke.')}
-            </p>
+            <>
+              <p className="pics-hint mono">
+                {tr('Zeichnet die Kontur der aktiven Auswahl mit der aktuellen Farbe und Stärke.')}
+              </p>
+              <div className="pics-field">
+                <span className="pics-field-label">{tr('Ecken')}</span>
+                <div className="mini-seg">
+                  <button
+                    className={cornerStyle === 'miter' ? 'on' : ''}
+                    onClick={() => setCornerStyle('miter')}
+                    title={tr('Gehrung')}
+                  >
+                    {tr('Gehrung')}
+                  </button>
+                  <button
+                    className={cornerStyle === 'round' ? 'on' : ''}
+                    onClick={() => setCornerStyle('round')}
+                    title={tr('Rund')}
+                  >
+                    {tr('Rund')}
+                  </button>
+                  <button
+                    className={cornerStyle === 'bevel' ? 'on' : ''}
+                    onClick={() => setCornerStyle('bevel')}
+                    title={tr('Fase')}
+                  >
+                    {tr('Fase')}
+                  </button>
+                </div>
+              </div>
+              <div className="pics-field">
+                <span className="pics-field-label">{tr('Lage')}</span>
+                <div className="mini-seg">
+                  <button
+                    className={outlineLocation === 'inside' ? 'on' : ''}
+                    onClick={() => setOutlineLocation('inside')}
+                    title={tr('Innen')}
+                  >
+                    {tr('Innen')}
+                  </button>
+                  <button
+                    className={outlineLocation === 'outside' ? 'on' : ''}
+                    onClick={() => setOutlineLocation('outside')}
+                    title={tr('Außen')}
+                  >
+                    {tr('Außen')}
+                  </button>
+                  <button
+                    className={outlineLocation === 'center' ? 'on' : ''}
+                    onClick={() => setOutlineLocation('center')}
+                    title={tr('Beide')}
+                  >
+                    {tr('Beide')}
+                  </button>
+                </div>
+              </div>
+            </>
           )}
 
           {['brush', 'eraser', 'shape'].includes(tool) && (
@@ -3214,7 +3309,7 @@ export function PicsPage() {
             </div>
           )}
 
-          {tool === 'shape' && (
+          {(tool === 'shape' || tool === 'outline') && (
             <div className="pics-field">
               <span className="pics-field-label">{tr('Linienstil')}</span>
               <div className="mini-seg">
@@ -3248,13 +3343,13 @@ export function PicsPage() {
             <>
               <div className="pics-field">
                 <span className="pics-field-label">{tr('Schrift')}</span>
-                <select className="field" value={textFont} onChange={(e) => setTextFont(e.target.value)}>
-                  {FONTS.map((font) => (
-                    <option key={font.family} value={font.family}>
-                      {font.label}
-                    </option>
-                  ))}
-                </select>
+                <FontMenu
+                  value={textFont}
+                  onPick={setTextFont}
+                  trigger={() => (
+                    <button className="field pics-font-trigger">{textFont}</button>
+                  )}
+                />
               </div>
               <SliderRow
                 label={tr('Schriftgröße')}

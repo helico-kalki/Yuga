@@ -174,6 +174,7 @@ const APP_ICON: Record<string, string> = {
   vid: 'film',
   pics: 'image',
   map: 'map',
+  code: 'code',
   files: 'folder',
   yuga: 'folder',
 };

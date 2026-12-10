@@ -4,12 +4,10 @@ import {
   ArrowUp,
   Check,
   Clapperboard,
-  Code2,
   Copy,
   Eraser,
   GripVertical,
   Highlighter,
-  Image as ImageIcon,
   Maximize,
   MousePointer2,
   PenTool,
@@ -29,10 +27,11 @@ import { useUiText } from '../lib/i18n';
 import { paletteById } from '../lib/palettes';
 import { clamp, copyText, uid } from '../lib/utils';
 import { Inspector } from './Inspector';
+import { InsertMenu } from './InsertMenu';
 import { ScenePresenter } from './ScenePresenter';
 import { WidgetView } from './WidgetView';
-import { WIDGETS, WIDGET_GROUPS, createWidget } from './widgets';
-import { WidgetIcon } from './elementIcons';
+import { MediaSourceDialog } from './MediaSourceDialog';
+import { createWidget } from './widgets';
 import { CANVAS_GRID, SCENE_GRID, sceneFromViewport } from './scenes';
 import { addTableColumn, addTableRow } from './tableOps';
 import { useDocStore, type Tool } from './store';
@@ -329,6 +328,8 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const [vectorCursor, setVectorCursor] = useState<Point | null>(null);
   const [lasso, setLasso] = useState<Point[] | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  /* Image element whose source is being replaced. */
+  const [mediaFor, setMediaFor] = useState<string | null>(null);
   const [flyout, setFlyout] = useState<'shape' | 'insert' | null>(null);
   const [connectCursor, setConnectCursor] = useState<Point | null>(null);
   const [cursorWorld, setCursorWorld] = useState<Point | null>(null);
@@ -837,8 +838,8 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         y: c.y - 90,
         w: 400,
         h: 180,
-        code: '// Doc · Code\nexport function idee() {\n  return "Platz für Gedanken";\n}',
-        language: 'typescript',
+        code: '',
+        language: 'python',
         fontSize: 12.5,
         fill: p.surface,
         color: p.ink,
@@ -1462,6 +1463,11 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       ?.getAttribute('data-el-id');
     if (!targetId) return;
     const el = useDocStore.getState().doc!.elements.find((x) => x.id === targetId);
+    if (el && el.type === 'image') {
+      useDocStore.getState().select([el.id]);
+      setMediaFor(el.id);
+      return;
+    }
     if (el && isTextual(el) && editingId !== el.id) {
       useDocStore.getState().pushHistory();
       useDocStore.getState().select([el.id]);
@@ -2500,58 +2506,20 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         </div>
 
         {flyout === 'insert' && (
-          <div className="insert-flyout">
-                <div className="insert-group">
-                  <span className="insert-title mono">{tx('Grundformen')}</span>
-                  <div className="insert-grid">
-                    <button onClick={() => insertAtCenter('note')}>
-                      <Type size={13} /> {tx('Notiz')}
-                    </button>
-                    <button onClick={() => insertAtCenter('table')}>
-                      <Table2 size={13} /> {tx('Tabelle')}
-                    </button>
-                    <button onClick={() => insertAtCenter('code')}>
-                      <Code2 size={13} /> {tx('Codeblock')}
-                    </button>
-                    <button
-                      onClick={() => {
-                        imagePos.current = worldCenter();
-                        fileInput.current?.click();
-                        setFlyout(null);
-                      }}
-                    >
-                      <ImageIcon size={13} /> {tx('Bild / GIF')}
-                    </button>
-                    {WIDGETS.filter((item) => item.group === 'Inhalt').map((item) => (
-                      <button key={item.kind} onClick={() => insertWidget(item.kind)}>
-                        <span className="insert-glyph">
-                          <WidgetIcon kind={item.kind} size={15} />
-                        </span>
-                        {tx(item.label)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                {WIDGET_GROUPS.map((group) => {
-                  const items = WIDGETS.filter((item) => item.group === group);
-                  if (!items.length) return null;
-                  return (
-                    <div className="insert-group" key={group}>
-                      <span className="insert-title mono">{tx(group)}</span>
-                      <div className="insert-grid">
-                        {items.map((item) => (
-                          <button key={item.kind} onClick={() => insertWidget(item.kind)}>
-                            <span className="insert-glyph">
-                              <WidgetIcon kind={item.kind} size={15} />
-                            </span>
-                            {tx(item.label)}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
-          </div>
+          <InsertMenu
+            onInsert={(kind) => {
+              if (kind === 'note' || kind === 'table' || kind === 'code') {
+                insertAtCenter(kind);
+              } else {
+                insertWidget(kind);
+              }
+            }}
+            onImage={() => {
+              imagePos.current = worldCenter();
+              fileInput.current?.click();
+              setFlyout(null);
+            }}
+          />
         )}
 
         <input
@@ -2568,6 +2536,17 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       </div>
 
       <Inspector />
+
+      {mediaFor && (
+        <MediaSourceDialog
+          kind="image"
+          onClose={() => setMediaFor(null)}
+          onPick={(src) => {
+            useDocStore.getState().updateElement(mediaFor, { src }, true);
+            setMediaFor(null);
+          }}
+        />
+      )}
 
       {contextMenu && (
         <div
@@ -2736,7 +2715,7 @@ function NoteView({
         borderRadius: el.radius,
         background: el.fill === 'transparent' ? 'transparent' : el.fill,
         color: el.color,
-        fontFamily: `"${el.fontFamily}", Inter, sans-serif`,
+        fontFamily: `"${el.fontFamily}", system-ui, sans-serif`,
         fontSize: el.fontSize,
         lineHeight: 1.32,
         fontWeight: el.bold ? 700 : 400,

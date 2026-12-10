@@ -34,12 +34,20 @@
   left: 50%;
   bottom: 0;
   z-index: 79;
-  width: 84px;
-  height: 16px;
+  width: 220px;
+  height: 26px;
   transform: translateX(-50%);
   display: grid;
   place-items: center;
-  transition: opacity 160ms var(--ease);
+  border-radius: 10px 10px 0 0;
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--fg) 8%, transparent);
+  transition:
+    opacity 160ms var(--ease),
+    background 160ms var(--ease);
+}
+.dock-peek:hover {
+  background: color-mix(in srgb, var(--fg) 10%, transparent);
 }
 .dock-peek::after {
   content: '';
@@ -58,13 +66,10 @@
 }
 
 .dock-item {
-  width: 60px;
-  height: 52px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
   border-radius: 9px;
   color: var(--muted);
   transition:
@@ -72,14 +77,8 @@
     background 130ms var(--ease);
 }
 .dock-item svg {
-  width: 17px;
-  height: 17px;
-}
-.dock-item span {
-  font-size: 8.5px;
-  letter-spacing: 0.01em;
-  line-height: 1;
-  white-space: nowrap;
+  width: 22px;
+  height: 22px;
 }
 .dock-item:hover {
   background: var(--hover);
@@ -89,17 +88,25 @@
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
-.dock-sep {
-  width: 1px;
-  height: 30px;
-  margin: 0 3px;
-  background: var(--line-strong);
+.dock-hide {
+  width: 28px;
+  height: 42px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--muted);
+  transition:
+    color 130ms var(--ease),
+    background 130ms var(--ease);
 }
-.dock-new {
+.dock-hide svg {
+  width: 15px;
+  height: 15px;
+}
+.dock-hide:hover {
+  background: var(--hover);
   color: var(--fg);
-}
-.dock-new svg {
-  color: var(--accent);
 }
 
 @media (max-width: 640px) {
@@ -110,13 +117,15 @@
     overflow-x: auto;
   }
   .dock-item {
-    width: 42px;
-    height: 44px;
+    width: 38px;
+    height: 38px;
   }
-  .dock-item span {
-    display: none;
+  .dock-item svg {
+    width: 20px;
+    height: 20px;
   }
-  .dock-sep {
-    margin: 0 1px;
+  .dock-hide {
+    width: 26px;
+    height: 38px;
   }
 }

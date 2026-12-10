@@ -1,6 +1,6 @@
 import { tr } from '../lib/i18n';
 import { useEffect, useState } from 'react';
-import { LayoutGrid, Loader2, Trash2, Upload } from 'lucide-react';
+import { LayoutGrid, Loader2, MapPin, Trash2, Upload } from 'lucide-react';
 import { listFiles, onFilesChanged, type WorkspaceFile } from '../lib/storage';
 import { filePath } from '../lib/fileRoutes';
 import { toast } from '../lib/toast';
@@ -8,7 +8,10 @@ import { uid } from '../lib/utils';
 import { renderPdfPages } from './pdf';
 import { useDocStore } from './store';
 import { DEFAULT_INTERVAL_PLAN, WIDGETS } from './widgets';
-import { GlyphPicker } from './GlyphPicker';
+import { GlyphPicker, QUICK_GLYPHS } from './GlyphPicker';
+import { MediaSourceDialog } from './MediaSourceDialog';
+import { reversePlace } from '../lib/weather';
+import { STOCK_RANGES } from '../lib/stocks';
 import { ColorPicker } from './ColorPicker';
 import type { GlyphShape, ImageElement, WidgetElement, WidgetInterval } from './types';
 
@@ -22,8 +25,6 @@ const METERS: [number, number][] = [
   [9, 8],
   [12, 8],
 ];
-const EMOJIS = ['✨', '🔥', '🎯', '💡', '📌', '⭐', '❤️', '✅', '⚡', '🌱', '☕', '🚀'];
-const SYMBOLS = ['◆', '●', '▲', '✦', '→', '∞', '§', '¶', '†', '☾', '☀', '⚑'];
 const GLYPH_SHAPES: { value: GlyphShape; label: string }[] = [
   { value: 'none', label: 'Keine' },
   { value: 'circle', label: 'Kreis' },
@@ -246,6 +247,7 @@ export function WidgetControls({
 }) {
   const meta = WIDGETS.find((item) => item.kind === el.widget);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [mediaOpen, setMediaOpen] = useState(false);
 
   return (
     <>
@@ -323,15 +325,94 @@ export function WidgetControls({
               <Text value={el.src} placeholder="https://…" onChange={(value) => patch({ src: value })} />
             </Row>
             <div className="row">
-              <MediaFile
-                accept={MEDIA_ACCEPT[el.widget]}
-                onLoad={(src, name) => patch({ src, title: name }, true)}
-              />
+              <button className="btn sm" onClick={() => setMediaOpen(true)}>
+                <Upload size={12} /> {tr('Datei oder Aufnahme')}
+              </button>
               {el.src && (
                 <button className="btn sm danger" onClick={() => patch({ src: '' }, true)}>
                   <Trash2 size={12} /> Leeren
                 </button>
               )}
+            </div>
+            {mediaOpen && (
+              <MediaSourceDialog
+                kind={el.widget}
+                onClose={() => setMediaOpen(false)}
+                onPick={(src, name) => {
+                  patch({ src, title: name }, true);
+                  setMediaOpen(false);
+                }}
+              />
+            )}
+          </>
+        )}
+
+        {el.widget === 'weather' && (
+          <>
+            <Row label={tr('Ort')}>
+              <Text
+                value={el.text}
+                placeholder={tr('Stadt oder Adresse')}
+                onChange={(value) => patch({ text: value, lat: undefined, lon: undefined })}
+              />
+            </Row>
+            <div className="row">
+              <button
+                className="btn sm"
+                onClick={() => {
+                  if (!navigator.geolocation) {
+                    toast(tr('Standort nicht verfügbar'), 'error');
+                    return;
+                  }
+                  navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                      const { latitude, longitude } = position.coords;
+                      patch({ lat: latitude, lon: longitude }, true);
+                      void reversePlace(latitude, longitude).then((name) => {
+                        if (name) patch({ text: name }, true);
+                      });
+                    },
+                    () => toast(tr('Standort nicht verfügbar'), 'error'),
+                  );
+                }}
+              >
+                <MapPin size={12} /> {tr('Aktueller Standort')}
+              </button>
+            </div>
+          </>
+        )}
+
+        {el.widget === 'stock' && (
+          <>
+            <Row label={tr('Symbol')}>
+              <Text
+                value={el.text}
+                placeholder="AAPL"
+                onChange={(value) =>
+                  patch({ text: value.toUpperCase().replace(/\s+/g, '').slice(0, 24) })
+                }
+              />
+            </Row>
+            <Row label={tr('Zeitraum')}>
+              <select
+                className="field"
+                value={el.stockRange ?? '1mo'}
+                onChange={(event) =>
+                  patch(
+                    { stockRange: event.target.value as WidgetElement['stockRange'] },
+                    true,
+                  )
+                }
+              >
+                {STOCK_RANGES.map((item) => (
+                  <option key={item.key} value={item.key}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </Row>
+            <div className="insp-field" style={{ color: 'var(--muted)', fontSize: 10 }}>
+              {tr('Kurse von Yahoo Finance, ohne Gewähr.')}
             </div>
           </>
         )}
@@ -464,7 +545,7 @@ export function WidgetControls({
               />
             </Row>
             <div className="glyph-picks">
-              {(el.widget === 'emoji' ? EMOJIS : SYMBOLS).map((glyph) => (
+              {QUICK_GLYPHS.map((glyph) => (
                 <button key={glyph} onClick={() => patch({ glyph }, true)}>
                   {glyph}
                 </button>
@@ -476,16 +557,12 @@ export function WidgetControls({
               onClick={() => setPickerOpen(true)}
             >
               <LayoutGrid size={12} />
-              {el.widget === 'emoji' ? tr('Emoji auswählen …') : tr('Symbol auswählen …')}
+              {tr('Symbol auswählen …')}
             </button>
             {pickerOpen && (
               <GlyphPicker
-                kind={el.widget === 'emoji' ? 'emoji' : 'symbol'}
                 value={el.glyph}
-                onPick={(glyph) => {
-                  patch({ glyph }, true);
-                  setPickerOpen(false);
-                }}
+                onPick={(glyph) => patch({ glyph }, true)}
                 onClose={() => setPickerOpen(false)}
               />
             )}

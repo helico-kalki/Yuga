@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import { TextSelection } from '@tiptap/pm/state';
 import type { JSONContent } from '@tiptap/react';
@@ -8,7 +15,6 @@ import Color from '@tiptap/extension-color';
 import FontFamily from '@tiptap/extension-font-family';
 import TextAlign from '@tiptap/extension-text-align';
 import Highlight from '@tiptap/extension-highlight';
-import Placeholder from '@tiptap/extension-placeholder';
 import { TableKit } from '@tiptap/extension-table';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
@@ -19,28 +25,26 @@ import {
   AlignLeft,
   AlignRight,
   Bold,
-  ChevronDown,
   Circle,
-  Code2,
-  Columns3,
+  ClipboardPaste,
+  Copy,
   Diamond,
+  GripHorizontal,
   Hexagon,
-  ImagePlus,
   Italic,
-  Link2,
   List,
   ListChecks,
   ListOrdered,
   Minus,
   Palette,
-  PenLine,
   Plus,
   Redo2,
-  Rows3,
+  Scissors,
+  Sparkles,
   Square,
   Star,
   Strikethrough,
-  Table2,
+  TextSelect,
   Trash2,
   Triangle,
   Type,
@@ -48,8 +52,9 @@ import {
   Undo2,
 } from 'lucide-react';
 import { tr } from '../lib/i18n';
-import { FONTS, FONT_SIZES, fontStack } from '../lib/fonts';
-import { SWATCHES, paletteById, usePalettes } from '../lib/palettes';
+import { TEXT_FONTS, FONT_SIZES, fontFamilyValue, fontStack } from '../lib/fonts';
+import { paletteById, usePalettes } from '../lib/palettes';
+import { getPref, setPref } from '../lib/storage';
 import { Pop } from '../components/Pop';
 import { setPageEditor } from './editorBridge';
 import { FontSize, LineHeight } from './pageExtensions';
@@ -58,18 +63,39 @@ import {
   createCanvasBlockElement,
   type CanvasBlockKind,
 } from './canvasBlock';
+import { ColorPanel } from './ColorPicker';
 import { Inspector } from './Inspector';
-import { WidgetIcon } from './elementIcons';
-import { WIDGETS, WIDGET_GROUPS } from './widgets';
+import { useDocStore } from './store';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { InsertMenu } from './InsertMenu';
+import { GlyphPicker } from './GlyphPicker';
+import { FontMenu } from './FontMenu';
 import type { ShapeKind } from './types';
-import { textOfNode } from './model';
 import {
   DEFAULT_PAGE_SETUP,
   pageMetrics,
   type PageSetup,
 } from './types';
 
-const HIGHLIGHTS = ['#FFE58A', '#C7F0D8', '#CDE2FF', '#FFD6E0', '#EADCFF', '#FFE0C2'];
+/** Base type size of a page (11 pt), see `.tiptap` in doc.css. */
+const DEFAULT_TEXT_SIZE = '15px';
+
+type DockSide = 'top' | 'bottom' | 'left' | 'right';
+
+const BLOCK_STYLES = ['p', 'h1', 'h2', 'h3'];
+
+const ALIGNMENTS = [
+  ['left', 'Linksbündig', AlignLeft],
+  ['center', 'Zentriert', AlignCenter],
+  ['right', 'Rechtsbündig', AlignRight],
+  ['justify', 'Blocksatz', AlignJustify],
+] as const;
+
+const LISTS = [
+  ['bulletList', 'Aufzählung', List],
+  ['orderedList', 'Nummerierte Liste', ListOrdered],
+  ['taskList', 'Aufgabenliste', ListChecks],
+] as const;
 
 const TEXT_SHAPES: { kind: ShapeKind; label: string; Icon: typeof Square }[] = [
   { kind: 'rect', label: 'Rechteck', Icon: Square },
@@ -79,11 +105,6 @@ const TEXT_SHAPES: { kind: ShapeKind; label: string; Icon: typeof Square }[] = [
   { kind: 'star', label: 'Stern', Icon: Star },
   { kind: 'ngon', label: 'n-Eck', Icon: Hexagon },
 ];
-
-const countWords = (text: string) => {
-  const trimmed = text.trim();
-  return trimmed ? trimmed.split(/\s+/).length : 0;
-};
 
 const isEmptyPage = (page: JSONContent) =>
   (page.content ?? []).every(
@@ -183,6 +204,22 @@ const splitParagraphAtLine = (
   }
 };
 
+/**
+ * Editor events that start inside an inline canvas block belong to that block:
+ * its note textarea and inspector fields are normal form controls. Claiming
+ * these in `handleDOMEvents` keeps ProseMirror from preventDefault'ing the
+ * mousedown (which blocked focus) and from applying keystrokes to the page.
+ */
+export const inCanvasBlock: Record<string, (view: unknown, event: Event) => boolean> = Object.fromEntries(
+  ['mousedown', 'keydown', 'beforeinput', 'input', 'paste', 'cut', 'copy'].map((type) => [
+    type,
+    (_view: unknown, event: Event) => {
+      const target = event.target;
+      return target instanceof Element && Boolean(target.closest('.canvas-block'));
+    },
+  ]),
+);
+
 function createExtensions() {
   return [
     StarterKit.configure({
@@ -194,14 +231,13 @@ function createExtensions() {
     FontFamily,
     FontSize,
     LineHeight,
-    TextAlign.configure({ types: ['heading', 'paragraph'] }),
+    TextAlign.configure({ types: ['heading', 'paragraph', 'canvasBlock'] }),
     Highlight.configure({ multicolor: true }),
     TableKit.configure({ table: { resizable: false } }),
     TaskList,
     TaskItem.configure({ nested: true }),
     Image.configure({ inline: false }),
     CanvasBlock,
-    Placeholder.configure({ placeholder: 'Schreibe los …' }),
   ];
 }
 
@@ -234,15 +270,20 @@ function applyLineHeight(editor: Editor, value: string) {
   editor.chain().focus().run();
 }
 
+/** #root is scaled with zoom: var(--ui); pointer coords share that space. */
+const uiScale = () => {
+  const value = Number.parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue('--ui'),
+  );
+  return Number.isFinite(value) && value > 0 ? value : 1;
+};
+
 function PageSheet({
   index,
   content,
   pageSetup,
   paletteId,
   defaultFont,
-  docTitle,
-  savedLabel,
-  totalPages,
   registerEditor,
   onUpdate,
   onFocus,
@@ -252,9 +293,6 @@ function PageSheet({
   pageSetup: PageSetup;
   paletteId: string;
   defaultFont: string;
-  docTitle: string;
-  savedLabel: string;
-  totalPages: number;
   registerEditor: (index: number, editor: Editor | null) => void;
   onUpdate: (index: number, page: JSONContent) => void;
   onFocus: (index: number, editor: Editor) => void;
@@ -263,6 +301,7 @@ function PageSheet({
   usePalettes();
   const metrics = pageMetrics(pageSetup);
   const extensions = useMemo(() => createExtensions(), []);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
   const onFocusRef = useRef(onFocus);
@@ -275,6 +314,10 @@ function PageSheet({
       autofocus: false,
       editorProps: {
         attributes: { class: 'tiptap', spellcheck: 'false' },
+        /* Fields inside an inline canvas block are ordinary form controls. The
+           editor must not steal their mouse and key events, otherwise they
+           never take focus and typing lands in the page instead. */
+        handleDOMEvents: inCanvasBlock,
       },
       onUpdate: ({ editor: instance }) => onUpdateRef.current(index, instance.getJSON()),
       onFocus: ({ editor: instance }) => onFocusRef.current(index, instance),
@@ -288,14 +331,92 @@ function PageSheet({
     return () => registerEditor(index, null);
   }, [editor, index, registerEditor]);
 
+  /* The chat edits this page from another tab: the store gets the new
+     document, but the Tiptap instance keeps its own copy. Push external
+     changes in, without looping back through onUpdate. */
+  useEffect(() => {
+    if (!editor) return;
+    if (JSON.stringify(content) === JSON.stringify(editor.getJSON())) return;
+    editor.commands.setContent(content, { emitUpdate: false });
+  }, [editor, content]);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest('.page-ctx-menu')) return;
+      setContextMenu(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setContextMenu(null);
+    };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [contextMenu]);
+
   if (!editor) return null;
 
-  const text = textOfNode(content);
+  const selectedText = () => {
+    const { from, to } = editor.state.selection;
+    return from === to ? '' : editor.state.doc.textBetween(from, to, '\n');
+  };
+
+  const copySelection = async () => {
+    const value = selectedText();
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      /* clipboard access can be blocked by the host */
+    }
+  };
+
+  const cutSelection = async () => {
+    const value = selectedText();
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      /* clipboard access can be blocked by the host */
+    }
+    editor.chain().focus().deleteSelection().run();
+  };
+
+  const pasteClipboard = async () => {
+    try {
+      const value = await navigator.clipboard.readText();
+      if (!value) return;
+      const { from, to } = editor.state.selection;
+      editor
+        .chain()
+        .focus()
+        .command(({ tr }) => {
+          tr.insertText(value, from, to);
+          return true;
+        })
+        .run();
+    } catch {
+      /* clipboard access can be blocked by the host */
+    }
+  };
 
   return (
     <div
       className="page-paper"
       data-page={index + 1}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        /* The menu is fixed to the viewport: use the real pointer position,
+           only clamped at the edges. Dividing by the UI scale shifted it. */
+        setContextMenu({
+          x: Math.max(8, Math.min(event.clientX, window.innerWidth - 200)),
+          y: Math.max(8, Math.min(event.clientY, window.innerHeight - 250)),
+        });
+      }}
       style={{
         width: metrics.width,
         minHeight: metrics.height,
@@ -311,20 +432,104 @@ function PageSheet({
         fontFamily: fontStack(defaultFont),
       }}
     >
-      <div className="paper-rule" />
-      <div className="paper-head">
-        <span>Doc · {p.name}</span>
-        <span>
-          {tr('Seite')} {index + 1} / {totalPages}
-        </span>
-      </div>
       <EditorContent editor={editor} />
-      <div className="page-status">
-        <span>
-          {docTitle || tr('Dokument')} · {countWords(text)} {tr('Wörter')} · {text.length} {tr('Zeichen (Anzahl)')}
-        </span>
-        <span>{savedLabel}</span>
-      </div>
+
+      {contextMenu && (
+        <div
+          className="ctx-menu page-ctx-menu"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onMouseDown={(event) => event.stopPropagation()}
+          onContextMenu={(event) => event.preventDefault()}
+          role="menu"
+        >
+          <button
+            className="menu-item"
+            disabled={editor.state.selection.empty}
+            onClick={() => {
+              void cutSelection();
+              setContextMenu(null);
+            }}
+            role="menuitem"
+          >
+            <Scissors /> {tr('files.cut')}
+          </button>
+          <button
+            className="menu-item"
+            disabled={editor.state.selection.empty}
+            onClick={() => {
+              void copySelection();
+              setContextMenu(null);
+            }}
+            role="menuitem"
+          >
+            <Copy /> {tr('files.copy')}
+          </button>
+          <button
+            className="menu-item"
+            onClick={() => {
+              void pasteClipboard();
+              setContextMenu(null);
+            }}
+            role="menuitem"
+          >
+            <ClipboardPaste /> {tr('files.paste')}
+          </button>
+          <div className="menu-sep" />
+          <button
+            className={`menu-item ${editor.isActive('bold') ? 'active' : ''}`}
+            onClick={() => {
+              editor.chain().focus().toggleBold().run();
+              setContextMenu(null);
+            }}
+            role="menuitem"
+          >
+            <Bold /> {tr('Fett')}
+          </button>
+          <button
+            className={`menu-item ${editor.isActive('italic') ? 'active' : ''}`}
+            onClick={() => {
+              editor.chain().focus().toggleItalic().run();
+              setContextMenu(null);
+            }}
+            role="menuitem"
+          >
+            <Italic /> {tr('Kursiv')}
+          </button>
+          <button
+            className={`menu-item ${editor.isActive('underline') ? 'active' : ''}`}
+            onClick={() => {
+              editor.chain().focus().toggleUnderline().run();
+              setContextMenu(null);
+            }}
+            role="menuitem"
+          >
+            <UnderlineIcon /> {tr('Unterstrichen')}
+          </button>
+          <div className="menu-sep" />
+          <button
+            className="menu-item"
+            onClick={() => {
+              window.dispatchEvent(new CustomEvent('yuga:doc-select-all'));
+              setContextMenu(null);
+            }}
+            role="menuitem"
+          >
+            <TextSelect /> {tr('Alles auswählen')}
+          </button>
+          <button
+            className="menu-item"
+            onClick={() => {
+              window.dispatchEvent(
+                new CustomEvent('yuga:doc-remove-page', { detail: { index } }),
+              );
+              setContextMenu(null);
+            }}
+            role="menuitem"
+          >
+            <Trash2 /> {tr('Seite entfernen')}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -333,28 +538,158 @@ export function PageWorkspace({
   pages,
   pageSetup = DEFAULT_PAGE_SETUP,
   paletteId,
-  docTitle,
   defaultFont,
   onPagesChange,
-  savedLabel,
 }: {
   pages: JSONContent[];
   pageSetup?: PageSetup;
   paletteId: string;
-  docTitle: string;
   defaultFont: string;
   onPagesChange: (pages: JSONContent[]) => void;
-  savedLabel: string;
 }) {
-  const metrics = pageMetrics(pageSetup);
   const fileInput = useRef<HTMLInputElement>(null);
-  const imageTarget = useRef<'text' | 'canvas'>('text');
   const editorsRef = useRef(new Map<number, Editor>());
   const sheetRefs = useRef<(HTMLDivElement | null)[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [activeEditor, setActiveEditor] = useState<Editor | null>(null);
+  const [insertOpen, setInsertOpen] = useState(false);
+  const [symbolOpen, setSymbolOpen] = useState(false);
+  /* The action bar is an overlay the user can drag to any edge of the page. */
+  const [dock, setDock] = useState<DockSide>('top');
+  const [dragAt, setDragAt] = useState<{ x: number; y: number } | null>(null);
+  const [pendingPageDelete, setPendingPageDelete] = useState<number | null>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const pageInspect = useDocStore((s) => s.pageInspect);
+  const vertical = dock === 'left' || dock === 'right';
+
+  useEffect(() => {
+    let alive = true;
+    void getPref<string>('docToolbarDock', 'top').then((value) => {
+      if (alive && (value === 'bottom' || value === 'left' || value === 'right')) {
+        setDock(value as DockSide);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const moveDock = (side: DockSide) => {
+    setDock(side);
+    void setPref('docToolbarDock', side);
+  };
+
+  /* Removing a page asks first, and the last page always stays. */
+  useEffect(() => {
+    const onRemove = (event: Event) => {
+      const index = (event as CustomEvent<{ index?: number }>).detail?.index;
+      if (typeof index !== 'number') return;
+      if (pagesRef.current.length <= 1) return;
+      setPendingPageDelete(index);
+    };
+    window.addEventListener('yuga:doc-remove-page', onRemove);
+    return () => window.removeEventListener('yuga:doc-remove-page', onRemove);
+  }, []);
+
+  const gripDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDragAt({ x: event.clientX, y: event.clientY });
+  };
+
+  const gripMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!dragAt) return;
+    setDragAt({ x: event.clientX, y: event.clientY });
+  };
+
+  /* Dropping snaps the bar to the closest edge of the editor area. */
+  const gripUp = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!dragAt) return;
+    setDragAt(null);
+    const area = bodyRef.current?.getBoundingClientRect();
+    if (!area) return;
+    const gaps: Record<DockSide, number> = {
+      top: Math.max(0, event.clientY - area.top),
+      bottom: Math.max(0, area.bottom - event.clientY),
+      left: Math.max(0, event.clientX - area.left),
+      right: Math.max(0, area.right - event.clientX),
+    };
+    const side = (Object.keys(gaps) as DockSide[]).reduce((best, key) =>
+      gaps[key] < gaps[best] ? key : best,
+    );
+    moveDock(side);
+  };
+
+  const dragStyle = dragAt
+    ? { left: dragAt.x / uiScale(), top: dragAt.y / uiScale() }
+    : undefined;
+
   const pagesRef = useRef(pages);
   pagesRef.current = pages;
+
+  /*
+   * Selecting all covers the whole document, not only the page that holds the
+   * caret: every sheet gets its own selection, and copy/cut then join them so
+   * the clipboard receives all pages at once.
+   */
+  const allPagesSelected = useRef(false);
+
+  const documentEditors = useCallback(
+    () =>
+      [...editorsRef.current.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([, instance]) => instance),
+    [],
+  );
+
+  const selectAllPages = useCallback(() => {
+    const editors = documentEditors();
+    if (!editors.length) return;
+    for (const instance of editors) instance.commands.selectAll();
+    allPagesSelected.current = editors.length > 1;
+  }, [documentEditors]);
+
+  useEffect(() => {
+    const onSelectAll = () => selectAllPages();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'a') return;
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest('.doc-body') || bodyRef.current?.contains(target) === false) return;
+      event.preventDefault();
+      selectAllPages();
+    };
+    const reset = () => {
+      allPagesSelected.current = false;
+    };
+    const onClipboard = (event: ClipboardEvent) => {
+      if (!allPagesSelected.current) return;
+      const target = event.target as HTMLElement | null;
+      if (!target || !bodyRef.current?.contains(target)) return;
+      const editors = documentEditors();
+      if (!editors.length) return;
+      event.clipboardData?.setData('text/plain', editors.map((item) => item.getText()).join('\n\n'));
+      event.clipboardData?.setData('text/html', editors.map((item) => item.getHTML()).join('<hr>'));
+      event.preventDefault();
+      if (event.type === 'cut') {
+        allPagesSelected.current = false;
+        for (const instance of editors) instance.commands.clearContent(true);
+      }
+    };
+    window.addEventListener('yuga:doc-select-all', onSelectAll);
+    document.addEventListener('keydown', onKeyDown, true);
+    document.addEventListener('pointerdown', reset, true);
+    document.addEventListener('copy', onClipboard, true);
+    document.addEventListener('cut', onClipboard, true);
+    return () => {
+      window.removeEventListener('yuga:doc-select-all', onSelectAll);
+      document.removeEventListener('keydown', onKeyDown, true);
+      document.removeEventListener('pointerdown', reset, true);
+      document.removeEventListener('copy', onClipboard, true);
+      document.removeEventListener('cut', onClipboard, true);
+    };
+  }, [selectAllPages, documentEditors]);
+
   const rebalancing = useRef(false);
   const pendingFocus = useRef<{ page: number; pos: number } | null>(null);
   const paginateRef = useRef<(() => void) | null>(null);
@@ -388,18 +723,6 @@ export function PageWorkspace({
   const updatePage = (index: number, page: JSONContent) => {
     if (rebalancing.current || !pages[index]) return;
     onPagesChange(pages.map((item, i) => (i === index ? page : item)));
-  };
-
-  const scrollToPage = (index: number) => {
-    requestAnimationFrame(() =>
-      sheetRefs.current[index]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }),
-    );
-  };
-
-  const focusPage = (index: number) => {
-    setActiveIndex(index);
-    editorsRef.current.get(index)?.commands.focus('end');
-    scrollToPage(index);
   };
 
   /*
@@ -568,19 +891,28 @@ export function PageWorkspace({
     next.commands.setTextSelection(Math.min(pending.pos, next.state.doc.content.size));
   }, [pages.length]);
 
-  const totalWords = pages.reduce((sum, page) => sum + countWords(textOfNode(page)), 0);
+  /* The Canvas rail closes its menu on outside clicks; the text rail does too. */
+  useEffect(() => {
+    if (!insertOpen) return;
+    const close = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('.format-bar') || target?.closest('.doc-insert-flyout')) return;
+      setInsertOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setInsertOpen(false);
+    };
+    document.addEventListener('pointerdown', close, true);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', close, true);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [insertOpen]);
+
   const editor = activeEditor;
 
   useEditorTick(editor);
-
-  const insertImage = (file: File) => {
-    if (!editor) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      editor.chain().focus().setImage({ src: String(reader.result) }).run();
-    };
-    reader.readAsDataURL(file);
-  };
 
   /* Canvas elements land inside an embedded canvas area, positioned like in
      the Canvas app; only text images still flow with the paragraph. */
@@ -620,11 +952,6 @@ export function PageWorkspace({
     reader.readAsDataURL(file);
   };
 
-  const pickImage = (target: 'text' | 'canvas') => {
-    imageTarget.current = target;
-    fileInput.current?.click();
-  };
-
   const activeBlock = !editor
     ? 'p'
     : editor.isActive('heading', { level: 1 })
@@ -640,527 +967,318 @@ export function PageWorkspace({
               : 'p';
 
   const textStyle = editor ? editor.getAttributes('textStyle') : {};
+  /* Without a size mark the text keeps the page's base size, so the control
+     shows that size instead of an empty "Größe" placeholder. */
+  const rawSize = String(textStyle.fontSize ?? DEFAULT_TEXT_SIZE);
+  const sizeValue = /^\d+(\.\d+)?$/.test(rawSize) ? `${rawSize}px` : rawSize;
+  const sizeOptions = useMemo(() => {
+    const list = FONT_SIZES.map((size) => `${size}px`);
+    return list.includes(sizeValue) ? list : [sizeValue, ...list];
+  }, [sizeValue]);
+  /* Unmarked text renders in the document's default face, so the control
+     always names the face that is actually in effect. */
+  const currentFont = String(textStyle.fontFamily ?? defaultFont).replace(/"/g, '');
   const lineHeight = editor
     ? (editor.getAttributes('paragraph').lineHeight ??
       editor.getAttributes('heading').lineHeight ??
-      '1.7')
-    : '1.7';
+      '1.15')
+    : '1.15';
 
   return (
     <>
-      <div className="format-bar">
-        <button
-          className="fb-btn"
-          title={tr('Rückgängig (⌘Z)')}
-          onClick={() => editor?.chain().focus().undo().run()}
-          disabled={!editor}
+      <div className={`doc-body dock-${dock}`} ref={bodyRef}>
+        <div
+          className={`format-bar dock-${dock}${vertical ? ' is-vertical' : ''}${dragAt ? ' is-dragging' : ''}`}
+          style={dragStyle}
         >
-          <Undo2 />
-        </button>
-        <button
-          className="fb-btn"
-          title={tr('Wiederholen (⇧⌘Z)')}
-          onClick={() => editor?.chain().focus().redo().run()}
-          disabled={!editor}
-        >
-          <Redo2 />
-        </button>
-        <span className="sep-v" />
-        <select
-          className="fb-select"
-          style={{ width: 98 }}
-          value={activeBlock}
-          disabled={!editor}
-          onChange={(e) => {
-            if (!editor) return;
-            const v = e.target.value;
-            const chain = editor.chain().focus();
-            if (v === 'p') chain.setParagraph().run();
-            else if (v === 'h1') chain.toggleHeading({ level: 1 }).run();
-            else if (v === 'h2') chain.toggleHeading({ level: 2 }).run();
-            else if (v === 'h3') chain.toggleHeading({ level: 3 }).run();
-            else if (v === 'quote') chain.toggleBlockquote().run();
-            else if (v === 'code') chain.toggleCodeBlock().run();
-          }}
-        >
-          <option value="p">{tr('Text')}</option>
-          <option value="h1">{tr('Überschrift 1')}</option>
-          <option value="h2">{tr('Überschrift 2')}</option>
-          <option value="h3">{tr('Überschrift 3')}</option>
-          <option value="quote">{tr('Zitat')}</option>
-          <option value="code">{tr('Codeblock')}</option>
-        </select>
-        <select
-          className="fb-select"
-          style={{ width: 108 }}
-          value={textStyle.fontFamily ?? ''}
-          disabled={!editor}
-          onChange={(e) => {
-            if (!editor) return;
-            if (e.target.value)
-              editor.chain().focus().setFontFamily(e.target.value).run();
-            else editor.chain().focus().unsetFontFamily().run();
-          }}
-        >
-          <option value="">{tr('Schrift')}</option>
-          {FONTS.map((f) => (
-            <option key={f.family} value={f.family}>
-              {f.label}
-            </option>
-          ))}
-        </select>
-        <select
-          className="fb-select"
-          style={{ width: 58 }}
-          value={textStyle.fontSize ?? ''}
-          disabled={!editor}
-          onChange={(e) => {
-            if (!editor) return;
-            if (!e.target.value) {
-              editor
-                .chain()
-                .focus()
-                .setMark('textStyle', { fontSize: null })
-                .removeEmptyTextStyle()
-                .run();
-            } else {
-              editor.chain().focus().setMark('textStyle', { fontSize: e.target.value }).run();
+          <button
+            className="fb-grip"
+            title={tr('Leiste verschieben')}
+            aria-label={tr('Leiste verschieben')}
+            onPointerDown={gripDown}
+            onPointerMove={gripMove}
+            onPointerUp={gripUp}
+            onPointerCancel={gripUp}
+          >
+            <GripHorizontal />
+          </button>
+          <button
+            className={`fb-btn ${insertOpen ? 'on' : ''}`}
+            title={tr('Einfügen')}
+            onClick={() => setInsertOpen((open) => !open)}
+            disabled={!editor}
+          >
+            <Plus />
+          </button>
+          <span className="sep-v" />
+          <button
+            className="fb-btn"
+            title={tr('Rückgängig (⌘Z)')}
+            onClick={() => editor?.chain().focus().undo().run()}
+            disabled={!editor}
+          >
+            <Undo2 />
+          </button>
+          <button
+            className="fb-btn"
+            title={tr('Wiederholen (⇧⌘Z)')}
+            onClick={() => editor?.chain().focus().redo().run()}
+            disabled={!editor}
+          >
+            <Redo2 />
+          </button>
+          <span className="sep-v" />
+          <select
+            className="fb-select"
+            style={{ width: 32 }}
+            title={tr('Formatvorlage')}
+            value={BLOCK_STYLES.includes(activeBlock) ? activeBlock : 'p'}
+            disabled={!editor}
+            onChange={(e) => {
+              if (!editor) return;
+              const v = e.target.value;
+              const chain = editor.chain().focus();
+              if (v === 'p') chain.setParagraph().run();
+              else if (v === 'h1') chain.toggleHeading({ level: 1 }).run();
+              else if (v === 'h2') chain.toggleHeading({ level: 2 }).run();
+              else if (v === 'h3') chain.toggleHeading({ level: 3 }).run();
+            }}
+          >
+            <option value="p">T</option>
+            <option value="h1">H1</option>
+            <option value="h2">H2</option>
+            <option value="h3">H3</option>
+          </select>
+          <FontMenu
+            value={currentFont}
+            align={dock === 'right' ? 'right' : 'left'}
+            trigger={() => (
+              <button
+                className="fb-font-btn"
+                title={`${tr('Schrift')}: ${currentFont}`}
+                disabled={!editor}
+              >
+                {currentFont}
+              </button>
+            )}
+            onPick={(family) =>
+              editor?.chain().focus().setFontFamily(fontFamilyValue(family)).run()
             }
-          }}
-        >
-          <option value="">{tr('Größe')}</option>
-          {FONT_SIZES.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </select>
-        <span className="sep-v" />
-        <button
-          className={`fb-btn ${editor?.isActive('bold') ? 'on' : ''}`}
-          onClick={() => editor?.chain().focus().toggleBold().run()}
-          title={tr('Fett')}
-          disabled={!editor}
-        >
-          <Bold />
-        </button>
-        <button
-          className={`fb-btn ${editor?.isActive('italic') ? 'on' : ''}`}
-          onClick={() => editor?.chain().focus().toggleItalic().run()}
-          title={tr('Kursiv')}
-          disabled={!editor}
-        >
-          <Italic />
-        </button>
-        <button
-          className={`fb-btn ${editor?.isActive('underline') ? 'on' : ''}`}
-          onClick={() => editor?.chain().focus().toggleUnderline().run()}
-          title={tr('Unterstrichen')}
-          disabled={!editor}
-        >
-          <UnderlineIcon />
-        </button>
-        <button
-          className={`fb-btn ${editor?.isActive('strike') ? 'on' : ''}`}
-          onClick={() => editor?.chain().focus().toggleStrike().run()}
-          title={tr('Durchgestrichen')}
-          disabled={!editor}
-        >
-          <Strikethrough />
-        </button>
-
-        <Pop
-          trigger={() => (
-            <button className="fb-color" title={tr('Textfarbe')} disabled={!editor}>
-              <Palette size={14} />
-              <span className="bar" style={{ background: textStyle.color ?? 'var(--accent)' }} />
-            </button>
-          )}
-        >
-          {(close) => (
-            <>
-              <div className="pop-label">{tr('Textfarbe')}</div>
-              <div className="swatch-grid">
-                {SWATCHES.map((c) => (
-                  <button
-                    key={c}
-                    className="swatch"
-                    style={{ background: c }}
-                    onClick={() => {
-                      editor?.chain().focus().setColor(c).run();
-                      close();
-                    }}
-                  />
-                ))}
-              </div>
-              <div className="menu-sep" />
-              <button
-                className="menu-item"
-                onClick={() => {
-                  editor?.chain().focus().unsetColor().run();
-                  close();
-                }}
-              >
-                Farbe entfernen
-              </button>
-            </>
-          )}
-        </Pop>
-
-        <Pop
-          trigger={() => (
-            <button className="fb-color" title={tr('Markieren')} style={{ fontSize: 11 }} disabled={!editor}>
-              <span
-                style={{
-                  width: 13,
-                  height: 13,
-                  borderRadius: 3,
-                  background: editor?.getAttributes('highlight').color ?? '#FFE58A',
-                }}
-              />
-            </button>
-          )}
-        >
-          {(close) => (
-            <>
-              <div className="pop-label">{tr('Markieren')}</div>
-              <div className="swatch-grid">
-                {HIGHLIGHTS.map((c) => (
-                  <button
-                    key={c}
-                    className="swatch"
-                    style={{ background: c }}
-                    onClick={() => {
-                      editor?.chain().focus().toggleHighlight({ color: c }).run();
-                      close();
-                    }}
-                  />
-                ))}
-              </div>
-              <div className="menu-sep" />
-              <button
-                className="menu-item"
-                onClick={() => {
-                  editor?.chain().focus().unsetHighlight().run();
-                  close();
-                }}
-              >
-                Markierung entfernen
-              </button>
-            </>
-          )}
-        </Pop>
-
-        <span className="sep-v" />
-        <button
-          className={`fb-btn ${editor?.isActive({ textAlign: 'left' }) ? 'on' : ''}`}
-          onClick={() => editor?.chain().focus().setTextAlign('left').run()}
-          title={tr('Linksbündig')}
-          disabled={!editor}
-        >
-          <AlignLeft />
-        </button>
-        <button
-          className={`fb-btn ${editor?.isActive({ textAlign: 'center' }) ? 'on' : ''}`}
-          onClick={() => editor?.chain().focus().setTextAlign('center').run()}
-          title={tr('Zentriert')}
-          disabled={!editor}
-        >
-          <AlignCenter />
-        </button>
-        <button
-          className={`fb-btn ${editor?.isActive({ textAlign: 'right' }) ? 'on' : ''}`}
-          onClick={() => editor?.chain().focus().setTextAlign('right').run()}
-          title={tr('Rechtsbündig')}
-          disabled={!editor}
-        >
-          <AlignRight />
-        </button>
-        <button
-          className={`fb-btn ${editor?.isActive({ textAlign: 'justify' }) ? 'on' : ''}`}
-          onClick={() => editor?.chain().focus().setTextAlign('justify').run()}
-          title={tr('Blocksatz')}
-          disabled={!editor}
-        >
-          <AlignJustify />
-        </button>
-        <select
-          className="fb-select"
-          style={{ width: 74 }}
-          title={tr('Zeilenabstand')}
-          value={lineHeight}
-          disabled={!editor}
-          onChange={(e) => editor && applyLineHeight(editor, e.target.value)}
-        >
-          <option value="1.2">1,2</option>
-          <option value="1.45">1,45</option>
-          <option value="1.7">1,7</option>
-          <option value="2">2,0</option>
-          <option value="2.4">2,4</option>
-        </select>
-        <span className="sep-v" />
-        <button
-          className={`fb-btn ${editor?.isActive('bulletList') ? 'on' : ''}`}
-          onClick={() => editor?.chain().focus().toggleBulletList().run()}
-          title={tr('Aufzählung')}
-          disabled={!editor}
-        >
-          <List />
-        </button>
-        <button
-          className={`fb-btn ${editor?.isActive('orderedList') ? 'on' : ''}`}
-          onClick={() => editor?.chain().focus().toggleOrderedList().run()}
-          title={tr('Nummerierte Liste')}
-          disabled={!editor}
-        >
-          <ListOrdered />
-        </button>
-        <button
-          className={`fb-btn ${editor?.isActive('taskList') ? 'on' : ''}`}
-          onClick={() => editor?.chain().focus().toggleTaskList().run()}
-          title={tr('Aufgabenliste')}
-          disabled={!editor}
-        >
-          <ListChecks />
-        </button>
-        <button
-          className={`fb-btn ${editor?.isActive('code') ? 'on' : ''}`}
-          onClick={() => editor?.chain().focus().toggleCode().run()}
-          title={tr('Inline-Code')}
-          disabled={!editor}
-        >
-          <Code2 />
-        </button>
-
-        <Pop
-          align="right"
-          className="insert-pop"
-          trigger={() => (
-            <button className="fb-btn wide" title={tr('Einfügen')} disabled={!editor}>
-              <Plus />
-              <ChevronDown style={{ width: 9, marginLeft: -4 }} />
-            </button>
-          )}
-        >
-          {(close) => (
-            <>
-              <div className="insert-group">
-                <span className="insert-title mono">{tr('Grundformen')}</span>
-                <div className="insert-grid">
-                  <button
-                    onClick={() => {
-                      insertCanvasElement('note');
-                      close();
-                    }}
-                  >
-                    <Type size={13} /> {tr('Notiz')}
-                  </button>
-                  <button
-                    onClick={() => {
-                      insertCanvasElement('table');
-                      close();
-                    }}
-                  >
-                    <Table2 size={13} /> {tr('Tabelle')}
-                  </button>
-                  <button
-                    onClick={() => {
-                      insertCanvasElement('code');
-                      close();
-                    }}
-                  >
-                    <Code2 size={13} /> {tr('Codeblock')}
-                  </button>
-                  <button
-                    onClick={() => {
-                      pickImage('canvas');
-                      close();
-                    }}
-                  >
-                    <ImagePlus size={13} /> {tr('Bild / GIF')}
-                  </button>
-                  {WIDGETS.filter((item) => item.group === 'Inhalt').map((item) => (
-                    <button
-                      key={item.kind}
-                      onClick={() => {
-                        insertCanvasElement(item.kind);
-                        close();
-                      }}
-                    >
-                      <span className="insert-glyph">
-                        <WidgetIcon kind={item.kind} size={14} />
-                      </span>
-                      {tr(item.label)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {WIDGET_GROUPS.map((group) => {
-                const items = WIDGETS.filter((item) => item.group === group);
-                if (!items.length) return null;
-                return (
-                  <div className="insert-group" key={group}>
-                    <span className="insert-title mono">{tr(group)}</span>
-                    <div className="insert-grid">
-                      {items.map((item) => (
-                        <button
-                          key={item.kind}
-                          onClick={() => {
-                            insertCanvasElement(item.kind);
-                            close();
-                          }}
-                        >
-                          <span className="insert-glyph">
-                            <WidgetIcon kind={item.kind} size={14} />
-                          </span>
-                          {tr(item.label)}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
-              <div className="insert-group">
-                <span className="insert-title mono">{tr('Formen')}</span>
-                <div className="insert-grid">
-                  {TEXT_SHAPES.map(({ kind, label, Icon }) => (
-                    <button
-                      key={kind}
-                      onClick={() => {
-                        insertCanvasElement(kind);
-                        close();
-                      }}
-                    >
-                      <Icon size={13} /> {tr(label)}
-                    </button>
-                  ))}
-                  <button
-                    onClick={() => {
-                      insertCanvasElement('line');
-                      close();
-                    }}
-                  >
-                    <Minus size={13} /> {tr('Linie')}
-                  </button>
-                </div>
-              </div>
-              <div className="insert-group">
-                <span className="insert-title mono">{tr('Text')}</span>
-                <div className="insert-grid">
-                  <button
-                    onClick={() => {
-                      editor
-                        ?.chain()
-                        .focus()
-                        .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
-                        .run();
-                      close();
-                    }}
-                  >
-                    <Table2 size={13} /> {tr('Text-Tabelle')}
-                  </button>
-                  <button
-                    onClick={() => {
-                      editor?.chain().focus().addRowAfter().run();
-                      close();
-                    }}
-                  >
-                    <Rows3 size={13} /> {tr('Zeile darunter')}
-                  </button>
-                  <button
-                    onClick={() => {
-                      editor?.chain().focus().addColumnAfter().run();
-                      close();
-                    }}
-                  >
-                    <Columns3 size={13} /> {tr('Spalte rechts')}
-                  </button>
-                  <button
-                    onClick={() => {
-                      editor?.chain().focus().deleteTable().run();
-                      close();
-                    }}
-                  >
-                    <Trash2 size={13} /> {tr('Tabelle löschen')}
-                  </button>
-                  <button
-                    onClick={() => {
-                      editor
-                        ?.chain()
-                        .focus()
-                        .insertContent({ type: 'canvasBlock', attrs: { height: 320 } })
-                        .run();
-                      close();
-                    }}
-                  >
-                    <PenLine size={13} /> {tr('Canvas-Fläche')}
-                  </button>
-                  <button
-                    onClick={() => {
-                      pickImage('text');
-                      close();
-                    }}
-                  >
-                    <ImagePlus size={13} /> {tr('Text-Bild')}
-                  </button>
-                  <button
-                    onClick={() => {
-                      editor?.chain().focus().setHorizontalRule().run();
-                      close();
-                    }}
-                  >
-                    <Minus size={13} /> {tr('Trennlinie')}
-                  </button>
-                  <button
-                    onClick={() => {
-                      editor?.chain().focus().selectAll().run();
-                      close();
-                    }}
-                  >
-                    {tr('Alles auswählen')}
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-        </Pop>
-
-        <Pop
-          align="right"
-          trigger={() => (
-            <button className={`fb-btn ${editor?.isActive('link') ? 'on' : ''}`} title="Link" disabled={!editor}>
-              <Link2 />
-            </button>
-          )}
-        >
-          {(close) => (editor ? <LinkForm editor={editor} close={close} /> : null)}
-        </Pop>
-      </div>
-
-      <div className="doc-body">
-        <nav className="page-rail" aria-label={tr('Seiten')}>
-          <div className="page-rail-head mono">{tr('Seiten')}</div>
-          <div className="page-rail-list">
-            {pages.map((page, index) => (
-              <button
-                key={index}
-                className={`page-chip ${index === activeIndex ? 'on' : ''}`}
-                onClick={() => focusPage(index)}
-                title={`${tr('Seite')} ${index + 1}`}
-              >
-                <span className="page-chip-num">{index + 1}</span>
-                <span className="page-chip-words mono">
-                  {countWords(textOfNode(page))} W.
-                </span>
-              </button>
+          />
+          <select
+            className="fb-select"
+            style={{ width: 46 }}
+            title={tr('Größe')}
+            value={sizeValue}
+            disabled={!editor}
+            onChange={(e) => {
+              if (!editor) return;
+              if (!e.target.value) {
+                editor
+                  .chain()
+                  .focus()
+                  .setMark('textStyle', { fontSize: null })
+                  .removeEmptyTextStyle()
+                  .run();
+              } else {
+                editor.chain().focus().setMark('textStyle', { fontSize: e.target.value }).run();
+              }
+            }}
+          >
+            {sizeOptions.map((value) => (
+              <option key={value} value={value}>
+                {Number.parseFloat(value)}
+              </option>
             ))}
-          </div>
-          <div className="page-rail-meta mono">
-            {metrics.label}
-            <br />
-            {pages.length} {pages.length === 1 ? tr('Seite') : tr('Seiten')} · {totalWords} {tr('Wörter')}
-          </div>
-        </nav>
+            <option value="">{tr('Standard')}</option>
+          </select>
+          <span className="sep-v" />
+          <button
+            className={`fb-btn ${editor?.isActive('bold') ? 'on' : ''}`}
+            onClick={() => editor?.chain().focus().toggleBold().run()}
+            title={tr('Fett')}
+            disabled={!editor}
+          >
+            <Bold />
+          </button>
+          <button
+            className={`fb-btn ${editor?.isActive('italic') ? 'on' : ''}`}
+            onClick={() => editor?.chain().focus().toggleItalic().run()}
+            title={tr('Kursiv')}
+            disabled={!editor}
+          >
+            <Italic />
+          </button>
+          <button
+            className={`fb-btn ${editor?.isActive('underline') ? 'on' : ''}`}
+            onClick={() => editor?.chain().focus().toggleUnderline().run()}
+            title={tr('Unterstrichen')}
+            disabled={!editor}
+          >
+            <UnderlineIcon />
+          </button>
+          <button
+            className={`fb-btn ${editor?.isActive('strike') ? 'on' : ''}`}
+            onClick={() => editor?.chain().focus().toggleStrike().run()}
+            title={tr('Durchgestrichen')}
+            disabled={!editor}
+          >
+            <Strikethrough />
+          </button>
+
+          <Pop
+            align={dock === 'right' ? 'right' : 'left'}
+            trigger={() => (
+              <button className="fb-color" title={tr('Textfarbe')} disabled={!editor}>
+                <Palette size={14} />
+                <span className="bar" style={{ background: textStyle.color ?? 'var(--accent)' }} />
+              </button>
+            )}
+          >
+            {(close) => (
+              <>
+                <ColorPanel
+                  value={textStyle.color ?? '#111111'}
+                  showVariables={false}
+                  onChange={(color) => editor?.chain().focus().setColor(color).run()}
+                />
+                <button
+                  className="menu-item"
+                  onClick={() => {
+                    editor?.chain().focus().unsetColor().run();
+                    close();
+                  }}
+                >
+                  Farbe entfernen
+                </button>
+              </>
+            )}
+          </Pop>
+
+          <Pop
+            align={dock === 'right' ? 'right' : 'left'}
+            trigger={() => (
+              <button className="fb-color" title={tr('Markieren')} style={{ fontSize: 11 }} disabled={!editor}>
+                <span
+                  style={{
+                    width: 13,
+                    height: 13,
+                    borderRadius: 3,
+                    background: editor?.getAttributes('highlight').color ?? '#FFE58A',
+                  }}
+                />
+              </button>
+            )}
+          >
+            {(close) => (
+              <>
+                <ColorPanel
+                  value={editor?.getAttributes('highlight').color ?? '#FFE58A'}
+                  showVariables={false}
+                  onChange={(color) =>
+                    editor?.chain().focus().toggleHighlight({ color }).run()
+                  }
+                />
+                <button
+                  className="menu-item"
+                  onClick={() => {
+                    editor?.chain().focus().unsetHighlight().run();
+                    close();
+                  }}
+                >
+                  Markierung entfernen
+                </button>
+              </>
+            )}
+          </Pop>
+
+          <span className="sep-v" />
+          <Pop
+            align={dock === 'right' ? 'right' : 'left'}
+            trigger={() => (
+              <button className="fb-btn" title={tr('Ausrichtung')} disabled={!editor}>
+                {editor?.isActive({ textAlign: 'center' }) ? (
+                  <AlignCenter />
+                ) : editor?.isActive({ textAlign: 'right' }) ? (
+                  <AlignRight />
+                ) : editor?.isActive({ textAlign: 'justify' }) ? (
+                  <AlignJustify />
+                ) : (
+                  <AlignLeft />
+                )}
+              </button>
+            )}
+          >
+            {(close) => (
+              <>
+                {ALIGNMENTS.map(([value, label, Icon]) => (
+                  <button
+                    key={value}
+                    className="menu-item"
+                    onClick={() => {
+                      editor?.chain().focus().setTextAlign(value).run();
+                      close();
+                    }}
+                  >
+                    <Icon size={13} /> {tr(label)}
+                  </button>
+                ))}
+              </>
+            )}
+          </Pop>
+          <select
+            className="fb-select"
+            style={{ width: 40 }}
+            title={tr('Zeilenabstand')}
+            value={lineHeight}
+            disabled={!editor}
+            onChange={(e) => editor && applyLineHeight(editor, e.target.value)}
+          >
+            <option value="1.15">1,15</option>
+            <option value="1.3">1,3</option>
+            <option value="1.45">1,45</option>
+            <option value="1.7">1,7</option>
+            <option value="2">2,0</option>
+            <option value="2.4">2,4</option>
+          </select>
+          <span className="sep-v" />
+          <Pop
+            align={dock === 'right' ? 'right' : 'left'}
+            trigger={() => (
+              <button className="fb-btn" title={tr('Listen')} disabled={!editor}>
+                {editor?.isActive('taskList') ? (
+                  <ListChecks />
+                ) : editor?.isActive('orderedList') ? (
+                  <ListOrdered />
+                ) : (
+                  <List />
+                )}
+              </button>
+            )}
+          >
+            {(close) => (
+              <>
+                {LISTS.map(([name, label, Icon]) => (
+                  <button
+                    key={name}
+                    className={`menu-item ${editor?.isActive(name) ? 'active' : ''}`}
+                    onClick={() => {
+                      const chain = editor?.chain().focus();
+                      if (chain) {
+                        if (name === 'bulletList') chain.toggleBulletList().run();
+                        else if (name === 'orderedList') chain.toggleOrderedList().run();
+                        else chain.toggleTaskList().run();
+                      }
+                      close();
+                    }}
+                  >
+                    <Icon size={13} /> {tr(label)}
+                  </button>
+                ))}
+              </>
+            )}
+          </Pop>
+        </div>
 
         <div className="page-scroll sheets">
           {pages.map((content, index) => (
@@ -1177,9 +1295,6 @@ export function PageWorkspace({
                 pageSetup={pageSetup}
                 paletteId={paletteId}
                 defaultFont={defaultFont}
-                docTitle={docTitle}
-                savedLabel={savedLabel}
-                totalPages={pages.length}
                 registerEditor={registerEditor}
                 onUpdate={updatePage}
                 onFocus={(i, instance) => {
@@ -1189,8 +1304,111 @@ export function PageWorkspace({
               />
             </div>
           ))}
+          <button
+            className="page-add"
+            onClick={() => {
+              const next = [...pages, { type: 'doc', content: [{ type: 'paragraph' }] }];
+              pendingFocus.current = { page: next.length - 1, pos: 1 };
+              onPagesChange(next);
+            }}
+            title={tr('Seite anhängen')}
+          >
+            <Plus /> {tr('Seite hinzufügen')}
+          </button>
         </div>
-        <Inspector />
+        {symbolOpen && (
+          <GlyphPicker
+            value=""
+            title={tr('Symbol & Emoji')}
+            onPick={(glyph) => activeEditor?.chain().focus().insertContent(glyph).run()}
+            onClose={() => setSymbolOpen(false)}
+          />
+        )}
+        {insertOpen && (
+          <InsertMenu
+            className="doc-insert-flyout"
+            hide={['symbol']}
+            hideBasic={['note']}
+            basicExtra={
+              <>
+                <button
+                  onClick={() => {
+                    editor?.chain().focus().setHorizontalRule().run();
+                    setInsertOpen(false);
+                  }}
+                >
+                  <Minus size={13} /> {tr('Trennlinie')}
+                </button>
+                <button
+                  onClick={() => {
+                    setInsertOpen(false);
+                    setSymbolOpen(true);
+                  }}
+                >
+                  <Sparkles size={13} /> {tr('Symbol & Emoji')}
+                </button>
+              </>
+            }
+            onInsert={(kind) => {
+              insertCanvasElement(kind);
+              setInsertOpen(false);
+            }}
+            onImage={() => {
+              fileInput.current?.click();
+              setInsertOpen(false);
+            }}
+          >
+            <div className="insert-group">
+              <span className="insert-title mono">{tr('Formen')}</span>
+              <div className="insert-grid">
+                {TEXT_SHAPES.map(({ kind, label, Icon }) => (
+                  <button
+                    key={kind}
+                    onClick={() => {
+                      insertCanvasElement(kind);
+                      setInsertOpen(false);
+                    }}
+                  >
+                    <Icon size={13} /> {tr(label)}
+                  </button>
+                ))}
+                <button
+                  onClick={() => {
+                    insertCanvasElement('line');
+                    setInsertOpen(false);
+                  }}
+                >
+                  <Minus size={13} /> {tr('Linie')}
+                </button>
+              </div>
+            </div>
+          </InsertMenu>
+        )}
+
+        {/* A widget selected in a text page uses the canvas sidebar. */}
+        {pageInspect && (
+          <Inspector
+            pageElement={pageInspect.element}
+            onPagePatch={pageInspect.patch}
+            onPageArrange={pageInspect.arrange}
+            onPageClose={pageInspect.close}
+          />
+        )}
+
+        <ConfirmDialog
+          open={pendingPageDelete !== null}
+          title={tr('Seite entfernen')}
+          message={tr('Die Seite und ihr Inhalt werden entfernt.')}
+          onCancel={() => setPendingPageDelete(null)}
+          onConfirm={() => {
+            const index = pendingPageDelete;
+            setPendingPageDelete(null);
+            if (index === null) return;
+            const list = pagesRef.current;
+            if (list.length <= 1) return;
+            onPagesChange(list.filter((_, i) => i !== index));
+          }}
+        />
       </div>
 
       <input
@@ -1200,11 +1418,7 @@ export function PageWorkspace({
         style={{ display: 'none' }}
         onChange={(e) => {
           const file = e.target.files?.[0];
-          if (file) {
-            if (imageTarget.current === 'canvas') insertCanvasImage(file);
-            else insertImage(file);
-          }
-          imageTarget.current = 'text';
+          if (file) insertCanvasImage(file);
           e.target.value = '';
         }}
       />
@@ -1212,48 +1426,3 @@ export function PageWorkspace({
   );
 }
 
-function LinkForm({ editor, close }: { editor: Editor; close: () => void }) {
-  const existing = String(editor.getAttributes('link').href ?? '');
-  const [url, setUrl] = useState(existing);
-  return (
-    <div style={{ padding: 5, width: 260 }}>
-      <div className="pop-label">Link</div>
-      <input
-        className="field"
-        autoFocus
-        placeholder="https://…"
-        value={url}
-        onChange={(e) => setUrl(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            if (url.trim())
-              editor.chain().focus().extendMarkRange('link').setLink({ href: url.trim() }).run();
-            close();
-          }
-        }}
-      />
-      <div className="row" style={{ marginTop: 7 }}>
-        <button
-          className="btn sm primary"
-          style={{ flex: 1 }}
-          onClick={() => {
-            if (url.trim())
-              editor.chain().focus().extendMarkRange('link').setLink({ href: url.trim() }).run();
-            close();
-          }}
-        >
-          Setzen
-        </button>
-        <button
-          className="btn sm"
-          onClick={() => {
-            editor.chain().focus().unsetLink().run();
-            close();
-          }}
-        >
-          Entfernen
-        </button>
-      </div>
-    </div>
-  );
-}

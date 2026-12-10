@@ -472,6 +472,49 @@ export function applyInSelection(
   compositeSelection(canvas, layer, sel);
 }
 
+export type OutlineOptions = {
+  width: number;
+  color: string;
+  /** Dash pattern, e.g. `[12, 8]`; empty for a solid line. */
+  dash?: number[];
+  corner?: 'miter' | 'round' | 'bevel';
+  /** Centred on the edge, or clipped to the inside/outside half of it. */
+  location?: 'inside' | 'outside' | 'center';
+};
+
+/** Strokes the selection edge with the given width, corner and line style. */
+export function strokeSelectionOutline(
+  ctx: CanvasRenderingContext2D,
+  sel: Selection,
+  opts: OutlineOptions,
+) {
+  const path = selectionPath(sel);
+  const location = opts.location ?? 'center';
+  ctx.save();
+  ctx.strokeStyle = opts.color;
+  ctx.lineJoin = opts.corner ?? 'miter';
+  ctx.miterLimit = 10;
+  ctx.setLineDash(opts.dash ?? []);
+  const width = Math.max(1, opts.width);
+  if (location === 'center') {
+    ctx.lineWidth = width;
+    ctx.stroke(path);
+  } else {
+    /* Inside/outside: stroke twice as wide and clip away the other half. */
+    ctx.lineWidth = width * 2;
+    if (location === 'inside') {
+      ctx.clip(path);
+    } else {
+      const outside = new Path2D();
+      outside.rect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      outside.addPath(path);
+      ctx.clip(outside, 'evenodd');
+    }
+    ctx.stroke(path);
+  }
+  ctx.restore();
+}
+
 export function cropToSelection(canvas: HTMLCanvasElement, sel: Selection) {
   const path = selectionPath(sel);
   const out = createCanvas(sel.w, sel.h);

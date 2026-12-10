@@ -16,6 +16,16 @@ import {
   type ShapeKind,
 } from './types';
 
+/** A widget selected inside a text page's canvas block. The page inspector
+ *  renders it like a canvas element while the block owns the storage. */
+export interface PageInspect {
+  element: DocElement;
+  patch: (patch: Partial<DocElement>, record?: boolean) => void;
+  arrange: (action: 'front' | 'back' | 'duplicate' | 'delete') => void;
+  /** Clear the selection in the owning canvas block. */
+  close: () => void;
+}
+
 export type Tool =
   | 'select'
   | 'pen'
@@ -65,6 +75,9 @@ interface DocStore {
   style: CanvasStyle;
   leftPanel: 'tool' | 'doc';
   inspectorOpen: boolean;
+  /** Page text docs put their selected widget here; canvas mode leaves it null. */
+  pageInspect: PageInspect | null;
+  setPageInspect: (value: PageInspect | null) => void;
   loading: boolean;
   notFound: boolean;
 
@@ -76,6 +89,8 @@ interface DocStore {
   setPages: (pages: JSONContent[]) => void;
   setPageSetup: (setup: PageSetup) => void;
   setPalette: (id: string) => void;
+  /** Replace the loaded document after the chat changed it in another tab. */
+  replaceDoc: (data: Doc) => void;
   /** Repaint palette-linked colors after a custom palette was edited in place. */
   recolorPalette: (from: Palette, to: Palette) => void;
   setTool: (tool: Tool) => void;
@@ -121,7 +136,7 @@ const defaultStyle: CanvasStyle = {
   dashed: false,
   shape: 'rect',
   textColor: '#1B1712',
-  fontFamily: 'Inter',
+  fontFamily: 'Geist',
   fontSize: 18,
   arrowEnd: true,
   pressure: true,
@@ -221,6 +236,8 @@ export const useDocStore = create<DocStore>((set, get) => ({
   style: defaultStyle,
   leftPanel: 'tool',
   inspectorOpen: typeof window !== 'undefined' ? window.innerWidth > 960 : true,
+  pageInspect: null,
+  setPageInspect: (value) => set({ pageInspect: value }),
   loading: true,
   notFound: false,
 
@@ -301,6 +318,7 @@ export const useDocStore = create<DocStore>((set, get) => ({
       selectedScene: null,
       past: [],
       future: [],
+      pageInspect: null,
       loading: true,
       notFound: false,
     }),
@@ -353,8 +371,21 @@ export const useDocStore = create<DocStore>((set, get) => ({
     });
   },
 
-  recolorPalette: (from, to) => {
-    const { doc, style } = get();
+  replaceDoc: (data) => {
+    if (!get().doc) return;
+    const next = clone(data);
+    if (next.mode === 'page' && (!next.pages || !next.pages.length)) {
+      next.pages = [next.page];
+    }
+    set({
+      doc: next,
+      selected: [],
+      selectedNode: null,
+      dirty: true,
+    });
+  },
+
+  recolorPalette: (from, to) => {    const { doc, style } = get();
     if (!doc) return;
     const remap: ColorRemap = (color, preferred) =>
       remapColor(color, from, to, preferred);

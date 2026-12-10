@@ -17,6 +17,7 @@ import { SettingsPage } from './routes/SettingsPage';
 import { PageFallback } from './components/PageFallback';
 import {
   CanvasEditor,
+  CodeApp,
   MathApp,
   VidApp,
   PicsApp,
@@ -66,6 +67,12 @@ export function App() {
   useEffect(() => {
     const timer = window.setTimeout(() => preloadRoute('/text'), 900);
     return () => window.clearTimeout(timer);
+  }, []);
+
+  /* Tasks, appointments and calendars arrived as workspaces preferences; turn
+     them into library files and folders once, before any view reads them. */
+  useEffect(() => {
+    void import('./yuga/records').then((records) => records.migrateYugaRecords());
   }, []);
 
   /* Ctrl + wheel is a common editor gesture here, so it should never turn
@@ -169,6 +176,16 @@ export function App() {
             element={
               <Lazy label={tr('Karte wird geöffnet')}>
                 <MapApp />
+              </Lazy>
+            }
+          />
+
+          <Route path="/code" element={<Navigate to="/?app=code" replace />} />
+          <Route
+            path="/code/:id"
+            element={
+              <Lazy label={tr('Code wird geöffnet')}>
+                <CodeApp />
               </Lazy>
             }
           />

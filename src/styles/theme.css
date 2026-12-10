@@ -254,3 +254,9 @@ html[data-theme='light'] .term-dots i {
 html[data-theme='light'] .term-line.err {
   color: #b23c3c;
 }
+
+/* map ------------------------------------------------------- */
+html[data-theme='light'] .map-side,
+html[data-theme='light'] .map-layers {
+  box-shadow: 0 18px 50px rgba(40, 33, 22, 0.18);
+}

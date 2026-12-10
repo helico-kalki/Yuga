@@ -9,7 +9,7 @@ Eine lauffähige Website für die Yuga-Suite mit **Text** (Rich-Text-Dokumente),
 (Präsentationen), **Pics** (Bildbearbeitung) und **Vector** (SVG-Editor) als
 vollwertigen Werkzeugen. **Files** ist der gemeinsame Datei-Hub; die
 **Startseite ist ein Tab im Fenster-Manager**. Die gemeinsame Infrastruktur
-für alle zehn Apps (Text, Canvas, Math, Stage, Files, Pics, Vector, Terminal,
+für alle zehn Apps (Dox, Canvas, Math, Stage, Files, Pics, Vector, Terminal,
 Einstellungen, Yuga) steht: Routing, App-Registry, Design-System, lokaler
 Workspace-Speicher, Dateimanager und Command-Palette.
 
@@ -259,6 +259,145 @@ innerhalb einer Auswahl), Zurücksetzen stellt den Identitätsverlauf wieder
 her, und erst OK bäckt das Ergebnis in die Ebene; Abbrechen verwirft die
 Vorschau.
 
+0.9.68 ergänzt die App **Code** für Code-Dateien wie `main.py` oder
+`app.dart`. Der Editor (CodeMirror) bietet Zeilennummern, Falten,
+Klammer-Matching, Autovervollständigung, Suchen/Ersetzen und Autosave in der
+gemeinsamen Workspace-Ablage; links sitzt ein Explorer aller Code-Dateien,
+unten eine Statusleiste mit Sprache, Cursor, Zeilen und Zeichen. Die Sprache
+folgt der Dateiendung und lässt sich im Kopf umstellen; 22 Sprachen (u. a.
+Python, TypeScript, Dart, Go, Rust, Java, C/C++, PHP, SQL, Shell, YAML)
+bringen Hervorhebung und Vervollständigung mit. Der **Terminal**-Knopf öffnet
+den Workspace-Chat mit dieser Datei als einzigem Kontext. Der
+**Runner** (Button „Run“ oder Strg/Cmd+Enter) führt Code direkt im Browser
+aus: JavaScript läuft in einer Sandbox-iframe mit Konsolenausgabe und
+Fehlerstack, TypeScript/JSX wird zur Laufzeit kompiliert, HTML und CSS
+zeigen eine Live-Vorschau, und Python läuft über Pyodide (CDN). Andere
+Sprachen melden, dass noch kein Runner existiert.
+
+**Lokale KI** läuft ohne Server im Browser (WebLLM/WebGPU, inferiert in einem
+Worker). Zur Wahl stehen **Qwen3 4B**, **Qwen3 8B** und **Qwen2.5 Coder 7B**;
+die Gewichte werden beim ersten Laden heruntergeladen (3,4–5,6 GB) und danach
+vom Browser zwischengespeichert. Bereits gespeicherte Modelle erkennt die App
+(`hasModelInCache`) und startet sie ohne erneuten Download; Terminal-Menü und
+KI-Panel weisen auf den lokalen Cache hin. Im Terminal beantwortet `ai <frage>` Fragen
+mit dem Workspace-Dateinamen als Kontext; `ai model [name]`, `ai load`,
+`ai stop` und `ai reset` verwalten Modell und Verlauf. Aus dem Code-Editor
+führt der Terminal-Knopf in denselben Chat, mit der offenen Datei als Kontext.
+
+0.9.69 macht aus dem Terminal eine **Chat-Seite**: Der Composer steht unten,
+Nachrichten laufen als Blasen (du rechts, Modell links), der Nutzer-Prompt
+„yuga@workspace“ und die Fensterpunkte entfallen. Klartext ist ein Chat mit
+dem lokalen Modell, Befehle tragen jetzt einen Schrägstrich (`/ls`, `/open`,
+`/model`, …); `/help` listet sie.
+
+0.9.70 räumt das Terminal auf: Der Workspace ist der **Root `/`**, der Pfad
+steht als Chip im Kopf und am Composer; `~` und `/workspace` entfallen,
+`/whoami` ist weg. Neu ist **`/cd <nr|name>`**: Das Modell bekommt dann nur
+diese eine Datei als Kontext (`/cd ..` oder `/cd /` führt zurück zum Root) –
+so lässt sich gezielt über eine Datei chatten, auch aus der Dateiliste. Ein
+Schalter **„Kein Datei-Kontext“** schaltet jede Dateiübergabe ab. Der
+**Sitzungsverlauf** liegt in einer Seitenleiste (öffnen über das
+Verlaufs-Symbol): Chats lassen sich anheften (bleiben oben), wechseln, neu
+anlegen und löschen; jeder Chat behält Verlauf, Kontextdatei und
+Kontextschalter und übersteht einen Reload. Begrüßungsblase und
+Vorschlagsaktionen sind entfernt. Das Eingabefeld ist mehrzeilig (Enter
+sendet, Shift+Enter macht eine neue Zeile) und wächst mit; die
+Verlaufs-Pfeiltasten sind durch zwei Buttons am Composer ersetzt. Pfad-Chip
+und „Kein Datei-Kontext“-Schalter sitzen jetzt gemeinsam über dem Chatfeld.
+Der Code-Editor zeigt dieselbe Darstellung; die **Extensions**-Leiste ist
+entfernt – die Sprachpakete folgen einfach der Dateiendung.
+
+Antworten des lokalen Modells werden aufbereitet: `<think>`-Blöcke erscheinen
+als eigener Block mit animiertem Header („Denkt nach“ mit laufenden Punkten
+und Lichtstreifen), solange das Modell denkt, und als aufklappbarer
+„Gedacht“-Block danach. Weitere `<tag>`-Abschnitte werden als beschriftete
+Karten gezeigt, statt als Rohtext durchzuschlagen (`src/components/AiText.tsx`,
+`src/styles/ai.css`).
+
+0.9.71 ersetzt das KI-Panel im Code-Editor durch einen eigenen **Terminal-Tab**:
+Der Terminal-Knopf speichert die Datei und öffnet `/terminal?file=<id>` als
+neuen Tab im Desk; der Code-Tab bleibt unverändert daneben offen. Der Chat hat
+die offene Datei als einzigen Kontext (Chip `/datei.py`). Code und Terminal
+haben jetzt **Rechtsklick-Menüs** (`src/components/ContextMenu.tsx`): im
+Editor Undo, Redo, Ausschneiden, Kopieren, Einfügen, Alles auswählen, Run
+und „Open terminal with this file“; im Chat Kopieren, Einfügen, Alles
+auswählen, Neuer Chat und Leeren. Kopieren/Einfügen nutzt die Clipboard-API
+mit Fallback (`src/lib/clipboard.ts`). Außerdem bricht Klicken auf Chattext
+keine Auswahl mehr ab – dadurch funktionieren Strg+C und Strg+V wieder
+normal, was zuvor am Fokus-Diebstahl des Composer-Klicks scheiterte.
+
+Antwortet das Modell auf eine Code-Datei mit einem Codeblock, zeigt der Chat
+**„In datei.py anwenden“**: der Block wird in die Datei geschrieben und der
+offene Editor aktualisiert sich sofort (`src/code/edit.ts`, gleiches Dokument
+per Event, andere Tabs per `BroadcastChannel`). Der System-Prompt bittet das
+Modell dafür um die komplette, aktualisierte Datei in einem Block.
+
+Der **Files**-Knopf im Terminal-Kopf ist entfernt; neben dem Verlauf sitzt
+jetzt ein **Plus** für einen neuen Chat. `/open`, `/new` und `/files`
+ersetzen den Terminal-Tab nicht mehr: Im Desk bittet der Chat den Elternframe
+per `postMessage` um einen neuen Tab (`yuga:open-tab`), sodass das Terminal
+offen bleibt und die Datei daneben aufklappt.
+
+0.9.72 benennt die Text-App in **Dox** um (Route bleibt `/text/:id`, neue
+Dokumente heißen „Doc“). Dox, Canvas, Math, Trax, Map und Pix haben jetzt
+einen **Terminal**-Knopf im Kopf: Er speichert die Datei und öffnet den Chat
+als eigenen Tab mit dieser Datei als Kontext.
+
+Der Chat versteht außerdem **Aktionen** auf der geöffneten Datei (`src/lib/aiActions.ts`).
+Der System-Prompt listet je App die erlaubten Aktionen und den aktuellen
+Dateizustand (bei Dox die Element-IDs, bei Map Layer, Zoom und Route). Das
+Modell hängt eine Zeile der Form `[[set-theme palette="Ink"]]` an; der Chat
+entfernt sie aus dem Text und zeigt sie als Knopf, z. B. **„Theme: Ink“**.
+Ein Klick schreibt die Änderung in die Datei; der offene Editor zieht sofort
+nach, auch bei Element-Änderungen (gleiches Dokument per Event, andere Tabs per
+`BroadcastChannel`).
+Alte oder kaputte JSON-Blöcke werden ebenfalls ausgeblendet und nach Möglichkeit
+repariert, damit keine Rohdaten im Chat stehen.
+
+Aktionen: `set-theme` (Dox/Canvas), `set-title` (überall), `set-layer`,
+`set-degrees` und `set-adjustment` (Pix) wie bisher, neu dazu:
+
+- Map: `set-route from="Berlin" to="Kopenhagen"` (mit optionalem
+  `profile="car|bike|foot"`; Koordinaten wie `52.52,13.40` gehen auch) – Orte
+  werden geokodiert, die Route geladen, Marker/Route/Zentrum live übernommen;
+  `add-marker place="…"` und `clear-map`.
+- Dox/Canvas: `remove-element id="…"` oder `match="Text"` entfernt ein
+  Canvas-Element (auch eins in einem Canvas-Block einer Textseite),
+  `set-element id="…" property="fill" value="#ff0000"` ändert eine Eigenschaft
+  (text, fill, color, stroke, strokeWidth, fontSize, x, y, w, h, radius,
+  align, bold, italic), `add-note text="…"` legt einen Zettel aufs Canvas.
+  Dazu `set-page-setup`, `add-page`, `remove-page`, `set-font`, `add-shape`,
+  `connect-elements`, `add-scene` und `clear-canvas`.
+- Math: `add-function expression="sin(x)"`, `remove-function`,
+  `toggle-function`, `set-view` und `set-degrees`.
+- Trax: `add-track`, `rename-track`, `remove-track`, `mute-track`,
+  `set-clip` (volume, opacity, start, duration), `remove-clip`,
+  `clear-timeline`, `set-background` und `set-size`.
+- Map zusätzlich: `set-zoom`, `set-center place="…"`, `toggle-overlay` und
+  `clear-route`.
+- Pix: alle Regler über `set-adjustment` (brightness, contrast, saturation,
+  blur, grayscale, sepia, red, blue, yellow, temp, tint), `reset-adjustments`,
+  `rotate` und `flip`.
+- Ohne Dateikontext: `create-file`, `rename-file`, `duplicate-file`,
+  `delete-file`, `pin-file`; Yuga `add-task`, `complete-task`, `remove-task`,
+  `add-event`, `remove-event`, `add-mail`; `set-setting` für Theme, Sprache,
+  Schrift, UI-Größe, Kartentöne und Papier-Einstellungen.
+- Generisch: `set-field path="…" value="…"` ändert jedes gespeicherte Feld der
+  geöffneten Datei (auch verschachtelt), damit neue Felder ohne neuen Code per
+  KI bearbeitbar bleiben.
+
+Der Prompt listet zusätzlich die Workspace-Aktionen; Chips funktionieren auch
+ohne geöffnete Datei. Der System-Prompt bleibt bewusst unter dem 4096-Token-
+Fenster von Qwen3-4B: Dateien werden über Element-IDs und Kurzzustand
+beschrieben statt als rohes JSON, die Historie wird auf drei kurze Nachrichten
+begrenzt und der Prompt hart bei 8000 Zeichen gekappt. Route-Endpunkte liest
+der Parser auch aus einer einzelnen `value="Berlin nach Kopenhagen"`-Zeile
+oder aus JSON-artigen Attributen. Falls ein kleines Modell die Aktion trotzdem
+vergisst oder leer lässt, ergänzt der Chat sie aus der Anfrage selbst.
+Die Regel „jede Funktion hat eine KI-Aktion“ steht mit Checkliste in
+`README.md`.
+Auf eine Frage ohne Änderungswunsch folgt keine Aktion.
+
 In 0.9.47 ist **English vollständig umgesetzt**: Auch die Editor-Panels
 (Canvas-Inspector, Szenen, Widget-Formulare, Text-Werkzeugleiste,
 Stage/Pics/Math/Vector/Yuga-Leisten, Export- und Leerdialoge) zeigen englische
@@ -340,7 +479,9 @@ Die Website besteht aus:
 | `/pics/:id` | Pics-Editor: Canvas-Filter, Drehen/Spiegeln, PNG-Export |
 | `/vector` | leitet auf Files mit Vector-Filter um |
 | `/vector/:id` | Vector-Editor: Formen, Linien, Text, Inspector, SVG-Export |
-| `/terminal` | Terminal: Workspace-Dateien listen/öffnen/anlegen per Befehl |
+| `/code` | leitet auf Files mit Code-Filter um |
+| `/code/:id` | Code-Editor: Explorer, Sprache, Statusleiste; Terminal-Knopf öffnet einen eigenen Tab mit Datei-Kontext |
+| `/terminal` | Workspace-Chat: Klartext an die lokale KI, `/`-Befehle für Dateien; `?file=<id>` übernimmt eine Datei als Kontext |
 | `/yuga` | Yuga-Dashboard mit angepinnten Dateien, Tasks, Terminen und Entwürfen |
 | `/yuga/calendar` | Kalender mit Monatsansicht und lokalen Terminen |
 | `/yuga/tasks` | Aufgabenliste mit Offen/Alle-Filter |
@@ -518,14 +659,30 @@ Die Website besteht aus:
 - `/stage`, `/text` und `/canvas` leiten auf die passenden Files-Filter um.
 
 **Terminal `/terminal`**
-- Client-seitige Workspace-Shell in der Taskleiste (Eintrag „Terminal“).
-  Befehle: `help`, `ls`, `open <nr|name>`, `cat <nr|name>`, `new <typ>`
-  (text, canvas, stage, math, pics, vector), `files`, `clear`, `pwd`,
-  `  whoami`, `date`, `echo <text>`. Die **Eingabezeile steht oben** direkt
-  unter der Kopfzeile, die Ausgabe scrollt darunter. Pfeil hoch/runter
-  blättert die History, Strg/Cmd+L leert die Ausgabe; die Kopfzeile zeigt
-  Dateizahl und Workspace, Buttons öffnen die Dateien oder leeren die
-  Ausgabe. Die Taskleiste ist auf dieser Seite ausgeblendet.
+- **Rechtsklick-Menü:** Kopieren, Einfügen, Alles auswählen, Neuer Chat und
+  Leeren; im Code-Editor Undo/Redo, Ausschneiden, Kopieren, Einfügen, Alles
+  auswählen, Run und „Open terminal with this file“.
+- **Tabs bleiben stehen:** `/open`, `/new` und `/files` öffnen im Desk einen
+  neuen Tab statt den Chat zu ersetzen; `/terminal?file=<id>` setzt eine Datei
+  als Kontext und räumt den Parameter wieder aus der URL.
+- **Datei-Bearbeitung:** Hat der Chat eine Code-Datei als Kontext, bekommt
+  jede Antwort mit Codeblock einen „In datei.py anwenden“-Knopf, der die
+  Datei schreibt und den offenen Editor sofort aktualisiert.
+- **Workspace-Chat** statt Konsole: Nachrichtenblasen für dich und das
+  lokale Modell, ein mehrzeiliger Composer (Enter sendet, Shift+Enter neue
+  Zeile) mit Pfad-Chip und Kontext-Schalter darüber, der Kopf zeigt den Pfad
+  und die Dateizahl. Der Workspace ist der Root `/`; `/cd <nr|name>` setzt
+  eine Datei als einzigen Kontext, `/cd ..` führt zurück. Der Schalter
+  „Kein Datei-Kontext“ gibt dem Modell keine Dateien. Klartext geht direkt an
+  das lokale Modell; **Befehle beginnen mit `/`**: `/ls`, `/open <nr|name>`,
+  `/cat <nr|name>`, `/cd <nr|name>`, `/new <typ>` (text, canvas, math, pics,
+  map, code), `/files`, `/clear`, `/model [name]`, `/load`, `/stop`,
+  `/reset`, `/pwd`, `/date`, `/echo <text>`, `/help`. Ausgaben erscheinen als
+  Mono-Karte im Verlauf. Der **Sitzungsverlauf** (Verlaufs-Symbol im Kopf)
+  listet alle Chats, angeheftete zuerst, und lässt sie wechseln, neu anlegen
+  oder löschen. Zwei Buttons am Composer blättern durch die
+  Eingabehistorie, Strg/Cmd+L leert den Chat. Die Taskleiste ist auf dieser
+  Seite ausgeblendet.
 
 **Editor `/stage/:id`**
 - **Folien-Rail** mit Live-Thumbnails, Folie hinzufügen (nach der aktuellen),

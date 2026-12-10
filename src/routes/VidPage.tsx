@@ -21,6 +21,7 @@ import {
   Plus,
   SkipBack,
   SkipForward,
+  Terminal as TerminalIcon,
   Trash2,
   Volume2,
   VolumeX,
@@ -36,6 +37,8 @@ import {
 import { download, slugify } from '../lib/utils';
 import { toast } from '../lib/toast';
 import { tr } from '../lib/i18n';
+import { openTerminalForFile } from '../lib/openTerminal';
+import { useFileUpdated } from '../lib/aiActions';
 import {
   clipAlpha,
   clipGain,
@@ -257,6 +260,11 @@ export function VidPage() {
   playheadRef.current = playhead;
   latestRef.current = { file, doc, title };
 
+  /* The chat can rename the project from its own tab. */
+  useFileUpdated(file?.id, (update) => {
+    if (update.name) setTitle(update.name);
+  });
+
   useEffect(() => {
     if (!id) return;
     setLoading(true);
@@ -333,7 +341,7 @@ export function VidPage() {
     const timer = window.setTimeout(() => {
       const latest: WorkspaceFile<VidDoc> = {
         ...file,
-        name: title || 'Video',
+        name: title || 'Track',
         data: doc,
         updatedAt: Date.now(),
         meta: { clips: doc.clips.length, excerpt: vidExcerpt(doc) },
@@ -354,7 +362,7 @@ export function VidPage() {
       if (!current.file || !current.doc || !dirtyRef.current) return;
       void putFile({
         ...current.file,
-        name: current.title || 'Video',
+        name: current.title || 'Track',
         data: current.doc,
         updatedAt: Date.now(),
         meta: { clips: current.doc.clips.length, excerpt: vidExcerpt(current.doc) },
@@ -366,6 +374,19 @@ export function VidPage() {
       flush();
     };
   }, []);
+
+  const openTerminalForTrack = async () => {
+    const current = latestRef.current;
+    if (!current.file || !current.doc) return;
+    await putFile({
+      ...current.file,
+      name: current.title || 'Track',
+      data: current.doc,
+      updatedAt: Date.now(),
+      meta: { clips: current.doc.clips.length, excerpt: vidExcerpt(current.doc) },
+    });
+    openTerminalForFile(navigate, current.file.id);
+  };
 
   const update = (changes: Partial<VidDoc>) => {
     dirtyRef.current = true;
@@ -1142,11 +1163,19 @@ export function VidPage() {
               dirtyRef.current = true;
               setSaveState('dirty');
             }}
-            placeholder={tr('Unbenanntes Video')}
+            placeholder={tr('Track')}
           />
         </div>
         <span className={`vid-save mono ${saveState}`}>{status}</span>
         <div className="vid-head-actions">
+          <button
+            className="btn sm"
+            onClick={() => void openTerminalForTrack()}
+            disabled={!file}
+            title={tr('Chat mit diesem Projekt als Kontext')}
+          >
+            <TerminalIcon size={13} /> Terminal
+          </button>
           <button className="btn sm" onClick={() => mediaInput.current?.click()}>
             <Plus size={13} /> {tr('Medien')}
           </button>

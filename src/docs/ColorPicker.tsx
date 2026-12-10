@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { Pop } from '../components/Pop';
 import { ColorPresets } from '../components/ColorPresets';
-import { useUiText } from '../lib/i18n';
+import { tr, useUiText } from '../lib/i18n';
 import { paletteById, SWATCHES, usePalettes } from '../lib/palettes';
 import { hexToRgb, hslToRgb, rgbToHex, rgbToHsl } from '../pics/color';
 import { useDocStore } from './store';
@@ -30,10 +30,60 @@ export function ColorPicker({
   value,
   onChange,
   allowTransparent = false,
+  showVariables = true,
 }: {
   value: string;
   onChange: (color: string) => void;
   allowTransparent?: boolean;
+  /** Document palette shortcuts; not useful outside a canvas document. */
+  showVariables?: boolean;
+}) {
+  const chip = (color: string | null) => (
+    <span
+      className={`color-chip ${color ? '' : 'empty'}`}
+      style={color ? { background: color } : undefined}
+    />
+  );
+  const base = normalize(value);
+
+  return (
+    <Pop
+      fixed
+      align="right"
+      className="color-pick"
+      trigger={(open) => (
+        <button className={`color-trigger ${open ? 'on' : ''}`} title={value}>
+          {chip(base)}
+          <span className="color-trigger-code mono">
+            {base ? base.toUpperCase() : value === 'transparent' ? tr('Transparent') : value}
+          </span>
+          <ChevronDown size={11} />
+        </button>
+      )}
+    >
+      {() => (
+        <ColorPanel
+          value={value}
+          onChange={onChange}
+          allowTransparent={allowTransparent}
+          showVariables={showVariables}
+        />
+      )}
+    </Pop>
+  );
+}
+
+/** The picker itself, for callers that bring their own trigger and popover. */
+export function ColorPanel({
+  value,
+  onChange,
+  allowTransparent = false,
+  showVariables = true,
+}: {
+  value: string;
+  onChange: (color: string) => void;
+  allowTransparent?: boolean;
+  showVariables?: boolean;
 }) {
   const tx = useUiText();
   usePalettes();
@@ -79,22 +129,7 @@ export function ColorPicker({
   const track = (backgroundImage: string): CSSProperties => ({ backgroundImage });
 
   return (
-    <Pop
-      fixed
-      align="right"
-      className="color-pick"
-      trigger={(open) => (
-        <button className={`color-trigger ${open ? 'on' : ''}`} title={value}>
-          {chip(base)}
-          <span className="color-trigger-code mono">
-            {base ? base.toUpperCase() : value === 'transparent' ? tx('Transparent') : value}
-          </span>
-          <ChevronDown size={11} />
-        </button>
-      )}
-    >
-      {() => (
-        <div className="color-pop">
+    <div className="color-pop">
           <div className="color-pop-head">
             <span
               className={`color-chip lg ${base ? '' : 'empty'}`}
@@ -112,20 +147,24 @@ export function ColorPicker({
             </label>
           </div>
 
-          <div className="color-pop-title mono">{tx('Variablen')}</div>
-          <div className="color-pop-vars">
-            {variables.map((variable) => (
-              <button
-                key={variable.label}
-                className={`color-var ${same(variable.color, value) ? 'on' : ''}`}
-                title={`${variable.label} · ${variable.color.toUpperCase()}`}
-                onClick={() => apply(variable.color.toLowerCase())}
-              >
-                <span style={{ background: variable.color }} />
-                <em>{variable.label}</em>
-              </button>
-            ))}
-          </div>
+          {showVariables && (
+            <>
+              <div className="color-pop-title mono">{tx('Variablen')}</div>
+              <div className="color-pop-vars">
+                {variables.map((variable) => (
+                  <button
+                    key={variable.label}
+                    className={`color-var ${same(variable.color, value) ? 'on' : ''}`}
+                    title={`${variable.label} · ${variable.color.toUpperCase()}`}
+                    onClick={() => apply(variable.color.toLowerCase())}
+                  >
+                    <span style={{ background: variable.color }} />
+                    <em>{variable.label}</em>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
 
           <div className="color-pop-title mono">{tx('Farben')}</div>
           <div className="color-pop-swatches">
@@ -202,8 +241,6 @@ export function ColorPicker({
               <span>{tx('Transparent')}</span>
             </button>
           )}
-        </div>
-      )}
-    </Pop>
+    </div>
   );
 }

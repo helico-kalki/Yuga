@@ -1,0 +1,50 @@
+# AI actions
+
+Everything a user can change in Yuga must also be reachable by the local AI in
+the Terminal. This is a product rule, not an optional extra: a feature without
+an action is considered incomplete.
+
+## Protocol
+
+The model ends its answer with one action per line:
+
+```
+[[set-route from="Berlin" to="Kopenhagen"]]
+```
+
+- One `[[type key="value"]]` line per action, double quotes, no JSON and no
+  code fences.
+- The chat strips action lines from the visible answer and shows a clickable
+  chip. Nothing is applied until the chip is clicked.
+- `src/lib/aiActions.ts` owns parsing (`splitActions`), descriptions
+  (`describeAiAction`), prompt help (`appActionHelp`, `workspaceActionHelp`)
+  and application (`applyAiAction`). Malformed JSON from older prompts is
+  hidden and salvaged where possible.
+
+## Default coverage
+
+New persisted state is AI-editable without writing a new action:
+
+- `[[set-field path="any.dotted.field" value="..."]]` changes any field of the
+  open file. Numbers and `true`/`false` are typed automatically. This covers
+  new map, pix, math, trax and document fields by default.
+- `[[set-element id="..." property="..." value="..."]]` changes any property of
+  a Dox/Canvas element; ids are listed in the system prompt.
+- `[[set-title name="..."]]` renames the open file.
+
+Complex operations need a semantic action so the AI does not have to invent
+coordinates or storage details: routes and markers, element insertion and
+removal, tracks and clips, math functions, page setup, files, tasks, events,
+mail drafts and settings. See the `appActionHelp` / `workspaceActionHelp`
+catalogs in `src/lib/aiActions.ts`.
+
+## Adding a feature
+
+1. Persist its state in the file doc or workspace.
+2. Prefer an existing generic action (`set-field`, `set-element`) when the
+   feature is plain data.
+3. For operations with side effects, add a semantic action to `KNOWN`,
+   `describeAiAction`, the relevant help catalog and `applyAiAction`.
+4. If the feature is workspace-wide (not tied to one file), add it to
+   `workspaceActionHelp` and `WORKSPACE_TYPES`.
+5. Verify that the action updates an open editor live via `useFileUpdated`.

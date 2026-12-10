@@ -39,7 +39,7 @@ function NoteSceneView({ el, scene }: { el: Extract<DocElement, { type: 'note' }
         borderRadius: el.radius,
         background: el.fill === 'transparent' ? 'transparent' : el.fill,
         color: el.color,
-        fontFamily: `"${el.fontFamily}", Inter, sans-serif`,
+        fontFamily: `"${el.fontFamily}", system-ui, sans-serif`,
         fontSize: el.fontSize,
         lineHeight: 1.32,
         fontWeight: el.bold ? 700 : 400,

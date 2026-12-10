@@ -28,6 +28,14 @@ export interface Settings {
   pressureMin: number;
   pressureMax: number;
   pressureCurve: number;
+  /** CSS colour filter applied to the OpenStreetMap tiles of the Map app. */
+  osmHue: number;
+  osmSaturation: number;
+  osmBrightness: number;
+  osmContrast: number;
+  /** Opacity (0–100) of the two reference layers over the satellite map. */
+  mapStreetOpacity: number;
+  mapLabelOpacity: number;
   shortcuts: Record<ShortcutId, string>;
 }
 
@@ -74,6 +82,22 @@ export const MIN_PRESSURE_WIDTH = 0.05;
 export const MAX_PRESSURE_WIDTH = 1;
 export const MIN_PRESSURE_CURVE = 0.25;
 export const MAX_PRESSURE_CURVE = 3;
+export const DEFAULT_OSM_HUE = 0;
+export const DEFAULT_OSM_SATURATION = 95;
+export const DEFAULT_OSM_BRIGHTNESS = 100;
+export const DEFAULT_OSM_CONTRAST = 105;
+export const MIN_OSM_HUE = -180;
+export const MAX_OSM_HUE = 180;
+export const MIN_OSM_SATURATION = 0;
+export const MAX_OSM_SATURATION = 200;
+export const MIN_OSM_BRIGHTNESS = 50;
+export const MAX_OSM_BRIGHTNESS = 150;
+export const MIN_OSM_CONTRAST = 50;
+export const MAX_OSM_CONTRAST = 150;
+export const DEFAULT_MAP_STREET_OPACITY = 50;
+export const DEFAULT_MAP_LABEL_OPACITY = 100;
+export const MIN_MAP_OVERLAY_OPACITY = 0;
+export const MAX_MAP_OVERLAY_OPACITY = 100;
 
 const STORAGE_KEY = 'yuga:settings';
 const CHANGE_EVENT = 'yuga:settings-changed';
@@ -94,13 +118,14 @@ const isTheme = (value: unknown): value is ThemeMode =>
 const isLanguage = (value: unknown): value is Language =>
   value === 'de' || value === 'en';
 
+
+
 const FONT_IDS: UiFont[] = ['geist', 'geistOnly', 'geistGrotesk', 'monoMartian', 'system'];
 
 const isFont = (value: unknown): value is UiFont =>
   FONT_IDS.includes(value as UiFont);
 
 const normalizeFont = (value: unknown): UiFont => {
-  if (value === 'inter') return 'geist';
   /* Old pairs map onto the closest new entry. */
   if (value === 'grotesk' || value === 'martian') return 'monoMartian';
   if (value === 'mono') return 'monoMartian';
@@ -154,11 +179,63 @@ const normalize = (raw: unknown): Settings => {
       MAX_PRESSURE_CURVE,
       DEFAULT_PRESSURE_CURVE,
     ),
+    osmHue: clampRange(
+      input.osmHue,
+      MIN_OSM_HUE,
+      MAX_OSM_HUE,
+      DEFAULT_OSM_HUE,
+    ),
+    osmSaturation: clampRange(
+      input.osmSaturation,
+      MIN_OSM_SATURATION,
+      MAX_OSM_SATURATION,
+      DEFAULT_OSM_SATURATION,
+    ),
+    osmBrightness: clampRange(
+      input.osmBrightness,
+      MIN_OSM_BRIGHTNESS,
+      MAX_OSM_BRIGHTNESS,
+      DEFAULT_OSM_BRIGHTNESS,
+    ),
+    osmContrast: clampRange(
+      input.osmContrast,
+      MIN_OSM_CONTRAST,
+      MAX_OSM_CONTRAST,
+      DEFAULT_OSM_CONTRAST,
+    ),
+    mapStreetOpacity: clampRange(
+      input.mapStreetOpacity,
+      MIN_MAP_OVERLAY_OPACITY,
+      MAX_MAP_OVERLAY_OPACITY,
+      DEFAULT_MAP_STREET_OPACITY,
+    ),
+    mapLabelOpacity: clampRange(
+      input.mapLabelOpacity,
+      MIN_MAP_OVERLAY_OPACITY,
+      MAX_MAP_OVERLAY_OPACITY,
+      DEFAULT_MAP_LABEL_OPACITY,
+    ),
     shortcuts,
   };
 };
 
 /** Shared mapping from pen pressure (0–1) to stroke width for a base size. */
+/** CSS filter for OSM tiles; returns `undefined` when the colours are stock. */
+export function osmTileFilter(settings: Settings = getSettings()): string | undefined {
+  const parts: string[] = [];
+  if (settings.osmHue !== DEFAULT_OSM_HUE) parts.push(`hue-rotate(${settings.osmHue}deg)`);
+  if (settings.osmSaturation !== DEFAULT_OSM_SATURATION) {
+    parts.push(`saturate(${settings.osmSaturation}%)`);
+  }
+  if (settings.osmBrightness !== DEFAULT_OSM_BRIGHTNESS) {
+    parts.push(`brightness(${settings.osmBrightness}%)`);
+  }
+  if (settings.osmContrast !== DEFAULT_OSM_CONTRAST) {
+    parts.push(`contrast(${settings.osmContrast}%)`);
+  }
+  return parts.length ? parts.join(' ') : undefined;
+}
+
 export function pressureWidth(base: number, pressure: number): number {
   const { pressureMin, pressureMax, pressureCurve } = getSettings();
   const p = Math.min(1, Math.max(0, pressure));

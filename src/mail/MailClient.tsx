@@ -19,6 +19,9 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { ContextMenu } from '../components/ContextMenu';
+import { ImapMailClient } from './ImapMailClient';
+import { probeImap, type ImapStatus } from './imap';
 import { toast } from '../lib/toast';
 import { uid } from '../lib/utils';
 import {
@@ -62,12 +65,41 @@ const emptyCompose = (): ComposeState => ({
   showCc: false,
 });
 
+/**
+ * IMAP when the local bridge answers, otherwise the local drafts mailbox.
+ * Static builds have no bridge, so the fallback stays useful there.
+ */
 export function MailClient() {
+  const [imap, setImap] = useState<ImapStatus | null | undefined>(undefined);
+  useEffect(() => {
+    let alive = true;
+    void probeImap().then((status) => {
+      if (alive) setImap(status);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (imap === undefined) {
+    return (
+      <div className="mail-client mail-client-loading">
+        <span className="eyebrow">{tr('Postfach wird geladen')}</span>
+      </div>
+    );
+  }
+  if (imap) return <ImapMailClient initial={imap} />;
+  return <LocalMailClient />;
+}
+
+function LocalMailClient() {
   const { mailbox, update } = useMailbox();
   const [folder, setFolder] = useState<MailFolderId>('inbox');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [compose, setCompose] = useState<ComposeState | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; message: MailMessage } | null>(
+    null,
+  );
 
   const messages = mailbox?.messages ?? [];
   const selected = messages.find((message) => message.id === selectedId) ?? null;
@@ -358,6 +390,10 @@ export function MailClient() {
               key={message.id}
               className={`mail-row ${message.id === selectedId ? 'active' : ''} ${message.read ? '' : 'unread'}`}
               onClick={() => openMessage(message)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                setMenu({ x: event.clientX, y: event.clientY, message });
+              }}
             >
               <span className="mail-row-top">
                 <span className="mail-row-from truncate">
@@ -545,7 +581,43 @@ export function MailClient() {
             </button>
           </div>
         </div>
+      )}      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          items={[
+            { id: 'open', label: 'Öffnen', icon: <Mail size={12} />, onSelect: () => openMessage(menu.message) },
+            {
+              id: 'read',
+              label: menu.message.read ? 'Als ungelesen markieren' : 'Als gelesen markieren',
+              icon: menu.message.read ? <Mail size={12} /> : <MailOpen size={12} />,
+              onSelect: () => patchMessage(menu.message.id, { read: !menu.message.read }),
+            },
+            {
+              id: 'star',
+              label: menu.message.starred ? 'Markierung entfernen' : 'Markieren',
+              icon: <Star size={12} />,
+              onSelect: () => patchMessage(menu.message.id, { starred: !menu.message.starred }),
+            },
+            {
+              id: 'archive',
+              label: 'Archivieren',
+              icon: <Archive size={12} />,
+              disabled: menu.message.folder === 'trash' || menu.message.folder === 'archive',
+              onSelect: () => moveMessage(menu.message, 'archive'),
+            },
+            {
+              id: 'delete',
+              label: menu.message.folder === 'trash' ? 'Endgültig löschen' : 'In den Papierkorb',
+              icon: <Trash2 size={12} />,
+              danger: true,
+              onSelect: () => deleteMessage(menu.message),
+            },
+          ]}
+        />
       )}
+
     </div>
   );
 }

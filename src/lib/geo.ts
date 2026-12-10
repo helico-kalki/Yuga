@@ -15,7 +15,7 @@ export interface GeoBounds {
   west: number;
 }
 
-export type MapLayer = 'map' | 'satellite';
+export type MapLayer = 'map' | 'satellite' | 'bike';
 
 export const TILE_SIZE = 256;
 export const MIN_ZOOM = 2;
@@ -50,10 +50,29 @@ export const yToLat = (y: number, zoom: number) => {
  * Raster tile for a layer. Both sources send CORS headers, so rendered tiles
  * can be captured into a canvas without tainting it.
  */
-export const tileUrl = (x: number, y: number, zoom: number, layer: MapLayer = 'map') =>
-  layer === 'satellite'
-    ? `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${y}/${x}`
-    : `https://tile.openstreetmap.org/${zoom}/${x}/${y}.png`;
+export const tileUrl = (x: number, y: number, zoom: number, layer: MapLayer = 'map') => {
+  if (layer === 'satellite') {
+    return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${zoom}/${y}/${x}`;
+  }
+  if (layer === 'bike') {
+    /* CyclOSM, hosted by OpenStreetMap France; rotate subdomains by tile x. */
+    const host = ['a', 'b', 'c'][Math.abs(x) % 3];
+    return `https://${host}.tile-cyclosm.openstreetmap.fr/cyclosm/${zoom}/${x}/${y}.png`;
+  }
+  return `https://tile.openstreetmap.org/${zoom}/${x}/${y}.png`;
+};
+
+/** Transparent Esri reference tiles drawn over the satellite imagery. */
+export const MAP_INFO_LAYERS = ['World_Transportation', 'World_Boundaries_and_Places'] as const;
+export type MapInfoLayer = (typeof MAP_INFO_LAYERS)[number];
+
+export const mapInfoTileUrl = (
+  x: number,
+  y: number,
+  zoom: number,
+  layer: MapInfoLayer,
+) =>
+  `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/${layer}/MapServer/tile/${zoom}/${y}/${x}`;
 
 export const boundsOf = (points: GeoPoint[]): GeoBounds => {
   const lats = points.map((p) => p.lat);
@@ -85,6 +104,18 @@ export function formatDistance(meters: number): string {
   return `${(meters / 1000).toFixed(meters < 10_000 ? 1 : 0)} km`;
 }
 
+/**
+ * Exact length for the ruler: metres below one kilometre, otherwise three
+ * decimals so 1498 m reads as 1.498 km instead of a rounded 1.5 km.
+ */
+export function formatDistanceExact(meters: number): string {
+  if (!Number.isFinite(meters)) return '–';
+  if (meters < 1000) return `${meters < 10 ? meters.toFixed(1) : Math.round(meters)} m`;
+  const decimals = meters < 100_000 ? 3 : 1;
+  const value = (meters / 1000).toFixed(decimals).replace(/\.?0+$/, '');
+  return `${value} km`;
+}
+
 export function formatDuration(seconds: number): string {
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) return `${minutes} min`;
@@ -106,7 +137,7 @@ export async function geocode(query: string, refresh = false): Promise<GeoPoint 
   return point;
 }
 
-export type RouteProfile = 'car' | 'bike' | 'foot';
+export type RouteProfile = 'car' | 'bike' | 'foot' | 'transit';
 
 export interface RouteStep {
   type: string;
@@ -114,6 +145,19 @@ export interface RouteStep {
   name: string;
   distance: number;
   duration: number;
+  /** Transit legs only: MOTIS mode, line, destination, times and colour. */
+  mode?: string;
+  line?: string;
+  headsign?: string;
+  /** ISO timestamps of the leg in transit itineraries. */
+  startTime?: string;
+  endTime?: string;
+  /** Line colour from the operator feed, e.g. `8c6dab`. */
+  color?: string;
+  /** Number of stops ridden on a transit leg. */
+  stops?: number;
+  /** Index of this leg's last point in the concatenated route polyline. */
+  endIndex?: number;
 }
 
 export interface GeoRoute {
@@ -124,6 +168,10 @@ export interface GeoRoute {
   to: GeoPoint;
   profile: RouteProfile;
   steps: RouteStep[];
+  /** Transit itineraries: departure/arrival as ISO strings. */
+  startTime?: string;
+  endTime?: string;
+  transfers?: number;
 }
 
 interface OsrmStep {
@@ -132,6 +180,147 @@ interface OsrmStep {
   name?: string;
   ref?: string;
   maneuver?: { type?: string; modifier?: string };
+}
+
+/** Transit profile: the community-run MOTIS instance behind transitous.org. */
+export const TRANSIT_ENDPOINT = 'https://api.transitous.org/api/v6/plan';
+
+interface MotisPlace {
+  name?: string;
+  lat?: number;
+  lon?: number;
+}
+
+interface MotisLeg {
+  mode?: string;
+  duration?: number;
+  distance?: number;
+  startTime?: string;
+  endTime?: string;
+  headsign?: string;
+  displayName?: string;
+  routeShortName?: string;
+  routeColor?: string;
+  intermediateStops?: unknown[];
+  from?: MotisPlace;
+  to?: MotisPlace;
+  legGeometry?: { points?: string; precision?: number };
+}
+
+interface MotisItinerary {
+  duration?: number;
+  startTime?: string;
+  endTime?: string;
+  transfers?: number;
+  legs?: MotisLeg[];
+}
+
+/** Decode a Google-style polyline (MOTIS returns precision 6 by default). */
+export function decodePolyline(encoded: string, precision = 6): GeoPoint[] {
+  const factor = 10 ** precision;
+  const points: GeoPoint[] = [];
+  let index = 0;
+  let lat = 0;
+  let lon = 0;
+  while (index < encoded.length) {
+    for (const pair of [0, 1]) {
+      let result = 0;
+      let shift = 0;
+      let byte = 0;
+      do {
+        byte = encoded.charCodeAt(index) - 63;
+        index += 1;
+        result |= (byte & 0x1f) << shift;
+        shift += 5;
+      } while (byte >= 0x20 && index < encoded.length);
+      const delta = result & 1 ? ~(result >> 1) : result >> 1;
+      if (pair === 0) lat += delta;
+      else lon += delta;
+    }
+    points.push({ lat: lat / factor, lon: lon / factor });
+  }
+  return points;
+}
+
+async function fetchTransitRoute(from: GeoPoint, to: GeoPoint): Promise<GeoRoute | null> {
+  const params = new URLSearchParams({
+    fromPlace: `${from.lat},${from.lon}`,
+    toPlace: `${to.lat},${to.lon}`,
+    numItineraries: '1',
+    detailedTransfers: 'false',
+    transitModes: 'TRAM,BUS,SUBWAY,RAIL,REGIONAL_RAIL,SUBURBAN,FERRY,COACH,AIRPLANE',
+  });
+  try {
+    const response = await fetch(`${TRANSIT_ENDPOINT}?${params}`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as {
+      itineraries?: MotisItinerary[];
+      direct?: MotisItinerary[];
+    };
+    const itinerary = data.itineraries?.[0] ?? data.direct?.[0];
+    if (!itinerary?.legs?.length) return null;
+    const points: GeoPoint[] = [];
+    let distance = 0;
+    /* MOTIS leaves `distance` at 0 for ride legs, so measure the geometry. */
+    const legCounts: number[] = [];
+    const legMeters = itinerary.legs.map((leg) => {
+      const legPoints = leg.legGeometry?.points
+        ? decodePolyline(leg.legGeometry.points, leg.legGeometry.precision ?? 6)
+        : [];
+      points.push(...legPoints);
+      legCounts.push(legPoints.length);
+      const meters = Number(leg.distance) || measureLength(legPoints);
+      distance += meters;
+      return meters;
+    });
+    if (points.length < 2) return null;
+    /* Last polyline index per leg, so the map can colour each leg. */
+    let cursor = -1;
+    const legEnds = legCounts.map((count) => {
+      cursor += count;
+      return cursor;
+    });
+    const duration = itinerary.duration ??
+      (itinerary.startTime && itinerary.endTime
+        ? (Date.parse(itinerary.endTime) - Date.parse(itinerary.startTime)) / 1000
+        : 0);
+    return {
+      points,
+      distance: distance || measureLength(points),
+      duration,
+      from,
+      to,
+      profile: 'transit',
+      startTime: itinerary.startTime,
+      endTime: itinerary.endTime,
+      transfers: itinerary.transfers ?? 0,
+      steps: itinerary.legs.map((leg, index) => ({
+        type: leg.mode ?? '',
+        modifier: '',
+        name:
+          leg.mode === 'WALK' || leg.mode === 'BIKE'
+            ? ''
+            : leg.displayName || leg.routeShortName || '',
+        distance: legMeters[index],
+        duration: Number(leg.duration) || 0,
+        mode: leg.mode ?? '',
+        line: leg.displayName || leg.routeShortName || '',
+        /* Walking legs point at the stop they lead to; START/END are noise. */
+        headsign:
+          leg.headsign ||
+          (leg.to?.name && !/^(START|END)$/.test(leg.to.name) ? leg.to.name : ''),
+        startTime: leg.startTime,
+        endTime: leg.endTime,
+        color: leg.routeColor ? `#${leg.routeColor}` : undefined,
+        stops: leg.intermediateStops?.length,
+        endIndex: legEnds[index],
+      })),
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -145,6 +334,7 @@ export async function fetchRoute(
   profile: RouteProfile = 'car',
   via: GeoPoint[] = [],
 ): Promise<GeoRoute | null> {
+  if (profile === 'transit') return fetchTransitRoute(from, to);
   const coords = [from, ...via, to]
     .map((point) => `${point.lon},${point.lat}`)
     .join(';');

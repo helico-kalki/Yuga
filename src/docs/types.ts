@@ -137,6 +137,9 @@ export type WidgetKind =
   | 'dice'
   | 'coin'
   | 'chess'
+  | 'weather'
+  | 'stock'
+  | 'tuner'
   | 'audio'
   | 'video'
   | 'pinned'
@@ -191,6 +194,11 @@ export interface WidgetElement extends BaseElement {
   src: string;
   /** Place widget: map zoom level, overrides the embed URL default. */
   mapZoom?: number;
+  /** Weather widget: resolved coordinates of `text` (the place name). */
+  lat?: number;
+  lon?: number;
+  /** Stock widget: the Yahoo Finance ticker in `text` and the chosen period. */
+  stockRange?: '1d' | '5d' | '1mo' | '3mo' | '6mo' | '1y' | '5y';
   /** Chess widget: moves from the initial position, e.g. `e2e4`. */
   chessMoves?: string[];
   /** Chess clocks in seconds; the running side counts down from `chessClockAt`. */
@@ -268,7 +276,11 @@ export type PageMargin = 'narrow' | 'normal' | 'wide';
 export interface PageSetup {
   format: PageFormat;
   orientation: PageOrientation;
+  /** Preset margins; custom values below take precedence when set. */
   margin: PageMargin;
+  /** Custom page margins in centimetres. */
+  marginX?: number;
+  marginY?: number;
 }
 
 /** Defaults for every text document; persisted with the doc. */
@@ -291,15 +303,29 @@ export const PAGE_MARGINS: Record<PageMargin, { x: number; y: number; label: str
   wide: { x: 112, y: 96, label: 'breit' },
 };
 
+/** Centimetres to CSS pixels at 96 dpi. */
+export const CM_PX = 96 / 2.54;
+
+/** Effective page margins in centimetres: custom values win over the preset. */
+export function pageMarginsCm(setup?: PageSetup) {
+  const config = setup ?? DEFAULT_PAGE_SETUP;
+  const preset = PAGE_MARGINS[config.margin] ?? PAGE_MARGINS.normal;
+  const round = (value: number) => Math.round(value * 10) / 10;
+  return {
+    x: config.marginX ?? round(preset.x / CM_PX),
+    y: config.marginY ?? round(preset.y / CM_PX),
+  };
+}
+
 export function pageMetrics(setup?: PageSetup) {
   const config = setup ?? DEFAULT_PAGE_SETUP;
   const size = PAGE_GEOMETRY[config.format] ?? PAGE_GEOMETRY.a4;
-  const margin = PAGE_MARGINS[config.margin] ?? PAGE_MARGINS.normal;
+  const margins = pageMarginsCm(config);
   const landscape = config.orientation === 'landscape';
   const width = landscape ? size.height : size.width;
   const height = landscape ? size.width : size.height;
-  const padX = margin.x;
-  const padY = margin.y;
+  const padX = margins.x * CM_PX;
+  const padY = margins.y * CM_PX;
   return {
     width,
     height,

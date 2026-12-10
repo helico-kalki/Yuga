@@ -7,6 +7,7 @@ import {
   Columns3,
   Columns4,
   FilePlus2,
+  FileCode2,
   FolderOpen,
   Image as ImageIcon,
   Map as MapIcon,
@@ -20,6 +21,7 @@ import { createDocFile } from '../docs/model';
 import { createMathFile } from '../math/model';
 import { createPicsFile } from '../pics/model';
 import { createMapFile } from '../map/model';
+import { createCodeFile } from '../code/model';
 import { preloadRoute } from '../lib/lazyRoutes';
 import { useI18n } from '../lib/i18n';
 
@@ -110,6 +112,15 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         icon: <MapIcon />,
         run: () => {
           void createMapFile().then((file) => openPath(`/map/${file.id}`, file.name));
+        },
+      },
+      {
+        id: 'new-code',
+        label: t('palette.newCode'),
+        group: 'Code',
+        icon: <FileCode2 />,
+        run: () => {
+          void createCodeFile().then((file) => openPath(`/code/${file.id}`, file.name));
         },
       },
       {

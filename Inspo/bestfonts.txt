@@ -1,3 +1,9 @@
+# Actual BEST:
+Geist
+Lora
+JetBrains Mono
+Martian Mono
+# ---------------
 Inter
 Manrope
 Rubik
@@ -13,7 +19,6 @@ Asta Sans
 Atkinson Hyperlegible
 Funnel Sans
 Fustat
-Geist
 Golos Text
 Hanken Grotesk
 IBM Plex Sans
@@ -74,15 +79,12 @@ Syncopate
 Titan One
 Unbounded
 Zalando Sans Expanded
-JetBrains Mono
 Google Sans Code
 Space Mono
 Azeret Mono
 DM Mono
 Geist Mono
-Martian Mono
 Orbit
-Lora
 Alice
 Arbutus
 Bona Nova

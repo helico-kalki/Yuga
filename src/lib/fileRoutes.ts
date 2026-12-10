@@ -15,6 +15,10 @@ export function filePath(file: WorkspaceFile): string | null {
       return `/pix/${file.id}`;
     case 'map':
       return `/map/${file.id}`;
+    case 'code':
+      return `/code/${file.id}`;
+    case 'yuga':
+      return file.kind === 'task' ? '/yuga/tasks' : '/yuga/calendar';
     default:
       return null;
   }

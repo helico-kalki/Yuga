@@ -178,7 +178,7 @@ export function normalizeVidDoc(doc: VidDoc): VidDoc {
   return { ...doc, tracks, clips };
 }
 
-export async function createVidFile(name = 'Video'): Promise<WorkspaceFile<VidDoc>> {
+export async function createVidFile(name = 'Track'): Promise<WorkspaceFile<VidDoc>> {
   return createFile<VidDoc>({
     app: 'vid',
     name,

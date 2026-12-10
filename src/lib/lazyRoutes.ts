@@ -23,6 +23,9 @@ export const PicsApp = lazy(() =>
 export const MapApp = lazy(() =>
   import('../routes/MapPage').then((m) => ({ default: m.MapPage })),
 );
+export const CodeApp = lazy(() =>
+  import('../routes/CodePage').then((m) => ({ default: m.CodePage })),
+);
 export const TerminalApp = lazy(() =>
   import('../routes/TerminalPage').then((m) => ({ default: m.TerminalPage })),
 );
@@ -37,6 +40,7 @@ const loaders: { test: RegExp; load: () => Promise<unknown> }[] = [
   { test: /^\/pics(\/|$)/, load: () => import('../routes/PicsPage') },
   { test: /^\/vector(\/|$)/, load: () => import('../routes/DocEditor') },
   { test: /^\/map(\/|$)/, load: () => import('../routes/MapPage') },
+  { test: /^\/code(\/|$)/, load: () => import('../routes/CodePage') },
   { test: /^\/terminal(\/|$)/, load: () => import('../routes/TerminalPage') },
 ];
 

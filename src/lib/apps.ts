@@ -6,6 +6,7 @@ export type AppId =
   | 'files'
   | 'pics'
   | 'map'
+  | 'code'
   | 'terminal'
   | 'settings'
   | 'yuga';
@@ -28,7 +29,7 @@ export const APPS: AppMeta[] = [
   {
     id: 'text',
     slug: 'text',
-    name: 'Text',
+    name: 'Dox',
     tagline: 'Schreiben und formatieren',
     description:
       'Rich-Text-Dokumente mit Formatierung, Tabellen, Bildern, Aufgabenlisten und lokalem Autosave.',
@@ -122,6 +123,20 @@ export const APPS: AppMeta[] = [
     status: 'beta',
     glyph: '⌖',
     category: 'Orientierung',
+  },
+  {
+    id: 'code',
+    slug: 'code',
+    name: 'Code',
+    tagline: 'Code schreiben',
+    description:
+      'Code-Editor mit Sprachpaketen, Syntax-Hervorhebung, Suche und lokalem KI-Assistenten für Dateien wie main.py oder app.dart.',
+    accent: '#7CC5FF',
+    accentSoft: 'rgba(124, 197, 255, 0.14)',
+    path: '/code',
+    status: 'beta',
+    glyph: '</>',
+    category: 'Entwickeln',
   },
   {
     id: 'terminal',

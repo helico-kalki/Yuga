@@ -14,7 +14,7 @@ export function createPicsDoc(): PicsDoc {
   };
 }
 
-export async function createPicsFile(name = 'Bild'): Promise<WorkspaceFile<PicsDoc>> {
+export async function createPicsFile(name = 'Pic'): Promise<WorkspaceFile<PicsDoc>> {
   return createFile<PicsDoc>({
     app: 'pics',
     name,

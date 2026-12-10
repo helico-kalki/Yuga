@@ -241,8 +241,61 @@ export function DeskPage() {
       const detail = (event as CustomEvent<{ layout?: DeskLayout }>).detail;
       if (detail?.layout) applyLayout(detail.layout);
     };
-    const onTabRoute = (event: MessageEvent<{ type?: string; path?: string }>) => {
+    const onTabRoute = (
+      event: MessageEvent<{
+        type?: string;
+        path?: string;
+        title?: string;
+        id?: string;
+        action?: string;
+        handle?: FileSystemDirectoryHandle;
+      }>,
+    ) => {
       if (event.origin !== window.location.origin) return;
+      /* Chrome blocks the data-folder picker in iframes: a route asks the
+         desk to show it, then receives the handle back. */
+      if (event.data?.type === 'yuga:folder-request') {
+        const request = event.data;
+        const reply = (result: unknown) => {
+          (event.source as Window | null)?.postMessage(
+            { type: 'yuga:folder-response', id: request.id, result },
+            window.location.origin,
+          );
+        };
+        void (async () => {
+          try {
+            if (request.action === 'pick') {
+              if (!('showDirectoryPicker' in window)) {
+                reply({ error: 'unsupported' });
+                return;
+              }
+              const dir = await window.showDirectoryPicker({
+                id: 'yuga-data',
+                mode: 'readwrite',
+              });
+              reply({ handle: dir });
+              return;
+            }
+            if (request.action === 'permission' && request.handle) {
+              const granted = await request.handle.requestPermission?.({ mode: 'readwrite' });
+              reply({ granted: granted === 'granted' });
+              return;
+            }
+            reply(null);
+          } catch (cause) {
+            if (cause instanceof DOMException && cause.name === 'AbortError') {
+              reply(null);
+              return;
+            }
+            reply({ error: cause instanceof Error ? cause.message : String(cause) });
+          }
+        })();
+        return;
+      }
+      if (event.data?.type === 'yuga:open-tab') {
+        if (typeof event.data.path === 'string') openPath(event.data.path, event.data.title);
+        return;
+      }
       if (event.data?.type === 'yuga:files-changed') {
         void listFiles().then(setFiles);
         return;
@@ -489,7 +542,10 @@ export function DeskPage() {
       if (!win) return current;
       const index = win.tabs.findIndex((tab) => tab.id === tabId);
       const tabs = win.tabs.filter((tab) => tab.id !== tabId);
-      if (tabs.length === 0) return current.filter((item) => item.id !== windowId);
+      if (tabs.length === 0) {
+        const rest = current.filter((item) => item.id !== windowId);
+        return rest.length ? rest : [makeWindow('/', FULL, ++zRef.current)];
+      }
       const active =
         win.active === tabId ? tabs[Math.max(0, Math.min(index - 1, tabs.length - 1))].id : win.active;
       return current.map((item) => (item.id === windowId ? { ...item, tabs, active } : item));
@@ -497,13 +553,10 @@ export function DeskPage() {
   };
 
   const closeWindow = (windowId: string) => {
-    setWindows((current) => current.filter((win) => win.id !== windowId));
-  };
-
-  const newWindow = (path = '/', rect: Rect = FULL) => {
-    zRef.current += 1;
-    const next = makeWindow(path, rect, zRef.current);
-    setWindows((current) => [...current, next]);
+    setWindows((current) => {
+      const rest = current.filter((win) => win.id !== windowId);
+      return rest.length ? rest : [makeWindow('/', FULL, ++zRef.current)];
+    });
   };
 
   const placeTab = (zone: SnapZone) => {
@@ -792,17 +845,6 @@ export function DeskPage() {
             </section>
           );
         })}
-
-        {windows.length === 0 && (
-          <div className="desk-empty">
-            <span className="eyebrow">Fenster</span>
-            <h2>Keine Fenster offen</h2>
-            <p>{tr('Öffne eine Datei oder ein Werkzeug als neues Fenster.')}</p>
-            <button className="btn primary" onClick={() => newWindow('/')}>
-              <Plus size={13} /> Dateien öffnen
-            </button>
-          </div>
-        )}
 
         {drag && (
           <div

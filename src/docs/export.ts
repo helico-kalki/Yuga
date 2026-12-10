@@ -162,14 +162,13 @@ export function pageHtml(doc: Doc, title: string): string {
 <style>
   :root { color-scheme: ${p.dark ? 'dark' : 'light'}; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: ${p.background}; color: ${p.ink}; font-family: 'Inter', system-ui, sans-serif; }
+  body { margin: 0; background: ${p.background}; color: ${p.ink}; font-family: system-ui, sans-serif; }
   main { max-width: 720px; margin: 0 auto; padding: 72px 28px 120px; }
-  .kicker { font-family: ui-monospace, monospace; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; opacity: .5; margin-bottom: 32px; display: flex; justify-content: space-between; border-bottom: 1px solid ${p.ink}22; padding-bottom: 14px; }
-  h1, h2, h3 { font-family: 'Space Grotesk', 'Inter', sans-serif; letter-spacing: -.035em; line-height: 1.1; margin: 1.5em 0 .5em; }
+  h1, h2, h3 { font-family: 'Space Grotesk', system-ui, sans-serif; letter-spacing: -.035em; line-height: 1.1; margin: 1.5em 0 .5em; }
   h1 { font-size: 2.5em; margin-top: .2em; }
   h2 { font-size: 1.7em; }
   h3 { font-size: 1.3em; }
-  p { line-height: 1.7; margin: .7em 0; font-size: 17px; }
+  p { line-height: 1.15; margin: .7em 0; font-size: 15px; }
   blockquote { border-left: 2px solid ${p.accent}; margin: 1.6em 0; padding-left: 18px; font-family: Georgia, serif; font-style: italic; font-size: 1.2em; opacity: .9; }
   code { font-family: ui-monospace, monospace; background: ${p.ink}12; padding: .12em .35em; border-radius: 4px; }
   pre { background: ${p.ink}; color: ${p.background}; padding: 20px; border-radius: 8px; overflow: auto; }
@@ -186,7 +185,6 @@ export function pageHtml(doc: Doc, title: string): string {
   @media print {
     body { background: #fff; color: #111; }
     main { padding: 0; max-width: none; }
-    .kicker { margin-bottom: 18px; }
     .page-break { break-after: page; page-break-after: always; }
   }
   @page { size: ${metrics.width}px ${metrics.height}px; margin: 15mm; }
@@ -194,7 +192,6 @@ export function pageHtml(doc: Doc, title: string): string {
 </head>
 <body>
 <main>
-  <div class="kicker"><span>Doc · Yuga</span><span>${new Date().toLocaleDateString('de-DE')}</span></div>
   ${pages}
 </main>
 </body>
@@ -259,7 +256,7 @@ function noteSvg(el: NoteElement): string {
     )
     .join('');
   parts.push(
-    `<text x="${tx}" y="${el.y + el.padding + el.fontSize * 0.95}" fill="${el.color}" font-family="'${el.fontFamily}', Inter, sans-serif" font-size="${el.fontSize}" font-weight="${weight}" font-style="${style}" text-anchor="${anchor}">${tspans}</text>`,
+    `<text x="${tx}" y="${el.y + el.padding + el.fontSize * 0.95}" fill="${el.color}" font-family="'${el.fontFamily}', system-ui, sans-serif" font-size="${el.fontSize}" font-weight="${weight}" font-style="${style}" text-anchor="${anchor}">${tspans}</text>`,
   );
   return parts.join('');
 }
@@ -318,7 +315,7 @@ function elementSvg(el: DocElement): string {
             `<rect x="${el.x + ci * cellW}" y="${el.y + ri * cellH}" width="${cellW}" height="${cellH}" fill="${ri === 0 && el.header ? el.fill : 'none'}" stroke="${el.stroke}" stroke-opacity=".4" />`,
           );
           parts.push(
-            `<text x="${el.x + ci * cellW + 8}" y="${el.y + ri * cellH + 17}" fill="${el.color}" font-family="Inter, sans-serif" font-size="${el.fontSize}" font-weight="${ri === 0 && el.header ? 600 : 400}">${escapeHtml(cell)}</text>`,
+            `<text x="${el.x + ci * cellW + 8}" y="${el.y + ri * cellH + 17}" fill="${el.color}" font-family="system-ui, sans-serif" font-size="${el.fontSize}" font-weight="${ri === 0 && el.header ? 600 : 400}">${escapeHtml(cell)}</text>`,
           );
         }),
       );
@@ -334,7 +331,7 @@ function elementSvg(el: DocElement): string {
             `<tspan x="${widget.x + 14}" y="${widget.y + 24 + i * (widget.fontSize + 4)}">${escapeHtml(line) || ' '}</tspan>`,
         )
         .join('');
-      return `<g><rect x="${widget.x}" y="${widget.y}" width="${widget.w}" height="${widget.h}" rx="${widget.radius}" fill="${widget.fill}" stroke="${widget.color}22" /><text fill="${widget.color}" font-family="Inter, sans-serif" font-size="${widget.fontSize + 2}" font-weight="600">${tspans}</text></g>`;
+      return `<g><rect x="${widget.x}" y="${widget.y}" width="${widget.w}" height="${widget.h}" rx="${widget.radius}" fill="${widget.fill}" stroke="${widget.color}22" /><text fill="${widget.color}" font-family="system-ui, sans-serif" font-size="${widget.fontSize + 2}" font-weight="600">${tspans}</text></g>`;
     }
     case 'code': {
       const lines = (el.code || '').split('\n');

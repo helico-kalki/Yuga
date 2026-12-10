@@ -1,9 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
   Check,
+  FolderOpen,
   History,
   Keyboard,
   Languages,
+  Map as MapIcon,
   Moon,
   MonitorSmartphone,
   PenTool,
@@ -11,6 +13,7 @@ import {
   Settings2,
   Sun,
   Type,
+  Unplug,
 } from 'lucide-react';
 import {
   DEFAULT_SHORTCUTS,
@@ -19,6 +22,22 @@ import {
   DEFAULT_PRESSURE_CURVE,
   DEFAULT_PRESSURE_MAX,
   DEFAULT_PRESSURE_MIN,
+  DEFAULT_MAP_LABEL_OPACITY,
+  DEFAULT_MAP_STREET_OPACITY,
+  DEFAULT_OSM_BRIGHTNESS,
+  DEFAULT_OSM_CONTRAST,
+  DEFAULT_OSM_HUE,
+  DEFAULT_OSM_SATURATION,
+  MAX_OSM_BRIGHTNESS,
+  MAX_OSM_CONTRAST,
+  MAX_MAP_OVERLAY_OPACITY,
+  MAX_OSM_HUE,
+  MAX_OSM_SATURATION,
+  MIN_OSM_BRIGHTNESS,
+  MIN_OSM_CONTRAST,
+  MIN_MAP_OVERLAY_OPACITY,
+  MIN_OSM_HUE,
+  MIN_OSM_SATURATION,
   MAX_PRESSURE_CURVE,
   MAX_PRESSURE_WIDTH,
   MAX_UI_SCALE,
@@ -39,6 +58,12 @@ import {
   type UiFont,
 } from '../lib/settings';
 import { useI18n, type MessageKey } from '../lib/i18n';
+import { connectDataFolder, disconnectDataFolder } from '../lib/storage';
+import {
+  getDataFolderState,
+  reconnectDataFolder,
+  subscribeDataFolder,
+} from '../lib/dataFolder';
 
 const SHORTCUT_LABEL_KEYS: Record<ShortcutId, MessageKey> = {
   palette: 'shortcut.palette',
@@ -94,7 +119,48 @@ export function SettingsPage() {
   const [recording, setRecording] = useState<ShortcutId | null>(null);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const folder = useSyncExternalStore(
+    subscribeDataFolder,
+    getDataFolderState,
+    getDataFolderState,
+  );
+  const [folderBusy, setFolderBusy] = useState(false);
+  const [folderNote, setFolderNote] = useState('');
   const percent = scaleLabel(settings.uiScale);
+
+  const chooseFolder = async () => {
+    setFolderBusy(true);
+    setFolderNote('');
+    try {
+      const result = await connectDataFolder();
+      if (result === 'imported') setFolderNote(t('settings.dataFolderImported'));
+      else if (result === 'seeded') setFolderNote(t('settings.dataFolderSeeded'));
+    } finally {
+      setFolderBusy(false);
+    }
+  };
+
+  const removeFolder = async () => {
+    setFolderBusy(true);
+    setFolderNote('');
+    try {
+      await disconnectDataFolder();
+      setFolderNote(t('settings.dataFolderDisconnected'));
+    } finally {
+      setFolderBusy(false);
+    }
+  };
+
+  const grantFolder = async () => {
+    setFolderBusy(true);
+    setFolderNote('');
+    try {
+      const ok = await reconnectDataFolder();
+      if (ok) setFolderNote(t('settings.dataFolderReconnected'));
+    } finally {
+      setFolderBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!saved) return;
@@ -265,6 +331,77 @@ export function SettingsPage() {
             </div>
           </section>
 
+          <section className="settings-card settings-wide">
+            <div className="settings-card-head">
+              <span className="settings-icon">
+                <FolderOpen />
+              </span>
+              <div>
+                <h2>{t('settings.dataFolder')}</h2>
+              </div>
+            </div>
+            <p className="settings-map-note">{t('settings.dataFolderNote')}</p>
+            <div className="row" style={{ flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+              {folder.connected && (
+                <>
+                  <span className="mono" style={{ fontSize: 11, color: 'var(--dim)' }}>
+                    {folder.name}
+                  </span>
+                  <button
+                    className="btn sm"
+                    onClick={() => void chooseFolder()}
+                    disabled={folderBusy}
+                  >
+                    {t('settings.dataFolderChange')}
+                  </button>
+                  <button
+                    className="btn sm"
+                    onClick={() => void removeFolder()}
+                    disabled={folderBusy}
+                  >
+                    <Unplug size={12} /> {t('settings.dataFolderDisconnect')}
+                  </button>
+                </>
+              )}
+              {!folder.connected && folder.needsPermission && (
+                <>
+                  <span className="mono" style={{ fontSize: 11, color: 'var(--dim)' }}>
+                    {folder.name}
+                  </span>
+                  <button
+                    className="btn sm primary"
+                    onClick={() => void grantFolder()}
+                    disabled={folderBusy}
+                  >
+                    {t('settings.dataFolderReconnect')}
+                  </button>
+                  <button
+                    className="btn sm"
+                    onClick={() => void chooseFolder()}
+                    disabled={folderBusy}
+                  >
+                    {t('settings.dataFolderChange')}
+                  </button>
+                </>
+              )}
+              {!folder.connected && !folder.needsPermission && (
+                <button
+                  className="btn sm primary"
+                  onClick={() => void chooseFolder()}
+                  disabled={!folder.supported || folderBusy}
+                >
+                  <FolderOpen size={12} /> {t('settings.dataFolderChoose')}
+                </button>
+              )}
+            </div>
+            {!folder.supported && (
+              <p className="settings-map-note">{t('settings.dataFolderUnsupported')}</p>
+            )}
+            {(folderNote || folder.error) && (
+              <p className="settings-map-note">{folder.error ?? folderNote}</p>
+            )}
+          </section>
+
           <section className="settings-card">
             <div className="settings-card-head">
               <span className="settings-icon">
@@ -419,6 +556,144 @@ export function SettingsPage() {
               max={settings.pressureMax}
               curve={settings.pressureCurve}
             />
+          </section>
+
+          <section className="settings-card settings-wide">
+            <div className="settings-card-head">
+              <span className="settings-icon">
+                <MapIcon />
+              </span>
+              <div>
+                <h2>{t('settings.map')}</h2>
+              </div>
+              <button
+                className="settings-reset settings-reset-all"
+                onClick={() => {
+                  updateSettings({
+                    osmHue: DEFAULT_OSM_HUE,
+                    osmSaturation: DEFAULT_OSM_SATURATION,
+                    osmBrightness: DEFAULT_OSM_BRIGHTNESS,
+                    osmContrast: DEFAULT_OSM_CONTRAST,
+                    mapStreetOpacity: DEFAULT_MAP_STREET_OPACITY,
+                    mapLabelOpacity: DEFAULT_MAP_LABEL_OPACITY,
+                  });
+                  setSaved(true);
+                }}
+                disabled={
+                  settings.osmHue === DEFAULT_OSM_HUE &&
+                  settings.osmSaturation === DEFAULT_OSM_SATURATION &&
+                  settings.osmBrightness === DEFAULT_OSM_BRIGHTNESS &&
+                  settings.osmContrast === DEFAULT_OSM_CONTRAST &&
+                  settings.mapStreetOpacity === DEFAULT_MAP_STREET_OPACITY &&
+                  settings.mapLabelOpacity === DEFAULT_MAP_LABEL_OPACITY
+                }
+              >
+                {t('settings.standard')}
+              </button>
+            </div>
+            <p className="settings-map-note">{t('settings.mapNote')}</p>
+            <div className="settings-subhead">{t('settings.mapTransparency')}</div>
+            <div className="pressure-control">
+              <label className="pressure-row">
+                <span>{t('settings.mapStreets')}</span>
+                <input
+                  className="scale-range"
+                  type="range"
+                  min={MIN_MAP_OVERLAY_OPACITY}
+                  max={MAX_MAP_OVERLAY_OPACITY}
+                  step={1}
+                  value={settings.mapStreetOpacity}
+                  onChange={(event) => {
+                    updateSettings({ mapStreetOpacity: Number(event.target.value) });
+                    setSaved(true);
+                  }}
+                />
+                <span className="mono">{settings.mapStreetOpacity}%</span>
+              </label>
+              <label className="pressure-row">
+                <span>{t('settings.mapPlaces')}</span>
+                <input
+                  className="scale-range"
+                  type="range"
+                  min={MIN_MAP_OVERLAY_OPACITY}
+                  max={MAX_MAP_OVERLAY_OPACITY}
+                  step={1}
+                  value={settings.mapLabelOpacity}
+                  onChange={(event) => {
+                    updateSettings({ mapLabelOpacity: Number(event.target.value) });
+                    setSaved(true);
+                  }}
+                />
+                <span className="mono">{settings.mapLabelOpacity}%</span>
+              </label>
+            </div>
+            <div className="settings-subhead">{t('settings.mapColours')}</div>
+            <div className="pressure-control">
+              <label className="pressure-row">
+                <span>{t('settings.mapHue')}</span>
+                <input
+                  className="scale-range"
+                  type="range"
+                  min={MIN_OSM_HUE}
+                  max={MAX_OSM_HUE}
+                  step={1}
+                  value={settings.osmHue}
+                  onChange={(event) => {
+                    updateSettings({ osmHue: Number(event.target.value) });
+                    setSaved(true);
+                  }}
+                />
+                <span className="mono">{settings.osmHue}°</span>
+              </label>
+              <label className="pressure-row">
+                <span>{t('settings.mapSaturation')}</span>
+                <input
+                  className="scale-range"
+                  type="range"
+                  min={MIN_OSM_SATURATION}
+                  max={MAX_OSM_SATURATION}
+                  step={1}
+                  value={settings.osmSaturation}
+                  onChange={(event) => {
+                    updateSettings({ osmSaturation: Number(event.target.value) });
+                    setSaved(true);
+                  }}
+                />
+                <span className="mono">{settings.osmSaturation}%</span>
+              </label>
+              <label className="pressure-row">
+                <span>{t('settings.mapBrightness')}</span>
+                <input
+                  className="scale-range"
+                  type="range"
+                  min={MIN_OSM_BRIGHTNESS}
+                  max={MAX_OSM_BRIGHTNESS}
+                  step={1}
+                  value={settings.osmBrightness}
+                  onChange={(event) => {
+                    updateSettings({ osmBrightness: Number(event.target.value) });
+                    setSaved(true);
+                  }}
+                />
+                <span className="mono">{settings.osmBrightness}%</span>
+              </label>
+              <label className="pressure-row">
+                <span>{t('settings.mapContrast')}</span>
+                <input
+                  className="scale-range"
+                  type="range"
+                  min={MIN_OSM_CONTRAST}
+                  max={MAX_OSM_CONTRAST}
+                  step={1}
+                  value={settings.osmContrast}
+                  onChange={(event) => {
+                    updateSettings({ osmContrast: Number(event.target.value) });
+                    setSaved(true);
+                  }}
+                />
+                <span className="mono">{settings.osmContrast}%</span>
+              </label>
+            </div>
           </section>
 
           <section className="settings-card settings-wide">

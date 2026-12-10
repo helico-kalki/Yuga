@@ -3,21 +3,25 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowUpDown,
-  Copy,
+  Bike,
+  CloudSun,
   Download,
   Lasso,
-  Layers,
   Loader2,
   LocateFixed,
+  Map as MapLayerIcon,
   MapPin,
   Maximize,
   Minus,
+  PanelRight,
   Plus,
   Redo2,
   RotateCw,
   Route as RouteIcon,
   Ruler,
+  Satellite,
   Save,
+  Terminal as TerminalIcon,
   Trash2,
   Undo2,
   X,
@@ -34,6 +38,7 @@ import {
   clampZoom,
   fetchRoute,
   formatDistance,
+  formatDistanceExact,
   formatDuration,
   measureLength,
   reverseGeocode,
@@ -45,10 +50,22 @@ import {
   type RouteStep,
 } from '../lib/geo';
 import { getFile, putFile, type WorkspaceFile } from '../lib/storage';
+import { openTerminalForFile } from '../lib/openTerminal';
+import { useFileUpdated } from '../lib/aiActions';
 import { download, slugify } from '../lib/utils';
 import { createMapDoc, createMapFile, mapExcerpt, type MapDoc } from '../map/model';
 import { tr } from '../lib/i18n';
 import { toast } from '../lib/toast';
+import {
+  clockOf,
+  fetchRouteWeather,
+  fetchWeather,
+  reversePlace,
+  weatherLook,
+  weatherText,
+  type RouteWeatherPoint,
+  type WeatherReport,
+} from '../lib/weather';
 
 type Mode = 'pin' | 'route' | 'lasso' | 'measure';
 
@@ -60,14 +77,35 @@ interface RouteStopDraft {
 const coord = (point: GeoPoint | null) =>
   point ? `${point.lat.toFixed(4)}, ${point.lon.toFixed(4)}` : '—';
 
+/** Compact travel time for the mode chips, e.g. "12 min" or "1:05 h". */
+const shortDuration = (seconds: number) => {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  return minutes < 60
+    ? `${minutes} min`
+    : `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')} h`;
+};
+
 const PROFILES: { id: RouteProfile; label: string }[] = [
-  { id: 'car', label: 'Auto' },
   { id: 'bike', label: 'Fahrrad' },
   { id: 'foot', label: 'Fuß' },
+  { id: 'transit', label: 'ÖPNV' },
+  { id: 'car', label: 'Auto' },
 ];
 
-/** Turn-by-turn text for an OSRM step. */
+/** Local clock time (`HH:MM`) for an ISO timestamp of a transit leg. */
+const clock = (iso?: string) =>
+  iso ? new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : '';
+
+/** Turn-by-turn text for an OSRM step, or a transit leg of MOTIS. */
 function stepText(step: RouteStep): string {
+  if (step.mode) {
+    if (step.mode === 'WALK') return tr('Fußweg');
+    if (step.mode === 'BIKE') return tr('Fahrrad');
+    const line = step.line || step.headsign || step.mode;
+    return step.headsign && step.headsign !== line
+      ? `${line} → ${step.headsign}`
+      : line;
+  }
   const type = step.type;
   const modifier = step.modifier;
   if (type === 'depart') return tr('Start');
@@ -122,6 +160,40 @@ export function MapPage() {
   const [measure, setMeasure] = useState<GeoPoint[]>([]);
   const [locating, setLocating] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [panelOpen, setPanelOpen] = useState(true);
+  /* Weather for the placed marker: nearest station (place) plus conditions. */
+  const [station, setStation] = useState<{ place: string; report: WeatherReport } | null>(null);
+  const [stationBusy, setStationBusy] = useState(false);
+  /* Route weather: departure time (local input value) and the sampled result. */
+  const [routeStart, setRouteStart] = useState(() => {
+    const now = new Date();
+    const pad = (value: number) => String(value).padStart(2, '0');
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  });
+  const [routeWeather, setRouteWeather] = useState<RouteWeatherPoint[] | null>(null);
+  const [routeWeatherBusy, setRouteWeatherBusy] = useState(false);
+  /* Travel time per profile, shown under each option once known. */
+  const [profileTimes, setProfileTimes] = useState<Partial<Record<RouteProfile, number>>>({});
+
+  /* The chat can switch the map layer or rename the file. */
+  useFileUpdated(file?.id, (update) => {
+    if (update.name) setTitle(update.name);
+    const data = update.data as Partial<MapDoc> | undefined;
+    if (!data) return;
+    setDoc((current) =>
+      !current
+        ? current
+        : {
+            ...current,
+            layer: data.layer ?? current.layer,
+            zoom: data.zoom ?? current.zoom,
+            center: data.center ?? current.center,
+            marker: data.marker !== undefined ? data.marker : current.marker,
+            route: data.route !== undefined ? data.route : current.route,
+            area: data.area !== undefined ? data.area : current.area,
+          },
+    );
+  });
 
   const mapRef = useRef<TileMapHandle>(null);
   const docRef = useRef<MapDoc | null>(null);
@@ -133,6 +205,52 @@ export function MapPage() {
   const undoRef = useRef<() => void>(() => {});
   const redoRef = useRef<() => void>(() => {});
   docRef.current = doc;
+
+  /* Weather of the nearest station for the placed marker. */
+  useEffect(() => {
+    const marker = doc?.marker;
+    if (!marker) {
+      setStation(null);
+      return;
+    }
+    let alive = true;
+    setStationBusy(true);
+    void (async () => {
+      const [report, place] = await Promise.all([
+        fetchWeather(marker.lat, marker.lon).catch(() => null),
+        reversePlace(marker.lat, marker.lon).catch(() => null),
+      ]);
+      if (!alive) return;
+      setStation(report ? { place: place ?? coord(marker), report } : null);
+      setStationBusy(false);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [doc?.marker?.lat, doc?.marker?.lon]);
+
+  /* Estimate the travel time for every mode as soon as both ends are set. */
+  const stopsKey = stops.map((stop) => (stop.point ? `${stop.point.lat},${stop.point.lon}` : '')).join('|');
+  useEffect(() => {
+    if (!from || !to) {
+      setProfileTimes({});
+      return;
+    }
+    let alive = true;
+    const via = stops.flatMap((stop) => (stop.point ? [stop.point] : []));
+    setProfileTimes({});
+    for (const { id } of PROFILES) {
+      fetchRoute(from, to, id, via)
+        .then((route) => {
+          if (!alive || !route) return;
+          setProfileTimes((previous) => ({ ...previous, [id]: route.duration }));
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      alive = false;
+    };
+  }, [from?.lat, from?.lon, to?.lat, to?.lon, stopsKey]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -172,7 +290,7 @@ export function MapPage() {
       }
       setFile(null);
       setDoc(data);
-      setTitle((placeParam || '').trim() || 'Karte');
+      setTitle((placeParam || '').trim() || 'Map');
       setFrom(hasPoint ? { lat, lon } : null);
       setFromLabel(
         hasPoint ? (placeParam || '').trim() || coord({ lat, lon }) : '',
@@ -229,7 +347,7 @@ export function MapPage() {
     const timer = window.setTimeout(() => {
       void putFile({
         ...file,
-        name: title.trim() || 'Karte',
+        name: title.trim() || 'Map',
         data: doc,
         meta: {
           hasArea: !!doc.area,
@@ -276,11 +394,23 @@ export function MapPage() {
     setDoc(next);
   };
 
+  const openTerminalForMap = async () => {
+    const current = docRef.current;
+    if (!file || !current) return;
+    await putFile({
+      ...file,
+      name: title.trim() || 'Map',
+      data: current,
+      meta: { ...file.meta, hasArea: !!current.area, excerpt: mapExcerpt(current) },
+    });
+    openTerminalForFile(navigate, file.id);
+  };
+
   const embedParam = searchParams.get('embed');
   const saveAsFile = async () => {
     const current = docRef.current;
     if (!current) return;
-    const created = await createMapFile(title.trim() || 'Karte');
+    const created = await createMapFile(title.trim() || 'Map');
     const next = { ...created, data: current };
     await putFile(next);
     ready.current = created.id;
@@ -340,10 +470,32 @@ export function MapPage() {
         ),
         profile: nextProfile,
         steps: route.steps,
+        startTime: route.startTime,
+        endTime: route.endTime,
+        transfers: route.transfers,
       },
       ...(fit ?? {}),
     });
+    setRouteWeather(null);
     setMode('route');
+  };
+
+  /** Weather along the current route at the chosen departure time. */
+  const loadRouteWeather = async () => {
+    const route = docRef.current?.route;
+    if (!route) return;
+    setRouteWeatherBusy(true);
+    try {
+      const parsed = new Date(routeStart);
+      const start = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+      const points = await fetchRouteWeather(route.points, start, route.duration);
+      setRouteWeather(points);
+      if (!points.length) toast(tr('Kein Routenwetter verfügbar'), 'error');
+    } catch {
+      toast(tr('Wetter nicht erreichbar'), 'error');
+    } finally {
+      setRouteWeatherBusy(false);
+    }
   };
 
   const labelPoint = (point: GeoPoint, apply: (value: string) => void) => {
@@ -425,45 +577,60 @@ export function MapPage() {
       return;
     }
     if (mode !== 'route') return;
-    if (!from) {
-      setFrom(point);
-      labelPoint(point, setFromLabel);
-      if (to) void runRoute(point, to);
-      return;
-    }
-    if (!to) {
-      setTo(point);
-      labelPoint(point, setToLabel);
-      void runRoute(from, point, profile, stops, {
-        from: fromLabel,
-        to: coord(point),
+    /* Left click sets the start; a known destination is routed right away. */
+    setFrom(point);
+    labelPoint(point, setFromLabel);
+    if (to) {
+      void runRoute(point, to, profile, stops, {
+        from: coord(point),
+        to: toLabel,
       });
-      return;
     }
-    /* Both ends are set: further clicks add intermediate stops. */
-    const emptyIndex = stops.findIndex((stop) => !stop.point);
-    const stopIndex = emptyIndex >= 0 ? emptyIndex : stops.length;
-    const nextStops =
-      emptyIndex >= 0
-        ? stops.map((stop, index) =>
-            index === emptyIndex ? { point, label: coord(point) } : stop,
-          )
-        : [...stops, { point, label: coord(point) }];
+  };
+
+  /**
+   * Right click sets the destination wherever the map is used: the current
+   * route start wins, otherwise a placed marker becomes the start. Without a
+   * start there is nothing to route from, so the click is ignored.
+   */
+  const onPickEnd = (point: GeoPoint) => {
+    const start = from ?? doc?.marker ?? null;
+    if (!start) return;
+    if (!from) {
+      setFrom(start);
+      labelPoint(start, setFromLabel);
+    }
+    setTo(point);
+    labelPoint(point, setToLabel);
+    setMode('route');
+    void runRoute(start, point, profile, stops, {
+      from: from ? fromLabel : coord(start),
+      to: coord(point),
+    });
+  };
+
+  /** Middle click on the map appends an intermediate stop. */
+  const onPickVia = (point: GeoPoint) => {
+    const draft = { point, label: coord(point) };
+    const nextStops = [...stops, draft];
     setStops(nextStops);
+    setMode('route');
     void reverseGeocode(point).then((name) => {
       if (!name) return;
       setStops((current) =>
-        current.map((stop, index) =>
-          index === stopIndex && stop.point === point
+        current.map((stop) =>
+          stop.point === draft.point && stop.label === draft.label
             ? { ...stop, label: name }
             : stop,
         ),
       );
     });
-    void runRoute(from, to, profile, nextStops, {
-      from: fromLabel,
-      to: toLabel,
-    });
+    if (from && to) {
+      void runRoute(from, to, profile, nextStops, {
+        from: fromLabel,
+        to: toLabel,
+      });
+    }
   };
 
   const pickFrom = (result: PlaceResult) => {
@@ -615,11 +782,15 @@ export function MapPage() {
     );
   };
 
-  const copyCenter = () => {
-    void navigator.clipboard
-      ?.writeText(coord(doc.center))
-      .then(() => toast(tr('Koordinaten kopiert')))
-      .catch(() => toast(tr('Kopieren nicht möglich'), 'error'));
+  /** Centre the view on the placed marker without moving it. */
+  const jumpToMarker = () => {
+    const marker = docRef.current?.marker;
+    if (!marker) {
+      toast(tr('Kein Marker gesetzt'), 'error');
+      return;
+    }
+    patch({ center: marker, zoom: Math.max(docRef.current?.zoom ?? 13, 15) }, false);
+    setMode('pin');
   };
 
   const fit = () => {
@@ -663,6 +834,47 @@ export function MapPage() {
 
   const measureDistance = measureLength(measure);
   const scaleMeters = scaleBarMeters(doc.center.lat, doc.zoom, 80);
+  const walkMeters = (doc.route?.steps ?? [])
+    .filter((step) => step.mode === 'WALK')
+    .reduce((sum, step) => sum + step.distance, 0);
+  /* Split the polyline into its transit legs so walks and rides differ. */
+  const routeSegments = (() => {
+    const current = doc.route;
+    if (!current?.steps?.some((step) => step.endIndex !== undefined)) return null;
+    let start = 0;
+    return current.steps
+      .map((step) => {
+        const end = step.endIndex ?? current.points.length - 1;
+        const points = current.points.slice(start, end + 1);
+        start = end;
+        return { points, mode: step.mode, color: step.color };
+      })
+      .filter((segment) => segment.points.length > 1);
+  })();
+  const hasContent = Boolean(
+    doc.marker ||
+      doc.route ||
+      doc.area ||
+      from ||
+      to ||
+      stops.length > 0 ||
+      measure.length > 0 ||
+      query.trim(),
+  );
+
+  /** Overlay button: empties every map menu and the overlays on the map. */
+  const clearAll = () => {
+    routeSeq.current += 1;
+    setRouting(false);
+    setQuery('');
+    setFrom(null);
+    setTo(null);
+    setFromLabel('');
+    setToLabel('');
+    setStops([]);
+    setMeasure([]);
+    patch({ marker: null, route: null, area: null });
+  };
 
   return (
     <div className="map-page">
@@ -677,7 +889,7 @@ export function MapPage() {
         <input
           className="map-title"
           value={title}
-          placeholder={tr('Karte')}
+          placeholder={tr('Map')}
           aria-label={tr('Kartenname')}
           onChange={(event) => setTitle(event.target.value)}
         />
@@ -742,19 +954,6 @@ export function MapPage() {
           </button>
           <span className="map-sep" />
           <button
-            className={`map-top-btn ${doc.layer === 'satellite' ? 'on' : ''}`}
-            onClick={() =>
-              patch({ layer: doc.layer === 'satellite' ? 'map' : 'satellite' })
-            }
-            title={
-              doc.layer === 'satellite'
-                ? tr('Standardkarte anzeigen')
-                : tr('Satellitenbilder anzeigen')
-            }
-          >
-            <Layers size={14} />
-          </button>
-          <button
             className="map-top-btn"
             onClick={locate}
             title={tr('Meinen Standort verwenden')}
@@ -773,6 +972,22 @@ export function MapPage() {
           >
             <RotateCw size={14} />
           </button>
+          <button
+            className="map-top-btn"
+            onClick={() => void openTerminalForMap()}
+            disabled={!file}
+            title={tr('Chat mit dieser Karte als Kontext')}
+          >
+            <TerminalIcon size={14} />
+          </button>
+          <button
+            className={`map-top-btn ${panelOpen ? 'on' : ''}`}
+            onClick={() => setPanelOpen((open) => !open)}
+            aria-pressed={panelOpen}
+            title={tr('Infofenster ein- und ausblenden')}
+          >
+            <PanelRight size={14} />
+          </button>
         </div>
       </header>
 
@@ -784,26 +999,100 @@ export function MapPage() {
             zoom={doc.zoom}
             pins={pins}
             route={doc.route?.points ?? null}
+            routeSegments={routeSegments}
             guide={measure.length > 1 ? measure : null}
             polygon={doc.area?.polygon ?? null}
             area={doc.area}
             lasso={mode === 'lasso'}
             layer={doc.layer}
+            overlay={doc.overlay}
             panWith="middle"
             reloadKey={reloadKey}
             onPick={onPick}
+            onPickEnd={onPickEnd}
+            onPickVia={onPickVia}
+            onMarkerMove={
+              mode === 'pin'
+                ? (point) => patch({ marker: point }, false)
+                : undefined
+            }
+            onMarkerDragStart={() => {
+              const current = docRef.current;
+              if (current) pushHistory(current);
+            }}
             onLasso={onLasso}
             onView={(center, zoom) => patch({ center, zoom })}
           />
-          <span className="map-hint mono">
-            {mode === 'lasso'
-              ? tr('Mit der linken Maustaste einen Bereich umfahren')
-              : mode === 'measure'
-                ? tr('Klick setzt Messpunkte · mittlere Maustaste verschiebt die Karte')
-                : mode === 'route'
-                  ? tr('Klick setzt Start und Ziel · weitere Klicks fügen Zwischenstopps hinzu')
-                  : tr('Klick setzt einen Marker · mittlere Maustaste verschiebt die Karte')}
-          </span>
+          <div className="map-dock">
+            <div className="map-dock-actions">
+              <button
+                className="map-clear"
+                onClick={jumpToMarker}
+                disabled={!doc.marker}
+                title={tr('Zum Marker springen')}
+                aria-label={tr('Zum Marker springen')}
+              >
+                <LocateFixed size={14} />
+              </button>
+              <button
+                className="map-clear"
+                onClick={clearAll}
+                disabled={!hasContent}
+                title={tr('Alles leeren')}
+                aria-label={tr('Alles leeren')}
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
+            <div className="map-layers">
+            <div className="map-layer-switch">
+              <button
+                className={doc.layer === 'map' ? 'on' : ''}
+                onClick={() => patch({ layer: 'map' })}
+                title={tr('Standardkarte anzeigen')}
+                aria-label={tr('Standardkarte anzeigen')}
+              >
+                <MapLayerIcon />
+              </button>
+              <button
+                className={doc.layer === 'satellite' ? 'on' : ''}
+                onClick={() => patch({ layer: 'satellite' })}
+                title={tr('Satellitenbilder anzeigen')}
+                aria-label={tr('Satellitenbilder anzeigen')}
+              >
+                <Satellite />
+              </button>
+              <button
+                className={doc.layer === 'bike' ? 'on' : ''}
+                onClick={() => patch({ layer: 'bike' })}
+                title={tr('Fahrradkarte anzeigen')}
+                aria-label={tr('Fahrradkarte anzeigen')}
+              >
+                <Bike />
+              </button>
+            </div>
+            {doc.layer === 'satellite' && (
+              <button
+                className={`map-overlay-toggle ${doc.overlay ? 'on' : ''}`}
+                onClick={() => patch({ overlay: !doc.overlay })}
+                aria-pressed={doc.overlay}
+                title={tr('Straßen und Beschriftungen der Standardkarte über dem Satellitenbild anzeigen')}
+              >
+                <span className="map-overlay-dot" />
+                {tr('OSM-Infos')}
+              </button>
+            )}
+            </div>
+          </div>
+          {mode !== 'pin' && (
+            <span className="map-hint mono">
+              {mode === 'lasso'
+                ? tr('Mit der linken Maustaste einen Bereich umfahren')
+                : mode === 'measure'
+                  ? tr('Klick setzt Messpunkte · mittlere Maustaste verschiebt die Karte')
+                  : tr('Linksklick Start · Rechtsklick Ziel · mittlere Maustaste Zwischenstopp')}
+            </span>
+          )}
           <span className="map-scale mono" title={tr('Maßstab')}>
             <i />
             <span>{formatDistance(scaleMeters)}</span>
@@ -830,20 +1119,74 @@ export function MapPage() {
           </div>
         </div>
 
+        {panelOpen && (
         <aside className="map-side">
-          <div className="map-side-block">
-            <span className="map-side-title mono">{tr('Suchen')}</span>
-            <PlaceSearch
-              value={query}
-              onChange={setQuery}
-              onPick={pickSearch}
-              placeholder={tr('Adresse oder Ort')}
-            />
-            <p className="map-hint-side">
-              {tr('Treffer auswählen setzt Marker und Ansicht. Das geht auch im Start-, Ziel- und Zwischenstoppfeld der Route.')}
-            </p>
-          </div>
+          {mode === 'pin' && (
+            <div className="map-side-block">
+              <span className="map-side-title mono">{tr('Suchen')}</span>
+              <PlaceSearch
+                value={query}
+                onChange={setQuery}
+                onPick={pickSearch}
+                placeholder={tr('Adresse oder Ort')}
+              />
+            </div>
+          )}
 
+          {mode === 'pin' && doc.marker && (
+            <div className="map-side-block">
+              <span className="map-side-title mono">{tr('Wetter vor Ort')}</span>
+              {stationBusy && !station ? (
+                <p className="map-hint-side">
+                  <Loader2 size={11} className="spin" /> {tr('Wetter wird geladen …')}
+                </p>
+              ) : station ? (
+                <div className={`map-weather tone-${weatherLook(station.report.now.code).tone}`}>
+                  <div className="map-weather-head">
+                    <span
+                      className="map-weather-glyph"
+                      title={`${weatherText(station.report.now.code)} · ${Math.round(station.report.now.feels)}° ${tr('gefühlt')}`}
+                    >
+                      {weatherLook(station.report.now.code).glyph}
+                    </span>
+                    <span className="map-weather-temp">
+                      {Math.round(station.report.now.temp)}°
+                    </span>
+                    <span className="map-weather-text">
+                      <strong>{weatherText(station.report.now.code)}</strong>
+                      <small>{station.place}</small>
+                    </span>
+                  </div>
+                  <div className="map-weather-meta mono">
+                    <span>
+                      ↑ {Math.round(station.report.now.high)}° · ↓{' '}
+                      {Math.round(station.report.now.low)}°
+                    </span>
+                    <span>{Math.round(station.report.now.wind)} km/h</span>
+                    <span>{Math.round(station.report.now.humidity)}%</span>
+                  </div>
+                  <div className="map-weather-hours">
+                    {station.report.hours.slice(0, 5).map((hour) => (
+                      <div
+                        className="map-weather-hour"
+                        key={hour.time}
+                        title={`${clockOf(`${hour.time}Z`)} · ${weatherText(hour.code)} · ${Math.round(hour.temp)}° · ${tr('Regen')} ${Math.round(hour.rain)}% · ${Math.round(hour.wind)} km/h`}
+                      >
+                        <span className="mono">{clockOf(`${hour.time}Z`)}</span>
+                        <span>{weatherLook(hour.code).glyph}</span>
+                        <span className="mono">{Math.round(hour.temp)}°</span>
+                        <span className="mono dim">{Math.round(hour.rain)}%</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <p className="map-hint-side">{tr('Keine Wetterdaten für diesen Punkt')}</p>
+              )}
+            </div>
+          )}
+
+          {mode === 'route' && (
           <div className="map-side-block">
             <div className="map-side-head">
               <span className="map-side-title mono">{tr('Route')}</span>
@@ -917,8 +1260,18 @@ export function MapPage() {
                     key={item.id}
                     className={profile === item.id ? 'on' : ''}
                     onClick={() => changeProfile(item.id)}
+                    title={
+                      profileTimes[item.id] !== undefined
+                        ? `${tr(item.label)} · ${formatDuration(profileTimes[item.id]!)}`
+                        : tr(item.label)
+                    }
                   >
-                    {tr(item.label)}
+                    <span className="map-profile-name">{tr(item.label)}</span>
+                    <span className="map-profile-time mono">
+                      {profileTimes[item.id] !== undefined
+                        ? shortDuration(profileTimes[item.id]!)
+                        : '—'}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -937,6 +1290,26 @@ export function MapPage() {
                   <span>{tr('Dauer')}</span>
                   <strong>{formatDuration(doc.route.duration)}</strong>
                 </div>
+                {doc.route.startTime && doc.route.endTime && (
+                  <div className="map-stat">
+                    <span>{tr('Abfahrt')} – {tr('Ankunft')}</span>
+                    <strong className="mono">
+                      {clock(doc.route.startTime)} – {clock(doc.route.endTime)}
+                    </strong>
+                  </div>
+                )}
+                {doc.route.profile === 'transit' && (
+                  <div className="map-stat">
+                    <span>{tr('Umstiege')}</span>
+                    <strong>{doc.route.transfers ?? 0}</strong>
+                  </div>
+                )}
+                {doc.route.profile === 'transit' && walkMeters > 0 && (
+                  <div className="map-stat">
+                    <span>{tr('Fußweg')}</span>
+                    <strong>{formatDistance(walkMeters)}</strong>
+                  </div>
+                )}
                 {doc.route.via && doc.route.via.length > 0 && (
                   <div className="map-stat">
                     <span>{tr('Zwischenstopps')}</span>
@@ -950,28 +1323,117 @@ export function MapPage() {
                 </p>
                 {doc.route.steps && doc.route.steps.length > 0 && (
                   <ol className="map-steps">
-                    {doc.route.steps.map((step, index) => (
-                      <li key={`${index}-${step.name}`}>
-                        <span className="map-step-text">{stepText(step)}</span>
-                        {step.name && <span className="map-step-name">{step.name}</span>}
-                        {step.distance > 0 && (
+                    {doc.route.steps.map((step, index) =>
+                      step.mode ? (
+                        <li key={`${index}-${step.mode}-${step.line}`} className="map-step-leg">
+                          <span className="map-step-head">
+                            {step.line ? (
+                              <span
+                                className="map-step-badge"
+                                style={
+                                  step.color
+                                    ? { background: step.color, color: '#fff' }
+                                    : undefined
+                                }
+                              >
+                                {step.line}
+                              </span>
+                            ) : (
+                              <span className="map-step-walk">{tr('Fußweg')}</span>
+                            )}
+                            {step.headsign && (
+                              <span className="map-step-dest">→ {step.headsign}</span>
+                            )}
+                          </span>
+                          <span className="map-step-sub">
+                            {clock(step.startTime)}–{clock(step.endTime)} ·{' '}
+                            {formatDuration(step.duration)}
+                            {step.stops
+                              ? ` · ${step.stops} ${tr('Haltestellen')}`
+                              : ''}
+                          </span>
                           <span className="map-step-distance mono">
                             {formatDistance(step.distance)}
                           </span>
-                        )}
-                      </li>
-                    ))}
+                        </li>
+                      ) : (
+                        <li key={`${index}-${step.name}`}>
+                          <span className="map-step-text">{stepText(step)}</span>
+                          {step.name && (
+                            <span className="map-step-name">{step.name}</span>
+                          )}
+                          {step.distance > 0 && (
+                            <span className="map-step-distance mono">
+                              {formatDistance(step.distance)}
+                            </span>
+                          )}
+                        </li>
+                      ),
+                    )}
                   </ol>
                 )}
+                <div className="map-weather-route">
+                  <div className="map-side-head">
+                    <span className="map-side-title mono">{tr('Routenwetter')}</span>
+                    {routeWeather && (
+                      <button className="map-side-link" onClick={() => setRouteWeather(null)}>
+                        {tr('Leeren')}
+                      </button>
+                    )}
+                  </div>
+                  <label className="map-weather-start">
+                    <span>{tr('Startzeit')}</span>
+                    <input
+                      className="field mono"
+                      type="datetime-local"
+                      value={routeStart}
+                      onChange={(event) => {
+                        setRouteStart(event.target.value);
+                        setRouteWeather(null);
+                      }}
+                    />
+                  </label>
+                  <button
+                    className="btn sm"
+                    onClick={() => void loadRouteWeather()}
+                    disabled={routeWeatherBusy}
+                  >
+                    {routeWeatherBusy ? (
+                      <Loader2 size={12} className="spin" />
+                    ) : (
+                      <CloudSun size={12} />
+                    )}{' '}
+                    {tr('Wetter entlang der Route')}
+                  </button>
+                  {routeWeather && routeWeather.length > 0 && (
+                    <ol className="map-weather-list">
+                      {routeWeather.map((point, index) => (
+                        <li
+                          key={`${point.time}-${index}`}
+                          title={`${clockOf(point.time)} · ${weatherText(point.code)} · ${Math.round(point.temp)}° · ${tr('Regen')} ${Math.round(point.rain)}% · ${Math.round(point.wind)} km/h`}
+                        >
+                          <span className="mono">{clockOf(point.time)}</span>
+                          <span className="map-weather-list-glyph">
+                            {weatherLook(point.code).glyph}
+                          </span>
+                          <span className="mono">{Math.round(point.temp)}°</span>
+                          <span className="map-weather-list-rain mono">
+                            {Math.round(point.rain)}%
+                          </span>
+                          <span className="map-weather-list-wind mono">
+                            {Math.round(point.wind)} km/h
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </div>
               </>
-            ) : (
-              <p className="map-hint-side">
-                {tr('Start und Ziel als Adresse suchen oder auf die Karte klicken. Weitere Kartenklicks fügen Zwischenstopps hinzu. Ein gesetzter Marker wird beim Öffnen der Route zum Start.')}
-              </p>
-            )}
+            ) : null}
           </div>
+          )}
 
-          {(mode === 'measure' || measure.length > 0) && (
+          {mode === 'measure' && (
             <div className="map-side-block">
               <div className="map-side-head">
                 <span className="map-side-title mono">{tr('Messung')}</span>
@@ -983,24 +1445,24 @@ export function MapPage() {
               </div>
               <div className="map-stat">
                 <span>{tr('Strecke')}</span>
-                <strong>{formatDistance(measureDistance)}</strong>
+                <strong>{formatDistanceExact(measureDistance)}</strong>
               </div>
-              <p className="map-coords mono">
-                {measure.length} {tr(measure.length === 1 ? 'Punkt' : 'Punkte')}
-              </p>
-              <p className="map-hint-side">
-                {tr('Klicken setzt Messpunkte; die Luftlinie wird laufend summiert.')}
-              </p>
             </div>
           )}
 
+          {mode === 'lasso' && (
           <div className="map-side-block">
             <span className="map-side-title mono">{tr('Bereich')}</span>
             {doc.area ? (
               <>
                 <img className="map-area-thumb" src={doc.area.image} alt="" />
                 <p className="map-coords mono">
-                  {doc.area.layer === 'satellite' ? 'Esri, Maxar' : 'OpenStreetMap'} ·{' '}
+                  {doc.area.layer === 'satellite'
+                    ? 'Esri, Maxar'
+                    : doc.area.layer === 'bike'
+                      ? 'CyclOSM'
+                      : 'OpenStreetMap'}{' '}
+                  ·{' '}
                   {tr('Zoom')} {doc.area.zoom} · {tr('gespeichert im Dokument')}
                 </p>
                 <button
@@ -1029,47 +1491,9 @@ export function MapPage() {
               </p>
             )}
           </div>
-
-          <div className="map-side-block">
-            <span className="map-side-title mono">{tr('Ebene')}</span>
-            <div className="map-layer-switch">
-              <button
-                className={doc.layer === 'satellite' ? '' : 'on'}
-                onClick={() => patch({ layer: 'map' })}
-              >
-                {tr('Karte')}
-              </button>
-              <button
-                className={doc.layer === 'satellite' ? 'on' : ''}
-                onClick={() => patch({ layer: 'satellite' })}
-              >
-                {tr('Satellit')}
-              </button>
-            </div>
-          </div>
-
-          <div className="map-side-block">
-            <span className="map-side-title mono">{tr('Ansicht')}</span>
-            <div className="map-stat">
-              <span>{tr('Mittelpunkt')}</span>
-              <strong className="mono">{coord(doc.center)}</strong>
-              <button
-                className="map-copy"
-                onClick={copyCenter}
-                title={tr('Koordinaten kopieren')}
-              >
-                <Copy size={11} />
-              </button>
-            </div>
-            <div className="map-stat">
-              <span>{tr('Marker')}</span>
-              <strong className="mono">{coord(doc.marker)}</strong>
-            </div>
-            <p className="map-hint-side">
-              {tr('Karte © OpenStreetMap contributors · Satellit © Esri, Maxar, Earthstar Geographics · Routing über OSRM.')}
-            </p>
-          </div>
+          )}
         </aside>
+        )}
       </div>
     </div>
   );

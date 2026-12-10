@@ -19,11 +19,9 @@
         root.lang = saved.language === 'de' ? 'de' : 'en';
         root.dataset.font = ['geist', 'geistOnly', 'geistGrotesk', 'monoMartian', 'system'].includes(saved.font)
           ? saved.font
-          : saved.font === 'inter'
-            ? 'geist'
-            : ['grotesk', 'martian', 'mono'].includes(saved.font)
-              ? 'monoMartian'
-              : 'geist';
+          : ['grotesk', 'martian', 'mono'].includes(saved.font)
+            ? 'monoMartian'
+            : 'geist';
         root.style.colorScheme = theme;
         if (window.self === window.top && typeof saved.uiScale === 'number') {
           /* 1.14 was the old default; lift it, then clamp to the new range. */
@@ -91,12 +89,12 @@
       rel="stylesheet"
       media="print"
       onload="this.media='all'"
-      href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,300..700;1,300..700&family=DM+Mono:wght@300;400;500&family=DM+Sans:ital,opsz,wght@0,9..40,300..800;1,9..40,300..800&family=Figtree:wght@300..900&family=Instrument+Sans:wght@400..700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Lexend:wght@200..800&family=Lora:ital,wght@0,400..700;1,400..700&family=Manrope:wght@300..800&family=Newsreader:ital,opsz,wght@0,6..72,300..800;1,6..72,300..800&family=Onest:wght@300..800&family=Outfit:wght@300..800&family=Plus+Jakarta+Sans:wght@300..800&family=Public+Sans:wght@300..800&family=Sora:wght@300..800&family=Source+Serif+4:ital,opsz,wght@0,8..60,300..800;1,8..60,300..800&family=Space+Grotesk:wght@300..700&family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Work+Sans:wght@300..800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,300..700;1,300..700&family=DM+Mono:wght@300;400;500&family=DM+Sans:ital,opsz,wght@0,9..40,300..800;1,9..40,300..800&family=Figtree:wght@300..900&family=Instrument+Sans:wght@400..700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Lexend:wght@200..800&family=Lora:ital,wght@0,400..700;1,400..700&family=Manrope:wght@300..800&family=Newsreader:ital,opsz,wght@0,6..72,300..800;1,6..72,300..800&family=Onest:wght@300..800&family=Outfit:wght@300..800&family=Plus+Jakarta+Sans:wght@300..800&family=Public+Sans:wght@300..800&family=Sora:wght@300..800&family=Source+Serif+4:ital,opsz,wght@0,8..60,300..800;1,8..60,300..800&family=Space+Grotesk:wght@300..700&family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Work+Sans:wght@300..800&family=Gasoek+One&family=Goudy+Bookletter+1911&family=Host+Grotesk:wght@300..800&family=Instrument+Serif:ital@0;1&family=Special+Gothic+Expanded+One&display=swap"
     />
     <noscript>
       <link
         rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,300..700;1,300..700&family=DM+Mono:wght@300;400;500&family=DM+Sans:ital,opsz,wght@0,9..40,300..800;1,9..40,300..800&family=Figtree:wght@300..900&family=Instrument+Sans:wght@400..700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Lexend:wght@200..800&family=Lora:ital,wght@0,400..700;1,400..700&family=Manrope:wght@300..800&family=Newsreader:ital,opsz,wght@0,6..72,300..800;1,6..72,300..800&family=Onest:wght@300..800&family=Outfit:wght@300..800&family=Plus+Jakarta+Sans:wght@300..800&family=Public+Sans:wght@300..800&family=Sora:wght@300..800&family=Source+Serif+4:ital,opsz,wght@0,8..60,300..800;1,8..60,300..800&family=Space+Grotesk:wght@300..700&family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Work+Sans:wght@300..800&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,300..700;1,300..700&family=DM+Mono:wght@300;400;500&family=DM+Sans:ital,opsz,wght@0,9..40,300..800;1,9..40,300..800&family=Figtree:wght@300..900&family=Instrument+Sans:wght@400..700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Lexend:wght@200..800&family=Lora:ital,wght@0,400..700;1,400..700&family=Manrope:wght@300..800&family=Newsreader:ital,opsz,wght@0,6..72,300..800;1,6..72,300..800&family=Onest:wght@300..800&family=Outfit:wght@300..800&family=Plus+Jakarta+Sans:wght@300..800&family=Public+Sans:wght@300..800&family=Sora:wght@300..800&family=Source+Serif+4:ital,opsz,wght@0,8..60,300..800;1,8..60,300..800&family=Space+Grotesk:wght@300..700&family=Space+Mono:ital,wght@0,400;0,700;1,400&family=Work+Sans:wght@300..800&family=Gasoek+One&family=Goudy+Bookletter+1911&family=Host+Grotesk:wght@300..800&family=Instrument+Serif:ital@0;1&family=Special+Gothic+Expanded+One&display=swap"
       />
     </noscript>
     <title>Yuga Suite</title>

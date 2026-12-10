@@ -105,7 +105,7 @@ export function vectorDocToCanvas(data: unknown): Doc | null {
         h: Math.max(fontSize * 1.4, lines.length * fontSize * 1.3 + 8),
         text: value,
         fontSize,
-        fontFamily: text(shape.fontFamily, 'Inter'),
+        fontFamily: text(shape.fontFamily, 'Geist'),
         color: text(shape.fill, '#1B1712'),
         fill: 'transparent',
         radius: 0,
@@ -141,7 +141,7 @@ export function vectorDocToCanvas(data: unknown): Doc | null {
     connections: [],
     scenes: [scene],
     view: { x: 0, y: 0, zoom: 1 },
-    defaultFont: 'Inter',
+    defaultFont: 'Geist',
     defaultFontSize: 17,
   };
 }

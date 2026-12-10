@@ -10,6 +10,10 @@ import { centerFromEmbed, geocode, type GeoPoint } from '../lib/geo';
 import { evaluateQuiet, formatNumber } from '../math/engine';
 import { useDocStore } from './store';
 import { ChessView } from './ChessView';
+import { TunerView } from './TunerView';
+import { WeatherView } from './WeatherView';
+import { StockView } from './StockView';
+import { MediaSourceDialog } from './MediaSourceDialog';
 import { PollView, QuizView } from './ChoiceWidgets';
 import { useWorkspaceData } from './widgetData';
 import {
@@ -54,6 +58,59 @@ const hostOf = (url: string) => {
 
 const patchWidget = (id: string, patch: Partial<WidgetElement>, record = false) =>
   useDocStore.getState().updateElement(id, patch, record);
+
+/**
+ * A piece of widget text that is edited in place: click it, type, press
+ * Enter or click away. Used in the text app so a quote or a task can be
+ * changed without opening the inspector.
+ */
+function EditableText({
+  value,
+  onCommit,
+  placeholder,
+  className,
+}: {
+  value: string;
+  onCommit: (next: string) => void;
+  placeholder?: string;
+  className?: string;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    if (node && node.textContent !== value) node.textContent = value;
+  }, [value]);
+  return (
+    <span
+      ref={ref}
+      className={`w-edit${className ? ` ${className}` : ''}`}
+      contentEditable
+      suppressContentEditableWarning
+      spellCheck={false}
+      role="textbox"
+      aria-label={placeholder}
+      data-widget-hit
+      data-placeholder={placeholder}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === 'Enter' && !event.shiftKey) {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+        if (event.key === 'Escape') {
+          if (ref.current) ref.current.textContent = value;
+          event.currentTarget.blur();
+        }
+      }}
+      onBlur={(event) => {
+        const next = (event.currentTarget.textContent ?? '').replace(/\s+/g, ' ').trim();
+        if (next !== value) onCommit(next);
+      }}
+    />
+  );
+}
 
 let audioCtx: AudioContext | null = null;
 
@@ -789,7 +846,13 @@ function FlashcardView({ el }: { el: WidgetElement }) {
       }}
     >
       <span className={`w-flash-face ${flipped ? 'back' : ''}`}>
-        {(flipped ? el.back : el.text) || (flipped ? tr('Antwort') : tr('Frage'))}
+        <EditableText
+          value={flipped ? el.back ?? '' : el.text}
+          placeholder={flipped ? tr('Antwort') : tr('Frage')}
+          onCommit={(next) =>
+            patchWidget(el.id, flipped ? { back: next } : { text: next }, true)
+          }
+        />
       </span>
       <span className="w-muted">{flipped ? tr('Vorderseite zeigen') : tr('Antwort zeigen')}</span>
     </div>
@@ -907,7 +970,7 @@ function WheelView({ el }: { el: WidgetElement }) {
                   transform={flip ? `rotate(180 ${center} ${labelY})` : undefined}
                   fill="rgba(255,255,255,.95)"
                   fontSize={labelSize}
-                  fontFamily="var(--font, Inter, sans-serif)"
+                  fontFamily="var(--font, system-ui, sans-serif)"
                   fontWeight="600"
                   style={{ pointerEvents: 'none' }}
                 >
@@ -1027,8 +1090,34 @@ function CoinView({ el }: { el: WidgetElement }) {
 /* Media widgets                                                      */
 /* ------------------------------------------------------------------ */
 
-function MediaPlaceholder({ label }: { label: string }) {
-  return <div className="w-media-empty">{label}</div>;
+function MediaPlaceholder({
+  label,
+  kind,
+  onPick,
+}: {
+  label: string;
+  kind?: 'audio' | 'video';
+  onPick?: (src: string, name: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  if (!kind || !onPick) return <div className="w-media-empty">{label}</div>;
+  return (
+    <>
+      <button className="w-media-empty w-media-pick" onClick={() => setOpen(true)}>
+        {label}
+      </button>
+      {open && (
+        <MediaSourceDialog
+          kind={kind}
+          onClose={() => setOpen(false)}
+          onPick={(src, name) => {
+            onPick(src, name);
+            setOpen(false);
+          }}
+        />
+      )}
+    </>
+  );
 }
 
 function WorkspaceCard({
@@ -1226,7 +1315,13 @@ function WidgetBody({
         <a className="w-link" href={el.url} target="_blank" rel="noreferrer" data-widget-hit>
           <span className="w-link-icon">🔗</span>
           <span className="w-link-main">
-            <span className="w-link-title">{el.title || hostOf(el.url) || 'Link'}</span>
+            <span className="w-link-title">
+            <EditableText
+              value={el.title}
+              placeholder={hostOf(el.url) || 'Link'}
+              onCommit={(next) => patchWidget(el.id, { title: next }, true)}
+            />
+          </span>
             <span className="w-muted truncate">{hostOf(el.url) || tr('ohne Adresse')}</span>
           </span>
           <span className="w-link-arrow">↗</span>
@@ -1237,7 +1332,13 @@ function WidgetBody({
         <a className="w-link" href={el.url || undefined} data-widget-hit>
           <span className="w-link-icon">📄</span>
           <span className="w-link-main">
-            <span className="w-link-title">{el.title || tr('Datei wählen')}</span>
+            <span className="w-link-title">
+            <EditableText
+              value={el.title}
+              placeholder={tr('Datei wählen')}
+              onCommit={(next) => patchWidget(el.id, { title: next }, true)}
+            />
+          </span>
             <span className="w-muted truncate">{el.url ? tr('im Workspace öffnen') : tr('noch nicht verknüpft')}</span>
           </span>
           <span className="w-link-arrow">→</span>
@@ -1258,7 +1359,13 @@ function WidgetBody({
         <div className="w-date" data-widget-hit>
           <span className="w-date-day">{valid ? String(when.getDate()).padStart(2, '0') : '--'}</span>
           <span className="w-date-main">
-            <span className="w-date-title">{el.title || tr('Termin')}</span>
+            <span className="w-date-title">
+              <EditableText
+                value={el.title}
+                placeholder={tr('Termin')}
+                onCommit={(next) => patchWidget(el.id, { title: next }, true)}
+              />
+            </span>
             <span className="w-muted">
               {valid
                 ? `${when.toLocaleDateString(language === 'de' ? 'de-DE' : 'en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}${el.time ? ` · ${el.time}` : ''}`
@@ -1292,8 +1399,20 @@ function WidgetBody({
             {initials || '?'}
           </span>
           <span className="w-contact-main">
-            <span className="w-contact-name">{el.title || tr('Name')}</span>
-            {el.role && <span className="w-muted">{el.role}</span>}
+            <span className="w-contact-name">
+              <EditableText
+                value={el.title}
+                placeholder={tr('Name')}
+                onCommit={(next) => patchWidget(el.id, { title: next }, true)}
+              />
+            </span>
+            <span className="w-muted">
+              <EditableText
+                value={el.role ?? ''}
+                placeholder={tr('Rolle')}
+                onCommit={(next) => patchWidget(el.id, { role: next }, true)}
+              />
+            </span>
             <span className="w-contact-links">
               {el.email && <a href={`mailto:${el.email}`}>{el.email}</a>}
               {el.phone && <a href={`tel:${el.phone}`}>{el.phone}</a>}
@@ -1308,8 +1427,21 @@ function WidgetBody({
       return (
         <div className="w-quote" data-widget-hit>
           <span className="w-quote-mark">❝</span>
-          <span className="w-quote-text">{el.text || tr('Zitat')}</span>
-          {el.author && <span className="w-quote-author">— {el.author}</span>}
+          <span className="w-quote-text">
+            <EditableText
+              value={el.text}
+              placeholder={tr('Zitat')}
+              onCommit={(next) => patchWidget(el.id, { text: next }, true)}
+            />
+          </span>
+          <span className="w-quote-author">
+            —{' '}
+            <EditableText
+              value={el.author ?? ''}
+              placeholder={tr('Autor')}
+              onCommit={(next) => patchWidget(el.id, { author: next }, true)}
+            />
+          </span>
         </div>
       );
     case 'task':
@@ -1323,7 +1455,13 @@ function WidgetBody({
           >
             {el.done ? '✓' : ''}
           </button>
-          <span className={`w-task-text ${el.done ? 'done' : ''}`}>{el.text || 'Aufgabe'}</span>
+          <span className={`w-task-text ${el.done ? 'done' : ''}`}>
+            <EditableText
+              value={el.text}
+              placeholder={tr('Aufgabe')}
+              onCommit={(next) => patchWidget(el.id, { text: next }, true)}
+            />
+          </span>
         </div>
       );
     case 'emoji':
@@ -1382,17 +1520,31 @@ function WidgetBody({
       return <CoinView el={el} />;
     case 'chess':
       return <ChessView el={el} onPatch={onPatch} />;
+    case 'weather':
+      return <WeatherView el={el} />;
+    case 'stock':
+      return <StockView el={el} />;
+    case 'tuner':
+      return <TunerView />;
     case 'audio':
       return el.src ? (
         <audio className="w-audio" src={el.src} controls data-widget-hit />
       ) : (
-        <MediaPlaceholder label={tr('Audio-Datei im Inspector wählen')} />
+        <MediaPlaceholder
+          label={tr('Audio-Datei wählen oder aufnehmen')}
+          kind="audio"
+          onPick={(src, name) => onPatch?.({ src, title: name })}
+        />
       );
     case 'video':
       return el.src ? (
         <video className="w-video" src={el.src} controls data-widget-hit />
       ) : (
-        <MediaPlaceholder label={tr('Video-Datei im Inspector wählen')} />
+        <MediaPlaceholder
+          label={tr('Video-Datei wählen oder aufnehmen')}
+          kind="video"
+          onPick={(src, name) => onPatch?.({ src, title: name })}
+        />
       );
     case 'pdf':
       return el.src ? (

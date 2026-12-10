@@ -623,12 +623,26 @@ button.folder-pill {
   color: var(--muted);
   font-size: 9px;
 }
-.files-explorer-bar {
+.files-path-bar {
   display: flex;
   align-items: center;
   gap: 7px;
   min-height: 29px;
   margin-top: 13px;
+}
+.files-crumb {
+  max-width: 220px;
+}
+.files-crumb.drop-target {
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--fg);
+}
+.files-crumb-sep {
+  flex: none;
+  color: var(--dim);
+  font-size: 11px;
 }
 .files-back {
   width: 26px;
@@ -672,10 +686,6 @@ button.folder-pill {
 .files-breadcrumb .current {
   color: var(--fg);
 }
-.files-breadcrumb-sep {
-  flex: none;
-  color: var(--dim);
-}
 .files-view-toggle {
   display: inline-flex;
   flex: none;
@@ -707,13 +717,59 @@ button.folder-pill {
   color: var(--accent);
 }
 .files-list {
+  --files-cols: 34px minmax(0, 1fr) 52px 62px 86px 56px;
+  position: relative;
   flex: 1;
   margin-top: 10px;
 }
+/* Trash view --------------------------------------------------------- */
+.files-trash {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin-top: 10px;
+}
+.files-trash-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+.files-trash .files-list {
+  margin-top: 0;
+  overflow: auto;
+}
+.files-row-trash {
+  cursor: default;
+}
+.files-trash-glyph {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.files-trash-actions {
+  display: flex;
+  gap: 2px;
+  justify-content: flex-end;
+}
+.files-trash-empty {
+  padding: 28px 4px;
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
 .files-list-head {
   display: grid;
+  grid-template-columns: var(--files-cols);
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   padding: 6px 4px 5px;
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
@@ -723,11 +779,47 @@ button.folder-pill {
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
-.files-row-folder {
+.files-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  text-transform: inherit;
+}
+.files-sort span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.files-sort svg {
+  flex: none;
+}
+.files-sort:hover,
+.files-sort.active {
+  color: var(--fg);
+}
+.files-row {
+  display: grid;
+  grid-template-columns: var(--files-cols);
+  align-items: center;
+  gap: 10px;
+  padding: 11px 4px;
+  border-bottom: 1px solid var(--line);
   cursor: pointer;
 }
-.files-row-folder:hover {
+.files-row:hover {
   background: var(--hover);
+}
+.files-row.is-selected {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.files-row.is-selected:hover {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 .files-row.is-cut,
 .files-card.is-cut {
@@ -776,14 +868,58 @@ button.folder-pill {
   color: var(--accent);
 }
 .files-folder-glyph {
+  position: relative;
+  display: block;
+  width: 28px;
+  height: 28px;
+  color: var(--accent);
+}
+.files-folder-btn {
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  color: var(--accent);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.files-folder-shape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+  fill-opacity: 0.16;
+  stroke: currentColor;
+  stroke-opacity: 0.5;
+  stroke-width: 1;
+  overflow: visible;
+}
+.files-folder-shape path {
+  vector-effect: non-scaling-stroke;
+}
+.files-folder-symbol {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-top: 7px;
+}
+.files-folder-count {
+  position: absolute;
+  bottom: -3px;
+  right: -3px;
+  display: grid;
+  place-items: center;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font-family: var(--mono);
+  font-size: 8px;
+  line-height: 1;
 }
 .files-name-cell {
   min-width: 0;
@@ -799,13 +935,27 @@ button.folder-pill {
   color: var(--fg);
   font-size: 12.5px;
 }
-.files-subline {
-  margin-top: 2px;
+.files-type {
+  min-width: 0;
   overflow: hidden;
-  color: var(--muted);
-  font-size: 8.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.files-type,
+.files-size,
+.files-date {
+  color: var(--muted);
+  font-size: 8.5px;
+}
+.files-pin {
+  display: flex;
+  justify-content: flex-end;
+  padding-right: 8px;
+  color: var(--accent);
+}
+.files-pin svg {
+  width: 12px;
+  height: 12px;
 }
 .files-rename-input {
   width: 100%;
@@ -814,6 +964,7 @@ button.folder-pill {
   font-size: 12px;
 }
 .files-grid {
+  position: relative;
   display: grid;
   flex: 1;
   grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
@@ -844,6 +995,90 @@ button.folder-pill {
   border-color: var(--line-strong);
   background: var(--hover);
 }
+.files-card.is-selected {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+}
+/* The hover lift would turn the card into a containing block for the fixed
+   colour popover, so it is dropped while the icon editor is open. */
+.files-card.has-icon-popover,
+.files-card.has-icon-popover:hover {
+  transform: none;
+}
+/* An open icon editor must paint above the following rows and cards. */
+.files-row.has-icon-popover {
+  position: relative;
+  z-index: 6;
+}
+.files-card.has-icon-popover {
+  z-index: 8;
+}
+.files-marquee {
+  position: absolute;
+  z-index: 3;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  pointer-events: none;
+}
+/* No transform here: fixed popovers inside the bar (colour picker) must keep
+   anchoring to the viewport instead of the bar's own box. */
+.files-selection-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  width: fit-content;
+  margin: 0 auto;
+  /* clears the dock, which sits ~82 device px above the viewport bottom */
+  bottom: calc(88px / var(--ui));
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.34);
+}
+.files-page {
+  position: relative;
+}
+.files-selection-count {
+  margin-right: 4px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+}
+.files-selection-bar .iconbtn {
+  width: 26px;
+  height: 26px;
+}
+.files-selection-bar .iconbtn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+.files-selection-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--line);
+}
+.files-selection-icon {
+  position: relative;
+  display: inline-flex;
+}
+.files-selection-icon .file-icon-popover {
+  top: auto;
+  bottom: calc(100% + 10px);
+  /* centred with a negative margin so no transform boxes the colour popover */
+  left: 50%;
+  margin-left: -130px;
+}
+.files-selection-delete {
+  color: var(--danger);
+}
 .files-card-folder {
   border-color: color-mix(in srgb, var(--accent) 16%, var(--line));
 }
@@ -856,9 +1091,31 @@ button.folder-pill {
   border-radius: 11px;
 }
 .files-card-folder-art {
-  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
-  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  position: relative;
+  border: 0;
+  background: none;
   color: var(--accent);
+}
+.files-card-folder-btn {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  background: none;
+  cursor: pointer;
+}
+.files-card-folder-art .files-folder-symbol {
+  margin-top: 11px;
+}
+.files-card-folder-art .files-folder-count {
+  bottom: 2px;
+  right: 2px;
+}
+.files-card-folder-art .file-icon-popover {
+  top: 50px;
 }
 .files-card-glyph-wrap {
   width: fit-content;
@@ -907,6 +1164,25 @@ button.folder-pill {
   position: fixed;
   min-width: 206px;
 }
+.ctx-menu {
+  position: fixed;
+  z-index: 400;
+  min-width: 206px;
+}
+.ctx-menu .ctx-hint {
+  margin-left: auto;
+  padding-left: 16px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+}
+.ctx-menu .menu-item.danger {
+  color: var(--danger);
+}
+.ctx-menu .menu-item.danger .lucide {
+  color: inherit;
+}
 .menu-item:disabled {
   opacity: 0.38;
   cursor: default;
@@ -946,6 +1222,11 @@ button.folder-pill {
   font-size: 9px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+}
+.file-icon-popover-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
 .file-icon-popover-head .iconbtn {
   width: 22px;
@@ -1105,6 +1386,19 @@ button.folder-pill {
 }
 .menu-item.danger {
   color: var(--danger);
+}
+.menu-item.active {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.menu-item.active .lucide {
+  color: var(--accent);
+}
+.menu-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.menu-item:disabled:hover {
+  background: none;
 }
 .menu-sep {
   height: 1px;

@@ -98,7 +98,8 @@ function ColorField({
   );
 }
 
-function SizeFields({
+/** Shared with the canvas-block inspector in text pages. */
+export function SizeFields({
   el,
   onChange,
 }: {
@@ -151,7 +152,20 @@ function SizeFields({
   );
 }
 
-export function Inspector() {
+interface InspectorProps {
+  /** A widget selected inside a text page's canvas block. */
+  pageElement?: DocElement | null;
+  onPagePatch?: (patch: Partial<DocElement>, record?: boolean) => void;
+  onPageArrange?: (action: 'front' | 'back' | 'duplicate' | 'delete') => void;
+  onPageClose?: () => void;
+}
+
+export function Inspector({
+  pageElement,
+  onPagePatch,
+  onPageArrange,
+  onPageClose,
+}: InspectorProps = {}) {
   const tx = useUiText();
   const {
     doc,
@@ -172,10 +186,14 @@ export function Inspector() {
      bury the elements it sits between. */
   const [pileStrokes, setPileStrokes] = useState(false);
   /* Keep every hook above this guard: the inspector mounts and unmounts with
-     `inspectorOpen`, and late hooks would change the hook order. */
-  if (!doc || !inspectorOpen) return null;
-  const els = doc.elements.filter((e) => selected.includes(e.id));
-  const el = els.length === 1 ? els[0] : null;
+     `inspectorOpen`, and late hooks would change the hook order. A page
+     widget always shows, even if the canvas sidebar was toggled off. */
+  const pageEditing = Boolean(pageElement);
+  if (!doc || (!inspectorOpen && !pageEditing)) return null;
+  const els = pageElement
+    ? [pageElement]
+    : doc.elements.filter((e) => selected.includes(e.id));
+  const el = pageElement ?? (els.length === 1 ? els[0] : null);
   const p = paletteById(doc.palette);
 
   const reorderLayer = (sourceId: string, targetId: string) => {
@@ -205,12 +223,16 @@ export function Inspector() {
 
   const patchEl = (patch: Partial<DocElement>, record = false) => {
     if (!el) return;
+    if (pageElement) {
+      onPagePatch?.(patch, record);
+      return;
+    }
     updateElement(el.id, patch, record);
   };
 
   /* Centre the canvas on the selected element and fit it into view. */
   const jumpToElement = () => {
-    if (!el) return;
+    if (!el || pageEditing) return;
     const stage = document.querySelector<HTMLElement>('.canvas-stage');
     if (!stage) return;
     const rect = stage.getBoundingClientRect();
@@ -245,6 +267,17 @@ export function Inspector() {
             ? tx(el.type)
             : `${doc.elements.length} ${tx(doc.elements.length === 1 ? 'Element' : 'Elemente')}`}
         </span>
+        {pageEditing && (
+          <button
+            className="iconbtn"
+            onClick={() => onPageClose?.()}
+            title={tx('Schließen')}
+            aria-label={tx('Schließen')}
+            style={{ width: 22, height: 22, marginLeft: 'auto' }}
+          >
+            <X size={12} />
+          </button>
+        )}
       </div>
 
       {doc.mode === 'canvas' && <ScenesPanel />}
@@ -254,14 +287,16 @@ export function Inspector() {
           <div className="insp-sec">
             <div className="insp-sec-title">
               <span>{tx('Geometrie')}</span>
-              <button
-                className="insp-link"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                onClick={jumpToElement}
-                title={tx('Zum Element springen')}
-              >
-                <LocateFixed size={11} /> {tx('Springen')}
-              </button>
+              {!pageEditing && (
+                <button
+                  className="insp-link"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  onClick={jumpToElement}
+                  title={tx('Zum Element springen')}
+                >
+                  <LocateFixed size={11} /> {tx('Springen')}
+                </button>
+              )}
             </div>
             <SizeFields el={el} onChange={(patch) => patchEl(patch, true)} />
           </div>
@@ -272,14 +307,22 @@ export function Inspector() {
               <button
                 className="btn sm"
                 style={{ flex: 1 }}
-                onClick={() => useDocStore.getState().reorderSelected('front')}
+                onClick={() =>
+                  pageEditing
+                    ? onPageArrange?.('front')
+                    : useDocStore.getState().reorderSelected('front')
+                }
               >
                 <ArrowUp /> {tx('Nach vorn')}
               </button>
               <button
                 className="btn sm"
                 style={{ flex: 1 }}
-                onClick={() => useDocStore.getState().reorderSelected('back')}
+                onClick={() =>
+                  pageEditing
+                    ? onPageArrange?.('back')
+                    : useDocStore.getState().reorderSelected('back')
+                }
               >
                 <ArrowDown /> {tx('Nach hinten')}
               </button>
@@ -288,13 +331,21 @@ export function Inspector() {
               <button
                 className="btn sm"
                 style={{ flex: 1 }}
-                onClick={() => useDocStore.getState().duplicateSelected()}
+                onClick={() =>
+                  pageEditing
+                    ? onPageArrange?.('duplicate')
+                    : useDocStore.getState().duplicateSelected()
+                }
               >
                 {tx('Duplizieren')}
               </button>
               <button
                 className="btn sm danger"
-                onClick={() => useDocStore.getState().deleteSelected()}
+                onClick={() =>
+                  pageEditing
+                    ? onPageArrange?.('delete')
+                    : useDocStore.getState().deleteSelected()
+                }
               >
                 <Trash2 /> {tx('Löschen')}
               </button>
@@ -401,6 +452,8 @@ export function Inspector() {
                     setPageSetup({
                       ...(doc.pageSetup ?? DEFAULT_PAGE_SETUP),
                       margin: e.target.value as PageMargin,
+                      marginX: undefined,
+                      marginY: undefined,
                     })
                   }
                 >
@@ -412,7 +465,7 @@ export function Inspector() {
                 </select>
               </div>
               <p className="insp-empty" style={{ padding: 0 }}>
-                {tx('Neue Seiten legst du in der Seitenleiste links an; ⌘/Strg+Enter hängt eine Seite an.')}
+                {tx('Neue Seiten hängst du mit „Seite hinzufügen“ unter dem letzten Blatt an.')}
               </p>
             </div>
           )}
@@ -679,7 +732,8 @@ export function Inspector() {
   );
 }
 
-function ElementControls({
+/** Shared with the canvas-block inspector in text pages. */
+export function ElementControls({
   el,
   patchEl,
 }: {

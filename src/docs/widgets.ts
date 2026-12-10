@@ -36,14 +36,16 @@ export const WIDGETS: WidgetMeta[] = [
   { kind: 'place', label: 'Ort', group: 'Inhalt', glyph: '📍', w: 360, h: 260 },
   { kind: 'quote', label: 'Zitat', group: 'Inhalt', glyph: '❝', w: 340, h: 150 },
   { kind: 'task', label: 'Aufgabe', group: 'Inhalt', glyph: '☑', w: 300, h: 62 },
-  { kind: 'emoji', label: 'Emoji', group: 'Inhalt', glyph: '😀', w: 120, h: 120 },
-  { kind: 'symbol', label: 'Symbol', group: 'Inhalt', glyph: '◆', w: 120, h: 120 },
+  { kind: 'symbol', label: 'Symbol & Emoji', group: 'Inhalt', glyph: '😀', w: 120, h: 120 },
   { kind: 'timer', label: 'Timer', group: 'Live', glyph: '⏲', w: 240, h: 148 },
   { kind: 'interval', label: 'Intervall-Timer', group: 'Live', glyph: '⏳', w: 300, h: 196 },
   { kind: 'stopwatch', label: 'Stoppuhr', group: 'Live', glyph: '⏱', w: 240, h: 148 },
   { kind: 'alarm', label: 'Wecker', group: 'Live', glyph: '⏰', w: 240, h: 138 },
   { kind: 'worldclock', label: 'Weltuhr', group: 'Live', glyph: '🌍', w: 260, h: 190 },
   { kind: 'metronome', label: 'Metronom', group: 'Live', glyph: '🎵', w: 230, h: 168 },
+  { kind: 'tuner', label: 'Stimmgerät', group: 'Live', glyph: '🎸', w: 260, h: 168 },
+  { kind: 'weather', label: 'Wetter', group: 'Live', glyph: '🌤', w: 300, h: 210 },
+  { kind: 'stock', label: 'Aktie', group: 'Live', glyph: '📈', w: 320, h: 214 },
   { kind: 'calculator', label: 'Taschenrechner', group: 'Rechnen', glyph: '🖩', w: 280, h: 132 },
   { kind: 'unit', label: 'Einheiten', group: 'Rechnen', glyph: '⇄', w: 300, h: 176 },
   { kind: 'equation', label: 'Gleichungslöser', group: 'Rechnen', glyph: '𝑥', w: 320, h: 150 },
@@ -86,6 +88,10 @@ export function widgetTitle(el: WidgetElement): string {
       return el.title?.trim() || 'Kontakt';
     case 'place':
       return el.text?.trim() || 'Ort';
+    case 'weather':
+      return el.text?.trim() || 'Wetter';
+    case 'stock':
+      return (el.text || '').trim() || 'Aktie';
     case 'quote':
       return el.text?.trim() || 'Zitat';
     case 'task':
@@ -161,8 +167,12 @@ export function createWidget(
                 ? 'Was sollen wir als Nächstes bauen?'
                 : kind === 'place'
                   ? 'Alexanderplatz, Berlin'
-                  : '',
-    url: kind === 'site' ? 'https://example.com' : '',
+                  : kind === 'weather'
+                    ? 'Berlin'
+                    : kind === 'stock'
+                      ? 'AAPL'
+                      : '',
+    url: kind === 'site' ? 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' : '',
     fileId: '',
     date: localDate(),
     time: kind === 'alarm' ? '07:00' : '09:00',
@@ -171,7 +181,7 @@ export function createWidget(
     email: '',
     phone: '',
     done: false,
-    glyph: kind === 'emoji' ? '✨' : kind === 'symbol' ? '◆' : '',
+    glyph: kind === 'emoji' ? '✨' : kind === 'symbol' ? '😀' : '',
     glyphShape: 'none',
     zones: ['Europe/Berlin', 'Europe/London', 'America/New_York', 'Asia/Tokyo'],
     bpm: 100,
@@ -190,6 +200,7 @@ export function createWidget(
             ? 'sin(x)'
             : '',
     value: ['pinned', 'recent', 'tasks', 'mail'].includes(kind) ? 4 : 1,
+    stockRange: '1mo',
     fromUnit: 'km',
     toUnit: 'mi',
     values: kind === 'chart' ? [3, 5, 2, 6, 4] : [],

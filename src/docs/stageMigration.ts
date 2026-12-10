@@ -81,7 +81,7 @@ export function stageDeckToCanvas(data: unknown): Doc | null {
     connections: [],
     scenes,
     view: { x: 40, y: 40, zoom: 1 },
-    defaultFont: 'Inter',
+    defaultFont: 'Geist',
     defaultFontSize: 17,
   };
 }

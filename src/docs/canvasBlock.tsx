@@ -1,5 +1,11 @@
-import { useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import type {
+  ClipboardEvent as ReactClipboardEvent,
+  FocusEvent as ReactFocusEvent,
+  KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+} from 'react';
 import { mergeAttributes, Node } from '@tiptap/core';
 import {
   NodeViewWrapper,
@@ -7,6 +13,10 @@ import {
   type ReactNodeViewProps,
 } from '@tiptap/react';
 import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
   Circle,
   Diamond,
   GripVertical,
@@ -21,7 +31,10 @@ import {
 import { shapePath, strokeOutline, strokeWidths } from './geometry';
 import { LineHead } from './LineHead';
 import { WidgetView } from './WidgetView';
+import { MediaSourceDialog } from './MediaSourceDialog';
 import { createWidget, widgetMeta } from './widgets';
+import { tr } from '../lib/i18n';
+import { useDocStore } from './store';
 import type {
   CodeElement,
   DocElement,
@@ -72,9 +85,9 @@ function paletteOf(element: HTMLElement | null): Palette {
   };
 }
 
-function nextPosition(count: number) {
-  const offset = 24 + (count % 6) * 18;
-  return { x: offset, y: offset };
+/* New elements start at the origin; the user moves them from there. */
+function nextPosition(_count: number) {
+  return { x: 0, y: 0 };
 }
 
 function createNote(count: number, palette: Palette): NoteElement {
@@ -88,7 +101,7 @@ function createNote(count: number, palette: Palette): NoteElement {
     h: 132,
     text: '',
     fontSize: 15,
-    fontFamily: 'Inter',
+    fontFamily: 'Geist',
     color: palette.ink,
     fill: palette.surface,
     radius: 9,
@@ -156,6 +169,76 @@ export type CanvasBlockKind =
   | ShapeKind
   | WidgetKind;
 
+/**
+ * One in-place editable table cell. Enter or Escape leaves the cell, Tab and
+ * Shift+Tab move to the next/previous cell, and pasted markup is flattened
+ * to plain text so pasting from a website cannot break the table.
+ */
+function EditableCell({
+  text,
+  header,
+  borderColor,
+  onCommit,
+  onFocusCell,
+  onBlurCell,
+}: {
+  text: string;
+  header: boolean;
+  borderColor: string;
+  onCommit: (next: string) => void;
+  onFocusCell?: () => void;
+  onBlurCell?: (event: ReactFocusEvent<HTMLTableCellElement>) => void;
+}) {
+  const ref = useRef<HTMLTableCellElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    if (node && node.textContent !== text) node.textContent = text;
+  }, [text]);
+  const props = {
+    ref,
+    contentEditable: true,
+    suppressContentEditableWarning: true,
+    spellCheck: false,
+    'data-cell': '',
+    style: { borderColor },
+    onFocus: () => onFocusCell?.(),
+    onPointerDown: (event: ReactPointerEvent) => event.stopPropagation(),
+    onPaste: (event: ReactClipboardEvent<HTMLTableCellElement>) => {
+      event.preventDefault();
+      const plain = event.clipboardData.getData('text/plain').replace(/\s+/g, ' ');
+      document.execCommand('insertText', false, plain);
+    },
+    onKeyDown: (event: ReactKeyboardEvent<HTMLTableCellElement>) => {
+      event.stopPropagation();
+      if (event.key === 'Tab') {
+        event.preventDefault();
+        const table = event.currentTarget.closest('table');
+        if (!table) {
+          event.currentTarget.blur();
+          return;
+        }
+        const cells = Array.from(table.querySelectorAll<HTMLElement>('[data-cell]'));
+        const index = cells.indexOf(event.currentTarget);
+        const next = cells[index + (event.shiftKey ? -1 : 1)];
+        if (next) next.focus();
+        else event.currentTarget.blur();
+        return;
+      }
+      if (event.key === 'Enter' || event.key === 'Escape') {
+        event.preventDefault();
+        if (event.key === 'Escape' && ref.current) ref.current.textContent = text;
+        event.currentTarget.blur();
+      }
+    },
+    onBlur: (event: ReactFocusEvent<HTMLTableCellElement>) => {
+      const next = (event.currentTarget.textContent ?? '').trim();
+      if (next !== text) onCommit(next);
+      onBlurCell?.(event);
+    },
+  };
+  return header ? <th {...props} /> : <td {...props} />;
+}
+
 const IMAGE_MAX_W = 320;
 const IMAGE_MAX_H = 220;
 
@@ -174,8 +257,8 @@ export function createCanvasBlockElement(
     const table: TableElement = {
       id: elementId(),
       type: 'table',
-      x: 24,
-      y: 24,
+      x: 0,
+      y: 0,
       w: 380,
       h: 150,
       rows: [
@@ -195,12 +278,12 @@ export function createCanvasBlockElement(
     const code: CodeElement = {
       id: elementId(),
       type: 'code',
-      x: 24,
-      y: 24,
+      x: 0,
+      y: 0,
       w: 400,
       h: 180,
-      code: '// Doc · Code\nexport function idee() {\n  return "Platz für Gedanken";\n}',
-      language: 'typescript',
+      code: '',
+      language: 'python',
       fontSize: 12.5,
       fill: palette.surface,
       color: palette.ink,
@@ -218,8 +301,8 @@ export function createCanvasBlockElement(
     const imageEl: ImageElement = {
       id: elementId(),
       type: 'image',
-      x: 24,
-      y: 24,
+      x: 0,
+      y: 0,
       w: Math.max(40, Math.round(width)),
       h: Math.max(30, Math.round(height)),
       src: image?.src ?? '',
@@ -232,12 +315,14 @@ export function createCanvasBlockElement(
     const meta = widgetMeta(kind as WidgetKind);
     element = createWidget(
       kind as WidgetKind,
-      { x: 24 + meta.w / 2, y: 24 + meta.h / 2 },
+      { x: meta.w / 2, y: meta.h / 2 },
       palette,
     );
   }
   return { element, height: Math.max(DEFAULT_HEIGHT, Math.round(element.y + element.h + 48)) };
 }
+
+type ResizeDir = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
 type Gesture =
   | {
@@ -250,6 +335,7 @@ type Gesture =
     }
   | {
       mode: 'resize';
+      dir: ResizeDir;
       id: string;
       startX: number;
       startY: number;
@@ -267,23 +353,119 @@ export function CanvasBlockView({
   deleteNode,
   selected: nodeSelected,
 }: ReactNodeViewProps) {
-  const elements = (node.attrs.elements ?? []) as DocElement[];
+  /* Elements live in component state and are mirrored into the node attributes.
+     Going through the document on every keystroke re-rendered the node view and
+     made the fields feel dead, so the UI always reads this local copy. */
+  const [elements, setElements] = useState<DocElement[]>(
+    () => (node.attrs.elements ?? []) as DocElement[],
+  );
   const elementsRef = useRef(elements);
   elementsRef.current = elements;
+  const syncedRef = useRef(JSON.stringify(elements));
   const height = Math.max(180, Number(node.attrs.height) || DEFAULT_HEIGHT);
+  /* A single element is plain content: no canvas chrome, it sits in the text
+     flow. Only a multi-element block stays a canvas area. */
+  const simple = elements.length === 1;
+  const single = elements[0];
+  const align = (node.attrs.textAlign as string | null | undefined) ?? null;
+  const appliedAlign = useRef<string | null>(null);
 
+  const rootRef = useRef<HTMLDivElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
   const gestureRef = useRef<Gesture | null>(null);
   const drawRef = useRef<Draw | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /* Image element whose source is being replaced. */
+  const [mediaFor, setMediaFor] = useState<string | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [tool, setTool] = useState<'select' | 'pen'>('select');
   const [draft, setDraft] = useState<[number, number][] | null>(null);
+  const [elementMenu, setElementMenu] = useState<
+    { x: number; y: number; id: string } | null
+  >(null);
+  /* Table cell with focus; drives the row/column toolbar. */
+  const [tableCtx, setTableCtx] = useState<
+    { id: string; row: number; col: number } | null
+  >(null);
+
+  /* Clicking anywhere outside the block (except its sidebar and popovers)
+     drops the selection, like clicking the canvas in the Canvas app. */
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (rootRef.current?.contains(target)) return;
+      if (
+        target.closest(
+          '.inspector, .popover, .ctx-menu, .modal, .scrim, .glyph-picker, [role="menu"]',
+        )
+      ) {
+        return;
+      }
+      setSelectedId(null);
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    return () => window.removeEventListener('pointerdown', onPointerDown, true);
+  }, []);
+
+  useEffect(() => {
+    if (!elementMenu) return;
+    const close = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest('.element-ctx-menu')) return;
+      setElementMenu(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setElementMenu(null);
+    };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [elementMenu]);
 
   const commit = (next: DocElement[]) => {
     elementsRef.current = next;
+    syncedRef.current = JSON.stringify(next);
+    setElements(next);
     updateAttributes({ elements: next });
   };
+
+  /* Undo, redo and reloads bring elements in from the document. */
+  useEffect(() => {
+    const incoming = (node.attrs.elements ?? []) as DocElement[];
+    const json = JSON.stringify(incoming);
+    if (json === syncedRef.current) return;
+    syncedRef.current = json;
+    elementsRef.current = incoming;
+    setElements(incoming);
+  }, [node.attrs.elements]);
+
+  /* Picking an alignment in the toolbar snaps the element to that edge of the
+     text column. Dragging afterwards keeps the manual position. */
+  useEffect(() => {
+    if (!simple || !single) return;
+    if (appliedAlign.current === align) return;
+    appliedAlign.current = align;
+    if (!align) return;
+    const surface = surfaceRef.current;
+    if (!surface) return;
+    const width = surface.clientWidth;
+    const target =
+      align === 'center'
+        ? Math.max(0, (width - single.w) / 2)
+        : align === 'right'
+          ? Math.max(0, width - single.w)
+          : 0;
+    if (Math.abs(target - single.x) < 0.5) return;
+    commit(
+      elementsRef.current.map((item) =>
+        item.id === single.id ? ({ ...item, x: target } as DocElement) : item,
+      ),
+    );
+  }, [align, simple, single]);
 
   const updateElement = (id: string, patch: Record<string, unknown>) => {
     commit(
@@ -296,6 +478,73 @@ export function CanvasBlockView({
   const addElement = (element: DocElement) => {
     commit([...elementsRef.current, element]);
     setSelectedId(element.id);
+  };
+
+  /* Row and column edits for the table that owns the focused cell. */
+  const tableRows = (id: string): string[][] | null => {
+    const target = elementsRef.current.find((item) => item.id === id);
+    return target?.type === 'table' ? target.rows : null;
+  };
+
+  const patchTableRows = (id: string, rows: string[][]) => {
+    updateElement(id, { rows });
+  };
+
+  const moveTableRow = (id: string, from: number, delta: number) => {
+    const rows = tableRows(id);
+    const to = from + delta;
+    if (!rows || to < 0 || to >= rows.length) return;
+    const next = [...rows];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    patchTableRows(id, next);
+    setTableCtx((ctx) => (ctx && ctx.id === id ? { ...ctx, row: to } : ctx));
+  };
+
+  const removeTableRow = (id: string, at: number) => {
+    const rows = tableRows(id);
+    if (!rows || rows.length <= 1) return;
+    patchTableRows(
+      id,
+      rows.filter((_, index) => index !== at),
+    );
+    setTableCtx((ctx) =>
+      ctx && ctx.id === id
+        ? { ...ctx, row: Math.min(ctx.row, rows.length - 2) }
+        : ctx,
+    );
+  };
+
+  const moveTableColumn = (id: string, from: number, delta: number) => {
+    const rows = tableRows(id);
+    if (!rows) return;
+    const width = rows.reduce((max, row) => Math.max(max, row.length), 0);
+    const to = from + delta;
+    if (to < 0 || to >= width) return;
+    patchTableRows(
+      id,
+      rows.map((row) => {
+        if (from >= row.length || to >= row.length) return row;
+        const next = [...row];
+        [next[from], next[to]] = [next[to], next[from]];
+        return next;
+      }),
+    );
+    setTableCtx((ctx) => (ctx && ctx.id === id ? { ...ctx, col: to } : ctx));
+  };
+
+  const removeTableColumn = (id: string, at: number) => {
+    const rows = tableRows(id);
+    if (!rows) return;
+    const width = rows.reduce((max, row) => Math.max(max, row.length), 0);
+    if (width <= 1) return;
+    patchTableRows(
+      id,
+      rows.map((row) => row.filter((_, index) => index !== at)),
+    );
+    setTableCtx((ctx) =>
+      ctx && ctx.id === id ? { ...ctx, col: Math.min(ctx.col, width - 2) } : ctx,
+    );
   };
 
   const addNote = () => {
@@ -312,10 +561,37 @@ export function CanvasBlockView({
     addElement(createLine(elementsRef.current.length, paletteOf(surfaceRef.current)));
   };
 
+  const removeElement = (id: string) => {
+    const next = elementsRef.current.filter((element) => element.id !== id);
+    setSelectedId(null);
+    setElementMenu(null);
+    /* Removing the last element removes the canvas area instead of leaving
+       an empty one behind. */
+    if (!next.length) {
+      deleteNode();
+      return;
+    }
+    commit(next);
+  };
+
   const removeSelected = () => {
     if (!selectedId) return;
-    commit(elementsRef.current.filter((element) => element.id !== selectedId));
-    setSelectedId(null);
+    removeElement(selectedId);
+  };
+
+  const openElementMenu = (
+    event: { clientX: number; clientY: number; preventDefault: () => void; stopPropagation: () => void },
+    id: string,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setSelectedId(id);
+    /* Fixed coordinates at the pointer; only clamped at the viewport edge. */
+    setElementMenu({
+      x: Math.max(8, Math.min(event.clientX, window.innerWidth - 196)),
+      y: Math.max(8, Math.min(event.clientY, window.innerHeight - 56)),
+      id,
+    });
   };
 
   const localPoint = (event: ReactPointerEvent<HTMLElement>): [number, number] => {
@@ -329,7 +605,7 @@ export function CanvasBlockView({
   };
 
   const startMove = (event: ReactPointerEvent<HTMLElement>, element: DocElement) => {
-    if (tool === 'pen') return;
+    if (tool === 'pen' || event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -344,12 +620,18 @@ export function CanvasBlockView({
     setSelectedId(element.id);
   };
 
-  const startResize = (event: ReactPointerEvent<HTMLElement>, element: DocElement) => {
+  const startResize = (
+    event: ReactPointerEvent<HTMLElement>,
+    element: DocElement,
+    dir: ResizeDir,
+  ) => {
+    if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     gestureRef.current = {
       mode: 'resize',
+      dir,
       id: element.id,
       startX: event.clientX,
       startY: event.clientY,
@@ -366,13 +648,53 @@ export function CanvasBlockView({
     if (!gesture) return;
     const dx = event.clientX - gesture.startX;
     const dy = event.clientY - gesture.startY;
+    /* A single element sits in the text column: it must stay inside the page. */
+    const pageWidth = simple ? (surfaceRef.current?.clientWidth ?? Infinity) : Infinity;
     if (gesture.mode === 'move') {
-      updateElement(gesture.id, { x: gesture.x + dx, y: gesture.y + dy });
+      const x = gesture.x + dx;
+      const y = gesture.y + dy;
+      updateElement(
+        gesture.id,
+        simple
+          ? {
+              x: Math.max(0, Math.min(x, Math.max(0, pageWidth - (elementsRef.current.find((item) => item.id === gesture.id)?.w ?? MIN_WIDTH)))),
+              y: Math.max(0, y),
+            }
+          : { x, y },
+      );
     } else {
-      updateElement(gesture.id, {
-        w: Math.max(MIN_WIDTH, gesture.w + dx),
-        h: Math.max(MIN_HEIGHT, gesture.h + dy),
-      });
+      /* Resize from any side: edges move the one axis, corners both. */
+      let x = gesture.x;
+      let y = gesture.y;
+      let w = gesture.w;
+      let h = gesture.h;
+      if (gesture.dir.includes('e')) w = gesture.w + dx;
+      if (gesture.dir.includes('w')) {
+        x = gesture.x + dx;
+        w = gesture.w - dx;
+      }
+      if (gesture.dir.includes('s')) h = gesture.h + dy;
+      if (gesture.dir.includes('n')) {
+        y = gesture.y + dy;
+        h = gesture.h - dy;
+      }
+      if (w < MIN_WIDTH) {
+        if (gesture.dir.includes('w')) x = gesture.x + gesture.w - MIN_WIDTH;
+        w = MIN_WIDTH;
+      }
+      if (h < MIN_HEIGHT) {
+        if (gesture.dir.includes('n')) y = gesture.y + gesture.h - MIN_HEIGHT;
+        h = MIN_HEIGHT;
+      }
+      if (simple) {
+        if (x < 0) {
+          w += x;
+          x = 0;
+        }
+        y = Math.max(0, y);
+        if (x + w > pageWidth) w = Math.max(MIN_WIDTH, pageWidth - x);
+      }
+      updateElement(gesture.id, { x, y, w, h });
     }
   };
 
@@ -447,22 +769,75 @@ export function CanvasBlockView({
       ? `M ${draft.map(([x, y]) => `${x} ${y}`).join(' L ')}`
       : '';
 
-  const resizeHandle = (element: DocElement) => (
-    <span
-      className="canvas-block-resize"
-      onPointerDown={(event) => startResize(event, element)}
-      onPointerMove={moveGesture}
-      onPointerUp={endGesture}
-      onPointerCancel={endGesture}
-    />
-  );
+  const inspected = elements.find((element) => element.id === selectedId);
+  /* Layer order and duplication inside this block, mirroring the canvas
+     inspector's arrangement section. */
+  const moveElement = (id: string, to: 'front' | 'back') => {
+    const list = elementsRef.current;
+    const element = list.find((item) => item.id === id);
+    if (!element) return;
+    const rest = list.filter((item) => item.id !== id);
+    commit(to === 'front' ? [...rest, element] : [element, ...rest]);
+  };
+
+  const duplicateElement = (id: string) => {
+    const element = elementsRef.current.find((item) => item.id === id);
+    if (!element) return;
+    const copy = {
+      ...structuredClone(element),
+      id: elementId(),
+      x: element.x + 16,
+      y: element.y + 16,
+    } as DocElement;
+    addElement(copy);
+  };
+
+  /* Every selected element is inspected in the page sidebar, which renders
+     the very same Inspector as canvas; there is no inline overlay any more.
+     Re-registering on every commit only overwrites the entry, never clears it,
+     so inputs in the sidebar keep their focus while typing. */
+  useEffect(() => {
+    const store = useDocStore.getState();
+    if (!inspected) {
+      if (store.pageInspect) store.setPageInspect(null);
+      return;
+    }
+    const id = inspected.id;
+    store.setPageInspect({
+      element: inspected,
+      patch: (patch) => updateElement(id, patch),
+      arrange: (action) => {
+        if (action === 'delete') removeElement(id);
+        else if (action === 'duplicate') duplicateElement(id);
+        else moveElement(id, action);
+      },
+      close: () => setSelectedId(null),
+    });
+    // The element object changes with every commit; that is the point.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inspected]);
+
+  /* Leaving the page takes the sidebar with it. */
+  useEffect(() => () => {
+    const current = useDocStore.getState().pageInspect;
+    if (current && elementsRef.current.some((item) => item.id === current.element.id)) {
+      useDocStore.getState().setPageInspect(null);
+    }
+  }, []);
+
+  const RESIZE_DIRS: ResizeDir[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+  const selectedElement = elements.find((element) => element.id === selectedId);
 
   return (
+    <>
     <NodeViewWrapper
-      className={`canvas-block${nodeSelected ? ' is-node-selected' : ''}`}
+      ref={rootRef}
+      className={`canvas-block${simple ? ' is-simple' : ''}${
+        nodeSelected ? ' is-node-selected' : ''
+      }`}
       contentEditable={false}
     >
-      <div className="canvas-block-bar">
+      <div className="canvas-block-bar" hidden={simple}>
         <span className="canvas-block-label mono">
           <PenLine size={11} /> Canvas
         </span>
@@ -548,10 +923,15 @@ export function CanvasBlockView({
         </button>
       </div>
 
+
       <div
         ref={surfaceRef}
         className={`canvas-block-surface${tool === 'pen' ? ' inking' : ''}`}
-        style={{ height }}
+        style={
+          simple && single
+            ? { width: '100%', height: Math.round(single.y + single.h) }
+            : { height }
+        }
         onPointerDown={startDraw}
         onPointerMove={moveDraw}
         onPointerUp={finishDraw}
@@ -581,6 +961,7 @@ export function CanvasBlockView({
                 onPointerMove={moveGesture}
                 onPointerUp={endGesture}
                 onPointerCancel={endGesture}
+                onContextMenu={(event) => openElementMenu(event, element.id)}
               >
                 <span
                   className="canvas-block-grip"
@@ -612,7 +993,6 @@ export function CanvasBlockView({
                   onPointerDown={(event) => event.stopPropagation()}
                   onKeyDown={(event) => event.stopPropagation()}
                 />
-                {resizeHandle(element)}
               </div>
             );
           }
@@ -645,10 +1025,17 @@ export function CanvasBlockView({
                         : undefined,
               }}
               onPointerDown={(event) => {
-                /* Widgets keep their own controls: selecting must not start a drag. */
+                /* Widgets keep their own controls: pressing a button, field or
+                   editable text works without selecting the card first. */
                 if (element.type === 'widget') {
                   event.stopPropagation();
-                  setSelectedId(element.id);
+                  const target = event.target;
+                  const control =
+                    target instanceof Element &&
+                    target.closest(
+                      'button, input, select, textarea, a, audio, video, iframe, [contenteditable="true"], [contenteditable="plaintext-only"]',
+                    );
+                  if (!control) setSelectedId(element.id);
                   return;
                 }
                 startMove(event, element);
@@ -656,7 +1043,18 @@ export function CanvasBlockView({
               onPointerMove={moveGesture}
               onPointerUp={endGesture}
               onPointerCancel={endGesture}
+              onContextMenu={(event) => openElementMenu(event, element.id)}
             >
+              <span
+                className="canvas-block-grip canvas-block-move"
+                title={tr('Element verschieben')}
+                onPointerDown={(event) => startMove(event, element)}
+                onPointerMove={moveGesture}
+                onPointerUp={endGesture}
+                onPointerCancel={endGesture}
+              >
+                <GripVertical size={11} />
+              </span>
               {element.type === 'shape' && (
                 <svg
                   viewBox={`0 0 ${Math.max(1, element.w)} ${Math.max(1, element.h)}`}
@@ -740,7 +1138,9 @@ export function CanvasBlockView({
                   src={element.src}
                   alt=""
                   draggable={false}
+                  title="Bild ändern"
                   style={{ borderRadius: element.radius }}
+                  onClick={() => setMediaFor(element.id)}
                 />
               )}
               {element.type === 'table' && (
@@ -756,14 +1156,41 @@ export function CanvasBlockView({
                     <tbody>
                       {element.rows.map((row, ri) => (
                         <tr key={ri}>
-                          {row.map((cell, ci) => {
-                            const Cell = element.header && ri === 0 ? 'th' : 'td';
-                            return (
-                              <Cell key={ci} style={{ borderColor: `${element.stroke}55` }}>
-                                {cell}
-                              </Cell>
-                            );
-                          })}
+                          {row.map((cell, ci) => (
+                            <EditableCell
+                              key={ci}
+                              text={cell}
+                              header={Boolean(element.header) && ri === 0}
+                              borderColor={`${element.stroke}55`}
+                              onFocusCell={() =>
+                                setTableCtx({ id: element.id, row: ri, col: ci })
+                              }
+                              onBlurCell={(event) => {
+                                const next = event.relatedTarget;
+                                if (
+                                  next instanceof Element &&
+                                  next.closest('.canvas-block-table-tools')
+                                ) {
+                                  return;
+                                }
+                                setTableCtx((ctx) =>
+                                  ctx && ctx.id === element.id ? null : ctx,
+                                );
+                              }}
+                              onCommit={(next) =>
+                                updateElement(
+                                  element.id,
+                                  {
+                                    rows: element.rows.map((item, r) =>
+                                      r === ri
+                                        ? item.map((value, c) => (c === ci ? next : value))
+                                        : item,
+                                    ),
+                                  },
+                                )
+                              }
+                            />
+                          ))}
                         </tr>
                       ))}
                     </tbody>
@@ -793,10 +1220,119 @@ export function CanvasBlockView({
                   />
                 </div>
               )}
-              {element.type !== 'stroke' && resizeHandle(element)}
             </div>
           );
         })}
+        {tableCtx &&
+          (() => {
+            const table = elements.find(
+              (item): item is TableElement =>
+                item.id === tableCtx.id && item.type === 'table',
+            );
+            if (!table) return null;
+            const width = table.rows.reduce(
+              (max, row) => Math.max(max, row.length),
+              0,
+            );
+            /* Keep the bar inside the surface: below the table when it fits,
+               otherwise just above it. */
+            const surfaceHeight = simple && single ? single.y + single.h : height;
+            const below = table.y + table.h + 6;
+            const top = below + 26 <= surfaceHeight ? below : Math.max(2, table.y - 28);
+            return (
+              <div
+                className="canvas-block-table-tools"
+                contentEditable={false}
+                style={{ left: table.x, top }}
+                onPointerDown={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                }}
+                onPointerMove={(event) => event.stopPropagation()}
+                onContextMenu={(event) => event.stopPropagation()}
+              >
+                <span className="table-tools-pos mono">
+                  {tableCtx.row + 1}·{tableCtx.col + 1}
+                </span>
+                <button
+                  title={tr('Zeile nach oben')}
+                  disabled={tableCtx.row <= 0}
+                  onClick={() => moveTableRow(table.id, tableCtx.row, -1)}
+                >
+                  <ArrowUp size={11} />
+                </button>
+                <button
+                  title={tr('Zeile nach unten')}
+                  disabled={tableCtx.row >= table.rows.length - 1}
+                  onClick={() => moveTableRow(table.id, tableCtx.row, 1)}
+                >
+                  <ArrowDown size={11} />
+                </button>
+                <button
+                  title={tr('Zeile entfernen')}
+                  disabled={table.rows.length <= 1}
+                  onClick={() => removeTableRow(table.id, tableCtx.row)}
+                >
+                  <X size={11} />
+                </button>
+                <span className="table-tools-sep" />
+                <button
+                  title={tr('Spalte nach links')}
+                  disabled={tableCtx.col <= 0}
+                  onClick={() => moveTableColumn(table.id, tableCtx.col, -1)}
+                >
+                  <ArrowLeft size={11} />
+                </button>
+                <button
+                  title={tr('Spalte nach rechts')}
+                  disabled={tableCtx.col >= width - 1}
+                  onClick={() => moveTableColumn(table.id, tableCtx.col, 1)}
+                >
+                  <ArrowRight size={11} />
+                </button>
+                <button
+                  title={tr('Spalte entfernen')}
+                  disabled={width <= 1}
+                  onClick={() => removeTableColumn(table.id, tableCtx.col)}
+                >
+                  <X size={11} />
+                </button>
+              </div>
+            );
+          })()}
+        {selectedElement && (
+          <div
+            className="canvas-block-resize-frame"
+            style={{
+              left: selectedElement.x,
+              top: selectedElement.y,
+              width: selectedElement.w,
+              height: selectedElement.h,
+            }}
+          >
+            {RESIZE_DIRS.map((dir) => (
+              <span
+                key={dir}
+                className={`canvas-block-resize dir-${dir}`}
+                title={tr('Größe ändern')}
+                onPointerDown={(event) => startResize(event, selectedElement, dir)}
+                onPointerMove={moveGesture}
+                onPointerUp={endGesture}
+                onPointerCancel={endGesture}
+              />
+            ))}
+          </div>
+        )}
+        {mediaFor && (
+          <MediaSourceDialog
+            kind="image"
+            onClose={() => setMediaFor(null)}
+            onPick={(src) => {
+              updateElement(mediaFor, { src });
+              setMediaFor(null);
+            }}
+          />
+        )}
         {draftPath && (
           <svg className="canvas-block-draft" aria-hidden="true">
             <path
@@ -811,6 +1347,30 @@ export function CanvasBlockView({
         )}
       </div>
     </NodeViewWrapper>
+    {elementMenu &&
+      createPortal(
+        <div
+          className="ctx-menu element-ctx-menu"
+          style={{ left: elementMenu.x, top: elementMenu.y }}
+          role="menu"
+          onPointerDown={(event) => event.stopPropagation()}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+        >
+          <button
+            className="menu-item danger"
+            role="menuitem"
+            onClick={() => removeElement(elementMenu.id)}
+          >
+            <Trash2 />
+            {tr('Element entfernen')}
+          </button>
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }
 
@@ -819,7 +1379,9 @@ export const CanvasBlock = Node.create({
   group: 'block',
   atom: true,
   selectable: true,
-  draggable: true,
+  /* Not draggable: a draggable node view swallows mousedown, so the note
+     textarea and the inspector fields could not be focused in the text app. */
+  draggable: false,
   isolating: true,
 
   addAttributes() {

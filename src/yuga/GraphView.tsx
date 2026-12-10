@@ -400,7 +400,8 @@ export function GraphView() {
   const [cursor, setCursor] = useState<Point | null>(null);
   const [layoutRun, setLayoutRun] = useState(0);
   const [forces, setForces] = useState<ForceSettings>(DEFAULT_FORCES);
-  const [settingsOpen, setSettingsOpen] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const forceHideTimer = useRef<number | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<
     | { kind: 'pan'; start: Point; pan: Point }
@@ -485,13 +486,44 @@ export function GraphView() {
     }));
   };
 
+  /* Opening a node must not replace the graph tab. Inside the desk the iframe
+     asks its parent for a new tab; on the bare route it navigates. */
+  const openNode = (path: string) => {
+    if (window.parent !== window) {
+      window.parent.postMessage(
+        { type: 'yuga:open-tab', path },
+        window.location.origin,
+      );
+      return;
+    }
+    navigate(path);
+  };
+
   const onPointerUp = () => {
     const state = drag.current;
     drag.current = null;
     if (state?.kind !== 'node') return;
     const node = graph.nodes.find((item) => item.id === state.id);
-    if (!state.moved && node?.path) navigate(node.path);
+    if (!state.moved && node?.path) openNode(node.path);
   };
+
+  const cancelForceHide = () => {
+    if (forceHideTimer.current !== null) {
+      window.clearTimeout(forceHideTimer.current);
+      forceHideTimer.current = null;
+    }
+  };
+
+  const scheduleForceHide = () => {
+    cancelForceHide();
+    if (!settingsOpen) return;
+    forceHideTimer.current = window.setTimeout(() => {
+      forceHideTimer.current = null;
+      setSettingsOpen(false);
+    }, 1200);
+  };
+
+  useEffect(() => cancelForceHide, []);
 
   const onWheel = (event: React.WheelEvent<SVGSVGElement>) => {
     event.preventDefault();
@@ -517,29 +549,12 @@ export function GraphView() {
 
   return (
     <section className="graph-view">
-      <div className="graph-bar">
+      {/* One flat row: counts, filter chips and re-layout share the same line. */}
+      <div className="graph-top">
         <p className="graph-counts">
           {filteredNodes.length} {tr('Knoten')} · {filteredEdges.length} {tr('Verbindungen')}
         </p>
-        <div className="graph-actions">
-          <button
-            className="btn ghost sm"
-            onClick={() => setLayoutRun((value) => value + 1)}
-            title={tr('Neu anordnen')}
-          >
-            <RefreshCw size={12} /> {tr('Neu anordnen')}
-          </button>
-          <button
-            className={`iconbtn ${settingsOpen ? 'active' : ''}`}
-            onClick={() => setSettingsOpen((open) => !open)}
-            title={tr('Graph-Einstellungen')}
-          >
-            <SlidersHorizontal size={14} />
-          </button>
-        </div>
-      </div>
-
-      <div className="graph-filters">
+        <div className="graph-filters">
         {FILTERS.map((filter) => {
           const count = graph.nodes.filter((node) => node.kind === filter.kind).length;
           return (
@@ -556,13 +571,35 @@ export function GraphView() {
             </button>
           );
         })}
-        <span className="graph-hint">
-          <ZoomIn size={11} /> {tr('Ziehen zum Verschieben · Scrollen zum Zoomen')}
-        </span>
+        </div>
+        <button
+          className="iconbtn"
+          onClick={() => setLayoutRun((value) => value + 1)}
+          title={tr('Neu anordnen')}
+          aria-label={tr('Neu anordnen')}
+        >
+          <RefreshCw size={14} />
+        </button>
       </div>
 
       <div className="graph-canvas">
-        {settingsOpen && (
+        {/* Forces live in the canvas: a small pill that unfolds into the panel. */}
+        <div
+          className={`graph-forces ${settingsOpen ? 'open' : ''}`}
+          onPointerEnter={cancelForceHide}
+          onPointerLeave={scheduleForceHide}
+        >
+          <button
+            className={`graph-forces-btn ${settingsOpen ? 'on' : ''}`}
+            onClick={() => setSettingsOpen((open) => !open)}
+            title={tr('Kräfte')}
+            aria-label={tr('Kräfte')}
+            aria-expanded={settingsOpen}
+          >
+            <SlidersHorizontal size={13} />
+            {!settingsOpen && <span>{tr('Kräfte')}</span>}
+          </button>
+          {settingsOpen && (
           <aside className="graph-settings">
             <div className="graph-settings-head">
               <span className="graph-settings-title mono">{tr('Kräfte')}</span>
@@ -611,7 +648,8 @@ export function GraphView() {
               onChange={(value) => setForce('distance', value)}
             />
           </aside>
-        )}
+          )}
+        </div>
 
         {!data.loaded ? (
           <div className="graph-empty">{tr('Graph wird geladen …')}</div>
