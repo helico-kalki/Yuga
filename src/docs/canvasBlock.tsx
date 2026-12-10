@@ -349,6 +349,8 @@ type Draw = { points: [number, number][] };
 
 export function CanvasBlockView({
   node,
+  editor,
+  getPos,
   updateAttributes,
   deleteNode,
   selected: nodeSelected,
@@ -387,6 +389,18 @@ export function CanvasBlockView({
   const [tableCtx, setTableCtx] = useState<
     { id: string; row: number; col: number } | null
   >(null);
+
+  /** Insert a horizontal rule under this block in the text flow. */
+  const insertLineBelow = () => {
+    const at = typeof getPos === 'function' ? getPos() : null;
+    if (typeof at !== 'number' || !editor) return;
+    const pos = at + node.nodeSize;
+    editor
+      .chain()
+      .focus()
+      .insertContentAt(pos, [{ type: 'horizontalRule' }, { type: 'paragraph' }])
+      .run();
+  };
 
   /* Clicking anywhere outside the block (except its sidebar and popovers)
      drops the selection, like clicking the canvas in the Canvas app. */
@@ -846,16 +860,16 @@ export function CanvasBlockView({
           type="button"
           className="canvas-block-tool"
           onClick={addNote}
-          title="Notiz hinzufügen"
+          title={tr('Notiz hinzufügen')}
         >
           <StickyNote size={12} />
-          <span>Notiz</span>
+          <span>{tr('Notiz')}</span>
         </button>
         <button
           type="button"
           className="canvas-block-tool"
           onClick={() => addShape('rect')}
-          title="Rechteck hinzufügen"
+          title={tr('Rechteck hinzufügen')}
         >
           <Square size={12} />
         </button>
@@ -863,7 +877,7 @@ export function CanvasBlockView({
           type="button"
           className="canvas-block-tool"
           onClick={() => addShape('ellipse')}
-          title="Ellipse hinzufügen"
+          title={tr('Ellipse hinzufügen')}
         >
           <Circle size={12} />
         </button>
@@ -871,7 +885,7 @@ export function CanvasBlockView({
           type="button"
           className="canvas-block-tool"
           onClick={() => addShape('triangle')}
-          title="Dreieck hinzufügen"
+          title={tr('Dreieck hinzufügen')}
         >
           <Triangle size={12} />
         </button>
@@ -879,7 +893,7 @@ export function CanvasBlockView({
           type="button"
           className="canvas-block-tool"
           onClick={() => addShape('diamond')}
-          title="Raute hinzufügen"
+          title={tr('Raute hinzufügen')}
         >
           <Diamond size={12} />
         </button>
@@ -887,7 +901,7 @@ export function CanvasBlockView({
           type="button"
           className="canvas-block-tool"
           onClick={addLine}
-          title="Linie hinzufügen"
+          title={tr('Linie hinzufügen')}
         >
           <Minus size={12} />
         </button>
@@ -898,7 +912,7 @@ export function CanvasBlockView({
             setTool((current) => (current === 'pen' ? 'select' : 'pen'));
             setSelectedId(null);
           }}
-          title="Freihand zeichnen"
+          title={tr('Freihand zeichnen')}
           aria-pressed={tool === 'pen'}
         >
           <PenLine size={12} />
@@ -909,7 +923,7 @@ export function CanvasBlockView({
           className="canvas-block-tool danger"
           onClick={removeSelected}
           disabled={!selectedId}
-          title="Ausgewähltes Element löschen"
+          title={tr('Ausgewähltes Element löschen')}
         >
           <Trash2 size={12} />
         </button>
@@ -917,7 +931,7 @@ export function CanvasBlockView({
           type="button"
           className="canvas-block-tool"
           onClick={() => deleteNode()}
-          title="Canvas-Fläche löschen"
+          title={tr('Canvas-Fläche löschen')}
         >
           <X size={12} />
         </button>
@@ -1138,7 +1152,7 @@ export function CanvasBlockView({
                   src={element.src}
                   alt=""
                   draggable={false}
-                  title="Bild ändern"
+                  title={tr('Bild ändern')}
                   style={{ borderRadius: element.radius }}
                   onClick={() => setMediaFor(element.id)}
                 />
@@ -1359,6 +1373,17 @@ export function CanvasBlockView({
             event.stopPropagation();
           }}
         >
+          <button
+            className="menu-item"
+            role="menuitem"
+            onClick={() => {
+              setElementMenu(null);
+              insertLineBelow();
+            }}
+          >
+            <Minus />
+            {tr('Linie darunter')}
+          </button>
           <button
             className="menu-item danger"
             role="menuitem"

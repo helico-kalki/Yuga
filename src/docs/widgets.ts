@@ -50,6 +50,7 @@ export const WIDGETS: WidgetMeta[] = [
   { kind: 'unit', label: 'Einheiten', group: 'Rechnen', glyph: '⇄', w: 300, h: 176 },
   { kind: 'equation', label: 'Gleichungslöser', group: 'Rechnen', glyph: '𝑥', w: 320, h: 150 },
   { kind: 'graph', label: 'Funktionsgraph', group: 'Rechnen', glyph: '📈', w: 340, h: 240 },
+  { kind: 'graph3d', label: '3D-Graph', group: 'Rechnen', glyph: '🧊', w: 360, h: 300 },
   { kind: 'chart', label: 'Diagramm', group: 'Rechnen', glyph: '📊', w: 340, h: 240 },
   { kind: 'flashcard', label: 'Flashcard', group: 'Live', glyph: '🃏', w: 300, h: 180 },
   { kind: 'quiz', label: 'Quiz', group: 'Live', glyph: '❓', w: 340, h: 310 },
@@ -102,6 +103,7 @@ export function widgetTitle(el: WidgetElement): string {
     case 'calculator':
     case 'equation':
     case 'graph':
+    case 'graph3d':
       return el.expression || widgetMeta(el.widget).label;
     case 'chart':
       return el.title?.trim() || 'Diagramm';
@@ -198,7 +200,10 @@ export function createWidget(
           ? 'x^2 - 5x + 6 = 0'
           : kind === 'graph'
             ? 'sin(x)'
-            : '',
+            : kind === 'graph3d'
+              ? 'sin(x) * cos(y)'
+              : '',
+    keypad: kind === 'calculator' || kind === 'equation',
     value: ['pinned', 'recent', 'tasks', 'mail'].includes(kind) ? 4 : 1,
     stockRange: '1mo',
     fromUnit: 'km',

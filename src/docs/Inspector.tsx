@@ -1177,7 +1177,7 @@ export function ElementControls({
           </>
         )}
         <div className="insp-field">
-          <span>Strichelung</span>
+          <span>{tx('Strichelung')}</span>
           <button
             className={`btn sm ${line.dashed ? 'primary' : ''}`}
             style={{ height: 25, padding: '0 9px' }}

@@ -36,6 +36,7 @@ export type Tool =
   | 'shape'
   | 'note'
   | 'image'
+  | 'laser'
   | 'connect';
 
 export interface CanvasStyle {

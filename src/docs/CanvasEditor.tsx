@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -6,6 +6,7 @@ import {
   Clapperboard,
   Copy,
   Eraser,
+  Flashlight,
   GripVertical,
   Highlighter,
   Maximize,
@@ -13,6 +14,7 @@ import {
   PenTool,
   Play,
   Plus,
+  Ruler,
   Spline,
   Square,
   StickyNote,
@@ -70,6 +72,45 @@ type SnapGuide = {
 };
 
 const SNAP_PX = 6;
+
+/** A finished stroke only re-renders when its element changes, so a long
+ *  drawing does not rebuild every outline on each pointer move. */
+const InkStroke = memo(function InkStroke({ element }: { element: StrokeElement }) {
+  const points = element.points.map(
+    ([x, y]) => [x + element.x, y + element.y] as [number, number],
+  );
+  return (
+    <path
+      d={strokeOutline(points, strokeWidths(element.size, points.length, element.pressures))}
+      fill={element.color}
+      fillOpacity={element.alpha}
+      style={{ pointerEvents: 'none' }}
+    />
+  );
+});
+
+const RULER_STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+
+/** Ticks of a canvas ruler in stage pixels, with document values. */
+const rulerTicks = (offset: number, zoom: number, length: number) => {
+  const step = RULER_STEPS.find((value) => value * zoom >= 54) ?? 20000;
+  const minor = step / 5;
+  const unit = minor * zoom >= 5 ? minor : step;
+  const start = Math.floor(-offset / zoom / unit);
+  const count = Math.ceil(length / (unit * zoom)) + 2;
+  const ticks: { px: number; value: number; major: boolean }[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const value = (start + index) * unit;
+    const px = value * zoom + offset;
+    if (px < -1 || px > length + 1) continue;
+    ticks.push({
+      px,
+      value: Math.round(value * 100) / 100,
+      major: Math.abs(value / step - Math.round(value / step)) < 1e-6,
+    });
+  }
+  return ticks;
+};
 
 const snapGuideFor = (
   target: { at: number; from: number; to: number },
@@ -241,6 +282,9 @@ type Gesture =
       points: [number, number][];
       pressures: number[];
       tool: 'pen' | 'marker';
+      /* Cached so coalesced samples never measure the stage again. */
+      rect: { left: number; top: number };
+      view: { x: number; y: number; zoom: number };
     }
   | { kind: 'shape'; start: Point; shape: ShapeKind }
   | { kind: 'line'; start: Point; fromId: string | null }
@@ -278,7 +322,8 @@ type Gesture =
       id: string;
       startWorld: Point;
       start: { x: number; y: number; w: number; h: number };
-    };
+    }
+  | { kind: 'laser'; points: Point[] };
 
 const TOOLS: { id: Tool; label: string; icon: React.ReactNode; key: string }[] = [
   { id: 'select', label: 'Auswahl', icon: <MousePointer2 />, key: 'V' },
@@ -289,6 +334,7 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode; key: string }[] =
   { id: 'text', label: 'Text', icon: <Type />, key: 'T' },
   { id: 'shape', label: 'Form', icon: <Square />, key: 'R' },
   { id: 'note', label: 'Notiz', icon: <StickyNote />, key: 'N' },
+  { id: 'laser', label: 'Laserpointer', icon: <Flashlight />, key: 'K' },
 ];
 
 const SHAPE_OPTIONS: { id: ShapeKind; path: string; label: string }[] = [
@@ -321,7 +367,8 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const fileInput = useRef<HTMLInputElement>(null);
 
   const [space, setSpace] = useState(false);
-  const [draftPoints, setDraftPoints] = useState<[number, number][] | null>(null);
+  const draftPathRef = useRef<SVGPathElement | null>(null);
+  const draftPointsRef = useRef<[number, number][]>([]);
   const [draftRect, setDraftRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [draftLine, setDraftLine] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [vectorDraft, setVectorDraft] = useState<Point[] | null>(null);
@@ -332,13 +379,22 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const [mediaFor, setMediaFor] = useState<string | null>(null);
   const [flyout, setFlyout] = useState<'shape' | 'insert' | null>(null);
   const [connectCursor, setConnectCursor] = useState<Point | null>(null);
-  const [cursorWorld, setCursorWorld] = useState<Point | null>(null);
+  const cursorRef = useRef<Point | null>(null);
+  const coordRef = useRef<HTMLSpanElement | null>(null);
+  const rulerMarkTopRef = useRef<HTMLSpanElement | null>(null);
+  const rulerMarkLeftRef = useRef<HTMLSpanElement | null>(null);
+  const rulerGuideXRef = useRef<HTMLSpanElement | null>(null);
+  const rulerGuideYRef = useRef<HTMLSpanElement | null>(null);
   const [snapGuide, setSnapGuide] = useState<SnapGuide | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   /* Property labels stay hidden until their node is clicked or dragged. */
   const [activeProp, setActiveProp] = useState<'radius' | 'ratio' | 'count' | null>(null);
   const [presenting, setPresenting] = useState(false);
   const [presentFrom, setPresentFrom] = useState<string | null>(null);
+  const [laser, setLaser] = useState<Point[]>([]);
+  const [rulers, setRulers] = useState(false);
+  const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
+  const laserTimer = useRef<number | undefined>(undefined);
 
   /** Corner radius shown and edited for rectangular elements and shapes. */
   const boxRadius = (el: DocElement): number | null => {
@@ -368,6 +424,51 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       x: (rect.width / 2 - v.x) / v.zoom,
       y: (rect.height / 2 - v.y) / v.zoom,
     };
+  };
+
+  /** Cursor readout and ruler guides, updated imperatively so a pointer move
+   *  never re-renders the whole canvas document. */
+  const updateCursor = (world: Point | null) => {
+    cursorRef.current = world;
+    if (coordRef.current) {
+      coordRef.current.textContent = world
+        ? `x ${Math.round(world.x)} · y ${Math.round(world.y)}`
+        : 'x — · y —';
+    }
+    const v = useDocStore.getState().doc?.view;
+    const screenX = world && v ? v.x + world.x * v.zoom : null;
+    const screenY = world && v ? v.y + world.y * v.zoom : null;
+    const place = (
+      element: HTMLElement | null,
+      property: 'left' | 'top',
+      value: number | null,
+    ) => {
+      if (!element) return;
+      if (value === null) {
+        element.style.display = 'none';
+        return;
+      }
+      element.style.display = '';
+      element.style[property] = `${value}px`;
+    };
+    place(rulerMarkTopRef.current, 'left', screenX);
+    place(rulerMarkLeftRef.current, 'top', screenY);
+    place(rulerGuideXRef.current, 'left', screenX);
+    place(rulerGuideYRef.current, 'top', screenY);
+  };
+
+  const updateDraft = (show: boolean) => {
+    const path = draftPathRef.current;
+    if (!path) return;
+    if (!show) {
+      path.setAttribute('d', '');
+      return;
+    }
+    const size = style.penSize;
+    path.setAttribute('stroke', style.penColor);
+    path.setAttribute('stroke-opacity', tool === 'marker' ? '0.32' : '1');
+    path.setAttribute('stroke-width', String(tool === 'marker' ? size * 3 : size));
+    path.setAttribute('d', strokePath(draftPointsRef.current));
   };
 
   const fit = () => {
@@ -553,6 +654,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         setVectorDraft(null);
         setVectorCursor(null);
         setSnapGuide(null);
+        setLaser([]);
         state.select([]);
         state.selectScene(null);
         state.setConnectingFrom(null);
@@ -590,6 +692,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         r: 'shape',
         t: 'text',
         n: 'note',
+        k: 'laser',
         c: 'connect',
       };
       if (!mod && shortcuts[key]) setTool(shortcuts[key]);
@@ -617,6 +720,24 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     setVectorDraft(null);
     setVectorCursor(null);
   }, [tool]);
+
+  useEffect(() => {
+    if (tool !== 'laser') setLaser([]);
+  }, [tool]);
+
+  useEffect(() => {
+    updateCursor(cursorRef.current);
+  }, [rulers]);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const measure = () => setStageSize({ w: stage.clientWidth, h: stage.clientHeight });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
 
   /* creation helpers --------------------------------------- */
   const createNote = (point: Point) => {
@@ -939,6 +1060,20 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       return;
     }
 
+    if (currentTool === 'laser') {
+      const rect = stage.getBoundingClientRect();
+      const point = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      window.clearTimeout(laserTimer.current);
+      try {
+        stage.setPointerCapture(e.pointerId);
+      } catch {
+        /* synthetic events have no active pointer to capture */
+      }
+      gesture.current = { kind: 'laser', points: [point] };
+      setLaser([point]);
+      return;
+    }
+
     if (currentTool === 'select') {
       const hit = targetId ? d.elements.find((el) => el.id === targetId) : null;
       if (hit && hit.type !== 'stroke') {
@@ -1039,13 +1174,17 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     if (currentTool === 'pen' || currentTool === 'marker') {
       stage.setPointerCapture(e.pointerId);
       const points: [number, number][] = [[world.x, world.y]];
+      const rect = stage.getBoundingClientRect();
       gesture.current = {
         kind: 'draw',
         points,
         pressures: [penPressure(e)],
         tool: currentTool,
+        rect: { left: rect.left, top: rect.top },
+        view: { x: d.view.x, y: d.view.y, zoom: d.view.zoom },
       };
-      setDraftPoints(points);
+      draftPointsRef.current = points;
+      updateDraft(true);
       return;
     }
 
@@ -1095,7 +1234,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     const g = gesture.current;
     const state = useDocStore.getState();
     const world = toWorld(e.clientX, e.clientY);
-    setCursorWorld(world);
+    updateCursor(world);
 
     if (state.tool === 'connect' && state.connectingFrom) {
       setConnectCursor(world);
@@ -1152,13 +1291,39 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         }
         break;
       }
-      case 'draw': {
+      case 'laser': {
+        const rect = stageRef.current?.getBoundingClientRect();
+        if (!rect) break;
+        const point = { x: e.clientX - rect.left, y: e.clientY - rect.top };
         const last = g.points[g.points.length - 1];
-        if (Math.hypot(world.x - last[0], world.y - last[1]) > 1.4) {
-          g.points.push([world.x, world.y]);
-          g.pressures.push(penPressure(e));
-          setDraftPoints([...g.points]);
+        if (Math.hypot(point.x - last.x, point.y - last.y) > 1.5) {
+          g.points.push(point);
+          if (g.points.length > 400) g.points.shift();
+          setLaser([...g.points]);
         }
+        break;
+      }
+      case 'draw': {
+        const native = e.nativeEvent;
+        const coalesced =
+          typeof native.getCoalescedEvents === 'function'
+            ? native.getCoalescedEvents()
+            : [];
+        const samples = coalesced.length ? coalesced : [native];
+        for (const sample of samples) {
+          const x = (sample.clientX - g.rect.left - g.view.x) / g.view.zoom;
+          const y = (sample.clientY - g.rect.top - g.view.y) / g.view.zoom;
+          const last = g.points[g.points.length - 1];
+          if (Math.hypot(x - last[0], y - last[1]) < 0.8) continue;
+          g.points.push([x, y]);
+          g.pressures.push(penPressure(sample));
+          if (g.points.length > 4000) {
+            g.points.shift();
+            g.pressures.shift();
+          }
+        }
+        draftPointsRef.current = g.points;
+        updateDraft(true);
         break;
       }
       case 'shape': {
@@ -1387,7 +1552,8 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         break;
       }
       case 'draw': {
-        setDraftPoints(null);
+        updateDraft(false);
+        draftPointsRef.current = [];
         if (g.points.length < 2) break;
         const xs = g.points.map((pt) => pt[0]);
         const ys = g.points.map((pt) => pt[1]);
@@ -1443,6 +1609,11 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       }
       case 'erase': {
         if (g.ids.size) state.deleteElements([...g.ids]);
+        break;
+      }
+      case 'laser': {
+        window.clearTimeout(laserTimer.current);
+        laserTimer.current = window.setTimeout(() => setLaser([]), 280);
         break;
       }
     }
@@ -1585,7 +1756,8 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     tool === 'pen' ||
     tool === 'marker' ||
     tool === 'vector' ||
-    tool === 'shape'
+    tool === 'shape' ||
+    tool === 'laser'
       ? 'crosshair'
       : tool === 'note' || tool === 'text'
         ? 'text'
@@ -1596,6 +1768,9 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const fromEl = connectingFrom
     ? doc.elements.find((el) => el.id === connectingFrom)
     : null;
+
+  const rulerX = rulers ? rulerTicks(view.x, view.zoom, stageSize.w) : [];
+  const rulerY = rulers ? rulerTicks(view.y, view.zoom, stageSize.h) : [];
 
   return (
     <div className="doc-body">
@@ -1625,10 +1800,89 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        onPointerLeave={() => setCursorWorld(null)}
+        onPointerLeave={() => updateCursor(null)}
         onDoubleClick={onDoubleClick}
         onContextMenu={onContextMenu}
       >
+        {rulers && (
+          <>
+            <div className="canvas-ruler canvas-ruler-top">
+              {rulerX.map((tick) => (
+                <span
+                  key={tick.value}
+                  className={`canvas-ruler-tick ${tick.major ? 'major' : ''}`}
+                  style={{ left: tick.px }}
+                />
+              ))}
+              {rulerX
+                .filter((tick) => tick.major)
+                .map((tick) => (
+                  <span
+                    key={`label-${tick.value}`}
+                    className="canvas-ruler-label"
+                    style={{ left: tick.px + 2 }}
+                  >
+                    {tick.value}
+                  </span>
+                ))}
+              <span
+                ref={rulerMarkTopRef}
+                className="canvas-ruler-mark"
+                style={{ display: 'none' }}
+              />
+            </div>
+            <div className="canvas-ruler canvas-ruler-left">
+              {rulerY.map((tick) => (
+                <span
+                  key={tick.value}
+                  className={`canvas-ruler-tick ${tick.major ? 'major' : ''}`}
+                  style={{ top: tick.px }}
+                />
+              ))}
+              {rulerY
+                .filter((tick) => tick.major)
+                .map((tick) => (
+                  <span
+                    key={`label-${tick.value}`}
+                    className="canvas-ruler-label"
+                    style={{ top: tick.px + 2 }}
+                  >
+                    {tick.value}
+                  </span>
+                ))}
+              <span
+                ref={rulerMarkLeftRef}
+                className="canvas-ruler-mark"
+                style={{ display: 'none' }}
+              />
+            </div>
+            <span className="canvas-ruler-corner mono">0</span>
+            <span
+              ref={rulerGuideXRef}
+              className="canvas-ruler-guide x"
+              style={{ display: 'none' }}
+            />
+            <span
+              ref={rulerGuideYRef}
+              className="canvas-ruler-guide y"
+              style={{ display: 'none' }}
+            />
+          </>
+        )}
+        {laser.length > 0 && (
+          <svg className="canvas-laser" width="100%" height="100%" aria-hidden>
+            {laser.length > 1 && (
+              <polyline
+                points={laser.map((point) => `${point.x},${point.y}`).join(' ')}
+              />
+            )}
+            <circle
+              cx={laser[laser.length - 1].x}
+              cy={laser[laser.length - 1].y}
+              r={4}
+            />
+          </svg>
+        )}
         <div
           className="canvas-world"
           style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}
@@ -1685,18 +1939,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
 
             {doc.elements.map((el) => {
               if (el.type === 'stroke') {
-                const pts = el.points.map(
-                  ([x, y]) => [x + el.x, y + el.y] as [number, number],
-                );
-                return (
-                  <path
-                    key={el.id}
-                    d={strokeOutline(pts, strokeWidths(el.size, pts.length, el.pressures))}
-                    fill={el.color}
-                    fillOpacity={el.alpha}
-                    style={{ pointerEvents: 'none' }}
-                  />
-                );
+                return <InkStroke key={el.id} element={el} />;
               }
               if (el.type === 'line') {
                 if (el.vectorPoint) {
@@ -2277,24 +2520,20 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
             </>
           )}
 
-          {draftPoints && (
-            <svg
-              className="canvas-ink"
-              width="1"
-              height="1"
-              style={{ position: 'absolute', overflow: 'visible' }}
-            >
-              <path
-                d={strokePath(draftPoints)}
-                fill="none"
-                stroke={style.penColor}
-                strokeOpacity={tool === 'marker' ? 0.32 : 1}
-                strokeWidth={tool === 'marker' ? style.penSize * 3 : style.penSize}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          )}
+          <svg
+            className="canvas-ink canvas-draft"
+            width="1"
+            height="1"
+            style={{ position: 'absolute', overflow: 'visible' }}
+            aria-hidden
+          >
+            <path
+              ref={draftPathRef}
+              fill="none"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
 
           {draftRect && (
             <div
@@ -2428,10 +2667,17 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           <button className="iconbtn" onClick={fit} title={tx('Einpassen (⌘0)')}>
             <Maximize />
           </button>
+          <button
+            className={`iconbtn ${rulers ? 'on' : ''}`}
+            onClick={() => setRulers((value) => !value)}
+            title={tx('Lineale')}
+            aria-pressed={rulers}
+          >
+            <Ruler />
+          </button>
           <span className="zoom-sep" />
-          <span className="zoom-pos mono">
-            x {cursorWorld ? Math.round(cursorWorld.x) : '—'} · y{' '}
-            {cursorWorld ? Math.round(cursorWorld.y) : '—'}
+          <span ref={coordRef} className="zoom-pos mono">
+            x — · y —
           </span>
           <span className="zoom-sep" />
           <button

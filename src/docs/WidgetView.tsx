@@ -8,6 +8,9 @@ import { filePath } from '../lib/fileRoutes';
 import { TileMap } from '../components/TileMap';
 import { centerFromEmbed, geocode, type GeoPoint } from '../lib/geo';
 import { evaluateQuiet, formatNumber } from '../math/engine';
+import { Graph3DView } from './Graph3DView';
+import { applyPadKey, MathKeypad } from './MathPad';
+import { fromLatex, toLatex } from './latex';
 import { useDocStore } from './store';
 import { ChessView } from './ChessView';
 import { TunerView } from './TunerView';
@@ -468,7 +471,7 @@ function StopwatchView({ el }: { el: WidgetElement }) {
             setElapsed(0);
           }}
         >
-          Null
+          {tr('Null')}
         </button>
       </div>
       <span className="w-muted">{tr('Hundertstel')}</span>
@@ -619,17 +622,85 @@ function MetronomeView({ el }: { el: WidgetElement }) {
 /* Math widgets                                                       */
 /* ------------------------------------------------------------------ */
 
-function CalculatorView({ el }: { el: WidgetElement }) {
+function MathTools({
+  el,
+  keypad,
+  texOpen,
+  onToggleTex,
+}: {
+  el: WidgetElement;
+  keypad: boolean;
+  texOpen: boolean;
+  onToggleTex: () => void;
+}) {
+  return (
+    <div className="w-math-tools" onPointerDown={(event) => event.stopPropagation()}>
+      <button
+        type="button"
+        className={`w-math-tool ${keypad ? 'on' : ''}`}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => patchWidget(el.id, { keypad: !keypad })}
+        title={tr('Zahlentasten')}
+      >
+        123
+      </button>
+      <button
+        type="button"
+        className={`w-math-tool ${texOpen ? 'on' : ''}`}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={onToggleTex}
+        title={tr('LaTeX-Skript')}
+      >
+        TeX
+      </button>
+    </div>
+  );
+}
+
+/** Draft text plus caret-aware insertion for the shared number pad. */
+function useMathDraft(el: WidgetElement) {
   const [draft, setDraft] = useState(el.expression);
-  useEffect(() => setDraft(el.expression), [el.expression]);
-  const result = evaluateQuiet(draft, { vars: {} });
+  const latest = useRef(el.expression);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const update = (value: string) => {
+    latest.current = value;
+    setDraft(value);
+  };
+  useEffect(() => {
+    update(el.expression);
+  }, [el.expression]);
+  const insert = (key: string) => {
+    // Read the latest text, not the render closure: two pad taps can arrive
+    // before React re-renders this card.
+    const next = applyPadKey(latest.current, key, inputRef.current);
+    update(next.value);
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.setSelectionRange(next.caret, next.caret);
+    });
+  };
+  return { draft, setDraft: update, inputRef, insert };
+}
+
+function CalculatorView({ el }: { el: WidgetElement }) {
+  const { draft, setDraft, inputRef, insert } = useMathDraft(el);
+  const [texOpen, setTexOpen] = useState(false);
+  const keypad = el.keypad ?? true;
+  const result = evaluateQuiet(fromLatex(draft), { vars: {} });
   const commit = () => {
     if (draft !== el.expression) patchWidget(el.id, { expression: draft }, true);
   };
 
   return (
     <div className="w-calc" data-widget-hit>
+      <MathTools
+        el={el}
+        keypad={keypad}
+        texOpen={texOpen}
+        onToggleTex={() => setTexOpen((open) => !open)}
+      />
       <input
+        ref={inputRef}
         className="w-input mono"
         value={draft}
         spellCheck={false}
@@ -645,6 +716,12 @@ function CalculatorView({ el }: { el: WidgetElement }) {
         aria-label={tr('Ausdruck')}
       />
       <div className="w-result mono">{result === null ? '—' : formatNumber(result)}</div>
+      {keypad && <MathKeypad onKey={insert} withX={false} />}
+      {texOpen && (
+        <div className="w-latex mono" title={tr('LaTeX-Skript')}>
+          {toLatex(draft) || '—'}
+        </div>
+      )}
     </div>
   );
 }
@@ -710,15 +787,37 @@ function UnitView({ el }: { el: WidgetElement }) {
 }
 
 function EquationView({ el }: { el: WidgetElement }) {
-  const solved = solveEquation(el.expression);
+  const { draft, setDraft, inputRef, insert } = useMathDraft(el);
+  const [texOpen, setTexOpen] = useState(false);
+  const keypad = el.keypad ?? true;
+  const solved = solveEquation(fromLatex(draft));
+  const commit = () => {
+    if (draft !== el.expression) patchWidget(el.id, { expression: draft }, true);
+  };
+
   return (
     <div className="w-eq" data-widget-hit>
+      <MathTools
+        el={el}
+        keypad={keypad}
+        texOpen={texOpen}
+        onToggleTex={() => setTexOpen((open) => !open)}
+      />
       <input
+        ref={inputRef}
         className="w-input mono"
-        value={el.expression}
+        value={draft}
         spellCheck={false}
-        onChange={(event) => patchWidget(el.id, { expression: event.target.value })}
-        aria-label="Gleichung"
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            commit();
+            event.currentTarget.blur();
+          }
+        }}
+        aria-label={tr('Gleichung')}
       />
       <div className="w-eq-out mono">
         {solved.error ? (
@@ -730,22 +829,35 @@ function EquationView({ el }: { el: WidgetElement }) {
           </>
         )}
       </div>
+      {keypad && <MathKeypad onKey={insert} withX />}
+      {texOpen && (
+        <div className="w-latex mono" title={tr('LaTeX-Skript')}>
+          {toLatex(draft) || '—'}
+        </div>
+      )}
     </div>
   );
 }
 
 function GraphView({ el }: { el: WidgetElement }) {
-  const [draft, setDraft] = useState(el.expression);
-  useEffect(() => setDraft(el.expression), [el.expression]);
+  const { draft, setDraft, inputRef, insert } = useMathDraft(el);
+  const [texOpen, setTexOpen] = useState(false);
+  const keypad = el.keypad ?? false;
   const width = Math.max(40, el.w);
-  const plotHeight = Math.max(30, el.h - 54);
+  const plotHeight = Math.max(30, el.h - 54 - (texOpen ? 16 : 0));
   const data = useMemo(
-    () => graphData(draft || el.expression, width, plotHeight),
+    () => graphData(fromLatex(draft || el.expression), width, plotHeight),
     [draft, el.expression, width, plotHeight],
   );
 
   return (
     <div className="w-graph" data-widget-hit>
+      <MathTools
+        el={el}
+        keypad={keypad}
+        texOpen={texOpen}
+        onToggleTex={() => setTexOpen((open) => !open)}
+      />
       <svg viewBox={`0 0 ${width} ${plotHeight}`} width={width} height={plotHeight}>
         <line x1="0" y1={plotHeight / 2} x2={width} y2={plotHeight / 2} className="w-axis" />
         <line x1={width / 2} y1="0" x2={width / 2} y2={plotHeight} className="w-axis" />
@@ -762,6 +874,7 @@ function GraphView({ el }: { el: WidgetElement }) {
         ))}
       </svg>
       <input
+        ref={inputRef}
         className="w-input mono w-graph-term"
         value={draft}
         spellCheck={false}
@@ -775,9 +888,15 @@ function GraphView({ el }: { el: WidgetElement }) {
             event.currentTarget.blur();
           }
         }}
-        aria-label="Funktion"
+        aria-label={tr('Funktion')}
       />
       {data.error && <span className="w-muted">{data.error}</span>}
+      {keypad && <MathKeypad onKey={insert} withX />}
+      {texOpen && (
+        <div className="w-latex mono" title={tr('LaTeX-Skript')}>
+          {toLatex(draft) || '—'}
+        </div>
+      )}
     </div>
   );
 }
@@ -1504,6 +1623,8 @@ function WidgetBody({
       return <EquationView el={el} />;
     case 'graph':
       return <GraphView el={el} />;
+    case 'graph3d':
+      return <Graph3DView el={el} />;
     case 'chart':
       return <ChartView el={el} />;
     case 'flashcard':

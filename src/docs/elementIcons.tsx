@@ -1,5 +1,6 @@
 import {
   AlarmClock,
+  Axis3d,
   ArrowLeftRight,
   BarChart3,
   Calculator,
@@ -76,6 +77,7 @@ const WIDGET_ICONS: Record<WidgetKind, LucideIcon> = {
   unit: ArrowLeftRight,
   equation: Sigma,
   graph: ChartLine,
+  graph3d: Axis3d,
   chart: BarChart3,
   flashcard: GalleryHorizontalEnd,
   quiz: CircleHelp,

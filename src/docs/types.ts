@@ -129,6 +129,7 @@ export type WidgetKind =
   | 'unit'
   | 'equation'
   | 'graph'
+  | 'graph3d'
   | 'chart'
   | 'flashcard'
   | 'quiz'
@@ -184,6 +185,8 @@ export interface WidgetElement extends BaseElement {
   restSeconds?: number;
   seconds: number;
   expression: string;
+  /** Math widgets: show the number/operator pad inside the card. */
+  keypad?: boolean;
   value: number;
   fromUnit: string;
   toUnit: string;

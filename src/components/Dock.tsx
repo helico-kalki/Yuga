@@ -71,8 +71,6 @@ export function Dock() {
   dismissedRef.current = dismissed;
   const hideTimer = useRef<number | null>(null);
   const pinned = onDesk && WORKSPACE_PATHS.has(deskPath);
-  const onTerminal =
-    location.pathname === '/terminal' || (onDesk && deskPath === '/terminal');
   const pinnedRef = useRef(pinned);
   pinnedRef.current = pinned;
 
@@ -157,8 +155,6 @@ export function Dock() {
     if (path === '/yuga') return location.pathname === '/yuga';
     return location.pathname === path || location.pathname.startsWith(path + '/');
   };
-
-  if (onTerminal) return null;
 
   return (
     <>

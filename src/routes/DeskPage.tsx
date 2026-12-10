@@ -15,6 +15,12 @@ import { FileGlyph } from '../lib/fileIcons';
 import { filePath } from '../lib/fileRoutes';
 import { uid } from '../lib/utils';
 import type { DeskLayout } from '../lib/desk';
+import { matchesShortcut, useSettings } from '../lib/settings';
+import {
+  forgetClosedTab,
+  getClosedTabs,
+  rememberClosedTab,
+} from '../lib/tabHistory';
 import { tr, useI18n, type MessageKey } from '../lib/i18n';
 
 interface Rect {
@@ -127,6 +133,7 @@ function initialWindows(params: URLSearchParams): DeskWindow[] {
 export function DeskPage() {
   const navigate = useNavigate();
   const { t } = useI18n();
+  const { shortcuts } = useSettings();
   const [params] = useSearchParams();
   const [windows, setWindows] = useState<DeskWindow[]>(() => initialWindows(params));
   const [files, setFiles] = useState<WorkspaceFile[]>([]);
@@ -155,6 +162,9 @@ export function DeskPage() {
   } | null>(null);
   const zRef = useRef(10);
   const queryKey = params.toString();
+  /* Most-recently-used tabs across all windows, newest first. */
+  const tabMru = useRef<{ windowId: string; tabId: string }[]>([]);
+  const activeTabs = useRef(new Map<string, string>());
 
   const openInWindow = useCallback((windowId: string, path: string, title?: string) => {
     zRef.current += 1;
@@ -341,6 +351,27 @@ export function DeskPage() {
     // Only an explicit window URL (shortcut / deep link) resets the desk.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryKey]);
+
+  /* Remember which tab was active before the current one, across windows. */
+  useEffect(() => {
+    for (const win of windows) {
+      if (activeTabs.current.get(win.id) === win.active) continue;
+      const next = tabMru.current.filter(
+        (entry) => !(entry.windowId === win.id && entry.tabId === win.active),
+      );
+      next.unshift({ windowId: win.id, tabId: win.active });
+      tabMru.current = next.slice(0, 60);
+    }
+    tabMru.current = tabMru.current.filter((entry) => {
+      const win = windows.find((item) => item.id === entry.windowId);
+      return Boolean(win?.tabs.some((tab) => tab.id === entry.tabId));
+    });
+    const alive = new Set(windows.map((win) => win.id));
+    for (const id of activeTabs.current.keys()) {
+      if (!alive.has(id)) activeTabs.current.delete(id);
+    }
+    for (const win of windows) activeTabs.current.set(win.id, win.active);
+  }, [windows]);
 
   useEffect(() => {
     listFiles().then(setFiles);
@@ -537,6 +568,13 @@ export function DeskPage() {
   };
 
   const closeTab = (windowId: string, tabId: string) => {
+    const closed = windows.find((item) => item.id === windowId)?.tabs.find(
+      (tab) => tab.id === tabId,
+    );
+    if (closed) {
+      const path = closed.displayPath ?? closed.path;
+      void rememberClosedTab(path, closed.title ?? labelFor(path));
+    }
     setWindows((current) => {
       const win = current.find((item) => item.id === windowId);
       if (!win) return current;
@@ -553,11 +591,56 @@ export function DeskPage() {
   };
 
   const closeWindow = (windowId: string) => {
+    const closed = windows.find((item) => item.id === windowId);
+    for (const tab of closed?.tabs ?? []) {
+      const path = tab.displayPath ?? tab.path;
+      void rememberClosedTab(path, tab.title ?? labelFor(path));
+    }
     setWindows((current) => {
       const rest = current.filter((win) => win.id !== windowId);
       return rest.length ? rest : [makeWindow('/', FULL, ++zRef.current)];
     });
   };
+
+  /** Jump back to the tab that was active before the current one. */
+  const switchToLastTab = useCallback(() => {
+    const z = ++zRef.current;
+    setWindows((current) => {
+      const target = tabMru.current.find((entry) => {
+        const win = current.find((item) => item.id === entry.windowId);
+        return Boolean(
+          win && win.active !== entry.tabId && win.tabs.some((tab) => tab.id === entry.tabId),
+        );
+      });
+      if (!target) return current;
+      return current.map((win) =>
+        win.id === target.windowId ? { ...win, active: target.tabId, z } : win,
+      );
+    });
+  }, []);
+
+  const reopenLastClosed = useCallback(async () => {
+    const [entry] = await getClosedTabs();
+    if (!entry) return;
+    await forgetClosedTab(entry.path);
+    openPath(entry.path, entry.title);
+  }, [openPath]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (matchesShortcut(event, shortcuts.tabReopen)) {
+        event.preventDefault();
+        void reopenLastClosed();
+        return;
+      }
+      if (matchesShortcut(event, shortcuts.tabLast)) {
+        event.preventDefault();
+        switchToLastTab();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [shortcuts.tabLast, shortcuts.tabReopen, reopenLastClosed, switchToLastTab]);
 
   const placeTab = (zone: SnapZone) => {
     if (!drag) return;
@@ -868,7 +951,7 @@ export function DeskPage() {
             )}
             <div className="desk-snap-card">
               <div className="desk-snap-title">
-                <span className="eyebrow">Fenster platzieren</span>
+                <span className="eyebrow">{tr('Fenster platzieren')}</span>
                 <p>{tr('Wähle, wo das neue Fenster liegen soll.')}</p>
               </div>
               <div className="desk-snap-quick">

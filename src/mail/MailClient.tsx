@@ -103,6 +103,8 @@ function LocalMailClient() {
 
   const messages = mailbox?.messages ?? [];
   const selected = messages.find((message) => message.id === selectedId) ?? null;
+  const subjectLabel = (subject: string) =>
+    subject === 'Ohne Betreff' || subject === '(Ohne Betreff)' ? tr('Ohne Betreff') : subject;
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -166,11 +168,13 @@ function LocalMailClient() {
     patchMessage(message.id, { folder: target });
     setSelectedId(null);
     toast(
-      target === 'trash'
-        ? 'In den Papierkorb verschoben'
-        : target === 'archive'
-          ? 'Archiviert'
-          : 'Verschoben',
+      tr(
+        target === 'trash'
+          ? 'In den Papierkorb verschoben'
+          : target === 'archive'
+            ? 'Archiviert'
+            : 'Verschoben',
+      ),
     );
   };
 
@@ -181,7 +185,7 @@ function LocalMailClient() {
         messages: current.messages.filter((item) => item.id !== message.id),
       }));
       setSelectedId(null);
-      toast('Endgültig gelöscht');
+      toast(tr('Endgültig gelöscht'));
       return;
     }
     moveMessage(message, 'trash');
@@ -201,7 +205,7 @@ function LocalMailClient() {
       messages: current.messages.filter((item) => item.folder !== 'trash'),
     }));
     setSelectedId(null);
-    toast('Papierkorb geleert');
+    toast(tr('Papierkorb geleert'));
   };
 
   const startCompose = (kind: 'new' | 'reply' | 'replyAll' | 'forward', message?: MailMessage) => {
@@ -243,7 +247,7 @@ function LocalMailClient() {
     if (!compose || !mailbox) return;
     const recipients = parseRecipients(compose.to);
     if (recipients.length === 0) {
-      toast('Empfänger fehlt', 'error');
+      toast(tr('Empfänger fehlt'), 'error');
       return;
     }
     const sent: MailMessage = {
@@ -264,13 +268,13 @@ function LocalMailClient() {
     }));
     setCompose(null);
     setFolder('sent');
-    toast('Nachricht gesendet (lokal abgelegt)');
+    toast(tr('Nachricht gesendet (lokal abgelegt)'));
   };
 
   const saveDraft = () => {
     if (!compose || !mailbox) return;
     if (!compose.to.trim() && !compose.subject.trim() && !compose.body.trim()) {
-      toast('Entwurf ist leer', 'error');
+      toast(tr('Entwurf ist leer'), 'error');
       return;
     }
     const draft: MailMessage = {
@@ -290,7 +294,7 @@ function LocalMailClient() {
       messages: [draft, ...current.messages.filter((item) => item.id !== draft.id)],
     }));
     setCompose(null);
-    toast('Entwurf gespeichert');
+    toast(tr('Entwurf gespeichert'));
   };
 
   if (!mailbox) {
@@ -313,7 +317,7 @@ function LocalMailClient() {
         </div>
 
         <button className="btn primary mail-compose-btn" onClick={() => startCompose('new')}>
-          <PenLine size={13} /> Verfassen
+          <PenLine size={13} /> {tr('Verfassen')}
         </button>
 
         <nav className="mail-folders">
@@ -328,7 +332,7 @@ function LocalMailClient() {
                 onClick={() => setFolder(item.id)}
               >
                 <Icon size={14} />
-                <span className="mail-folder-label">{item.label}</span>
+                <span className="mail-folder-label">{tr(item.label)}</span>
                 {count > 0 && <span className="mail-count mono">{count}</span>}
               </button>
             );
@@ -336,12 +340,12 @@ function LocalMailClient() {
         </nav>
 
         <div className="mail-rail-foot mono">
-          Lokales Postfach
+          {tr('Lokales Postfach')}
           <br />
-          kein IMAP/SMTP verbunden
+          {tr('kein IMAP/SMTP verbunden')}
           {folder === 'trash' && folderCount(messages, 'trash') > 0 && (
             <button className="mail-empty-trash" onClick={emptyTrash}>
-              Papierkorb leeren
+              {tr('Papierkorb leeren')}
             </button>
           )}
         </div>
@@ -351,13 +355,17 @@ function LocalMailClient() {
         <div className="mail-list-head">
           <div>
             <span className="mail-list-title">
-              {FOLDERS.find((item) => item.id === folder)?.label}
+              {tr(FOLDERS.find((item) => item.id === folder)?.label ?? '')}
             </span>
             <span className="mail-list-count mono">{list.length}</span>
           </div>
           <div className="mail-list-tools">
             {folder === 'inbox' && unreadCount(messages, 'inbox') > 0 && (
-              <button className="iconbtn" title="Alles als gelesen markieren" onClick={markAllRead}>
+              <button
+                className="iconbtn"
+                title={tr('Alles als gelesen markieren')}
+                onClick={markAllRead}
+              >
                 <MailOpen />
               </button>
             )}
@@ -369,10 +377,14 @@ function LocalMailClient() {
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Suchen …"
+            placeholder={tr('Suchen …')}
           />
           {query && (
-            <button className="mail-search-clear" onClick={() => setQuery('')} aria-label="Suche leeren">
+            <button
+              className="mail-search-clear"
+              onClick={() => setQuery('')}
+              aria-label={tr('Suche leeren')}
+            >
               <X size={12} />
             </button>
           )}
@@ -382,7 +394,13 @@ function LocalMailClient() {
           {list.length === 0 && (
             <div className="mail-empty">
               <Mail size={18} />
-              <p>{query ? 'Keine Treffer.' : `Keine Nachrichten in „${FOLDERS.find((f) => f.id === folder)?.label}“.`}</p>
+              <p>
+                {query
+                  ? tr('Keine Treffer.')
+                  : `${tr('Keine Nachrichten in')} „${tr(
+                      FOLDERS.find((f) => f.id === folder)?.label ?? '',
+                    )}“.`}
+              </p>
             </div>
           )}
           {list.map((message) => (
@@ -398,12 +416,12 @@ function LocalMailClient() {
               <span className="mail-row-top">
                 <span className="mail-row-from truncate">
                   {message.folder === 'sent' || message.folder === 'drafts'
-                    ? `An: ${message.to[0] ?? '—'}`
+                    ? `${tr('Empfänger')}: ${message.to[0] ?? '—'}`
                     : message.from.name || message.from.address}
                 </span>
                 <span className="mail-row-date mono">{mailDate(message.date)}</span>
               </span>
-              <span className="mail-row-subject truncate">{message.subject}</span>
+              <span className="mail-row-subject truncate">{subjectLabel(message.subject)}</span>
               <span className="mail-row-snippet truncate">{snippet(message.body)}</span>
               <span className="mail-row-flags">
                 {message.starred && <Star size={11} className="mail-star-on" fill="currentColor" />}
@@ -420,7 +438,9 @@ function LocalMailClient() {
           <div className="mail-reader-empty">
             <Mail size={22} />
             <p>{tr('Wähle eine Nachricht zum Lesen.')}</p>
-            <span className="mono">Verfassen · Antworten · Weiterleiten</span>
+            <span className="mono">
+              {tr('Verfassen')} · {tr('Beantworten')} · {tr('Weiterleiten')}
+            </span>
           </div>
         ) : (
           <>
@@ -433,39 +453,39 @@ function LocalMailClient() {
                 <ChevronLeft />
               </button>
               <div className="mail-reader-title">
-                <h2>{selected.subject}</h2>
+                <h2>{subjectLabel(selected.subject)}</h2>
                 <span className="mono">{fullMailDate(selected.date)}</span>
               </div>
             </div>
 
             <div className="mail-reader-tools">
               <button className="btn sm" onClick={() => startCompose('reply', selected)}>
-                <Reply size={12} /> Antworten
+                <Reply size={12} /> {tr('Beantworten')}
               </button>
               <button className="btn sm" onClick={() => startCompose('replyAll', selected)}>
-                <ReplyAll size={12} /> Allen
+                <ReplyAll size={12} /> {tr('Allen')}
               </button>
               <button className="btn sm" onClick={() => startCompose('forward', selected)}>
-                <Forward size={12} /> Weiterleiten
+                <Forward size={12} /> {tr('Weiterleiten')}
               </button>
               <span className="spacer" />
               <button
                 className={`iconbtn ${selected.starred ? 'active' : ''}`}
-                title={selected.starred ? 'Markierung entfernen' : 'Markieren'}
+                title={selected.starred ? tr('Markierung entfernen') : tr('Stern setzen')}
                 onClick={() => patchMessage(selected.id, { starred: !selected.starred })}
               >
                 <Star fill={selected.starred ? 'currentColor' : 'none'} />
               </button>
               <button
                 className="iconbtn"
-                title={selected.read ? 'Als ungelesen markieren' : 'Als gelesen markieren'}
+                title={selected.read ? tr('Als ungelesen markieren') : tr('Als gelesen markieren')}
                 onClick={() => patchMessage(selected.id, { read: !selected.read })}
               >
                 {selected.read ? <Mail size={14} /> : <MailOpen size={14} />}
               </button>
               <button
                 className="iconbtn"
-                title="Archivieren"
+                title={tr('Archivieren')}
                 onClick={() => moveMessage(selected, 'archive')}
               >
                 <Archive />
@@ -520,7 +540,7 @@ function LocalMailClient() {
           </div>
           <div className="mail-compose-fields">
             <label>
-              <span className="mono">An</span>
+              <span className="mono">{tr('Empfänger')}</span>
               <input
                 autoFocus
                 value={compose.to}
@@ -554,30 +574,30 @@ function LocalMailClient() {
               </button>
             )}
             <label>
-              <span className="mono">Betreff</span>
+              <span className="mono">{tr('Betreff')}</span>
               <input
                 value={compose.subject}
                 onChange={(event) => setCompose({ ...compose, subject: event.target.value })}
-                placeholder="Betreff"
+                placeholder={tr('Betreff')}
               />
             </label>
             <textarea
               value={compose.body}
               onChange={(event) => setCompose({ ...compose, body: event.target.value })}
-              placeholder="Nachricht schreiben …"
+              placeholder={tr('Nachricht schreiben …')}
               rows={9}
             />
           </div>
           <div className="mail-compose-foot">
-            <span className="mail-compose-hint mono">⌘/Strg+Enter senden</span>
+            <span className="mail-compose-hint mono">{tr('⌘/Strg+Enter senden')}</span>
             <button className="btn ghost sm" onClick={() => setCompose(null)}>
-              Verwerfen
+              {tr('Verwerfen')}
             </button>
             <button className="btn sm" onClick={saveDraft}>
-              Entwurf
+              {tr('Entwurf')}
             </button>
             <button className="btn primary sm" onClick={send}>
-              <Send size={12} /> Senden
+              <Send size={12} /> {tr('Senden')}
             </button>
           </div>
         </div>
@@ -587,29 +607,29 @@ function LocalMailClient() {
           y={menu.y}
           onClose={() => setMenu(null)}
           items={[
-            { id: 'open', label: 'Öffnen', icon: <Mail size={12} />, onSelect: () => openMessage(menu.message) },
+            { id: 'open', label: tr('Öffnen'), icon: <Mail size={12} />, onSelect: () => openMessage(menu.message) },
             {
               id: 'read',
-              label: menu.message.read ? 'Als ungelesen markieren' : 'Als gelesen markieren',
+              label: menu.message.read ? tr('Als ungelesen markieren') : tr('Als gelesen markieren'),
               icon: menu.message.read ? <Mail size={12} /> : <MailOpen size={12} />,
               onSelect: () => patchMessage(menu.message.id, { read: !menu.message.read }),
             },
             {
               id: 'star',
-              label: menu.message.starred ? 'Markierung entfernen' : 'Markieren',
+              label: menu.message.starred ? tr('Markierung entfernen') : tr('Stern setzen'),
               icon: <Star size={12} />,
               onSelect: () => patchMessage(menu.message.id, { starred: !menu.message.starred }),
             },
             {
               id: 'archive',
-              label: 'Archivieren',
+              label: tr('Archivieren'),
               icon: <Archive size={12} />,
               disabled: menu.message.folder === 'trash' || menu.message.folder === 'archive',
               onSelect: () => moveMessage(menu.message, 'archive'),
             },
             {
               id: 'delete',
-              label: menu.message.folder === 'trash' ? 'Endgültig löschen' : 'In den Papierkorb',
+              label: menu.message.folder === 'trash' ? tr('Endgültig löschen') : tr('In den Papierkorb'),
               icon: <Trash2 size={12} />,
               danger: true,
               onSelect: () => deleteMessage(menu.message),

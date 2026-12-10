@@ -4,7 +4,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
-  Calculator,
+  Box,
   ClipboardPaste,
   Code2,
   Copy,
@@ -72,14 +72,13 @@ import { toast } from '../lib/toast';
 import { createDocFile, docExcerpt } from '../docs/model';
 import { stageDeckToCanvas } from '../docs/stageMigration';
 import { vectorDocToCanvas } from '../docs/vectorMigration';
-import { createMathFile } from '../math/model';
 import { createPicsFile, picsExcerpt } from '../pics/model';
 import { createVidFile } from '../vid/model';
 import { createMapDoc, createMapFile, mapExcerpt } from '../map/model';
+import { createFormFile } from '../form/model';
 import { createCodeFile, codeExcerpt, normalizeCodeDoc } from '../code/model';
 import type { CodeDoc } from '../code/model';
 import type { Doc } from '../docs/types';
-import type { MathSheet } from '../math/types';
 import type { PicsDoc } from '../pics/types';
 import type { MapDoc } from '../map/model';
 import { LibrarySkeleton } from '../components/PageFallback';
@@ -93,24 +92,24 @@ let fileCache: WorkspaceFile[] | null = null;
 /** Apps that can create a file, mapped to the creator used by the chips. */
 const CREATE_KINDS: Record<
   string,
-  'page' | 'canvas' | 'math' | 'pics' | 'vid' | 'map' | 'code'
+  'page' | 'canvas' | 'pics' | 'vid' | 'map' | 'form' | 'code'
 > = {
   text: 'page',
   canvas: 'canvas',
-  math: 'math',
   vid: 'vid',
   pics: 'pics',
   map: 'map',
+  form: 'form',
   code: 'code',
 };
 
 const APP_CHIP_ICONS: Record<string, LucideIcon> = {
   text: FileText,
   canvas: PenLine,
-  math: Calculator,
   vid: Film,
   pics: ImageIcon,
   map: MapIcon,
+  form: Box,
   code: Code2,
   files: FolderOpen,
   yuga: Orbit,
@@ -574,7 +573,7 @@ export function FilesPage() {
   };
 
   const create = async (
-    kind: 'page' | 'canvas' | 'math' | 'pics' | 'vid' | 'map' | 'code',
+    kind: 'page' | 'canvas' | 'pics' | 'vid' | 'map' | 'form' | 'code',
   ) => {
     setNewMenu(false);
     if (kind === 'code') {
@@ -587,11 +586,6 @@ export function FilesPage() {
       await enterCreated(file, `/vid/${file.id}`);
       return;
     }
-    if (kind === 'math') {
-      const file = await createMathFile();
-      await enterCreated(file, `/math/${file.id}`);
-      return;
-    }
     if (kind === 'pics') {
       const file = await createPicsFile();
       await enterCreated(file, `/pix/${file.id}`);
@@ -600,6 +594,11 @@ export function FilesPage() {
     if (kind === 'map') {
       const file = await createMapFile();
       await enterCreated(file, `/map/${file.id}`);
+      return;
+    }
+    if (kind === 'form') {
+      const file = await createFormFile();
+      await enterCreated(file, `/form/${file.id}`);
       return;
     }
     const file = await createDocFile(kind);
@@ -978,25 +977,6 @@ export function FilesPage() {
             navigate(`/canvas/${created.id}`);
             return;
           }
-        }
-        if (
-          parsed.app === 'math' &&
-          parsed.data &&
-          Array.isArray((parsed.data as MathSheet).functions)
-        ) {
-          const created = await createFile<MathSheet>({
-            app: 'math',
-            name: (parsed.name || f.name.replace(/\.json$/i, '') || 'Import').replace(
-              / Kopie$/,
-              '',
-            ),
-            kind: 'math.sheet',
-            data: parsed.data as MathSheet,
-            meta: { imported: true },
-          });
-          toast(t('files.sheetImported'));
-          navigate(`/math/${created.id}`);
-          return;
         }
         if (parsed.app === 'vector' && parsed.data) {
           const doc = vectorDocToCanvas(parsed.data);
@@ -1656,12 +1636,6 @@ export function FilesPage() {
                       Canvas
                     </span>
                   </button>
-                  <button className="menu-item" onClick={() => void create('math')}>
-                    <Calculator /> {t('files.sheet')}
-                    <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
-                      Math
-                    </span>
-                  </button>
                   <button className="menu-item" onClick={() => void create('vid')}>
                     <Presentation /> Video / Audio
                     <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
@@ -1678,6 +1652,12 @@ export function FilesPage() {
                     <MapIcon /> {t('files.map')}
                     <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
                       Map
+                    </span>
+                  </button>
+                  <button className="menu-item" onClick={() => void create('form')}>
+                    <Box /> 3D-Modell
+                    <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
+                      3D
                     </span>
                   </button>
                   <button className="menu-item" onClick={() => void create('code')}>

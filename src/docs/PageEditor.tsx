@@ -451,7 +451,7 @@ function PageSheet({
             }}
             role="menuitem"
           >
-            <Scissors /> {tr('files.cut')}
+            <Scissors /> {tr('Ausschneiden')}
           </button>
           <button
             className="menu-item"
@@ -462,7 +462,7 @@ function PageSheet({
             }}
             role="menuitem"
           >
-            <Copy /> {tr('files.copy')}
+            <Copy /> {tr('Kopieren')}
           </button>
           <button
             className="menu-item"
@@ -472,7 +472,7 @@ function PageSheet({
             }}
             role="menuitem"
           >
-            <ClipboardPaste /> {tr('files.paste')}
+            <ClipboardPaste /> {tr('Einfügen (Zwischenablage)')}
           </button>
           <div className="menu-sep" />
           <button
@@ -1149,7 +1149,7 @@ export function PageWorkspace({
                     close();
                   }}
                 >
-                  Farbe entfernen
+                  {tr('Farbe entfernen')}
                 </button>
               </>
             )}
@@ -1186,7 +1186,7 @@ export function PageWorkspace({
                     close();
                   }}
                 >
-                  Markierung entfernen
+                  {tr('Markierung entfernen')}
                 </button>
               </>
             )}

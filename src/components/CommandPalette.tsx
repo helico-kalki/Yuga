@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
-  Calculator,
   Columns2,
   Columns3,
   Columns4,
@@ -18,7 +17,6 @@ import {
 import { APPS } from '../lib/apps';
 import { deskPath, type DeskLayout } from '../lib/desk';
 import { createDocFile } from '../docs/model';
-import { createMathFile } from '../math/model';
 import { createPicsFile } from '../pics/model';
 import { createMapFile } from '../map/model';
 import { createCodeFile } from '../code/model';
@@ -88,15 +86,6 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         },
       },
       {
-        id: 'new-sheet',
-        label: t('palette.newSheet'),
-        group: 'Math',
-        icon: <Calculator />,
-        run: () => {
-          void createMathFile().then((file) => openPath(`/math/${file.id}`, file.name));
-        },
-      },
-      {
         id: 'new-image',
         label: t('palette.newImage'),
         group: 'Pics',
@@ -122,14 +111,6 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         run: () => {
           void createCodeFile().then((file) => openPath(`/code/${file.id}`, file.name));
         },
-      },
-      {
-        id: 'math',
-        label: t('palette.openMath'),
-        group: 'Math',
-        hint: 'beta',
-        icon: <Calculator />,
-        run: () => openPath('/math', 'Math'),
       },
       {
         id: 'files',
@@ -170,7 +151,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         icon: <Columns4 />,
         run: () => openLayout(4),
       },
-      ...APPS.filter((a) => !['text', 'canvas', 'files', 'math', 'pics', 'vid'].includes(a.id)).map<Command>((app) => ({
+      ...APPS.filter((a) => !['text', 'canvas', 'files', 'pics', 'vid'].includes(a.id)).map<Command>((app) => ({
         id: 'app-' + app.id,
         label: t('palette.openApp', { name: app.name }),
         group: 'Apps',

@@ -171,7 +171,7 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
     return (
       <div style={{ height: 'calc(100vh - 52px)', display: 'grid', placeItems: 'center' }}>
         <div className="mono" style={{ fontSize: 10, color: 'var(--muted)', letterSpacing: '0.14em' }}>
-          DOKUMENT WIRD GELADEN …
+          {tr('DOKUMENT WIRD GELADEN …')}
         </div>
       </div>
     );

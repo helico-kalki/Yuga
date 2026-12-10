@@ -215,6 +215,56 @@
   fill: currentColor;
 }
 
+/* tab history ---------------------------------------------- */
+.tab-history-list {
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+.tab-history-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 11px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+}
+.tab-history-row:last-child {
+  border-bottom: 0;
+}
+.tab-history-row:hover {
+  background: var(--hover);
+}
+.tab-history-main {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  margin-right: auto;
+}
+.tab-history-title {
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tab-history-path {
+  font-size: 9px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tab-history-time {
+  flex: none;
+  font-size: 9px;
+  color: var(--muted);
+}
+
 /* shortcuts ------------------------------------------------ */
 .settings-reset-all {
   margin-left: auto;

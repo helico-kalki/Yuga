@@ -170,10 +170,10 @@ export const FILE_ICON_MAP: Record<string, FileIconOption> = Object.fromEntries(
 const APP_ICON: Record<string, string> = {
   text: 'file-text',
   canvas: 'pen-line',
-  math: 'calculator',
   vid: 'film',
   pics: 'image',
   map: 'map',
+  form: 'box',
   code: 'code',
   files: 'folder',
   yuga: 'folder',

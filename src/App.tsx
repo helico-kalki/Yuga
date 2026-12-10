@@ -18,12 +18,12 @@ import { PageFallback } from './components/PageFallback';
 import {
   CanvasEditor,
   CodeApp,
-  MathApp,
   VidApp,
   PicsApp,
   TerminalApp,
   TextEditor,
   MapApp,
+  FormApp,
   preloadRoute,
 } from './lib/lazyRoutes';
 import { deskPath } from './lib/desk';
@@ -117,23 +117,6 @@ export function App() {
             }
           />
 
-          <Route
-            path="/math"
-            element={
-              <Lazy label={tr('Math wird geöffnet')}>
-                <MathApp />
-              </Lazy>
-            }
-          />
-          <Route
-            path="/math/:id"
-            element={
-              <Lazy label={tr('Math wird geöffnet')}>
-                <MathApp />
-              </Lazy>
-            }
-          />
-
           <Route path="/stage" element={<LegacyCanvasRedirect />} />
           <Route path="/stage/:id" element={<LegacyCanvasRedirect />} />
 
@@ -176,6 +159,16 @@ export function App() {
             element={
               <Lazy label={tr('Karte wird geöffnet')}>
                 <MapApp />
+              </Lazy>
+            }
+          />
+
+          <Route path="/form" element={<Navigate to="/?app=form" replace />} />
+          <Route
+            path="/form/:id"
+            element={
+              <Lazy label={tr('Modell wird geöffnet')}>
+                <FormApp />
               </Lazy>
             }
           />

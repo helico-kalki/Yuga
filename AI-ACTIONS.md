@@ -27,14 +27,14 @@ New persisted state is AI-editable without writing a new action:
 
 - `[[set-field path="any.dotted.field" value="..."]]` changes any field of the
   open file. Numbers and `true`/`false` are typed automatically. This covers
-  new map, pix, math, trax and document fields by default.
+  new map, pix, form, trax and document fields by default.
 - `[[set-element id="..." property="..." value="..."]]` changes any property of
   a Dox/Canvas element; ids are listed in the system prompt.
 - `[[set-title name="..."]]` renames the open file.
 
 Complex operations need a semantic action so the AI does not have to invent
 coordinates or storage details: routes and markers, element insertion and
-removal, tracks and clips, math functions, page setup, files, tasks, events,
+removal, tracks and clips, page setup, files, tasks, events,
 mail drafts and settings. See the `appActionHelp` / `workspaceActionHelp`
 catalogs in `src/lib/aiActions.ts`.
 

@@ -1423,6 +1423,138 @@
   z-index: 30;
   opacity: 0.9;
 }
+
+/* rulers --------------------------------------------------- */
+.canvas-ruler {
+  position: absolute;
+  z-index: 26;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--doc-surface) 88%, transparent);
+  backdrop-filter: blur(6px);
+  color: var(--doc-muted);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 8px;
+  overflow: hidden;
+}
+.canvas-ruler-top {
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 20px;
+  border-bottom: 1px solid color-mix(in srgb, var(--doc-ink) 14%, transparent);
+}
+.canvas-ruler-left {
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 26px;
+  border-right: 1px solid color-mix(in srgb, var(--doc-ink) 14%, transparent);
+}
+.canvas-ruler-tick {
+  position: absolute;
+  background: color-mix(in srgb, var(--doc-ink) 34%, transparent);
+}
+.canvas-ruler-top .canvas-ruler-tick {
+  bottom: 0;
+  width: 1px;
+  height: 4px;
+}
+.canvas-ruler-top .canvas-ruler-tick.major {
+  height: 9px;
+  background: color-mix(in srgb, var(--doc-ink) 58%, transparent);
+}
+.canvas-ruler-left .canvas-ruler-tick {
+  right: 0;
+  height: 1px;
+  width: 4px;
+}
+.canvas-ruler-left .canvas-ruler-tick.major {
+  width: 9px;
+  background: color-mix(in srgb, var(--doc-ink) 58%, transparent);
+}
+.canvas-ruler-label {
+  position: absolute;
+  top: 1px;
+  line-height: 1;
+  opacity: 0.8;
+  white-space: nowrap;
+}
+.canvas-ruler-left .canvas-ruler-label {
+  left: 1px;
+  top: 1px;
+  font-size: 7px;
+  opacity: 0.75;
+}
+.canvas-ruler-mark {
+  position: absolute;
+  background: var(--doc-accent);
+}
+.canvas-ruler-top .canvas-ruler-mark {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+.canvas-ruler-left .canvas-ruler-mark {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+.canvas-ruler-corner {
+  position: absolute;
+  z-index: 27;
+  top: 0;
+  left: 0;
+  width: 26px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  font-size: 7px;
+  color: var(--doc-muted);
+  background: var(--doc-surface);
+  border-right: 1px solid color-mix(in srgb, var(--doc-ink) 14%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--doc-ink) 14%, transparent);
+  pointer-events: none;
+}
+.canvas-ruler-guide {
+  position: absolute;
+  z-index: 25;
+  background: var(--doc-accent);
+  opacity: 0.22;
+  pointer-events: none;
+}
+.canvas-ruler-guide.x {
+  top: 20px;
+  bottom: 0;
+  width: 1px;
+}
+.canvas-ruler-guide.y {
+  left: 26px;
+  right: 0;
+  height: 1px;
+}
+.canvas-laser {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  overflow: visible;
+}
+.canvas-laser polyline {
+  fill: none;
+  stroke: #ff3b30;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 5px rgba(255, 59, 48, 0.85));
+}
+.canvas-laser circle {
+  fill: #ff3b30;
+  filter: drop-shadow(0 0 6px rgba(255, 59, 48, 0.95));
+}
+.canvas-zoom .iconbtn.on {
+  color: var(--doc-accent);
+  background: color-mix(in srgb, var(--doc-accent) 16%, transparent);
+}
 .el {
   position: absolute;
   box-sizing: border-box;
@@ -3459,11 +3591,93 @@
 .w-calc,
 .w-conv,
 .w-eq {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 12px 14px;
   justify-content: center;
+}
+.w-calc .w-input,
+.w-eq .w-input {
+  padding-right: 60px;
+}
+/* Number pad and LaTeX switch, shared by the math widgets. */
+.w-math-tools {
+  position: absolute;
+  top: 6px;
+  right: 7px;
+  z-index: 5;
+  display: flex;
+  gap: 3px;
+}
+.w-math-tool {
+  padding: 2px 5px;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-family: var(--mono);
+  font-size: 7.5px;
+  line-height: 1.4;
+  opacity: 0.62;
+  cursor: pointer;
+}
+.w-math-tool:hover,
+.w-math-tool.on {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.w-math-pad {
+  position: absolute;
+  top: 30px;
+  left: 4px;
+  right: 4px;
+  bottom: 26px;
+  z-index: 4;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  backdrop-filter: blur(8px);
+}
+.w-math-key {
+  min-height: 16px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 3px;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  color: inherit;
+  font-family: var(--mono);
+  font-size: 9px;
+  line-height: 1;
+  cursor: pointer;
+}
+.w-math-key:hover {
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+.w-math-key.op {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  font-weight: 600;
+}
+.w-math-key.action {
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  opacity: 0.75;
+}
+.w-latex {
+  flex: none;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  font-size: 8px;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow-x: auto;
+  opacity: 0.8;
+  user-select: text;
 }
 .w-calc .w-input,
 .w-eq .w-input {
@@ -3498,6 +3712,7 @@
 }
 
 .w-graph {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -3508,6 +3723,33 @@
   display: block;
   flex: 1 1 auto;
   min-height: 0;
+}
+.w-graph3d {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  overflow: hidden;
+}
+.w-graph3d-canvas {
+  display: block;
+  flex: none;
+  cursor: grab;
+  touch-action: none;
+}
+.w-graph3d-canvas:active {
+  cursor: grabbing;
+}
+.w-graph3d .w-graph-term {
+  padding-right: 60px;
+}
+.insp-latex {
+  max-width: 148px;
+  overflow-x: auto;
+  white-space: nowrap;
+  color: var(--dim);
+  font-size: 9px;
 }
 .w-axis {
   stroke: currentColor;

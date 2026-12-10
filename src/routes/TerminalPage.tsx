@@ -44,7 +44,6 @@ import { filePath } from '../lib/fileRoutes';
 import { listFiles, type WorkspaceFile } from '../lib/storage';
 import { formatDate } from '../lib/utils';
 import { createDocFile } from '../docs/model';
-import { createMathFile } from '../math/model';
 import { createPicsFile } from '../pics/model';
 import { createMapFile } from '../map/model';
 import { createCodeFile } from '../code/model';
@@ -90,11 +89,21 @@ interface TerminalSession {
 const CREATORS: Record<string, () => Promise<WorkspaceFile>> = {
   text: () => createDocFile('page'),
   canvas: () => createDocFile('canvas'),
-  math: () => createMathFile(),
   pics: () => createPicsFile(),
   map: () => createMapFile(),
   code: () => createCodeFile(),
 };
+
+/** Yuga sections that can be opened as a tab straight from the prompt. */
+const WORKSPACE_VIEWS = {
+  graph: { path: '/yuga/graph', title: 'nav.graph' },
+  cal: { path: '/yuga/calendar', title: 'nav.calendar' },
+  calendar: { path: '/yuga/calendar', title: 'nav.calendar' },
+  tasks: { path: '/yuga/tasks', title: 'nav.tasks' },
+  mail: { path: '/yuga/mail', title: 'nav.mail' },
+  db: { path: '/yuga/databases', title: 'nav.databases' },
+  databases: { path: '/yuga/databases', title: 'nav.databases' },
+} as const;
 
 const MODEL_ALIASES: Record<string, AiModelKey> = {
   'qwen3-4b': 'qwen3-4b',
@@ -542,6 +551,7 @@ export function TerminalPage() {
           t('terminal.helpCd'),
           t('terminal.helpNew'),
           t('terminal.helpFiles'),
+          t('terminal.helpViews'),
           t('terminal.helpClear'),
           t('terminal.helpModel'),
           t('terminal.helpLoad'),
@@ -590,6 +600,11 @@ export function TerminalPage() {
     }
     if (cmd === 'files') {
       openWorkspacePath('/', t('terminal.filesLabel'));
+      return;
+    }
+    const view = WORKSPACE_VIEWS[cmd as keyof typeof WORKSPACE_VIEWS];
+    if (view) {
+      openWorkspacePath(view.path, t(view.title));
       return;
     }
     if (cmd === 'ls') {

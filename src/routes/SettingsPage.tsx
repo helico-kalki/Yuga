@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Check,
   FolderOpen,
@@ -12,6 +13,7 @@ import {
   RotateCcw,
   Settings2,
   Sun,
+  Trash2,
   Type,
   Unplug,
 } from 'lucide-react';
@@ -60,6 +62,13 @@ import {
 import { useI18n, type MessageKey } from '../lib/i18n';
 import { connectDataFolder, disconnectDataFolder } from '../lib/storage';
 import {
+  TAB_HISTORY_KEY,
+  clearClosedTabs,
+  forgetClosedTab,
+  getClosedTabs,
+  type ClosedTab,
+} from '../lib/tabHistory';
+import {
   getDataFolderState,
   reconnectDataFolder,
   subscribeDataFolder,
@@ -73,6 +82,8 @@ const SHORTCUT_LABEL_KEYS: Record<ShortcutId, MessageKey> = {
   layout3: 'shortcut.layout3',
   layout4: 'shortcut.layout4',
   layout0: 'shortcut.layout0',
+  tabLast: 'shortcut.tabLast',
+  tabReopen: 'shortcut.tabReopen',
 };
 
 const FONT_OPTIONS: { value: UiFont; key: MessageKey }[] = [
@@ -115,9 +126,42 @@ function PressurePreview({
 
 export function SettingsPage() {
   const settings = useSettings();
+  const navigate = useNavigate();
   const { t, language } = useI18n();
   const [recording, setRecording] = useState<ShortcutId | null>(null);
   const [error, setError] = useState('');
+  const [closedTabs, setClosedTabs] = useState<ClosedTab[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      void getClosedTabs().then((list) => {
+        if (alive) setClosedTabs(list);
+      });
+    };
+    load();
+    const onChange = (event: Event) => {
+      const key = (event as CustomEvent<{ key?: string }>).detail?.key;
+      if (key === TAB_HISTORY_KEY) load();
+    };
+    window.addEventListener('yuga:prefs-changed', onChange);
+    return () => {
+      alive = false;
+      window.removeEventListener('yuga:prefs-changed', onChange);
+    };
+  }, []);
+
+  const reopenTab = async (tab: ClosedTab) => {
+    if (window.parent !== window) {
+      window.parent.postMessage(
+        { type: 'yuga:open-tab', path: tab.path, title: tab.title },
+        '*',
+      );
+    } else {
+      navigate(tab.path);
+    }
+    await forgetClosedTab(tab.path);
+  };
   const [saved, setSaved] = useState(false);
   const folder = useSyncExternalStore(
     subscribeDataFolder,
@@ -783,6 +827,58 @@ export function SettingsPage() {
                 <span className="shortcut-note">{t('settings.shortcutNote')}</span>
               )}
             </div>
+          </section>
+
+          <section className="settings-card settings-wide">
+            <div className="settings-card-head">
+              <span className="settings-icon">
+                <History />
+              </span>
+              <div>
+                <h2>{t('settings.tabHistory')}</h2>
+              </div>
+              <button
+                className="settings-reset settings-reset-all"
+                onClick={() => void clearClosedTabs()}
+                disabled={!closedTabs.length}
+              >
+                <Trash2 size={12} /> {t('settings.tabHistoryClear')}
+              </button>
+            </div>
+            <p className="settings-map-note">{t('settings.tabHistoryNote')}</p>
+            {closedTabs.length ? (
+              <div className="tab-history-list">
+                {closedTabs.map((tab) => (
+                  <button
+                    key={tab.path}
+                    className="tab-history-row"
+                    onClick={() => void reopenTab(tab)}
+                    title={t('settings.tabHistoryOpen', { title: tab.title ?? tab.path })}
+                  >
+                    <span className="tab-history-main">
+                      <span className="tab-history-title">{tab.title ?? tab.path}</span>
+                      <span className="tab-history-path mono">{tab.path}</span>
+                    </span>
+                    <span
+                      className="tab-history-time mono"
+                      aria-label={t('settings.tabHistoryClosed', {
+                        time: new Date(tab.closedAt).toLocaleTimeString(
+                          language === 'de' ? 'de-DE' : 'en-GB',
+                          { hour: '2-digit', minute: '2-digit' },
+                        ),
+                      })}
+                    >
+                      {new Date(tab.closedAt).toLocaleTimeString(
+                        language === 'de' ? 'de-DE' : 'en-GB',
+                        { hour: '2-digit', minute: '2-digit' },
+                      )}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="settings-map-note">{t('settings.tabHistoryEmpty')}</p>
+            )}
           </section>
         </div>
       </div>

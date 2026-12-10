@@ -1,11 +1,11 @@
 export type AppId =
   | 'text'
   | 'canvas'
-  | 'math'
   | 'vid'
   | 'files'
   | 'pics'
   | 'map'
+  | 'form'
   | 'code'
   | 'terminal'
   | 'settings'
@@ -53,20 +53,6 @@ export const APPS: AppMeta[] = [
     status: 'live',
     glyph: 'C',
     category: 'Denken & Zeichnen',
-  },
-  {
-    id: 'math',
-    slug: 'math',
-    name: 'Math',
-    tagline: 'Rechnen und plotten',
-    description:
-      'Ausdrucksrechner mit Variablen und Verlauf, dazu ein Funktionsplotter mit mehreren Kurven.',
-    accent: '#5B8CFF',
-    accentSoft: 'rgba(91, 140, 255, 0.14)',
-    path: '/math',
-    status: 'beta',
-    glyph: 'M',
-    category: 'Mathematik',
   },
   {
     id: 'vid',
@@ -123,6 +109,20 @@ export const APPS: AppMeta[] = [
     status: 'beta',
     glyph: '⌖',
     category: 'Orientierung',
+  },
+  {
+    id: 'form',
+    slug: 'form',
+    name: '3D',
+    tagline: 'Skizzieren, extrudieren, slicen',
+    description:
+      '2D-Skizze auf die Platte zeichnen und per Extrusion zum Körper machen: drehen, bemaßen, als STL exportieren und für den 3D-Druck in Schichten und G-code zerlegen.',
+    accent: '#66C8E8',
+    accentSoft: 'rgba(102, 200, 232, 0.14)',
+    path: '/form',
+    status: 'beta',
+    glyph: '3D',
+    category: 'Modellieren',
   },
   {
     id: 'code',

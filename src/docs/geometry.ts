@@ -146,14 +146,35 @@ export function strokeWidths(size: number, count: number, pressures?: number[]):
  * along a path, so the ribbon is built from the two offset sides plus round
  * caps and filled with the stroke colour.
  */
-export function strokeOutline(points: [number, number][], widths: number[]): string {
-  const count = points.length;
-  if (!count) return '';
-  if (count === 1) {
-    const [x, y] = points[0];
-    const r = Math.max(0.5, widths[0] / 2);
+export function strokeOutline(
+  rawPoints: [number, number][],
+  rawWidths: number[],
+): string {
+  if (!rawPoints.length) return '';
+  if (rawPoints.length === 1) {
+    const [x, y] = rawPoints[0];
+    const r = Math.max(0.5, rawWidths[0] / 2);
     return `M ${x - r} ${y} A ${r} ${r} 0 1 0 ${x + r} ${y} A ${r} ${r} 0 1 0 ${x - r} ${y} Z`;
   }
+  /* One smoothing pass removes the pen jitter that otherwise shows up as a
+     saw-tooth edge in the filled ribbon. */
+  const points: [number, number][] = [rawPoints[0]];
+  const widths: number[] = [rawWidths[0]];
+  for (let index = 1; index < rawPoints.length - 1; index += 1) {
+    const previous = rawPoints[index - 1];
+    const current = rawPoints[index];
+    const next = rawPoints[index + 1];
+    points.push([
+      (previous[0] + current[0] * 2 + next[0]) / 4,
+      (previous[1] + current[1] * 2 + next[1]) / 4,
+    ]);
+    widths.push(
+      (rawWidths[index - 1] + rawWidths[index] * 2 + rawWidths[index + 1]) / 4,
+    );
+  }
+  points.push(rawPoints[rawPoints.length - 1]);
+  widths.push(rawWidths[rawWidths.length - 1]);
+  const count = points.length;
   const left: [number, number][] = [];
   const right: [number, number][] = [];
   for (let i = 0; i < count; i++) {

@@ -4,22 +4,24 @@
 
 - WIP local AI integration (terminal, qwen3-4b/-8b)
 - text documents (like google docs)
-- canvas with vector and presentation functionality (like miro, freeform, powerpoint & prezi combined)
-- widgets in canvas & text (many many widgets, even chess,)
+- canvas with vector and presentation functionality (like figma designer, miro, freeform, powerpoint & prezi combined)
+- widgets in canvas & text (many many widgets, from websites to places to stocks to chess & 3D-graph)
 - pixel IMP (like paint.net)
 - video & audio editor (music maker and animation included)
 - maps
 - code editor
+- 3D software/CAD with 3D printing slicer
 - tasks
 - calendar
+- e-mail
 - WIP databases
-- WIP math sheets (graph, equation) <- might be merged to widgets
 - graph view (like obsidian)
 - interconnection & links
 - file manager with trash bin
 
-### ideas for the future
-- 3D software/CAD & 3D printing slicer
+### ideas
+- import files
+- Git in code editor
 - live routing, komoot/strava features
 - more effects in pixel IMP
   - warping & perspective
@@ -32,7 +34,6 @@
 - snapping & geometry tools in canvas
 - mobile device compatibility, apps
 - multiple accounts, comments, chats, video calls
-
 
 WIP means it's in a very early stage of development. To be exact, everything is unfinished and WIP.
 

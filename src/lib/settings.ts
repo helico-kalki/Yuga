@@ -16,7 +16,9 @@ export type ShortcutId =
   | 'layout2'
   | 'layout3'
   | 'layout4'
-  | 'layout0';
+  | 'layout0'
+  | 'tabLast'
+  | 'tabReopen';
 
 export interface Settings {
   theme: ThemeMode;
@@ -47,6 +49,8 @@ export const SHORTCUT_LABELS: Record<ShortcutId, string> = {
   layout3: 'Desk · 3 Fenster',
   layout4: 'Desk · 4 Fenster',
   layout0: 'Dateien öffnen',
+  tabLast: 'Zuletzt aktiven Tab zeigen',
+  tabReopen: 'Letzten geschlossenen Tab wieder öffnen',
 };
 
 export const SHORTCUT_IDS: ShortcutId[] = [
@@ -57,6 +61,8 @@ export const SHORTCUT_IDS: ShortcutId[] = [
   'layout3',
   'layout4',
   'layout0',
+  'tabLast',
+  'tabReopen',
 ];
 
 export const DEFAULT_SHORTCUTS: Record<ShortcutId, string> = {
@@ -67,6 +73,8 @@ export const DEFAULT_SHORTCUTS: Record<ShortcutId, string> = {
   layout3: 'Mod+Alt+3',
   layout4: 'Mod+Alt+4',
   layout0: 'Mod+Alt+0',
+  tabLast: 'Mod+Alt+ArrowLeft',
+  tabReopen: 'Mod+Alt+T',
 };
 
 export const DEFAULT_UI_SCALE = 1.3;

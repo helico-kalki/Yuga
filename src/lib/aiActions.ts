@@ -32,8 +32,16 @@ import { MAILBOX_KEY, type Mailbox, type MailMessage } from '../mail/types';
 import { seedMailbox } from '../mail/model';
 import { uid } from './utils';
 import { createDocFile } from '../docs/model';
-import { createMathFile } from '../math/model';
 import { createMapFile } from '../map/model';
+import { createFormFile, createFormDoc, createObject } from '../form/model';
+import {
+  combineObjects,
+  loftSketches,
+  mirrorObject,
+  revolveSketch,
+  splitObject,
+} from '../form/ops';
+import type { FormDoc, FormObject, FormSketch } from '../form/types';
 import { createPicsFile } from '../pics/model';
 import { createVidFile } from '../vid/model';
 import { createCodeFile } from '../code/model';
@@ -60,7 +68,6 @@ const KNOWN = new Set([
   'set-theme',
   'set-title',
   'set-layer',
-  'set-degrees',
   'set-adjustment',
   'set-route',
   'add-marker',
@@ -77,10 +84,6 @@ const KNOWN = new Set([
   'connect-elements',
   'add-scene',
   'clear-canvas',
-  'add-function',
-  'remove-function',
-  'toggle-function',
-  'set-view',
   'add-track',
   'remove-track',
   'rename-track',
@@ -109,6 +112,18 @@ const KNOWN = new Set([
   'remove-event',
   'add-mail',
   'set-setting',
+  'add-object',
+  'remove-object',
+  'set-object',
+  'clear-model',
+  'combine-objects',
+  'split-object',
+  'mirror-object',
+  'round-object',
+  'bevel-object',
+  'loft-sketches',
+  'revolve-sketch',
+  'add-sketch',
 ]);
 
 const attrOf = (action: AiAction, ...names: string[]): string | undefined => {
@@ -346,8 +361,6 @@ export function describeAiAction(action: AiAction): string {
       return `Rename: ${describeValue(action)}`;
     case 'set-layer':
       return `Map: ${describeValue(action)}`;
-    case 'set-degrees':
-      return `Degrees: ${describeValue(action)}`;
     case 'set-adjustment':
       return describeValue(action);
     case 'set-route': {
@@ -388,14 +401,6 @@ export function describeAiAction(action: AiAction): string {
       return `Scene: ${attrOf(action, 'name') || '…'}`;
     case 'clear-canvas':
       return 'Clear canvas';
-    case 'add-function':
-      return `f(x) = ${attrOf(action, 'expression') || '?'}`;
-    case 'remove-function':
-      return `Remove f(x) = ${attrOf(action, 'expression', 'match') || '?'}`;
-    case 'toggle-function':
-      return `Plot: ${attrOf(action, 'expression', 'match') || '?'} = ${attrOf(action, 'value') || 'on'}`;
-    case 'set-view':
-      return 'Math view';
     case 'add-track':
       return `Track: ${attrOf(action, 'name') || '…'}`;
     case 'remove-track':
@@ -452,6 +457,30 @@ export function describeAiAction(action: AiAction): string {
       return `Mail: ${attrOf(action, 'subject', 'to') || '…'}`;
     case 'set-setting':
       return `Setting: ${attrOf(action, 'key') || '?'} = ${attrOf(action, 'value') || '?'}`;
+    case 'add-object':
+      return `Model: + ${attrOf(action, 'kind', 'shape') || 'box'} ${attrOf(action, 'name') || ''}`.trim();
+    case 'remove-object':
+      return `Model: remove ${attrOf(action, 'match', 'name', 'id') || '…'}`;
+    case 'set-object':
+      return `Model: ${attrOf(action, 'match', 'name', 'id') || '…'} ${attrOf(action, 'property', 'key') || 'edit'}`;
+    case 'clear-model':
+      return 'Clear model';
+    case 'combine-objects':
+      return `Combine: ${attrOf(action, 'match', 'name') || '…'} + ${attrOf(action, 'with', 'target') || '…'}`;
+    case 'split-object':
+      return `Split: ${attrOf(action, 'match', 'name', 'id') || '…'}`;
+    case 'mirror-object':
+      return `Mirror: ${attrOf(action, 'match', 'name', 'id') || '…'}`;
+    case 'round-object':
+      return `Round: ${attrOf(action, 'match', 'name', 'id') || '…'}`;
+    case 'bevel-object':
+      return `Bevel: ${attrOf(action, 'match', 'name', 'id') || '…'}`;
+    case 'loft-sketches':
+      return 'Loft sketches';
+    case 'revolve-sketch':
+      return `Revolve: ${attrOf(action, 'angle') || '360'}°`;
+    case 'add-sketch':
+      return 'Add sketch';
     default:
       return action.type;
   }
@@ -503,16 +532,6 @@ export function appActionHelp(app: AppId): string[] | null {
         field,
         title,
       ];
-    case 'math':
-      return [
-        '[[set-degrees degrees="true"]] — degrees or radians.',
-        '[[add-function expression="sin(x)" color="#5B8CFF"]] — add a curve to the plotter.',
-        '[[remove-function expression="sin(x)"]] — remove a curve (match is a substring).',
-        '[[toggle-function expression="sin(x)" value="false"]] — show or hide a curve.',
-        '[[set-view xmin="-6" xmax="6" ymin="-4" ymax="4"]] — plot range.',
-        field,
-        title,
-      ];
     case 'vid':
       return [
         '[[add-track name="Voice"]] — add a timeline track.',
@@ -534,6 +553,21 @@ export function appActionHelp(app: AppId): string[] | null {
         field,
         title,
       ];
+    case 'form':
+      return [
+        '[[add-object kind="box" w="40" d="40" h="20" x="0" y="0" z="10" name="Base"]] — kind is box, cylinder, sphere or cone. Sizes and positions in millimetres.',
+        '[[remove-object match="Box 1"]] — delete a form part. match may be its name or id.',
+        '[[set-object match="Box 1" property="w" value="60"]] — change x, y, z, w, d, h, rx, ry, rz, name, color or bevel. Use bevelmode="round" or "bevel" with bevel.',
+        '[[clear-model]] — remove every form part and sketch.',
+        '[[combine-objects match="Base" with="Riser"]] — boolean union of two form parts.',
+        '[[split-object match="Base"]] — cut a body with the active construction plane (sketchPlane/sketchOffset fields).',
+        '[[mirror-object match="Base"]] — add a mirrored copy across the active construction plane.',
+        '[[round-object match="Box 1" radius="3"]] / [[bevel-object match="Box 1" radius="2"]] — round or chamfer the edges.',
+        '[[loft-sketches]] — loft between the last two saved sketches.',
+        '[[revolve-sketch axis="v" angle="360"]] — revolve the current sketch around its u or v axis.',
+        field,
+        title,
+      ];
     case 'code':
       return [title];
     case 'files':
@@ -552,7 +586,7 @@ export function workspaceActionHelp(compact = false, additiveOnly = false): stri
      that rename, delete or complete an item only invite invented targets. */
   if (additiveOnly) {
     return [
-      '[[create-file app="dox" name="Notes"]] — create a file. app is dox, canvas, math, trax, map, pix or code.',
+      '[[create-file app="dox" name="Notes"]] — create a file. app is dox, canvas, trax, map, form, pix or code.',
       '[[add-task title="Call Mira"]] — add a Yuga task.',
       '[[add-event title="Dentist" date="YYYY-MM-DD"]] — add a Yuga calendar event (date defaults to today).',
       '[[add-mail to="mira@example.com" subject="Hi" body="..."]] — save a mail draft.',
@@ -561,14 +595,14 @@ export function workspaceActionHelp(compact = false, additiveOnly = false): stri
   }
   if (compact) {
     return [
-      'Workspace (optional): [[create-file app="dox|canvas|math|trax|map|pix|code" name="..."]]',
+      'Workspace (optional): [[create-file app="dox|canvas|trax|map|form|pix|code" name="..."]]',
       '[[rename-file match="..." name="..."]] [[delete-file match="..."]] [[pin-file match="..."]]',
       '[[add-task title="..."]] [[add-event title="..." date="YYYY-MM-DD"]]',
       '[[add-mail to="..." subject="..." body="..."]] [[set-setting key="theme" value="light"]]',
     ];
   }
   return [
-    '[[create-file app="dox" name="Notes"]] — app is dox, canvas, math, trax, map, pix or code.',
+    '[[create-file app="dox" name="Notes"]] — app is dox, canvas, trax, map, form, pix or code.',
     '[[rename-file match="Notes" name="New name"]] — rename a workspace file by name/id.',
     '[[duplicate-file match="Notes"]] — copy a file.',
     '[[delete-file match="Notes"]] — delete a file.',
@@ -602,25 +636,6 @@ export function fileChatSummary(file: WorkspaceFile): string[] {
         : 'Route: none.',
     ];
   }
-  if (file.app === 'math') {
-    const functions = Array.isArray(data.functions)
-      ? (data.functions as Record<string, unknown>[])
-      : [];
-    const history = Array.isArray(data.history)
-      ? (data.history as Record<string, unknown>[])
-      : [];
-    return [
-      `Math state: degrees=${String(data.degrees ?? false)}, view=${JSON.stringify(data.view ?? {})}.`,
-      functions.length
-        ? `Functions: ${functions
-            .map((fn) => `${String(fn.expression)} (${fn.visible ? 'visible' : 'hidden'})`)
-            .join(', ')}.`
-        : 'Functions: none.',
-      history.length
-        ? `Last result: ${String(history[0].expression)} = ${String(history[0].result)}.`
-        : 'History: empty.',
-    ];
-  }
   if (file.app === 'vid') {
     const tracks = Array.isArray(data.tracks) ? (data.tracks as Record<string, unknown>[]) : [];
     const clips = Array.isArray(data.clips) ? (data.clips as Record<string, unknown>[]) : [];
@@ -636,6 +651,39 @@ export function fileChatSummary(file: WorkspaceFile): string[] {
             .join(', ')}.`
         : 'Clips: none.',
     ];
+  }
+  if (file.app === 'form') {
+    const objects = Array.isArray(data.objects)
+      ? (data.objects as Record<string, unknown>[])
+      : [];
+    const sketches = Array.isArray(data.sketches)
+      ? (data.sketches as Record<string, unknown>[])
+      : [];
+    const lines = [
+      `Model state: ${objects.length} form part(s), plane=${String(data.sketchPlane ?? 'xy')} at ${String(data.sketchOffset ?? 0)} mm.`,
+    ];
+    if (objects.length) {
+      lines.push('Form parts (use these exact ids in actions):');
+      for (const object of objects.slice(0, 24)) {
+        lines.push(
+          `- id="${String(object.id)}" name="${String(object.name ?? '')}" kind=${String(object.kind)} at x=${Math.round(Number(object.x) || 0)} y=${Math.round(Number(object.y) || 0)} z=${Math.round(Number(object.z) || 0)} size ${Math.round(Number(object.w) || 0)}×${Math.round(Number(object.d) || 0)}×${Math.round(Number(object.h) || 0)}${object.bevel ? ` bevel=${String(object.bevel)}` : ''}`,
+        );
+      }
+    } else {
+      lines.push('Form parts: none.');
+    }
+    const sketch = data.sketch as { points?: unknown[] } | null | undefined;
+    lines.push(
+      sketch && Array.isArray(sketch.points) && sketch.points.length
+        ? `Active sketch: ${sketch.points.length} points on plane ${String(data.sketchPlane ?? 'xy')}.`
+        : 'Active sketch: none.',
+    );
+    lines.push(
+      sketches.length
+        ? `Saved sketches: ${sketches.length} (loft uses the last two).`
+        : 'Saved sketches: none.',
+    );
+    return lines;
   }
   if (file.app === 'pics') {
     return [
@@ -886,10 +934,12 @@ const FILE_APPS: Record<string, AppId> = {
   text: 'text',
   doc: 'text',
   canvas: 'canvas',
-  math: 'math',
   trax: 'vid',
   vid: 'vid',
   map: 'map',
+  form: 'form',
+  '3d': 'form',
+  cad: 'form',
   pix: 'pics',
   pics: 'pics',
   code: 'code',
@@ -969,13 +1019,13 @@ async function applyWorkspaceAction(action: AiAction): Promise<string | null> {
         ? await createDocFile('page', name)
         : app === 'canvas'
           ? await createDocFile('canvas', name)
-          : app === 'math'
-            ? await createMathFile(name)
-            : app === 'vid'
+          : app === 'vid'
               ? await createVidFile(name)
               : app === 'map'
                 ? await createMapFile(name)
-                : app === 'pics'
+                : app === 'form'
+                  ? await createFormFile(name)
+                  : app === 'pics'
                   ? await createPicsFile(name)
                   : app === 'code'
                     ? await createCodeFile(name)
@@ -1115,6 +1165,258 @@ function parsePoint(raw?: string): GeoPoint | null {
   return null;
 }
 
+/* ------------------------------------------------------------------ *
+ * Form / 3D models
+ * ------------------------------------------------------------------ */
+
+const FORM_KINDS: Record<string, 'box' | 'cylinder' | 'sphere' | 'cone'> = {
+  box: 'box',
+  cube: 'box',
+  quader: 'box',
+  würfel: 'box',
+  wuerfel: 'box',
+  cylinder: 'cylinder',
+  zylinder: 'cylinder',
+  sphere: 'sphere',
+  kugel: 'sphere',
+  ball: 'sphere',
+  cone: 'cone',
+  kegel: 'cone',
+};
+
+function formNumber(action: AiAction, ...names: string[]): number | undefined {
+  const raw = attrOf(action, ...names);
+  if (raw === undefined) return undefined;
+  const value = Number(raw.replace(',', '.'));
+  return Number.isFinite(value) ? value : undefined;
+}
+
+function asFormDoc(data: unknown): FormDoc {
+  const raw = (data ?? {}) as Partial<FormDoc>;
+  return {
+    ...createFormDoc(),
+    ...raw,
+    sketch: raw.sketch ?? null,
+    sketches: raw.sketches ?? [],
+  } as FormDoc;
+}
+
+function formTarget(objects: FormObject[], action: AiAction): FormObject | null {
+  const needle = (attrOf(action, 'id', 'object', 'match', 'name', 'value') ?? '').toLowerCase();
+  if (!needle) return null;
+  return (
+    objects.find((object) => object.id.toLowerCase() === needle) ??
+    objects.find((object) => object.name.toLowerCase() === needle) ??
+    objects.find((object) => object.name.toLowerCase().includes(needle)) ??
+    null
+  );
+}
+
+function parseSketchPoints(raw: string): FormSketch['points'] {
+  const points: FormSketch['points'] = [];
+  for (const pair of raw.split(/[;|]/)) {
+    const numbers = pair.match(/-?\d+(?:[.,]\d+)?/g);
+    if (!numbers || numbers.length < 2) continue;
+    points.push({ x: Number(numbers[0].replace(',', '.')), y: Number(numbers[1].replace(',', '.')) });
+  }
+  return points;
+}
+
+/** Form-specific actions; returns undefined when the action is not one of ours. */
+async function applyFormAction(
+  file: WorkspaceFile,
+  action: AiAction,
+): Promise<string | null | undefined> {
+  const handled = [
+    'add-object',
+    'remove-object',
+    'set-object',
+    'clear-model',
+    'combine-objects',
+    'split-object',
+    'mirror-object',
+    'round-object',
+    'bevel-object',
+    'loft-sketches',
+    'revolve-sketch',
+    'add-sketch',
+  ];
+  if (!handled.includes(action.type)) return undefined;
+
+  let note: string | null = null;
+  const done = await patchData(file.id, (data) => {
+    const doc = asFormDoc(data);
+    const plane = doc.sketchPlane ?? 'xy';
+    const offset = doc.sketchOffset ?? 0;
+
+    if (action.type === 'add-object') {
+      const requested = (attrOf(action, 'kind', 'shape', 'type') ?? 'box').toLowerCase();
+      const kind = FORM_KINDS[requested] ?? 'box';
+      const object = createObject(kind, doc.objects.length + 1);
+      const name = attrOf(action, 'name');
+      if (name) object.name = name;
+      object.w = Math.max(1, formNumber(action, 'w', 'width', 'breite') ?? object.w);
+      object.d = Math.max(1, formNumber(action, 'd', 'depth', 'tiefe') ?? object.d);
+      object.h = Math.max(1, formNumber(action, 'h', 'height', 'höhe', 'hoehe') ?? object.h);
+      object.x = formNumber(action, 'x') ?? object.x;
+      object.y = formNumber(action, 'y') ?? object.y;
+      object.z = formNumber(action, 'z') ?? object.z;
+      const color = attrOf(action, 'color', 'colour', 'fill');
+      if (color) object.color = color;
+      note = object.name;
+      return { ...doc, objects: [...doc.objects, object] };
+    }
+
+    if (action.type === 'clear-model') {
+      note = 'model';
+      return { ...doc, objects: [], sketch: null, sketches: [], workFrame: null };
+    }
+
+    if (action.type === 'add-sketch') {
+      const raw = attrOf(action, 'points', 'profile', 'value');
+      const points = raw ? parseSketchPoints(raw) : [];
+      if (points.length < 3) return data;
+      const sketch: FormSketch = { points, plane, offset };
+      note = `${points.length}`;
+      return { ...doc, sketch, sketches: [...(doc.sketches ?? []), sketch].slice(-12) };
+    }
+
+    if (action.type === 'loft-sketches') {
+      const sketches = doc.sketches ?? [];
+      if (sketches.length < 2) return data;
+      const body = loftSketches(sketches[sketches.length - 2], sketches[sketches.length - 1], {
+        name: attrOf(action, 'name') ?? `Loft ${doc.objects.length + 1}`,
+        color: '#8B9DFF',
+      });
+      if (!body) return data;
+      note = body.name;
+      return { ...doc, objects: [...doc.objects, body] };
+    }
+
+    if (action.type === 'revolve-sketch') {
+      const saved = doc.sketches ?? [];
+      const sketch = doc.sketch ?? saved[saved.length - 1] ?? null;
+      if (!sketch || sketch.points.length < 3) return data;
+      const axis = (attrOf(action, 'axis') ?? 'v').toLowerCase() === 'u' ? 'u' : 'v';
+      const angle = formNumber(action, 'angle', 'degrees', 'winkel') ?? 360;
+      const body = revolveSketch(sketch, axis, angle, {
+        name: attrOf(action, 'name') ?? `Rotation ${doc.objects.length + 1}`,
+        color: '#8B9DFF',
+      });
+      if (!body) return data;
+      note = body.name;
+      return { ...doc, objects: [...doc.objects, body], sketch: null };
+    }
+
+    const target = formTarget(doc.objects, action);
+    if (!target) return data;
+    const rest = doc.objects.filter((object) => object.id !== target.id);
+
+    if (action.type === 'remove-object') {
+      note = target.name;
+      return { ...doc, objects: rest };
+    }
+
+    if (action.type === 'set-object') {
+      const next: FormObject = { ...target };
+      const name = attrOf(action, 'name');
+      if (name) next.name = name;
+      const color = attrOf(action, 'color', 'colour', 'fill');
+      if (color) next.color = color;
+      for (const key of ['x', 'y', 'z', 'w', 'd', 'h', 'rx', 'ry', 'rz', 'bevel'] as const) {
+        const value = formNumber(action, key);
+        if (value !== undefined) next[key] = value;
+      }
+      const property = attrOf(action, 'property', 'key');
+      const raw = attrOf(action, 'value');
+      if (property && raw !== undefined) {
+        const numeric = ['x', 'y', 'z', 'w', 'd', 'h', 'rx', 'ry', 'rz', 'bevel'];
+        if (numeric.includes(property)) {
+          const parsed = Number(raw.replace(',', '.'));
+          if (Number.isFinite(parsed)) (next as unknown as Record<string, number>)[property] = parsed;
+        } else if (property === 'name') next.name = raw;
+        else if (property === 'color' || property === 'colour') next.color = raw;
+        else if (property === 'bevelmode' && (raw === 'round' || raw === 'bevel'))
+          next.bevelMode = raw;
+      }
+      const mode = attrOf(action, 'bevelmode', 'mode');
+      if (mode === 'round' || mode === 'bevel') next.bevelMode = mode;
+      note = next.name;
+      return {
+        ...doc,
+        objects: doc.objects.map((object) => (object.id === target.id ? next : object)),
+      };
+    }
+
+    if (action.type === 'combine-objects') {
+      const otherName = attrOf(action, 'with', 'target', 'second', 'match2');
+      const other = otherName
+        ? formTarget(rest, { type: action.type, attrs: { match: otherName } })
+        : null;
+      if (!other) return data;
+      const merged = combineObjects([target, other], {
+        name: attrOf(action, 'name') ?? `${target.name} + ${other.name}`,
+        color: target.color,
+      });
+      if (!merged) return data;
+      note = merged.name;
+      return {
+        ...doc,
+        objects: [
+          ...doc.objects.filter(
+            (object) => object.id !== target.id && object.id !== other.id,
+          ),
+          merged,
+        ],
+      };
+    }
+
+    if (action.type === 'split-object') {
+      const parts = splitObject(target, plane, offset, target.name);
+      if (parts.length < 2) return data;
+      note = parts.map((part) => part.name).join(', ');
+      return {
+        ...doc,
+        objects: doc.objects.flatMap((object) =>
+          object.id === target.id ? parts : [object],
+        ),
+      };
+    }
+
+    if (action.type === 'mirror-object') {
+      const mirrored = mirrorObject(
+        target,
+        plane,
+        offset,
+        attrOf(action, 'name') ?? `${target.name} mirrored`,
+      );
+      if (!mirrored) return data;
+      note = mirrored.name;
+      return { ...doc, objects: [...doc.objects, mirrored] };
+    }
+
+    if (action.type === 'round-object' || action.type === 'bevel-object') {
+      const radius = Math.max(0.2, formNumber(action, 'radius', 'value') ?? 3);
+      note = `${target.name} ${radius} mm`;
+      return {
+        ...doc,
+        objects: doc.objects.map((object) =>
+          object.id === target.id
+            ? {
+                ...object,
+                bevel: radius,
+                bevelMode: action.type === 'round-object' ? 'round' : 'bevel',
+              }
+            : object,
+        ),
+      };
+    }
+
+    return data;
+  });
+  return done ? note : null;
+}
+
 const WORKSPACE_TYPES = new Set([
   'create-file',
   'rename-file',
@@ -1140,6 +1442,11 @@ export async function applyAiAction(
   const file = await getFile(fileId);
   if (!file) return null;
   const value = actionValue(action);
+
+  if (file.app === 'form') {
+    const handled = await applyFormAction(file, action);
+    if (handled !== undefined) return handled;
+  }
 
   if (action.type === 'set-field') {
     const path = attrOf(action, 'path', 'key');
@@ -1300,69 +1607,6 @@ export async function applyAiAction(
     if (!['map', 'satellite', 'bike'].includes(layer)) return null;
     const done = await patchData(file.id, (data) => ({ ...data, layer }));
     return done ? layer : null;
-  }
-
-  if (action.type === 'set-degrees') {
-    if (file.app !== 'math') return null;
-    const degrees = (attrOf(action, 'degrees') ?? value).toLowerCase() === 'true' ||
-      (attrOf(action, 'degrees') ?? value).toLowerCase() === 'on';
-    const done = await patchData(file.id, (data) => ({ ...data, degrees }));
-    return done ? String(degrees) : null;
-  }
-
-  if (action.type === 'add-function' || action.type === 'remove-function' || action.type === 'toggle-function') {
-    if (file.app !== 'math') return null;
-    const expression = (attrOf(action, 'expression', 'match', 'value') ?? '').trim();
-    if (!expression) return null;
-    const wanted = expression.toLowerCase();
-    let note: string | null = null;
-    const done = await patchData(file.id, (data) => {
-      const functions = Array.isArray(data.functions)
-        ? (data.functions as Record<string, unknown>[])
-        : [];
-      if (action.type === 'add-function') {
-        note = expression;
-        return {
-          ...data,
-          functions: [
-            ...functions,
-            { id: uid('fn_'), expression, color: attrOf(action, 'color') || '#5B8CFF', visible: true },
-          ],
-        };
-      }
-      const target = functions.find((fn) =>
-        String(fn.expression ?? '').toLowerCase().includes(wanted),
-      );
-      if (!target) return data;
-      if (action.type === 'remove-function') {
-        note = expression;
-        return { ...data, functions: functions.filter((fn) => fn.id !== target.id) };
-      }
-      const on = ['true', 'yes', 'on', '1'].includes((attrOf(action, 'value') ?? 'true').toLowerCase());
-      note = `${expression} = ${on ? 'on' : 'off'}`;
-      return {
-        ...data,
-        functions: functions.map((fn) => (fn.id === target.id ? { ...fn, visible: on } : fn)),
-      };
-    });
-    return done ? note : null;
-  }
-
-  if (action.type === 'set-view') {
-    if (file.app !== 'math') return null;
-    const view: Record<string, number> = {};
-    for (const key of ['xmin', 'xmax', 'ymin', 'ymax']) {
-      const value = attrOf(action, key);
-      if (!value) continue;
-      const raw = Number(value.replace(',', '.'));
-      if (Number.isFinite(raw)) view[key] = raw;
-    }
-    if (!Object.keys(view).length) return null;
-    const done = await patchData(file.id, (data) => ({
-      ...data,
-      view: { ...((data.view as Record<string, unknown>) ?? {}), ...view },
-    }));
-    return done ? Object.entries(view).map(([key, n]) => `${key}=${n}`).join(', ') : null;
   }
 
   if (action.type === 'add-track') {

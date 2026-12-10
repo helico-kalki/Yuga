@@ -8,6 +8,7 @@ import { uid } from '../lib/utils';
 import { renderPdfPages } from './pdf';
 import { useDocStore } from './store';
 import { DEFAULT_INTERVAL_PLAN, WIDGETS } from './widgets';
+import { toLatex } from './latex';
 import { GlyphPicker, QUICK_GLYPHS } from './GlyphPicker';
 import { MediaSourceDialog } from './MediaSourceDialog';
 import { reversePlace } from '../lib/weather';
@@ -797,14 +798,31 @@ export function WidgetControls({
           </>
         )}
 
-        {(el.widget === 'calculator' || el.widget === 'equation' || el.widget === 'graph') && (
-          <Row label={el.widget === 'graph' ? 'f(x)' : 'Ausdruck'}>
-            <input
-              className="field mono"
-              value={el.expression}
-              onChange={(event) => patch({ expression: event.target.value })}
-            />
-          </Row>
+        {(el.widget === 'calculator' ||
+          el.widget === 'equation' ||
+          el.widget === 'graph' ||
+          el.widget === 'graph3d') && (
+          <>
+            <Row label={el.widget === 'graph3d' ? 'f(x, y)' : el.widget === 'graph' ? 'f(x)' : 'Ausdruck'}>
+              <input
+                className="field mono"
+                value={el.expression}
+                onChange={(event) => patch({ expression: event.target.value })}
+              />
+            </Row>
+            <Row label={tr('LaTeX')}>
+              <div className="insp-latex mono" title={tr('Aus dem Ausdruck erzeugtes LaTeX-Skript')}>
+                {toLatex(el.expression) || '—'}
+              </div>
+            </Row>
+            <Row label={tr('Tasten')}>
+              <input
+                type="checkbox"
+                checked={el.keypad ?? (el.widget === 'calculator' || el.widget === 'equation')}
+                onChange={(event) => patch({ keypad: event.target.checked }, true)}
+              />
+            </Row>
+          </>
         )}
 
         {el.widget === 'unit' && (

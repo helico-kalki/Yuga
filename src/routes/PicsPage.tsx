@@ -1481,7 +1481,8 @@ export function PicsPage() {
 
     if (tool === 'wand') {
       const next = magicSelection(target, point, wandTolerance, e.shiftKey ? selRef.current : null);
-      if (!next) toast('Keine Fläche gefunden – Toleranz erhöhen', 'error');
+      if (!next)
+        toast(tr('Keine Fläche gefunden – Toleranz erhöhen'), 'error');
       else updateSelection(next);
       return;
     }
@@ -2312,7 +2313,7 @@ export function PicsPage() {
       applyInSelection(surface(), sel, (layer) => applyEffect(layer, effect, params));
       commitSurface();
       setBusy(false);
-      if (sel) toast('Effekt in der Auswahl angewendet');
+      if (sel) toast(tr('Effekt in der Auswahl angewendet'));
     }, 16);
   };
 
@@ -3702,14 +3703,14 @@ export function PicsPage() {
                       className={dialog.background === 'transparent' ? 'on' : ''}
                       onClick={() => setDialog({ ...dialog, background: 'transparent' })}
                     >
-                      transparent
+                      {tr('Transparent')}
                     </button>
                   </div>
                 </div>
               )}
               <div className="pics-modal-actions">
                 <button className="btn ghost sm" onClick={() => setDialog(null)}>
-                  abbrechen
+                  {tr('abbrechen')}
                 </button>
                 <button
                   className="btn primary sm"
