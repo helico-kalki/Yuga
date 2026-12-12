@@ -2,13 +2,17 @@ import { tr } from '../lib/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Maximize, Minimize, X } from 'lucide-react';
+import { dashArray, lineStyleOf } from '../lib/lineStyle';
 import { paletteById } from '../lib/palettes';
 import {
   connectionGeometry,
+  elementBounds,
   lineArrowDirections,
   lineGeometry,
+  lineRenderPath,
   shapePath,
   strokeOutline,
+  strokePath,
   strokeWidths,
   vectorPointRadius,
 } from './geometry';
@@ -71,11 +75,19 @@ function SceneElement({ el, scene }: { el: DocElement; scene: CanvasScene }) {
       >
         <svg width="100%" height="100%" viewBox={`0 0 ${el.w} ${el.h}`}>
           <path
-            d={shapePath(el.shape, el.w, el.h, el.radius, el.sides, el.starRatio)}
+            d={shapePath(
+              el.shape,
+              el.w,
+              el.h,
+              el.radius,
+              el.sides,
+              el.starRatio,
+              el.cornerRadii,
+            )}
             fill={el.fill === 'transparent' ? 'none' : el.fill}
             stroke={el.stroke}
             strokeWidth={el.strokeWidth}
-            strokeDasharray={el.dashed ? '7 6' : undefined}
+            strokeDasharray={dashArray(lineStyleOf(el), el.strokeWidth)}
             strokeLinejoin="round"
           />
         </svg>
@@ -343,7 +355,12 @@ export function ScenePresenter({
                 const a = doc.elements.find((el) => el.id === connection.from);
                 const b = doc.elements.find((el) => el.id === connection.to);
                 if (!a || !b) return null;
-                const g = connectionGeometry(a, b);
+                const g = connectionGeometry(
+                  elementBounds(a),
+                  elementBounds(b),
+                  connection.fromAnchor,
+                  connection.toAnchor,
+                );
                 return (
                   <path
                     key={connection.id}
@@ -363,12 +380,25 @@ export function ScenePresenter({
                   const pts = el.points.map(
                     ([x, y]) => [x + el.x - scene.x, y + el.y - scene.y] as [number, number],
                   );
-                  return (
+                  const flatMarker = el.mode === 'marker' && el.tip === 'rect';
+                  return lineStyleOf(el) === 'solid' && !flatMarker ? (
                     <path
                       key={el.id}
                       d={strokeOutline(pts, strokeWidths(el.size, pts.length, el.pressures))}
                       fill={el.color}
                       fillOpacity={el.alpha}
+                    />
+                  ) : (
+                    <path
+                      key={el.id}
+                      d={strokePath(pts)}
+                      fill="none"
+                      stroke={el.color}
+                      strokeOpacity={el.alpha}
+                      strokeWidth={el.size}
+                      strokeDasharray={dashArray(lineStyleOf(el), el.size)}
+                      strokeLinecap={flatMarker ? 'square' : 'round'}
+                      strokeLinejoin={flatMarker ? 'miter' : 'round'}
                     />
                   );
                 }
@@ -389,13 +419,13 @@ export function ScenePresenter({
                   return (
                     <g key={el.id} transform={`translate(${-scene.x} ${-scene.y})`}>
                       <path
-                        d={g.path}
+                        d={lineRenderPath(el)}
                         fill={
                           el.closed && el.fill && el.fill !== 'transparent' ? el.fill : 'none'
                         }
                         stroke={el.color}
                         strokeWidth={el.width}
-                        strokeDasharray={el.dashed ? '7 6' : undefined}
+                        strokeDasharray={dashArray(lineStyleOf(el), el.width)}
                         strokeLinecap="round"
                         strokeLinejoin="round"
                       />

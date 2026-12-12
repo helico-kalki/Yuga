@@ -1,18 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
+  Activity,
   ArrowLeft,
   ArrowUpDown,
   Bike,
+  Bookmark,
   CloudSun,
   Download,
+  GripHorizontal,
+  GripVertical,
   Lasso,
+  Layers,
   Loader2,
   LocateFixed,
   Map as MapLayerIcon,
   MapPin,
+  MapPinned,
   Maximize,
   Minus,
+  Mountain,
+  Navigation,
   PanelRight,
   Plus,
   Redo2,
@@ -21,13 +29,16 @@ import {
   Ruler,
   Satellite,
   Save,
+  Square,
   Terminal as TerminalIcon,
+  TrainFront,
   Trash2,
   Undo2,
   X,
 } from 'lucide-react';
 import {
   TileMap,
+  type MapCursorInfo,
   type MapPin as TilePin,
   type TileMapHandle,
 } from '../components/TileMap';
@@ -35,25 +46,53 @@ import { PlaceSearch } from '../components/PlaceSearch';
 import {
   boundsCenter,
   boundsOf,
+  clampLat,
   clampZoom,
   fetchRoute,
   formatDistance,
   formatDistanceExact,
   formatDuration,
+  haversine,
+  latToY,
+  lonToX,
   measureLength,
   reverseGeocode,
   scaleBarMeters,
+  TILE_SIZE,
+  wrapLon,
+  xToLon,
+  yToLat,
   zoomForBounds,
   type GeoPoint,
   type PlaceResult,
   type RouteProfile,
   type RouteStep,
 } from '../lib/geo';
-import { getFile, putFile, type WorkspaceFile } from '../lib/storage';
+import { getFile, getPref, putFile, setPref, type WorkspaceFile } from '../lib/storage';
 import { openTerminalForFile } from '../lib/openTerminal';
 import { useFileUpdated } from '../lib/aiActions';
+import { useBarDragScroll } from '../lib/useBarDragScroll';
 import { download, slugify } from '../lib/utils';
-import { createMapDoc, createMapFile, mapExcerpt, type MapDoc } from '../map/model';
+import {
+  createMapDoc,
+  createMapFile,
+  mapExcerpt,
+  mapOverlays,
+  type MapDoc,
+  type MapOverlayId,
+  type MapRouteDoc,
+  type MapTrackDoc,
+} from '../map/model';
+import {
+  computeRouteStats,
+  speedsFromSteps,
+  type RouteShare,
+  type RouteSpeedPoint,
+  type RouteStats,
+} from '../lib/routeStats';
+import { RouteDetails } from '../map/RouteDetails';
+import { useLiveNav } from '../map/useLiveNav';
+import { getSettings, useSettings } from '../lib/settings';
 import { tr } from '../lib/i18n';
 import { toast } from '../lib/toast';
 import {
@@ -67,7 +106,15 @@ import {
   type WeatherReport,
 } from '../lib/weather';
 
-type Mode = 'pin' | 'route' | 'lasso' | 'measure';
+type Mode = 'pin' | 'route' | 'nav' | 'lasso' | 'measure';
+
+/** #root is scaled with zoom: var(--ui); pointer coords share that space. */
+const uiScale = () => {
+  const value = Number.parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue('--ui'),
+  );
+  return Number.isFinite(value) && value > 0 ? value : 1;
+};
 
 interface RouteStopDraft {
   point: GeoPoint | null;
@@ -76,6 +123,59 @@ interface RouteStopDraft {
 
 const coord = (point: GeoPoint | null) =>
   point ? `${point.lat.toFixed(4)}, ${point.lon.toFixed(4)}` : '—';
+
+const RULER_TICK_PX = 30;
+const RULER_MAJOR_EVERY = 3;
+
+/** Map-edge ruler ticks with live latitude/longitude labels. */
+const geoRulerTicks = (
+  axis: 'x' | 'y',
+  center: GeoPoint,
+  zoom: number,
+  length: number,
+) => {
+  const centerWorld =
+    axis === 'x' ? lonToX(center.lon, zoom) : latToY(center.lat, zoom);
+  const start = centerWorld - length / 2;
+  const valueAt = (offset: number) =>
+    axis === 'x'
+      ? wrapLon(xToLon(start + offset, zoom))
+      : clampLat(yToLat(start + offset, zoom));
+  const majorStep = Math.abs(
+    valueAt(RULER_TICK_PX * RULER_MAJOR_EVERY) - valueAt(0),
+  );
+  const precision = Math.max(
+    0,
+    Math.min(4, Math.ceil(-Math.log10(Math.max(majorStep, 1e-9))) + 1),
+  );
+  const origin = valueAt(0);
+  const metersPerPx = (156543.03392 * Math.cos((center.lat * Math.PI) / 180)) / 2 ** zoom;
+  const ticks: { px: number; label?: string; distance?: string; major: boolean }[] = [];
+  for (let px = 0; px <= length; px += RULER_TICK_PX) {
+    const major = Math.round(px / RULER_TICK_PX) % RULER_MAJOR_EVERY === 0;
+    const value = valueAt(px);
+    ticks.push({
+      px,
+      major,
+      label: major
+        ? `${Math.abs(value).toFixed(precision)}°${
+            axis === 'x' ? (value < 0 ? 'W' : 'E') : value < 0 ? 'S' : 'N'
+          }`
+        : undefined,
+      distance: major
+        ? formatDistance(
+            axis === 'x'
+              ? px * metersPerPx
+              : haversine(
+                  { lat: origin, lon: center.lon },
+                  { lat: value, lon: center.lon },
+                ),
+          )
+        : undefined,
+    });
+  }
+  return ticks;
+};
 
 /** Compact travel time for the mode chips, e.g. "12 min" or "1:05 h". */
 const shortDuration = (seconds: number) => {
@@ -133,6 +233,44 @@ function stepText(step: RouteStep): string {
   return tr('Weiter');
 }
 
+/** Horizontal share bars for surfaces or street types. */
+function ShareList({
+  title,
+  items,
+}: {
+  title: string;
+  items: RouteShare[];
+}) {
+  if (!items.length) return null;
+  return (
+    <div className="map-share-block">
+      <span className="map-side-title mono">{title}</span>
+      <div className="map-share-list">
+        {items.slice(0, 6).map((item) => (
+          <div className="map-share" key={item.label}>
+            <span className="map-share-label">{tr(item.label)}</span>
+            <span className="map-share-track">
+              <i style={{ width: `${Math.max(2, Math.round(item.distance))}%` }} />
+            </span>
+            <span className="map-share-value mono">{Math.round(item.distance)}%</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const clockTime = (value?: string | number) =>
+  value === undefined
+    ? ''
+    : new Date(value).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+
+const formatSpeed = (metersPerSecond?: number) =>
+  metersPerSecond === undefined ? '—' : `${Math.round(metersPerSecond * 3.6)} km/h`;
+
+const formatAltitude = (meters?: number) =>
+  meters === undefined ? '—' : `${Math.round(meters)} m`;
+
 export function MapPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -161,6 +299,37 @@ export function MapPage() {
   const [locating, setLocating] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [panelOpen, setPanelOpen] = useState(true);
+  /* Saved routes take over the sidebar; navigation lives there too. */
+  const [routesOpen, setRoutesOpen] = useState(false);
+  /* Floating action rail, docked to a map edge or dragged freely. */
+  const [railAt, setRailAt] = useState<{ x: number; y: number } | null>(null);
+  const [railDock, setRailDock] = useState<'left' | 'right' | 'top' | 'bottom'>('top');
+  const railDragScroll = useBarDragScroll(
+    railDock === 'top' || railDock === 'bottom' ? 'x' : 'y',
+  );
+
+  /* Keep the action rail where it was dropped, including across reloads. */
+  useEffect(() => {
+    let alive = true;
+    void getPref<string>('mapActionDock', 'top').then((value) => {
+      if (
+        alive &&
+        (value === 'left' || value === 'right' || value === 'top' || value === 'bottom')
+      ) {
+        setRailDock(value);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const [layersOpen, setLayersOpen] = useState(false);
+  const [rulers, setRulers] = useState(false);
+  const [mapCursor, setMapCursor] = useState<MapCursorInfo | null>(null);
+  const [viewSize, setViewSize] = useState({ w: 0, h: 0 });
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const railGrab = useRef<{ dx: number; dy: number } | null>(null);
+  const mapViewRef = useRef<HTMLDivElement | null>(null);
   /* Weather for the placed marker: nearest station (place) plus conditions. */
   const [station, setStation] = useState<{ place: string; report: WeatherReport } | null>(null);
   const [stationBusy, setStationBusy] = useState(false);
@@ -174,6 +343,18 @@ export function MapPage() {
   const [routeWeatherBusy, setRouteWeatherBusy] = useState(false);
   /* Travel time per profile, shown under each option once known. */
   const [profileTimes, setProfileTimes] = useState<Partial<Record<RouteProfile, number>>>({});
+  /* Elevation/surface statistics of the current route. */
+  const [routeStats, setRouteStats] = useState<RouteStats | null>(null);
+  const [statsBusy, setStatsBusy] = useState(false);
+  const [navView, setNavView] = useState<{ center: GeoPoint; zoom: number } | null>(null);
+  const [savingTrack, setSavingTrack] = useState(false);
+  /** Open Tourdetails: the current route or one saved track. */
+  const [detailsId, setDetailsId] = useState<string | null>(null);
+  const settings = useSettings();
+  const live = useLiveNav({
+    collectSpeed: settings.navCollectSpeed,
+    collectAltitude: settings.navCollectAltitude,
+  });
 
   /* The chat can switch the map layer or rename the file. */
   useFileUpdated(file?.id, (update) => {
@@ -189,7 +370,11 @@ export function MapPage() {
             zoom: data.zoom ?? current.zoom,
             center: data.center ?? current.center,
             marker: data.marker !== undefined ? data.marker : current.marker,
+            overlay: data.overlay !== undefined ? data.overlay : current.overlay,
+            overlayLayer: data.overlayLayer ?? current.overlayLayer,
+            overlayLayers: data.overlayLayers ?? current.overlayLayers,
             route: data.route !== undefined ? data.route : current.route,
+            tracks: data.tracks !== undefined ? data.tracks : current.tracks,
             area: data.area !== undefined ? data.area : current.area,
           },
     );
@@ -205,6 +390,30 @@ export function MapPage() {
   const undoRef = useRef<() => void>(() => {});
   const redoRef = useRef<() => void>(() => {});
   docRef.current = doc;
+
+  /* Ruler overlay follows the visible map size. */
+  useEffect(() => {
+    const view = mapViewRef.current;
+    if (!view) return;
+    const update = () => setViewSize({ w: view.clientWidth, h: view.clientHeight });
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(view);
+    return () => observer.disconnect();
+  }, []);
+
+  /* Navigation keeps the map centred on the device position. */
+  useEffect(() => {
+    if (!live.active || !live.point) return;
+    const point = live.point;
+    setNavView((current) =>
+      current &&
+      Math.abs(current.center.lat - point.lat) < 1e-7 &&
+      Math.abs(current.center.lon - point.lon) < 1e-7
+        ? current
+        : { center: point, zoom: Math.max(current?.zoom ?? docRef.current?.zoom ?? 16, 16) },
+    );
+  }, [live.active, live.point?.lat, live.point?.lon]);
 
   /* Weather of the nearest station for the placed marker. */
   useEffect(() => {
@@ -300,6 +509,7 @@ export function MapPage() {
       setStops([]);
       setProfile('car');
       setMeasure([]);
+      setRouteStats(null);
       setNotFound(false);
       setLoading(false);
       return;
@@ -313,7 +523,18 @@ export function MapPage() {
         setLoading(false);
         return;
       }
-      const data: MapDoc = { ...createMapDoc(), ...f.data };
+      const data: MapDoc = {
+        ...createMapDoc(),
+        ...f.data,
+        tracks: f.data.tracks ?? [],
+        overlayLayers: mapOverlays(f.data),
+      };
+      if (data.layer === 'topo') {
+        const layers = mapOverlays(data).filter((id) => id !== 'bike');
+        data.overlayLayers = layers;
+        data.overlayLayer = layers[0] ?? 'none';
+        data.overlay = layers.includes('map');
+      }
       const route = data.route ?? null;
       setFile(f);
       setDoc(data);
@@ -329,6 +550,7 @@ export function MapPage() {
         })) ?? [],
       );
       setProfile(route?.profile ?? 'car');
+      setRouteStats(route?.stats ?? null);
       setMeasure([]);
       setLoading(false);
     });
@@ -454,30 +676,44 @@ export function MapPage() {
       return;
     }
     const fit = fitChanges(route.points);
-    patch({
-      route: {
-        points: route.points,
-        distance: route.distance,
-        duration: route.duration,
-        from: a,
-        to: b,
-        fromLabel: labels?.from ?? (fromLabel || coord(a)),
-        toLabel: labels?.to ?? (toLabel || coord(b)),
-        via: nextStops.flatMap((stop) =>
-          stop.point
-            ? [{ point: stop.point, label: stop.label || coord(stop.point) }]
-            : [],
-        ),
-        profile: nextProfile,
-        steps: route.steps,
-        startTime: route.startTime,
-        endTime: route.endTime,
-        transfers: route.transfers,
-      },
-      ...(fit ?? {}),
-    });
+    const nextRoute: MapRouteDoc = {
+      points: route.points,
+      distance: route.distance,
+      duration: route.duration,
+      from: a,
+      to: b,
+      fromLabel: labels?.from ?? (fromLabel || coord(a)),
+      toLabel: labels?.to ?? (toLabel || coord(b)),
+      via: nextStops.flatMap((stop) =>
+        stop.point
+          ? [{ point: stop.point, label: stop.label || coord(stop.point) }]
+          : [],
+      ),
+      profile: nextProfile,
+      steps: route.steps,
+      startTime: route.startTime,
+      endTime: route.endTime,
+      transfers: route.transfers,
+      stats: null,
+    };
+    patch({ route: nextRoute, ...(fit ?? {}) });
     setRouteWeather(null);
     setMode('route');
+    /* Elevation and OSM tags load in the background; the route itself is
+       already usable while they arrive. */
+    setRouteStats(null);
+    setStatsBusy(true);
+    void computeRouteStats(route.points)
+      .then((stats) => {
+        if (seq !== routeSeq.current) return;
+        setStatsBusy(false);
+        setRouteStats(stats);
+        const current = docRef.current;
+        if (current?.route && current.route.points === nextRoute.points) {
+          patch({ route: { ...nextRoute, stats } }, false);
+        }
+      })
+      .catch(() => setStatsBusy(false));
   };
 
   /** Weather along the current route at the chosen departure time. */
@@ -506,6 +742,17 @@ export function MapPage() {
   };
 
   const selectMode = (next: Mode) => {
+    if (next === 'measure') setRulers(true);
+    if (next === 'nav') {
+      setMode('nav');
+      setPanelOpen(true);
+      setRoutesOpen(true);
+      return;
+    }
+    if (mode === 'nav') {
+      setNavView(null);
+      if (live.active) live.stop();
+    }
     setMode(next);
     /* A placed pin is the natural start of a route. */
     if (next === 'route' && doc.marker) {
@@ -684,6 +931,8 @@ export function MapPage() {
     setFromLabel('');
     setToLabel('');
     setStops([]);
+    setRouteStats(null);
+    setDetailsId(null);
     patch({ route: null });
   };
 
@@ -705,6 +954,8 @@ export function MapPage() {
     setDoc(next);
     if (next.route === previousRoute) return;
     const route = next.route;
+    setRouteStats(route?.stats ?? null);
+    setStatsBusy(false);
     setFrom(route?.from ?? null);
     setTo(route?.to ?? null);
     setFromLabel(route ? route.fromLabel || coord(route.from) : '');
@@ -793,6 +1044,251 @@ export function MapPage() {
     setMode('pin');
   };
 
+  const railDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const view = mapViewRef.current;
+    const rail = railRef.current;
+    if (!view || !rail || event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const scale = uiScale();
+    const viewRect = view.getBoundingClientRect();
+    const railRect = rail.getBoundingClientRect();
+    railGrab.current = {
+      dx: event.clientX - railRect.left,
+      dy: event.clientY - railRect.top,
+    };
+    setRailAt({
+      x: (railRect.left - viewRect.left) / scale,
+      y: (railRect.top - viewRect.top) / scale,
+    });
+  };
+
+  const railMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const view = mapViewRef.current;
+    const rail = railRef.current;
+    if (!railGrab.current || !view || !rail) return;
+    const scale = uiScale();
+    const rect = view.getBoundingClientRect();
+    const width = rect.width / scale;
+    const height = rect.height / scale;
+    setRailAt({
+      x: Math.min(
+        Math.max((event.clientX - rect.left - railGrab.current.dx) / scale, 4),
+        Math.max(4, width - rail.offsetWidth - 4),
+      ),
+      y: Math.min(
+        Math.max((event.clientY - rect.top - railGrab.current.dy) / scale, 4),
+        Math.max(4, height - rail.offsetHeight - 4),
+      ),
+    });
+  };
+
+  const railUp = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const grabbed = railGrab.current;
+    railGrab.current = null;
+    const view = mapViewRef.current;
+    if (!grabbed || !view) return;
+    const rect = view.getBoundingClientRect();
+    const gaps = {
+      left: Math.max(0, event.clientX - rect.left),
+      right: Math.max(0, rect.right - event.clientX),
+      top: Math.max(0, event.clientY - rect.top),
+      bottom: Math.max(0, rect.bottom - event.clientY),
+    };
+    const side = (Object.keys(gaps) as ('left' | 'right' | 'top' | 'bottom')[]).reduce(
+      (best, key) => (gaps[key] < gaps[best] ? key : best),
+    );
+    setRailDock(side);
+    setRailAt(null);
+    void setPref('mapActionDock', side);
+  };
+
+  /** Start live navigation and follow the device position. */
+  const startNavigation = () => {
+    const current = docRef.current;
+    setMode('nav');
+    setPanelOpen(true);
+    setRoutesOpen(true);
+    if (current) {
+      setNavView({ center: current.center, zoom: Math.max(current.zoom, 16) });
+    }
+    live.start();
+  };
+
+  const saveNavTrack = async () => {
+    const current = docRef.current;
+    const recorded = live.samples;
+    if (!current || recorded.length < 2) {
+      toast(tr('Noch keine Strecke aufgezeichnet'), 'error');
+      return;
+    }
+    setSavingTrack(true);
+    try {
+      const points = recorded.map((sample) => sample.point);
+      const stats = await computeRouteStats(points);
+      const first = recorded[0];
+      const last = recorded[recorded.length - 1];
+      const preferences = getSettings();
+      const speeds = recorded
+        .map((sample) => sample.speed)
+        .filter((value): value is number => value !== null);
+      /* Compact profiles for the detail charts: speed per point and the time
+         actually spent moving. */
+      const speedProfile: RouteSpeedPoint[] = [];
+      let cumulative = 0;
+      let movingSeconds = 0;
+      for (let index = 1; index < recorded.length; index += 1) {
+        const delta = (recorded[index].time - recorded[index - 1].time) / 1000;
+        const step = haversine(recorded[index - 1].point, recorded[index].point);
+        cumulative += step;
+        if (delta <= 0) continue;
+        const sampleSpeed = recorded[index].speed ?? step / delta;
+        if (sampleSpeed > 0.4) movingSeconds += delta;
+        if (preferences.navCollectSpeed) {
+          speedProfile.push({
+            distance: cumulative,
+            time: (recorded[index].time - first.time) / 1000,
+            speed: sampleSpeed,
+          });
+        }
+      }
+      const track: MapTrackDoc = {
+        id: `tour-${Date.now().toString(36)}`,
+        kind: 'navigated',
+        name: `${tr('Tour')} ${new Date(first.time).toLocaleString(undefined, {
+          day: '2-digit',
+          month: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+        })}`,
+        createdAt: new Date().toISOString(),
+        points,
+        distance: measureLength(points),
+        duration: (last.time - first.time) / 1000,
+        startedAt: preferences.navCollectTimes
+          ? new Date(first.time).toISOString()
+          : undefined,
+        endedAt: preferences.navCollectTimes ? new Date(last.time).toISOString() : undefined,
+        speedMax:
+          preferences.navCollectSpeed && speeds.length ? Math.max(...speeds) : undefined,
+        speedAvg:
+          preferences.navCollectSpeed && speeds.length
+            ? speeds.reduce((sum, value) => sum + value, 0) / speeds.length
+            : undefined,
+        ascent: preferences.navCollectAscent ? stats.ascent ?? undefined : undefined,
+        descent: preferences.navCollectAscent ? stats.descent ?? undefined : undefined,
+        altitudeMin: preferences.navCollectAltitude
+          ? stats.altitudeMin ?? undefined
+          : undefined,
+        altitudeMax: preferences.navCollectAltitude
+          ? stats.altitudeMax ?? undefined
+          : undefined,
+        surfaces: stats.surfaces,
+        streets: stats.streets,
+        elevation: stats.elevation,
+        speedProfile: speedProfile.length > 1 ? speedProfile : undefined,
+        movingDuration: speedProfile.length > 1 ? movingSeconds : undefined,
+      };
+      const latest = docRef.current;
+      if (!latest) return;
+      patch({ tracks: [...(latest.tracks ?? []), track] });
+      live.reset();
+      toast(tr('Tour gespeichert'));
+    } catch {
+      toast(tr('Tour konnte nicht gespeichert werden'), 'error');
+    } finally {
+      setSavingTrack(false);
+    }
+  };
+
+  const savePlannedRoute = async () => {
+    const current = docRef.current;
+    const route = current?.route;
+    if (!current || !route) return;
+    setSavingTrack(true);
+    try {
+      const stats = routeStats ?? route.stats ?? (await computeRouteStats(route.points));
+      const speedProfile =
+        route.profile !== 'transit' && route.steps?.length
+          ? speedsFromSteps(route.steps)
+          : [];
+      const moving = (route.steps ?? []).reduce(
+        (sum, step) => sum + (step.distance > 0 ? step.duration : 0),
+        0,
+      );
+      const track: MapTrackDoc = {
+        id: `route-${Date.now().toString(36)}`,
+        kind: 'planned',
+        name: `${route.fromLabel || tr('Start')} → ${route.toLabel || tr('Ziel')}`,
+        createdAt: new Date().toISOString(),
+        points: route.points,
+        distance: route.distance,
+        duration: route.duration,
+        ascent: stats.ascent ?? undefined,
+        descent: stats.descent ?? undefined,
+        altitudeMin: stats.altitudeMin ?? undefined,
+        altitudeMax: stats.altitudeMax ?? undefined,
+        surfaces: stats.surfaces,
+        streets: stats.streets,
+        profile: route.profile,
+        elevation: stats.elevation,
+        speedProfile: speedProfile.length > 1 ? speedProfile : undefined,
+        movingDuration: moving > 0 ? moving : undefined,
+      };
+      const latest = docRef.current;
+      if (!latest) return;
+      patch({ tracks: [...(latest.tracks ?? []), track] });
+      toast(tr('Route in der Karte gespeichert'));
+    } catch {
+      toast(tr('Route konnte nicht gespeichert werden'), 'error');
+    } finally {
+      setSavingTrack(false);
+    }
+  };
+
+  /** Load a saved route as the current route and start following it. */
+  const navigateTrack = (track: MapTrackDoc) => {
+    if (track.points.length < 2) return;
+    const current = docRef.current;
+    const from = track.points[0];
+    const to = track.points[track.points.length - 1];
+    const [fromPart, ...toParts] = track.name.split('→');
+    const route: MapRouteDoc = {
+      points: track.points,
+      distance: track.distance,
+      duration: track.duration,
+      from,
+      to,
+      fromLabel: toParts.length ? fromPart.trim() : tr('Start'),
+      toLabel: toParts.length ? toParts.join('→').trim() : tr('Ziel'),
+      profile: track.profile,
+      stats: null,
+    };
+    setFrom(from);
+    setTo(to);
+    setFromLabel(route.fromLabel ?? '');
+    setToLabel(route.toLabel ?? '');
+    setStops([]);
+    setRouteStats(null);
+    patch({ route });
+    fitToPoints(track.points);
+    setMode('nav');
+    setPanelOpen(true);
+    setRoutesOpen(true);
+    setNavView({
+      center: current?.center ?? from,
+      zoom: Math.max(current?.zoom ?? 13, 16),
+    });
+    live.start();
+  };
+
+  const deleteTrack = (trackId: string) => {
+    const current = docRef.current;
+    if (!current) return;
+    if (detailsId === trackId) setDetailsId(null);
+    patch({ tracks: (current.tracks ?? []).filter((track) => track.id !== trackId) });
+  };
+
   const fit = () => {
     const pending = [
       ...(doc.marker ? [doc.marker] : []),
@@ -804,9 +1300,11 @@ export function MapPage() {
         ? measure
         : doc.area?.polygon.length
           ? doc.area.polygon
-          : pending.length
-            ? pending
-            : null;
+          : (doc.tracks ?? []).length
+            ? doc.tracks[doc.tracks.length - 1].points
+            : pending.length
+              ? pending
+              : null;
     if (!points) return;
     fitToPoints(points);
   };
@@ -834,6 +1332,38 @@ export function MapPage() {
 
   const measureDistance = measureLength(measure);
   const scaleMeters = scaleBarMeters(doc.center.lat, doc.zoom, 80);
+  const rulerCenter =
+    mapCursor?.center ?? (mode === 'nav' && navView ? navView.center : doc.center);
+  const rulerZoom = mapCursor?.zoom ?? (mode === 'nav' && navView ? navView.zoom : doc.zoom);
+  const rulerX = geoRulerTicks('x', rulerCenter, rulerZoom, viewSize.w);
+  const rulerY = geoRulerTicks('y', rulerCenter, rulerZoom, viewSize.h);
+  const showRulers = rulers;
+  const baseLayer =
+    doc.layer === 'satellite' ? 'satellite' : doc.layer === 'topo' ? 'topo' : 'map';
+  const overlays = (baseLayer === 'topo' ? mapOverlays(doc).filter((id) => id !== 'bike') : mapOverlays(doc));
+  const setBaseLayer = (layer: MapDoc['layer']) => {
+    if (layer !== 'topo') {
+      patch({ layer });
+      return;
+    }
+    const next = overlays.filter((id) => id !== 'bike');
+    patch({
+      layer,
+      overlayLayers: next,
+      overlayLayer: next[0] ?? 'none',
+      overlay: next.includes('map'),
+    });
+  };
+  const toggleOverlay = (id: MapOverlayId) => {
+    const next = overlays.includes(id)
+      ? overlays.filter((overlay) => overlay !== id)
+      : [...overlays, id];
+    patch({
+      overlayLayers: next,
+      overlayLayer: next[0] ?? 'none',
+      overlay: next.includes('map'),
+    });
+  };
   const walkMeters = (doc.route?.steps ?? [])
     .filter((step) => step.mode === 'WALK')
     .reduce((sum, step) => sum + step.distance, 0);
@@ -851,6 +1381,17 @@ export function MapPage() {
       })
       .filter((segment) => segment.points.length > 1);
   })();
+  const plannedSpeeds =
+    doc.route && doc.route.profile !== 'transit' && doc.route.steps?.length
+      ? speedsFromSteps(doc.route.steps)
+      : [];
+  const plannedMoving = (doc.route?.steps ?? []).reduce(
+    (sum, step) => sum + (step.distance > 0 ? step.duration : 0),
+    0,
+  );
+  const detailsTrack = detailsId
+    ? (doc.tracks ?? []).find((track) => track.id === detailsId) ?? null
+    : null;
   const hasContent = Boolean(
     doc.marker ||
       doc.route ||
@@ -909,64 +1450,6 @@ export function MapPage() {
         <div className="map-tools">
           <button
             className="map-top-btn"
-            onClick={undo}
-            disabled={undoStack.current.length === 0}
-            title={tr('Rückgängig (Strg+Z)')}
-          >
-            <Undo2 size={14} />
-          </button>
-          <button
-            className="map-top-btn"
-            onClick={redo}
-            disabled={redoStack.current.length === 0}
-            title={tr('Wiederholen (Strg+Shift+Z)')}
-          >
-            <Redo2 size={14} />
-          </button>
-          <span className="map-sep" />
-          <button
-            className={`map-top-btn ${mode === 'pin' ? 'on' : ''}`}
-            onClick={() => selectMode('pin')}
-            title={tr('Marker setzen')}
-          >
-            <MapPin size={14} />
-          </button>
-          <button
-            className={`map-top-btn ${mode === 'route' ? 'on' : ''}`}
-            onClick={() => selectMode('route')}
-            title={tr('Route planen')}
-          >
-            <RouteIcon size={14} />
-          </button>
-          <button
-            className={`map-top-btn ${mode === 'measure' ? 'on' : ''}`}
-            onClick={() => selectMode('measure')}
-            title={tr('Entfernung messen')}
-          >
-            <Ruler size={14} />
-          </button>
-          <button
-            className={`map-top-btn ${mode === 'lasso' ? 'on' : ''}`}
-            onClick={() => selectMode('lasso')}
-            title={tr('Bereich auswählen')}
-          >
-            <Lasso size={14} />
-          </button>
-          <span className="map-sep" />
-          <button
-            className="map-top-btn"
-            onClick={locate}
-            title={tr('Meinen Standort verwenden')}
-            disabled={locating}
-          >
-            {locating ? (
-              <Loader2 size={14} className="spin" />
-            ) : (
-              <LocateFixed size={14} />
-            )}
-          </button>
-          <button
-            className="map-top-btn"
             onClick={() => setReloadKey((value) => value + 1)}
             title={tr('Karte neu laden')}
           >
@@ -992,20 +1475,29 @@ export function MapPage() {
       </header>
 
       <div className="map-body">
-        <div className="map-view">
+        <div className="map-view" ref={mapViewRef}>
           <TileMap
             ref={mapRef}
-            center={doc.center}
-            zoom={doc.zoom}
+            center={mode === 'nav' && navView ? navView.center : doc.center}
+            zoom={mode === 'nav' && navView ? navView.zoom : doc.zoom}
             pins={pins}
             route={doc.route?.points ?? null}
             routeSegments={routeSegments}
+            tracks={(doc.tracks ?? []).map((track) => ({
+              points: track.points,
+              tone: track.kind === 'planned' ? ('planned' as const) : ('saved' as const),
+            }))}
+            position={
+              live.active && live.point
+                ? { point: live.point, heading: live.heading }
+                : null
+            }
             guide={measure.length > 1 ? measure : null}
             polygon={doc.area?.polygon ?? null}
             area={doc.area}
             lasso={mode === 'lasso'}
-            layer={doc.layer}
-            overlay={doc.overlay}
+            layer={baseLayer}
+            overlayLayers={overlays}
             panWith="middle"
             reloadKey={reloadKey}
             onPick={onPick}
@@ -1021,68 +1513,322 @@ export function MapPage() {
               if (current) pushHistory(current);
             }}
             onLasso={onLasso}
+            onCursor={rulers ? setMapCursor : undefined}
             onView={(center, zoom) => patch({ center, zoom })}
           />
-          <div className="map-dock">
-            <div className="map-dock-actions">
-              <button
-                className="map-clear"
-                onClick={jumpToMarker}
-                disabled={!doc.marker}
-                title={tr('Zum Marker springen')}
-                aria-label={tr('Zum Marker springen')}
-              >
+          {showRulers && (
+            <>
+              <div className="map-ruler map-ruler-top" aria-hidden>
+                {rulerX.map((tick) => (
+                  <span
+                    key={`t-${tick.px}`}
+                    className={`map-ruler-tick ${tick.major ? 'major' : 'minor'}`}
+                    style={{ left: tick.px }}
+                  />
+                ))}
+                {rulerX
+                  .filter((tick) => tick.label)
+                  .map((tick) => (
+                    <span
+                      key={`l-${tick.px}`}
+                      className="map-ruler-label mono"
+                      style={{ left: tick.px + 3 }}
+                    >
+                      {tick.label}
+                      <span className="map-ruler-distance">{tick.distance}</span>
+                    </span>
+                  ))}
+                {mapCursor && (
+                  <span className="map-ruler-mark" style={{ left: mapCursor.x }} />
+                )}
+              </div>
+              <div className="map-ruler map-ruler-left" aria-hidden>
+                {rulerY.map((tick) => (
+                  <span
+                    key={`t-${tick.px}`}
+                    className={`map-ruler-tick ${tick.major ? 'major' : 'minor'}`}
+                    style={{ top: tick.px }}
+                  />
+                ))}
+                {rulerY
+                  .filter((tick) => tick.label)
+                  .map((tick) => (
+                    <span
+                      key={`l-${tick.px}`}
+                      className="map-ruler-label mono"
+                      style={{ top: tick.px + 2 }}
+                    >
+                      {tick.label}
+                      <span className="map-ruler-distance">{tick.distance}</span>
+                    </span>
+                  ))}
+                {mapCursor && (
+                  <span className="map-ruler-mark" style={{ top: mapCursor.y }} />
+                )}
+              </div>
+              <span className="map-ruler-corner mono" aria-hidden>
+                °
+              </span>
+              {mapCursor && (
+                <>
+                  <span className="map-ruler-guide x" style={{ left: mapCursor.x }} />
+                  <span className="map-ruler-guide y" style={{ top: mapCursor.y }} />
+                </>
+              )}
+            </>
+          )}
+          {detailsId === 'route' && doc.route && (
+            <RouteDetails
+              name={`${doc.route.fromLabel || 'A'} → ${doc.route.toLabel || 'B'}`}
+              distance={doc.route.distance}
+              duration={doc.route.duration}
+              elevation={routeStats?.elevation ?? doc.route.stats?.elevation ?? []}
+              speeds={plannedSpeeds}
+              movingDuration={plannedMoving || undefined}
+              loading={statsBusy}
+              onClose={() => setDetailsId(null)}
+            />
+          )}
+          {detailsTrack && (
+            <RouteDetails
+              name={detailsTrack.name}
+              distance={detailsTrack.distance}
+              duration={detailsTrack.duration}
+              elevation={detailsTrack.elevation ?? []}
+              speeds={detailsTrack.speedProfile ?? []}
+              movingDuration={detailsTrack.movingDuration}
+              onClose={() => setDetailsId(null)}
+            />
+          )}
+          <div
+            className={`map-actions dock-${railDock}${railAt ? ' is-dragging' : ''}`}
+            ref={railRef}
+            style={
+              railAt
+                ? {
+                    left: railAt.x,
+                    top: railAt.y,
+                    right: 'auto',
+                    bottom: 'auto',
+                    transform: 'none',
+                  }
+                : undefined
+            }
+            role="toolbar"
+            aria-label={tr('Werkzeuge')}
+          >
+            <div className="map-rail" {...railDragScroll}>
+            <button
+              className="map-rail-grip"
+              data-no-drag-scroll
+              title={tr('Leiste verschieben')}
+              aria-label={tr('Leiste verschieben')}
+              onPointerDown={railDown}
+              onPointerMove={railMove}
+              onPointerUp={railUp}
+              onPointerCancel={railUp}
+            >
+              {railDock === 'top' || railDock === 'bottom' ? (
+                <GripHorizontal size={13} />
+              ) : (
+                <GripVertical size={13} />
+              )}
+            </button>
+            <button
+              className="map-clear"
+              onClick={undo}
+              disabled={undoStack.current.length === 0}
+              title={tr('Rückgängig (Strg+Z)')}
+              aria-label={tr('Rückgängig (Strg+Z)')}
+            >
+              <Undo2 size={14} />
+            </button>
+            <button
+              className="map-clear"
+              onClick={redo}
+              disabled={redoStack.current.length === 0}
+              title={tr('Wiederholen (Strg+Shift+Z)')}
+              aria-label={tr('Wiederholen (Strg+Shift+Z)')}
+            >
+              <Redo2 size={14} />
+            </button>
+            <span className="map-rail-sep" />
+            <button
+              className={`map-clear ${mode === 'pin' ? 'on' : ''}`}
+              onClick={() => selectMode('pin')}
+              title={tr('Marker setzen')}
+              aria-label={tr('Marker setzen')}
+            >
+              <MapPin size={14} />
+            </button>
+            <button
+              className={`map-clear ${mode === 'route' ? 'on' : ''}`}
+              onClick={() => selectMode('route')}
+              title={tr('Route planen')}
+              aria-label={tr('Route planen')}
+            >
+              <RouteIcon size={14} />
+            </button>
+            <button
+              className={`map-clear ${mode === 'nav' ? 'on' : ''}`}
+              onClick={() => selectMode('nav')}
+              title={tr('Live navigieren')}
+              aria-label={tr('Live navigieren')}
+            >
+              <Navigation size={14} />
+            </button>
+            <button
+              className={`map-clear ${routesOpen ? 'on' : ''}`}
+              onClick={() => {
+                setRoutesOpen((open) => !open);
+                setPanelOpen(true);
+              }}
+              aria-pressed={routesOpen}
+              title={tr('Gespeicherte Routen')}
+              aria-label={tr('Gespeicherte Routen')}
+            >
+              <Bookmark size={14} />
+            </button>
+            <button
+              className={`map-clear ${mode === 'measure' ? 'on' : ''}`}
+              onClick={() => selectMode('measure')}
+              title={tr('Entfernung messen')}
+              aria-label={tr('Entfernung messen')}
+            >
+              <Ruler size={14} />
+            </button>
+            <button
+              className={`map-clear ${mode === 'lasso' ? 'on' : ''}`}
+              onClick={() => selectMode('lasso')}
+              title={tr('Bereich auswählen')}
+              aria-label={tr('Bereich auswählen')}
+            >
+              <Lasso size={14} />
+            </button>
+            <span className="map-rail-sep" />
+            <button
+              className="map-clear"
+              onClick={locate}
+              disabled={locating}
+              title={tr('Meinen Standort verwenden')}
+              aria-label={tr('Meinen Standort verwenden')}
+            >
+              {locating ? (
+                <Loader2 size={14} className="spin" />
+              ) : (
                 <LocateFixed size={14} />
-              </button>
-              <button
-                className="map-clear"
-                onClick={clearAll}
-                disabled={!hasContent}
-                title={tr('Alles leeren')}
-                aria-label={tr('Alles leeren')}
-              >
-                <Trash2 size={14} />
-              </button>
+              )}
+            </button>
+            <button
+              className="map-clear"
+              onClick={jumpToMarker}
+              disabled={!doc.marker}
+              title={tr('Zum Marker springen')}
+              aria-label={tr('Zum Marker springen')}
+            >
+              <MapPinned size={14} />
+            </button>
+            <button
+              className="map-clear"
+              onClick={clearAll}
+              disabled={!hasContent}
+              title={tr('Alles leeren')}
+              aria-label={tr('Alles leeren')}
+            >
+              <Trash2 size={14} />
+            </button>
+            <button
+              className={`map-clear ${layersOpen ? 'on' : ''}`}
+              onClick={() => setLayersOpen((open) => !open)}
+              aria-pressed={layersOpen}
+              title={tr('Ebenen')}
+              aria-label={tr('Ebenen')}
+            >
+              <Layers size={14} />
+            </button>
             </div>
-            <div className="map-layers">
-            <div className="map-layer-switch">
-              <button
-                className={doc.layer === 'map' ? 'on' : ''}
-                onClick={() => patch({ layer: 'map' })}
-                title={tr('Standardkarte anzeigen')}
-                aria-label={tr('Standardkarte anzeigen')}
-              >
-                <MapLayerIcon />
-              </button>
-              <button
-                className={doc.layer === 'satellite' ? 'on' : ''}
-                onClick={() => patch({ layer: 'satellite' })}
-                title={tr('Satellitenbilder anzeigen')}
-                aria-label={tr('Satellitenbilder anzeigen')}
-              >
-                <Satellite />
-              </button>
-              <button
-                className={doc.layer === 'bike' ? 'on' : ''}
-                onClick={() => patch({ layer: 'bike' })}
-                title={tr('Fahrradkarte anzeigen')}
-                aria-label={tr('Fahrradkarte anzeigen')}
-              >
-                <Bike />
-              </button>
-            </div>
-            {doc.layer === 'satellite' && (
-              <button
-                className={`map-overlay-toggle ${doc.overlay ? 'on' : ''}`}
-                onClick={() => patch({ overlay: !doc.overlay })}
-                aria-pressed={doc.overlay}
-                title={tr('Straßen und Beschriftungen der Standardkarte über dem Satellitenbild anzeigen')}
-              >
-                <span className="map-overlay-dot" />
-                {tr('OSM-Infos')}
-              </button>
+            {layersOpen && (
+              <div className={`map-layers dock-${railDock}`}>
+                <div className="map-layer-group">
+                  <span className="map-layer-title mono">{tr('Layer')}</span>
+                  <div className="map-layer-switch">
+                    <button
+                      className={baseLayer === 'map' ? 'on' : ''}
+                      onClick={() => setBaseLayer('map')}
+                      title={tr('Standardkarte anzeigen')}
+                      aria-label={tr('Standardkarte anzeigen')}
+                    >
+                      <MapLayerIcon />
+                    </button>
+                    <button
+                      className={baseLayer === 'satellite' ? 'on' : ''}
+                      onClick={() => setBaseLayer('satellite')}
+                      title={tr('Satellitenbilder anzeigen')}
+                      aria-label={tr('Satellitenbilder anzeigen')}
+                    >
+                      <Satellite />
+                    </button>
+                    <button
+                      className={baseLayer === 'topo' ? 'on' : ''}
+                      onClick={() => setBaseLayer('topo')}
+                      title="OpenTopoMap"
+                      aria-label="OpenTopoMap"
+                    >
+                      <Mountain />
+                    </button>
+                  </div>
+                </div>
+                <div className="map-layer-group">
+                  <span className="map-layer-title mono">{tr('Overlay')}</span>
+                  <div className="map-layer-switch">
+                    <button
+                      className={overlays.includes('map') ? 'on' : ''}
+                      onClick={() => toggleOverlay('map')}
+                      disabled={baseLayer !== 'satellite'}
+                      title={tr('Standardkarte anzeigen')}
+                      aria-label={tr('Standardkarte anzeigen')}
+                      aria-pressed={overlays.includes('map')}
+                    >
+                      <MapLayerIcon />
+                    </button>
+                    <button
+                      className={overlays.includes('bike') ? 'on' : ''}
+                      onClick={() => toggleOverlay('bike')}
+                      disabled={baseLayer === 'topo'}
+                      title={
+                        baseLayer === 'topo'
+                          ? tr('Fahrrad-Overlay ist mit OpenTopoMap nicht verfügbar.')
+                          : tr('Fahrradkarte anzeigen')
+                      }
+                      aria-label={tr('Fahrradkarte anzeigen')}
+                      aria-pressed={overlays.includes('bike')}
+                    >
+                      <Bike />
+                    </button>
+                    <button
+                      className={overlays.includes('transit') ? 'on' : ''}
+                      onClick={() => toggleOverlay('transit')}
+                      title={tr('ÖPNV-Overlay anzeigen')}
+                      aria-label={tr('ÖPNV-Overlay anzeigen')}
+                      aria-pressed={overlays.includes('transit')}
+                    >
+                      <TrainFront />
+                    </button>
+                    <button
+                      className={overlays.length === 0 ? 'on' : ''}
+                      onClick={() =>
+                        patch({ overlayLayers: [], overlayLayer: 'none', overlay: false })
+                      }
+                      title={tr('Kein Overlay')}
+                      aria-label={tr('Kein Overlay')}
+                      aria-pressed={overlays.length === 0}
+                    >
+                      <X />
+                    </button>
+                  </div>
+                </div>
+              </div>
             )}
-            </div>
           </div>
           {mode !== 'pin' && (
             <span className="map-hint mono">
@@ -1090,7 +1836,9 @@ export function MapPage() {
                 ? tr('Mit der linken Maustaste einen Bereich umfahren')
                 : mode === 'measure'
                   ? tr('Klick setzt Messpunkte · mittlere Maustaste verschiebt die Karte')
-                  : tr('Linksklick Start · Rechtsklick Ziel · mittlere Maustaste Zwischenstopp')}
+                  : mode === 'nav'
+                    ? tr('Der Pfeil zeigt die Blickrichtung · mittlere Maustaste verschiebt die Karte')
+                    : tr('Linksklick Start · Rechtsklick Ziel · mittlere Maustaste Zwischenstopp')}
             </span>
           )}
           <span className="map-scale mono" title={tr('Maßstab')}>
@@ -1116,11 +1864,23 @@ export function MapPage() {
             <button className="iconbtn" onClick={fit} title={tr('Einpassen')}>
               <Maximize />
             </button>
+            <button
+              className={`iconbtn ${rulers ? 'on' : ''}`}
+              onClick={() => {
+                setMapCursor(null);
+                setRulers((value) => !value);
+              }}
+              title={tr('Lineale')}
+              aria-pressed={rulers}
+            >
+              <Ruler />
+            </button>
           </div>
         </div>
 
         {panelOpen && (
         <aside className="map-side">
+          {!routesOpen && (<>
           {mode === 'pin' && (
             <div className="map-side-block">
               <span className="map-side-title mono">{tr('Suchen')}</span>
@@ -1316,6 +2076,54 @@ export function MapPage() {
                     <strong>{doc.route.via.length}</strong>
                   </div>
                 )}
+                {statsBusy && (
+                  <p className="map-hint-side">
+                    <Loader2 size={11} className="spin" />{' '}
+                    {tr('Höhen und Straßen werden geladen …')}
+                  </p>
+                )}
+                {(routeStats?.ascent !== null && routeStats?.ascent !== undefined) && (
+                  <div className="map-stat">
+                    <span>{tr('Anstieg')}</span>
+                    <strong>↑ {Math.round(routeStats.ascent)} m</strong>
+                  </div>
+                )}
+                {(routeStats?.descent !== null && routeStats?.descent !== undefined) && (
+                  <div className="map-stat">
+                    <span>{tr('Abstieg')}</span>
+                    <strong>↓ {Math.round(routeStats.descent)} m</strong>
+                  </div>
+                )}
+                {(routeStats?.altitudeMin !== null && routeStats?.altitudeMin !== undefined) && (
+                  <div className="map-stat">
+                    <span>{tr('Höhenlage')}</span>
+                    <strong className="mono">
+                      {Math.round(routeStats.altitudeMin)} –{' '}
+                      {Math.round(routeStats.altitudeMax ?? routeStats.altitudeMin)} m
+                    </strong>
+                  </div>
+                )}
+                {routeStats && (
+                  <>
+                    <ShareList title={tr('Straßentypen')} items={routeStats.streets} />
+                    <ShareList title={tr('Oberflächen')} items={routeStats.surfaces} />
+                  </>
+                )}
+                <button
+                  className="btn sm"
+                  onClick={() => void savePlannedRoute()}
+                  disabled={savingTrack}
+                >
+                  {savingTrack ? (
+                    <Loader2 size={12} className="spin" />
+                  ) : (
+                    <Mountain size={12} />
+                  )}{' '}
+                  {tr('Route in der Karte speichern')}
+                </button>
+                <button className="btn sm" onClick={() => setDetailsId('route')}>
+                  <Activity size={12} /> {tr('Tourdetails')}
+                </button>
                 <p className="map-coords mono">
                   A {coord(doc.route.from)}
                   <br />
@@ -1461,7 +2269,9 @@ export function MapPage() {
                     ? 'Esri, Maxar'
                     : doc.area.layer === 'bike'
                       ? 'CyclOSM'
-                      : 'OpenStreetMap'}{' '}
+                      : doc.area.layer === 'topo'
+                        ? 'OpenTopoMap'
+                        : 'OpenStreetMap'}{' '}
                   ·{' '}
                   {tr('Zoom')} {doc.area.zoom} · {tr('gespeichert im Dokument')}
                 </p>
@@ -1489,6 +2299,176 @@ export function MapPage() {
               <p className="map-hint-side">
                 {tr('Mit dem Lasso einen sichtbaren Kartenausschnitt als Bild im Dokument speichern.')}
               </p>
+            )}
+          </div>
+          )}
+          </>)}
+
+          {routesOpen && (
+          <div className="map-side-block">
+            <span className="map-side-title mono">{tr('Gespeicherte Routen')}</span>
+            {mode === 'nav' && (
+              <>
+                <div className="map-side-head">
+                  <span className="map-side-title mono">
+                    {doc.route ? tr('Navigation') : tr('Aufzeichnung')}
+                  </span>
+                  {live.active && <span className="map-live-dot mono">{tr('live')}</span>}
+                </div>
+                <div className="map-nav-actions">
+                  {live.active ? (
+                    <button className="btn sm" onClick={live.stop}>
+                      <Square size={12} /> {tr('Stoppen')}
+                    </button>
+                  ) : (
+                    <button className="btn sm" onClick={startNavigation}>
+                      <Navigation size={12} />{' '}
+                      {doc.route ? tr('Navigation starten') : tr('Aufzeichnung starten')}
+                    </button>
+                  )}
+                  <button
+                    className="btn sm"
+                    onClick={() => void saveNavTrack()}
+                    disabled={savingTrack || live.samples.length < 2}
+                  >
+                    <Save size={12} /> {savingTrack ? tr('Speichert …') : tr('Tour speichern')}
+                  </button>
+                </div>
+                {live.error && <p className="map-hint-side">{tr(live.error)}</p>}
+                <div className="map-stat">
+                  <span>{tr('Geschwindigkeit')}</span>
+                  <strong>{formatSpeed(live.speed ?? undefined)}</strong>
+                </div>
+                <div className="map-stat">
+                  <span>{tr('Höhe')}</span>
+                  <strong>{formatAltitude(live.altitude ?? undefined)}</strong>
+                </div>
+                <div className="map-stat">
+                  <span>{tr('Genauigkeit')}</span>
+                  <strong>±{live.accuracy ? Math.round(live.accuracy) : '—'} m</strong>
+                </div>
+                <div className="map-stat">
+                  <span>{tr('Aufgezeichnet')}</span>
+                  <strong>
+                    {formatDistance(measureLength(live.samples.map((sample) => sample.point)))}
+                  </strong>
+                </div>
+                {live.samples.length > 1 && (
+                  <div className="map-stat">
+                    <span>{tr('Dauer')}</span>
+                    <strong>
+                      {formatDuration(
+                        (live.samples[live.samples.length - 1].time - live.samples[0].time) /
+                          1000,
+                      )}
+                    </strong>
+                  </div>
+                )}
+                <p className="map-hint-side">
+                  {tr(
+                    'Die Karte folgt deinem Standort. Auf dem Handy dreht sich der Pfeil in Blickrichtung.',
+                  )}
+                </p>
+              </>
+            )}
+            {(doc.tracks ?? []).length === 0 ? (
+              <p className="map-hint-side">
+                {tr('Speichere eine Route oder Tour, um sie hier zu sehen.')}
+              </p>
+            ) : (
+                  <div className="map-track-list">
+                    {[...doc.tracks].reverse().map((track) => (
+                      <div className="map-track" key={track.id}>
+                        <div className="map-track-head">
+                          <button
+                            className="map-track-name"
+                            onClick={() => fitToPoints(track.points)}
+                            title={tr('Auf der Karte zeigen')}
+                          >
+                            {track.kind === 'navigated' ? (
+                              <Navigation size={11} />
+                            ) : (
+                              <RouteIcon size={11} />
+                            )}
+                            <span>{track.name}</span>
+                          </button>
+                          <button
+                            className="map-track-remove"
+                            onClick={() => navigateTrack(track)}
+                            title={tr('Route navigieren')}
+                          >
+                            <Navigation size={11} />
+                          </button>
+                          <button
+                            className="map-track-remove"
+                            onClick={() => setDetailsId(track.id)}
+                            title={tr('Tourdetails')}
+                          >
+                            <Activity size={11} />
+                          </button>
+                          <button
+                            className="map-track-remove"
+                            onClick={() => deleteTrack(track.id)}
+                            title={tr('Tour entfernen')}
+                          >
+                            <X size={11} />
+                          </button>
+                        </div>
+                        <div className="map-track-meta mono">
+                          <span>{formatDistance(track.distance)}</span>
+                          <span>{formatDuration(track.duration)}</span>
+                          {track.ascent !== undefined && (
+                            <span>↑ {Math.round(track.ascent)} m</span>
+                          )}
+                          {track.speedAvg !== undefined && (
+                            <span>⌀ {Math.round(track.speedAvg * 3.6)} km/h</span>
+                          )}
+                        </div>
+                        <details className="map-track-more">
+                          <summary>{tr('Statistik')}</summary>
+                          <div className="map-track-stats">
+                            {track.startedAt && (
+                              <div className="map-stat">
+                                <span>{tr('Start')} – {tr('Ende')}</span>
+                                <strong className="mono">
+                                  {clockTime(track.startedAt)} – {clockTime(track.endedAt)}
+                                </strong>
+                              </div>
+                            )}
+                            {track.altitudeMin !== undefined && (
+                              <div className="map-stat">
+                                <span>{tr('Höhenlage')}</span>
+                                <strong className="mono">
+                                  {Math.round(track.altitudeMin)} –{' '}
+                                  {Math.round(track.altitudeMax ?? track.altitudeMin)} m
+                                </strong>
+                              </div>
+                            )}
+                            {track.ascent !== undefined && (
+                              <div className="map-stat">
+                                <span>{tr('Anstieg')} / {tr('Abstieg')}</span>
+                                <strong className="mono">
+                                  ↑ {Math.round(track.ascent)} m · ↓{' '}
+                                  {Math.round(track.descent ?? 0)} m
+                                </strong>
+                              </div>
+                            )}
+                            {track.speedMax !== undefined && (
+                              <div className="map-stat">
+                                <span>{tr('Spitze')} / {tr('Schnitt')}</span>
+                                <strong className="mono">
+                                  {Math.round(track.speedMax * 3.6)} /{' '}
+                                  {Math.round((track.speedAvg ?? 0) * 3.6)} km/h
+                                </strong>
+                              </div>
+                            )}
+                            <ShareList title={tr('Straßentypen')} items={track.streets} />
+                            <ShareList title={tr('Oberflächen')} items={track.surfaces} />
+                          </div>
+                        </details>
+                      </div>
+                    ))}
+                  </div>
             )}
           </div>
           )}

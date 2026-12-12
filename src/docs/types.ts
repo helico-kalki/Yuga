@@ -1,4 +1,6 @@
 import type { JSONContent } from '@tiptap/react';
+import type { LineStyle } from '../lib/lineStyle';
+import type { AnchorId } from './geometry';
 
 export type DocMode = 'page' | 'canvas';
 
@@ -34,7 +36,11 @@ export interface ShapeElement extends BaseElement {
   stroke: string;
   strokeWidth: number;
   dashed: boolean;
+  /** Solid, dashed or dotted outline; `dashed` stays for older documents. */
+  lineStyle?: LineStyle;
   radius: number;
+  /** Per-corner radii for rectangles: top-left, top-right, bottom-right, bottom-left. */
+  cornerRadii?: [number, number, number, number];
   sides: number;
   /** Inner radius of a star as a fraction of the outer radius (0–1). */
   starRatio?: number;
@@ -49,16 +55,25 @@ export interface StrokeElement extends BaseElement {
   size: number;
   mode: 'pen' | 'marker';
   alpha: number;
+  lineStyle?: LineStyle;
+  /** Highlighter nib shape for this stroke; older strokes are round. */
+  tip?: 'round' | 'rect';
 }
 
 export type LineHeadKind = 'round' | 'edge' | 'chevron' | 'triangle';
 export type NodeMirroring = 'free' | 'smooth' | 'symmetric';
+
+export interface LineLink {
+  id: string;
+  anchor: AnchorId;
+}
 
 export interface LineElement extends BaseElement {
   type: 'line';
   color: string;
   width: number;
   dashed: boolean;
+  lineStyle?: LineStyle;
   startArrow: boolean;
   endArrow: boolean;
   /** Shared cap style for both arrow ends; older lines are triangles. */
@@ -76,6 +91,11 @@ export interface LineElement extends BaseElement {
   fill?: string;
   /** A one-anchor vector path; rendered as a dot at its x/y position. */
   vectorPoint?: boolean;
+  /** Element anchors that the start/end of the line follows. */
+  startLink?: LineLink;
+  endLink?: LineLink;
+  /** Optional anchor links for the intermediate nodes. */
+  nodeLinks?: (LineLink | null)[];
 }
 
 export interface ImageElement extends BaseElement {
@@ -131,6 +151,7 @@ export type WidgetKind =
   | 'graph'
   | 'graph3d'
   | 'chart'
+  | 'mathtable'
   | 'flashcard'
   | 'quiz'
   | 'poll'
@@ -202,6 +223,10 @@ export interface WidgetElement extends BaseElement {
   lon?: number;
   /** Stock widget: the Yahoo Finance ticker in `text` and the chosen period. */
   stockRange?: '1d' | '5d' | '1mo' | '3mo' | '6mo' | '1y' | '5y';
+  /** Math table: raw cell contents; formulas start with `=`. */
+  cells?: string[][];
+  /** Math table: per-cell display formats such as percent, currency, date or time. */
+  formats?: string[][];
   /** Chess widget: moves from the initial position, e.g. `e2e4`. */
   chessMoves?: string[];
   /** Chess clocks in seconds; the running side counts down from `chessClockAt`. */
@@ -221,6 +246,8 @@ export interface WidgetElement extends BaseElement {
   accent: string;
   radius: number;
   fontSize: number;
+  /** Border pattern of the widget card. */
+  lineStyle?: LineStyle;
 }
 
 export type DocElement =
@@ -237,6 +264,9 @@ export interface Connection {
   id: string;
   from: string;
   to: string;
+  /** Optional anchor side/corner on each element; older links use centres. */
+  fromAnchor?: AnchorId;
+  toAnchor?: AnchorId;
   label?: string;
 }
 

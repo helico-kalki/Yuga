@@ -1,4 +1,5 @@
 import type { JSONContent } from '@tiptap/react';
+import { dashArray, lineStyleOf } from '../lib/lineStyle';
 import { paletteById } from '../lib/palettes';
 import { escapeHtml } from '../lib/utils';
 import { docPages } from './model';
@@ -11,8 +12,10 @@ import {
   lineGeometry,
   lineHead,
   lineHeadSize,
+  lineRenderPath,
   shapePath,
   strokeOutline,
+  strokePath,
   strokeWidths,
   vectorPointRadius,
 } from './geometry';
@@ -282,11 +285,23 @@ function elementSvg(el: DocElement): string {
     case 'note':
       return noteSvg(el);
     case 'shape': {
-      const d = shapePath(el.shape, el.w, el.h, el.radius, el.sides, el.starRatio);
-      return `<g transform="translate(${el.x} ${el.y})"><path d="${d}" fill="${el.fill}" stroke="${el.stroke}" stroke-width="${el.strokeWidth}" ${el.dashed ? 'stroke-dasharray="7 6"' : ''} stroke-linejoin="round" /></g>`;
+      const d = shapePath(
+        el.shape,
+        el.w,
+        el.h,
+        el.radius,
+        el.sides,
+        el.starRatio,
+        el.cornerRadii,
+      );
+      const dash = dashArray(lineStyleOf(el), el.strokeWidth) ?? 'none';
+      return `<g transform="translate(${el.x} ${el.y})"><path d="${d}" fill="${el.fill}" stroke="${el.stroke}" stroke-width="${el.strokeWidth}" stroke-dasharray="${dash}" stroke-linejoin="round" /></g>`;
     }
     case 'stroke': {
       const pts = el.points.map(([x, y]) => [x + el.x, y + el.y] as [number, number]);
+      if (lineStyleOf(el) !== 'solid') {
+        return `<path d="${strokePath(pts)}" fill="none" stroke="${el.color}" stroke-opacity="${el.alpha}" stroke-width="${el.size}" stroke-dasharray="${dashArray(lineStyleOf(el), el.size)}" stroke-linecap="round" stroke-linejoin="round" />`;
+      }
       return `<path d="${strokeOutline(pts, strokeWidths(el.size, pts.length, el.pressures))}" fill="${el.color}" fill-opacity="${el.alpha}" />`;
     }
     case 'line': {
@@ -296,7 +311,8 @@ function elementSvg(el: DocElement): string {
       const g = lineGeometry(el);
       const arrows = lineArrowDirections(el);
       const fill = el.closed && el.fill && el.fill !== 'transparent' ? el.fill : 'none';
-      let out = `<path d="${g.path}" fill="${fill}" stroke="${el.color}" stroke-width="${el.width}" ${el.dashed ? 'stroke-dasharray="7 6"' : ''} stroke-linecap="round" stroke-linejoin="round" />`;
+      const dash = dashArray(lineStyleOf(el), el.width);
+      let out = `<path d="${lineRenderPath(el)}" fill="${fill}" stroke="${el.color}" stroke-width="${el.width}" ${dash ? `stroke-dasharray="${dash}"` : ''} stroke-linecap="round" stroke-linejoin="round" />`;
       if (el.endArrow) out += lineHeadSvg(el, g.x2, g.y2, arrows.end);
       if (el.startArrow) out += lineHeadSvg(el, g.x1, g.y1, arrows.start);
       return out;
@@ -378,7 +394,12 @@ export function canvasSvg(doc: Doc): { svg: string; width: number; height: numbe
       const a = byId.get(c.from);
       const b = byId.get(c.to);
       if (!a || !b) return '';
-      const g = connectionGeometry(a, b);
+      const g = connectionGeometry(
+        elementBounds(a),
+        elementBounds(b),
+        c.fromAnchor,
+        c.toAnchor,
+      );
       return `<path d="${g.d}" fill="none" stroke="${p.muted}" stroke-opacity=".55" stroke-width="1.4" stroke-dasharray="5 5" /><circle cx="${g.ax}" cy="${g.ay}" r="3" fill="${p.accent}" /><circle cx="${g.bx}" cy="${g.by}" r="3" fill="${p.accent}" />`;
     })
     .join('');
@@ -405,7 +426,12 @@ export function sceneSvg(doc: Doc, scene: CanvasScene): string {
       const a = byId.get(connection.from);
       const b = byId.get(connection.to);
       if (!a || !b) return '';
-      const g = connectionGeometry(a, b);
+      const g = connectionGeometry(
+        elementBounds(a),
+        elementBounds(b),
+        connection.fromAnchor,
+        connection.toAnchor,
+      );
       return `<path d="${g.d}" fill="none" stroke="${p.muted}" stroke-opacity=".55" stroke-width="1.4" stroke-dasharray="5 5" /><circle cx="${g.ax}" cy="${g.ay}" r="3" fill="${p.accent}" /><circle cx="${g.bx}" cy="${g.by}" r="3" fill="${p.accent}" />`;
     })
     .join('');

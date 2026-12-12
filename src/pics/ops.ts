@@ -29,7 +29,8 @@ export type EffectId =
   | 'emboss'
   | 'findEdges'
   | 'contour'
-  | 'edgeEnhance';
+  | 'edgeEnhance'
+  | 'halftone';
 
 export const EFFECTS: { id: EffectId; label: string }[] = [
   { id: 'invert', label: 'Invertieren' },
@@ -42,6 +43,7 @@ export const EFFECTS: { id: EffectId; label: string }[] = [
   { id: 'findEdges', label: 'Kanten finden' },
   { id: 'contour', label: 'Konturen' },
   { id: 'edgeEnhance', label: 'Kanten betonen' },
+  { id: 'halftone', label: 'Halbtonraster' },
 ];
 
 export const PIC_COLORS = [
@@ -250,6 +252,55 @@ export function magicSelection(
   }
   if (previous?.kind === 'mask' && previous.mask && previous.maskW === width && previous.maskH === height) {
     for (let i = 0; i < mask.length; i++) if (previous.mask[i]) mask[i] = 1;
+  }
+  const bounds = boundsOf(mask, width, height);
+  if (bounds.x === width) return null;
+  return { kind: 'mask', ...bounds, points: [], mask, maskW: width, maskH: height };
+}
+
+export type SelectionCombine = 'replace' | 'add' | 'subtract' | 'cut' | 'xor';
+
+/** Rasterises any selection kind so different shapes can be combined. */
+function selectionToMask(
+  sel: Selection,
+  width: number,
+  height: number,
+): Uint8Array {
+  if (sel.kind === 'mask' && sel.mask && sel.maskW === width && sel.maskH === height) {
+    return sel.mask;
+  }
+  const canvas = createCanvas(width, height);
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#ffffff';
+  ctx.fill(selectionPath(sel));
+  const data = ctx.getImageData(0, 0, width, height).data;
+  const mask = new Uint8Array(width * height);
+  for (let i = 0; i < mask.length; i += 1) {
+    if (data[i * 4 + 3] > 8) mask[i] = 1;
+  }
+  return mask;
+}
+
+/**
+ * Merges a freshly drawn selection with the previous one. `cut` keeps the
+ * overlap (the selection intersection); `xor` keeps everything but the overlap.
+ */
+export function combineSelection(
+  previous: Selection | null,
+  next: Selection,
+  mode: SelectionCombine,
+  width: number,
+  height: number,
+): Selection | null {
+  if (!previous || mode === 'replace') return next;
+  const a = selectionToMask(previous, width, height);
+  const b = selectionToMask(next, width, height);
+  const mask = new Uint8Array(width * height);
+  for (let i = 0; i < mask.length; i += 1) {
+    if (mode === 'add') mask[i] = a[i] || b[i] ? 1 : 0;
+    else if (mode === 'subtract') mask[i] = a[i] && !b[i] ? 1 : 0;
+    else if (mode === 'cut') mask[i] = a[i] && b[i] ? 1 : 0;
+    else mask[i] = a[i] !== b[i] ? 1 : 0;
   }
   const bounds = boundsOf(mask, width, height);
   if (bounds.x === width) return null;
@@ -843,6 +894,8 @@ export interface EffectParamSpec {
   max: number;
   step: number;
   value: number;
+  kind?: 'slider' | 'select' | 'toggle';
+  options?: { value: number; label: string }[];
 }
 
 /** Parameters shown in the effect dialog; effects without entries apply directly. */
@@ -858,10 +911,145 @@ export const EFFECT_PARAMS: Partial<Record<EffectId, EffectParamSpec[]>> = {
   emboss: [{ key: 'amount', label: 'Intensität', min: 0, max: 2, step: 0.05, value: 1 }],
   contour: [{ key: 'threshold', label: 'Schwelle', min: 0, max: 255, step: 1, value: 60 }],
   edgeEnhance: [{ key: 'amount', label: 'Intensität', min: 0, max: 2, step: 0.05, value: 1 }],
+  halftone: [
+    {
+      key: 'pattern',
+      label: 'Muster',
+      min: 0,
+      max: 3,
+      step: 1,
+      value: 0,
+      kind: 'select',
+      options: [
+        { value: 0, label: 'Punkte' },
+        { value: 1, label: 'Kreise' },
+        { value: 2, label: 'Linien' },
+        { value: 3, label: 'Gitter' },
+      ],
+    },
+    { key: 'monochrome', label: 'Monochrom', min: 0, max: 1, step: 1, value: 0, kind: 'toggle' },
+    { key: 'cell', label: 'Zellengröße', min: 2, max: 40, step: 1, value: 8 },
+    { key: 'angle', label: 'Winkel', min: 0, max: 180, step: 1, value: 45 },
+    { key: 'buildup', label: 'Schwarzbau', min: 0, max: 100, step: 1, value: 50 },
+    { key: 'softness', label: 'Weichheit', min: 0, max: 10, step: 1, value: 1 },
+    { key: 'quality', label: 'Qualität', min: 1, max: 4, step: 1, value: 2 },
+  ],
 };
 
 export const defaultEffectParams = (effect: EffectId): Record<string, number> =>
   Object.fromEntries((EFFECT_PARAMS[effect] ?? []).map((spec) => [spec.key, spec.value]));
+
+/** Rasterises the image as a rotated grid of dots, rings, lines or a grid. */
+function halftoneImage(image: ImageData, params: Record<string, number>): ImageData {
+  const num = (key: string, fallback: number) =>
+    Number.isFinite(params[key]) ? params[key] : fallback;
+  const { width, height, data } = image;
+  const cell = Math.max(2, Math.round(num('cell', 8)));
+  const angle = (num('angle', 45) * Math.PI) / 180;
+  const pattern = Math.round(num('pattern', 0));
+  const monochrome = num('monochrome', 0) >= 0.5;
+  const buildup = Math.max(0, Math.min(100, num('buildup', 50))) / 100;
+  const softness = Math.max(0, Math.min(10, num('softness', 1)));
+  const quality = Math.max(1, Math.min(4, Math.round(num('quality', 2))));
+  const output = createCanvas(width, height);
+  const ctx = output.getContext('2d')!;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, width, height);
+
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const diagonal = Math.hypot(width, height);
+  const centerX = width / 2;
+  const centerY = height / 2;
+  const sampleStep = cell / quality;
+
+  for (let v = -diagonal / 2; v <= diagonal / 2; v += cell) {
+    for (let u = -diagonal / 2; u <= diagonal / 2; u += cell) {
+      const x = centerX + u * cos - v * sin;
+      const y = centerY + u * sin + v * cos;
+      if (x < -cell || y < -cell || x > width + cell || y > height + cell) continue;
+
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let alpha = 0;
+      let samples = 0;
+      for (let sy = -cell / 2; sy < cell / 2; sy += sampleStep) {
+        for (let sx = -cell / 2; sx < cell / 2; sx += sampleStep) {
+          const px = Math.floor(x + sx);
+          const py = Math.floor(y + sy);
+          if (px < 0 || py < 0 || px >= width || py >= height) continue;
+          const i = (py * width + px) * 4;
+          const a = data[i + 3] / 255;
+          r += data[i] * a;
+          g += data[i + 1] * a;
+          b += data[i + 2] * a;
+          alpha += a;
+          samples += 1;
+        }
+      }
+      if (!samples || alpha / samples < 0.01) continue;
+      r /= alpha;
+      g /= alpha;
+      b /= alpha;
+      const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      const amount = Math.max(0, Math.min(1, (1 - luma) * (0.5 + buildup)));
+      const at = Math.min(1, alpha / samples);
+      const lr = monochrome ? 0 : Math.round(r);
+      const lg = monochrome ? 0 : Math.round(g);
+      const lb = monochrome ? 0 : Math.round(b);
+      const color = (a = 1) => `rgba(${lr}, ${lg}, ${lb}, ${a * at})`;
+      const size = cell * 0.72 * Math.sqrt(amount);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      if (pattern === 1) {
+        ctx.strokeStyle = color(1);
+        ctx.lineWidth = Math.max(1, size * 0.45);
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(0.5, size), 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (pattern === 2) {
+        ctx.strokeStyle = color(1);
+        ctx.lineWidth = Math.max(1, cell * 0.8 * amount);
+        ctx.beginPath();
+        ctx.moveTo(-cell / 2, 0);
+        ctx.lineTo(cell / 2, 0);
+        ctx.stroke();
+      } else if (pattern === 3) {
+        ctx.strokeStyle = color(1);
+        ctx.lineWidth = Math.max(1, cell * 0.45 * amount);
+        ctx.beginPath();
+        ctx.moveTo(-cell / 2, 0);
+        ctx.lineTo(cell / 2, 0);
+        ctx.moveTo(0, -cell / 2);
+        ctx.lineTo(0, cell / 2);
+        ctx.stroke();
+      } else if (softness > 0 && size > 0) {
+        const inner = Math.max(0, size - softness * 0.8);
+        const gradient = ctx.createRadialGradient(0, 0, inner, 0, 0, size + softness);
+        gradient.addColorStop(0, color(1));
+        gradient.addColorStop(1, color(0));
+        ctx.fillStyle = gradient;
+        ctx.beginPath();
+        ctx.arc(0, 0, size + softness, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (size > 0) {
+        ctx.fillStyle = color(1);
+        ctx.beginPath();
+        ctx.arc(0, 0, size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  const mask = createCanvas(width, height);
+  mask.getContext('2d')!.putImageData(image, 0, 0);
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.drawImage(mask, 0, 0);
+  return ctx.getImageData(0, 0, width, height);
+}
 
 /** Blend an edited ImageData back towards its original by `amount` (0–2). */
 function blendOriginal(image: ImageData, original: Uint8ClampedArray, amount: number) {
@@ -932,6 +1120,11 @@ export function applyEffect(
         a,
       ]);
       blendOriginal(image, original, num('amount', 1));
+      break;
+    }
+    case 'halftone': {
+      const result = halftoneImage(image, params);
+      image.data.set(result.data);
       break;
     }
     case 'findEdges':

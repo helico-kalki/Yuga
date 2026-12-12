@@ -15,7 +15,8 @@ export interface GeoBounds {
   west: number;
 }
 
-export type MapLayer = 'map' | 'satellite' | 'bike';
+export type MapLayer = 'map' | 'satellite' | 'bike' | 'topo';
+export type MapOverlayLayer = 'none' | 'map' | 'bike' | 'transit';
 
 export const TILE_SIZE = 256;
 export const MIN_ZOOM = 2;
@@ -47,7 +48,7 @@ export const yToLat = (y: number, zoom: number) => {
 };
 
 /**
- * Raster tile for a layer. Both sources send CORS headers, so rendered tiles
+ * Raster tile for a layer. All sources send CORS headers, so rendered tiles
  * can be captured into a canvas without tainting it.
  */
 export const tileUrl = (x: number, y: number, zoom: number, layer: MapLayer = 'map') => {
@@ -58,6 +59,11 @@ export const tileUrl = (x: number, y: number, zoom: number, layer: MapLayer = 'm
     /* CyclOSM, hosted by OpenStreetMap France; rotate subdomains by tile x. */
     const host = ['a', 'b', 'c'][Math.abs(x) % 3];
     return `https://${host}.tile-cyclosm.openstreetmap.fr/cyclosm/${zoom}/${x}/${y}.png`;
+  }
+  if (layer === 'topo') {
+    /* OpenTopoMap; rotate subdomains by tile x. */
+    const host = ['a', 'b', 'c'][Math.abs(x) % 3];
+    return `https://${host}.tile.opentopomap.org/${zoom}/${x}/${y}.png`;
   }
   return `https://tile.openstreetmap.org/${zoom}/${x}/${y}.png`;
 };
@@ -73,6 +79,22 @@ export const mapInfoTileUrl = (
   layer: MapInfoLayer,
 ) =>
   `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/${layer}/MapServer/tile/${zoom}/${y}/${x}`;
+
+/**
+ * Transparent open-data overlays. FacilMap hosts the OpenPTMap transit style
+ * (transparent background) and CyclOSM bike tiles are blended over satellite.
+ */
+export const mapOverlayTileUrl = (
+  x: number,
+  y: number,
+  zoom: number,
+  layer: Exclude<MapOverlayLayer, 'none' | 'map'>,
+) => {
+  if (layer === 'transit') {
+    return `https://pt.facilmap.org/tile/${zoom}/${x}/${y}.png`;
+  }
+  return tileUrl(x, y, zoom, 'bike');
+};
 
 export const boundsOf = (points: GeoPoint[]): GeoBounds => {
   const lats = points.map((p) => p.lat);

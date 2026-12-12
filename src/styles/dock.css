@@ -6,7 +6,7 @@
   position: fixed;
   left: 50%;
   bottom: calc(14px / var(--ui));
-  z-index: 80;
+  z-index: 300;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -33,9 +33,12 @@
   position: fixed;
   left: 50%;
   bottom: 0;
-  z-index: 79;
-  width: 220px;
-  height: 26px;
+  z-index: 299;
+  /* 1.35× the old 220px hitbox, but only as tall as the UI gap so floating
+     action bars at the bottom keep their clicks. */
+  width: 297px;
+  max-width: calc(100vw - 16px);
+  height: 12px;
   transform: translateX(-50%);
   display: grid;
   place-items: center;

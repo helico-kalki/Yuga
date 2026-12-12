@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { JSONContent } from '@tiptap/react';
 import type { WorkspaceFile } from '../lib/storage';
+import type { LineStyle } from '../lib/lineStyle';
 import { paletteById, type Palette } from '../lib/palettes';
 import { getSettings } from '../lib/settings';
 import { clamp, uid } from '../lib/utils';
@@ -12,9 +13,11 @@ import {
   type Doc,
   type DocElement,
   type DocMode,
+  type LineElement,
   type PageSetup,
   type ShapeKind,
 } from './types';
+import { anchorPoint, elementBounds } from './geometry';
 
 /** A widget selected inside a text page's canvas block. The page inspector
  *  renders it like a canvas element while the block owns the storage. */
@@ -39,9 +42,21 @@ export type Tool =
   | 'laser'
   | 'connect';
 
+export type LaserMode = 'infinite' | 'capped' | 'point';
+
 export interface CanvasStyle {
   penColor: string;
   penSize: number;
+  /** Ink opacity for new pen strokes, 0–1. */
+  penAlpha: number;
+  /** The highlighter keeps its own colour, base width and opacity. */
+  markerColor: string;
+  markerSize: number;
+  markerAlpha: number;
+  /** Round highlighter nib or a flat, rectangular one. */
+  markerTip: 'round' | 'rect';
+  /** Pattern for new pen strokes and shapes. */
+  lineStyle: LineStyle;
   fill: string;
   stroke: string;
   strokeWidth: number;
@@ -53,6 +68,12 @@ export interface CanvasStyle {
   arrowEnd: boolean;
   /** Pen pressure from graphic tablets controls stroke width. */
   pressure: boolean;
+  /** How long the laser trail is kept while drawing. */
+  laserMode: LaserMode;
+  /** Whole strokes disappear, or only the part under the eraser circle. */
+  eraserMode: 'partial' | 'whole';
+  /** Eraser circle radius in canvas units. */
+  eraserSize: number;
 }
 
 const clone = <T,>(value: T): T =>
@@ -91,7 +112,7 @@ interface DocStore {
   setPageSetup: (setup: PageSetup) => void;
   setPalette: (id: string) => void;
   /** Replace the loaded document after the chat changed it in another tab. */
-  replaceDoc: (data: Doc) => void;
+  replaceDoc: (data: Doc, dirty?: boolean) => void;
   /** Repaint palette-linked colors after a custom palette was edited in place. */
   recolorPalette: (from: Palette, to: Palette) => void;
   setTool: (tool: Tool) => void;
@@ -113,10 +134,19 @@ interface DocStore {
   updateElement: (id: string, patch: Partial<DocElement>, record?: boolean) => void;
   deleteSelected: () => void;
   deleteElements: (ids: string[]) => void;
+  /** Replace elements in place without adding another undo step. */
+  replaceElements: (
+    replacements: { removeId: string; elements: DocElement[] }[],
+  ) => void;
   duplicateSelected: () => void;
   reorderSelected: (dir: 'front' | 'back') => void;
   reorderElements: (ids: string[]) => void;
-  addConnection: (from: string, to: string) => void;
+  addConnection: (
+    from: string,
+    to: string,
+    fromAnchor?: Connection['fromAnchor'],
+    toAnchor?: Connection['toAnchor'],
+  ) => void;
   removeConnection: (id: string) => void;
   addScene: (scene: CanvasScene) => void;
   updateScene: (id: string, patch: Partial<CanvasScene>, record?: boolean) => void;
@@ -130,7 +160,13 @@ interface DocStore {
 
 const defaultStyle: CanvasStyle = {
   penColor: '#B4472A',
-  penSize: 4,
+  penSize: 1,
+  penAlpha: 1,
+  markerColor: '#FFE66D',
+  markerSize: 4,
+  markerAlpha: 0.5,
+  markerTip: 'round',
+  lineStyle: 'solid',
   fill: '#E8DFD0',
   stroke: '#1B1712',
   strokeWidth: 1.5,
@@ -141,6 +177,9 @@ const defaultStyle: CanvasStyle = {
   fontSize: 18,
   arrowEnd: true,
   pressure: true,
+  laserMode: 'capped',
+  eraserMode: 'partial',
+  eraserSize: 13,
 };
 
 type PaletteRole = 'background' | 'surface' | 'ink' | 'muted' | 'accent';
@@ -218,6 +257,46 @@ const recolorElement = (el: DocElement, remap: ColorRemap): DocElement => {
     default:
       return el;
   }
+};
+
+const linkedAnchor = (
+  link: LineElement['startLink'] | null,
+  byId: Map<string, DocElement>,
+  lineId: string,
+) => {
+  if (!link || link.id === lineId) return null;
+  const target = byId.get(link.id);
+  /* Lines and ink strokes cannot be link targets. */
+  if (!target || target.type === 'line' || target.type === 'stroke') return null;
+  return anchorPoint(elementBounds(target), link.anchor);
+};
+
+/** Keep a line's linked endpoints/nodes on their element anchors. */
+const syncLinkedLine = (
+  line: LineElement,
+  byId: Map<string, DocElement>,
+): LineElement => {
+  const startAnchor = linkedAnchor(line.startLink, byId, line.id);
+  const endAnchor = linkedAnchor(line.endLink, byId, line.id);
+  const hasNodeLinks = line.nodeLinks?.some(Boolean) ?? false;
+  if (!startAnchor && !endAnchor && !hasNodeLinks) return line;
+
+  const start = startAnchor ?? { x: line.x, y: line.y };
+  const end = endAnchor ?? { x: line.x + line.w, y: line.y + line.h };
+  const x = Math.round(start.x);
+  const y = Math.round(start.y);
+  const w = Math.round(end.x - start.x);
+  const h = Math.round(end.y - start.y);
+  const nodes = line.nodes?.map(([nodeX, nodeY], index) => {
+    const anchor = linkedAnchor(line.nodeLinks?.[index], byId, line.id);
+    return anchor
+      ? ([Math.round(anchor.x - x), Math.round(anchor.y - y)] as [number, number])
+      : ([Math.round(line.x + nodeX - x), Math.round(line.y + nodeY - y)] as [
+          number,
+          number,
+        ]);
+  });
+  return { ...line, x, y, w, h, nodes };
 };
 
 const trimHistory = (list: Doc[]) => list.slice(-getSettings().undoLimit);
@@ -372,7 +451,7 @@ export const useDocStore = create<DocStore>((set, get) => ({
     });
   },
 
-  replaceDoc: (data) => {
+  replaceDoc: (data, dirty = true) => {
     if (!get().doc) return;
     const next = clone(data);
     if (next.mode === 'page' && (!next.pages || !next.pages.length)) {
@@ -382,7 +461,7 @@ export const useDocStore = create<DocStore>((set, get) => ({
       doc: next,
       selected: [],
       selectedNode: null,
-      dirty: true,
+      dirty,
     });
   },
 
@@ -549,13 +628,20 @@ export const useDocStore = create<DocStore>((set, get) => ({
   updateElement: (id, patch, record = false) => {
     const { doc, past } = get();
     if (!doc) return;
+    const elements = doc.elements.map((el) =>
+      el.id === id ? ({ ...el, ...patch } as DocElement) : el,
+    );
+    const byId = new Map(elements.map((el) => [el.id, el]));
+    const synced = elements.map((el) => {
+      if (el.type !== 'line' || el.id === id) return el;
+      const dependsOnMovedElement =
+        el.startLink?.id === id ||
+        el.endLink?.id === id ||
+        (el.nodeLinks?.some((link) => link?.id === id) ?? false);
+      return dependsOnMovedElement ? syncLinkedLine(el, byId) : el;
+    });
     set({
-      doc: {
-        ...doc,
-        elements: doc.elements.map((el) =>
-          el.id === id ? ({ ...el, ...patch } as DocElement) : el,
-        ),
-      },
+      doc: { ...doc, elements: synced },
       past: record ? trimHistory([...past, clone(doc)]) : past,
       future: record ? [] : get().future,
       dirty: true,
@@ -609,6 +695,46 @@ export const useDocStore = create<DocStore>((set, get) => ({
         })),
       },
       selected: get().selected.filter((id) => !set_.has(id)),
+      selectedNode: null,
+      dirty: true,
+    });
+  },
+
+  replaceElements: (replacements) => {
+    const { doc } = get();
+    if (!doc || !replacements.length) return;
+    const byOriginal = new Map(replacements.map((item) => [item.removeId, item.elements]));
+    const elements = doc.elements.flatMap((element) =>
+      byOriginal.has(element.id) ? byOriginal.get(element.id)! : [element],
+    );
+    const removed = new Set(byOriginal.keys());
+    const nextIds = (id: string) =>
+      byOriginal.has(id) ? byOriginal.get(id)!.map((element) => element.id) : [id];
+    const selected = [
+      ...new Set(get().selected.flatMap((id) => nextIds(id))),
+    ];
+    set({
+      doc: {
+        ...doc,
+        elements,
+        connections: doc.connections.filter(
+          (connection) => !removed.has(connection.from) && !removed.has(connection.to),
+        ),
+        scenes: doc.scenes?.map((scene) => ({
+          ...scene,
+          sequence: scene.sequence
+            .map((step) => {
+              if (Array.isArray(step)) return step.flatMap((id) => nextIds(id));
+              const mapped = nextIds(step);
+              return mapped.length === 0 ? null : mapped.length === 1 ? mapped[0] : mapped;
+            })
+            .filter(
+              (step): step is string | string[] =>
+                Array.isArray(step) ? step.length > 0 : step !== null,
+            ),
+        })),
+      },
+      selected,
       selectedNode: null,
       dirty: true,
     });
@@ -676,15 +802,27 @@ export const useDocStore = create<DocStore>((set, get) => ({
     set({ doc: { ...doc, elements }, dirty: true });
   },
 
-  addConnection: (from, to) => {
+  addConnection: (from, to, fromAnchor, toAnchor) => {
     const { doc } = get();
     if (!doc || from === to) return;
-    if (doc.connections.some((c) => c.from === from && c.to === to)) return;
+    if (
+      doc.connections.some(
+        (c) =>
+          c.from === from &&
+          c.to === to &&
+          c.fromAnchor === fromAnchor &&
+          c.toAnchor === toAnchor,
+      )
+    )
+      return;
     get().pushHistory();
     set({
       doc: {
         ...doc,
-        connections: [...doc.connections, { id: uid('c_'), from, to }],
+        connections: [
+          ...doc.connections,
+          { id: uid('c_'), from, to, fromAnchor, toAnchor },
+        ],
       },
       dirty: true,
       connectingFrom: null,

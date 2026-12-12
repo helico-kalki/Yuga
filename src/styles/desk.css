@@ -175,6 +175,9 @@
   place-items: center;
   flex: none;
 }
+.desk-tab-icon-core {
+  color: var(--muted);
+}
 .desk-tab-label {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -299,6 +302,13 @@
   pointer-events: auto;
   z-index: 1;
 }
+/* Keep the drag origin rendered while hovering another tab; hiding the source
+   frame would cancel the native file drag. The active frame covers it. */
+.desk-frame.is-file-drag-source {
+  visibility: visible;
+  opacity: 1;
+  z-index: 0;
+}
 
 /* Snap placement --------------------------------------------------- */
 .desk-snap {
@@ -309,8 +319,7 @@
   align-items: center;
   justify-content: center;
   pointer-events: none;
-  background: rgba(4, 4, 4, 0.62);
-  backdrop-filter: blur(2px);
+  background: transparent;
 }
 .desk-snap-card {
   pointer-events: auto;
@@ -425,4 +434,49 @@
   .desk-snap-preview {
     display: none;
   }
+}
+
+/* Shared-edge splitters --------------------------------------------- */
+.desk-splitter {
+  position: absolute;
+  z-index: 200;
+  touch-action: none;
+}
+.desk-splitter::after {
+  content: '';
+  position: absolute;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--fg) 18%, transparent);
+  transition:
+    background 120ms var(--ease),
+    box-shadow 120ms var(--ease);
+}
+.desk-splitter:hover::after,
+.desk-splitter:active::after {
+  background: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.desk-splitter-x {
+  width: 12px;
+  transform: translateX(-50%);
+  cursor: col-resize;
+}
+.desk-splitter-x::after {
+  top: 8px;
+  bottom: 8px;
+  left: 50%;
+  width: 3px;
+  transform: translateX(-50%);
+}
+.desk-splitter-y {
+  height: 12px;
+  transform: translateY(-50%);
+  cursor: row-resize;
+}
+.desk-splitter-y::after {
+  left: 8px;
+  right: 8px;
+  top: 50%;
+  height: 3px;
+  transform: translateY(-50%);
 }

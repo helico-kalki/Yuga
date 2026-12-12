@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-export type ThemeMode = 'dark' | 'light';
+export type ThemeMode = 'dark' | 'moderate' | 'light';
 export type Language = 'de' | 'en';
 export type UiFont =
   | 'geist'
@@ -8,6 +8,7 @@ export type UiFont =
   | 'geistGrotesk'
   | 'monoMartian'
   | 'system';
+export type CodeFont = 'martian' | 'jetbrains' | 'system';
 
 export type ShortcutId =
   | 'palette'
@@ -24,6 +25,12 @@ export interface Settings {
   theme: ThemeMode;
   language: Language;
   font: UiFont;
+  /** Typeface of the code editor; independent from the interface font. */
+  codeFont: CodeFont;
+  /** Weight of the interface typeface. */
+  fontWeight: number;
+  /** Weight of the code typeface; independent from the interface weight. */
+  codeFontWeight: number;
   uiScale: number;
   undoLimit: number;
   /** Pen pressure → stroke width: width = base × (min + (max − min) × p^curve). */
@@ -38,6 +45,13 @@ export interface Settings {
   /** Opacity (0–100) of the two reference layers over the satellite map. */
   mapStreetOpacity: number;
   mapLabelOpacity: number;
+  /** Opacity (0–100) of the bike overlay when it sits on satellite imagery. */
+  mapBikeOpacity: number;
+  /** Which values the live navigation records for a saved tour. */
+  navCollectSpeed: boolean;
+  navCollectAltitude: boolean;
+  navCollectAscent: boolean;
+  navCollectTimes: boolean;
   shortcuts: Record<ShortcutId, string>;
 }
 
@@ -77,6 +91,13 @@ export const DEFAULT_SHORTCUTS: Record<ShortcutId, string> = {
   tabReopen: 'Mod+Alt+T',
 };
 
+export const DEFAULT_CODE_FONT: CodeFont = 'martian';
+export const DEFAULT_FONT_WEIGHT = 400;
+export const MIN_FONT_WEIGHT = 300;
+export const MAX_FONT_WEIGHT = 700;
+export const DEFAULT_CODE_FONT_WEIGHT = 400;
+export const MIN_CODE_FONT_WEIGHT = 300;
+export const MAX_CODE_FONT_WEIGHT = 700;
 export const DEFAULT_UI_SCALE = 1.3;
 export const MIN_UI_SCALE = 1.0;
 export const MAX_UI_SCALE = 1.6;
@@ -104,12 +125,18 @@ export const MIN_OSM_CONTRAST = 50;
 export const MAX_OSM_CONTRAST = 150;
 export const DEFAULT_MAP_STREET_OPACITY = 50;
 export const DEFAULT_MAP_LABEL_OPACITY = 100;
+export const DEFAULT_MAP_BIKE_OPACITY = 50;
 export const MIN_MAP_OVERLAY_OPACITY = 0;
 export const MAX_MAP_OVERLAY_OPACITY = 100;
+export const DEFAULT_NAV_COLLECT_SPEED = true;
+export const DEFAULT_NAV_COLLECT_ALTITUDE = true;
+export const DEFAULT_NAV_COLLECT_ASCENT = true;
+export const DEFAULT_NAV_COLLECT_TIMES = true;
 
 const STORAGE_KEY = 'yuga:settings';
 const CHANGE_EVENT = 'yuga:settings-changed';
 const THEME_META = '#070707';
+const MODERATE_META = '#373d35';
 const LIGHT_META = '#f7f5f1';
 
 const clamp = (value: number) =>
@@ -121,7 +148,7 @@ const clampRange = (value: unknown, min: number, max: number, fallback: number) 
     : fallback;
 
 const isTheme = (value: unknown): value is ThemeMode =>
-  value === 'dark' || value === 'light';
+  value === 'dark' || value === 'moderate' || value === 'light';
 
 const isLanguage = (value: unknown): value is Language =>
   value === 'de' || value === 'en';
@@ -129,6 +156,10 @@ const isLanguage = (value: unknown): value is Language =>
 
 
 const FONT_IDS: UiFont[] = ['geist', 'geistOnly', 'geistGrotesk', 'monoMartian', 'system'];
+const CODE_FONT_IDS: CodeFont[] = ['martian', 'jetbrains', 'system'];
+
+const isCodeFont = (value: unknown): value is CodeFont =>
+  CODE_FONT_IDS.includes(value as CodeFont);
 
 const isFont = (value: unknown): value is UiFont =>
   FONT_IDS.includes(value as UiFont);
@@ -154,6 +185,19 @@ const normalize = (raw: unknown): Settings => {
     theme: isTheme(input.theme) ? input.theme : 'dark',
     language: isLanguage(input.language) ? input.language : 'en',
     font: normalizeFont(input.font),
+    codeFont: isCodeFont(input.codeFont) ? input.codeFont : DEFAULT_CODE_FONT,
+    fontWeight: clampRange(
+      input.fontWeight,
+      MIN_FONT_WEIGHT,
+      MAX_FONT_WEIGHT,
+      DEFAULT_FONT_WEIGHT,
+    ),
+    codeFontWeight: clampRange(
+      input.codeFontWeight,
+      MIN_CODE_FONT_WEIGHT,
+      MAX_CODE_FONT_WEIGHT,
+      DEFAULT_CODE_FONT_WEIGHT,
+    ),
     uiScale: (() => {
       if (typeof input.uiScale !== 'number' || !Number.isFinite(input.uiScale)) {
         return DEFAULT_UI_SCALE;
@@ -223,6 +267,28 @@ const normalize = (raw: unknown): Settings => {
       MAX_MAP_OVERLAY_OPACITY,
       DEFAULT_MAP_LABEL_OPACITY,
     ),
+    mapBikeOpacity: clampRange(
+      input.mapBikeOpacity,
+      MIN_MAP_OVERLAY_OPACITY,
+      MAX_MAP_OVERLAY_OPACITY,
+      DEFAULT_MAP_BIKE_OPACITY,
+    ),
+    navCollectSpeed:
+      typeof input.navCollectSpeed === 'boolean'
+        ? input.navCollectSpeed
+        : DEFAULT_NAV_COLLECT_SPEED,
+    navCollectAltitude:
+      typeof input.navCollectAltitude === 'boolean'
+        ? input.navCollectAltitude
+        : DEFAULT_NAV_COLLECT_ALTITUDE,
+    navCollectAscent:
+      typeof input.navCollectAscent === 'boolean'
+        ? input.navCollectAscent
+        : DEFAULT_NAV_COLLECT_ASCENT,
+    navCollectTimes:
+      typeof input.navCollectTimes === 'boolean'
+        ? input.navCollectTimes
+        : DEFAULT_NAV_COLLECT_TIMES,
     shortcuts,
   };
 };
@@ -274,12 +340,20 @@ function apply(settings: Settings) {
   const root = document.documentElement;
   root.dataset.theme = settings.theme;
   root.dataset.font = settings.font;
+  root.dataset.codeFont = settings.codeFont;
   root.lang = settings.language;
-  root.style.colorScheme = settings.theme;
+  root.style.colorScheme = settings.theme === 'light' ? 'light' : 'dark';
   /* An iframe is already scaled by the desk host; scaling it again would
      double every screen. Only the outermost document owns the UI scale. */
   const top = window.self === window.top;
   root.style.setProperty('--ui', top ? String(settings.uiScale) : '1');
+  root.style.setProperty('--font-weight', String(settings.fontWeight));
+  const weight = (delta: number) =>
+    String(Math.min(900, settings.fontWeight + delta));
+  root.style.setProperty('--fw-medium', weight(100));
+  root.style.setProperty('--fw-semibold', weight(200));
+  root.style.setProperty('--fw-bold', weight(300));
+  root.style.setProperty('--code-font-weight', String(settings.codeFontWeight));
 
   const icon = document.getElementById('app-icon');
   if (icon) {
@@ -292,7 +366,11 @@ function apply(settings: Settings) {
   if (meta) {
     meta.setAttribute(
       'content',
-      settings.theme === 'light' ? LIGHT_META : THEME_META,
+      settings.theme === 'light'
+        ? LIGHT_META
+        : settings.theme === 'moderate'
+          ? MODERATE_META
+          : THEME_META,
     );
   }
 }

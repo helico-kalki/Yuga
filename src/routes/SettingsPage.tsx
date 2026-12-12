@@ -1,14 +1,19 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  BarChart3,
   Check,
+  Clock,
+  CloudSun,
   FolderOpen,
+  PieChart,
   History,
   Keyboard,
   Languages,
   Map as MapIcon,
   Moon,
   MonitorSmartphone,
+  Navigation,
   PenTool,
   RotateCcw,
   Settings2,
@@ -21,11 +26,16 @@ import {
   DEFAULT_SHORTCUTS,
   DEFAULT_UI_SCALE,
   DEFAULT_UNDO_LIMIT,
+  DEFAULT_FONT_WEIGHT,
+  DEFAULT_CODE_FONT_WEIGHT,
+  MIN_CODE_FONT_WEIGHT,
+  MAX_CODE_FONT_WEIGHT,
   DEFAULT_PRESSURE_CURVE,
   DEFAULT_PRESSURE_MAX,
   DEFAULT_PRESSURE_MIN,
   DEFAULT_MAP_LABEL_OPACITY,
   DEFAULT_MAP_STREET_OPACITY,
+  DEFAULT_MAP_BIKE_OPACITY,
   DEFAULT_OSM_BRIGHTNESS,
   DEFAULT_OSM_CONTRAST,
   DEFAULT_OSM_HUE,
@@ -42,10 +52,12 @@ import {
   MIN_OSM_SATURATION,
   MAX_PRESSURE_CURVE,
   MAX_PRESSURE_WIDTH,
+  MAX_FONT_WEIGHT,
   MAX_UI_SCALE,
   MAX_UNDO_LIMIT,
   MIN_PRESSURE_CURVE,
   MIN_PRESSURE_WIDTH,
+  MIN_FONT_WEIGHT,
   MIN_UI_SCALE,
   MIN_UNDO_LIMIT,
   SHORTCUT_IDS,
@@ -56,11 +68,17 @@ import {
   shortcutKeys,
   updateSettings,
   useSettings,
+  type CodeFont,
   type ShortcutId,
   type UiFont,
 } from '../lib/settings';
 import { useI18n, type MessageKey } from '../lib/i18n';
-import { connectDataFolder, disconnectDataFolder } from '../lib/storage';
+import {
+  connectDataFolder,
+  disconnectDataFolder,
+  listFiles,
+  type WorkspaceFile,
+} from '../lib/storage';
 import {
   TAB_HISTORY_KEY,
   clearClosedTabs,
@@ -73,6 +91,8 @@ import {
   reconnectDataFolder,
   subscribeDataFolder,
 } from '../lib/dataFolder';
+import { appById } from '../lib/apps';
+import { readUsageStats, type UsageEntry } from '../lib/usageStats';
 
 const SHORTCUT_LABEL_KEYS: Record<ShortcutId, MessageKey> = {
   palette: 'shortcut.palette',
@@ -92,6 +112,12 @@ const FONT_OPTIONS: { value: UiFont; key: MessageKey }[] = [
   { value: 'geistGrotesk', key: 'settings.fontGeistGrotesk' },
   { value: 'monoMartian', key: 'settings.fontMonoMartian' },
   { value: 'system', key: 'settings.fontSystem' },
+];
+
+const CODE_FONT_OPTIONS: { value: CodeFont; key: MessageKey }[] = [
+  { value: 'martian', key: 'settings.codeFontMartian' },
+  { value: 'jetbrains', key: 'settings.codeFontJetbrains' },
+  { value: 'system', key: 'settings.codeFontSystem' },
 ];
 
 /** The UI size labels sit 30 points below the raw scale (1.3 × shows as 100 %). */
@@ -124,6 +150,191 @@ function PressurePreview({
   );
 }
 
+type UsagePeriod = 'today' | '7d' | '30d' | 'all';
+type UsageChartType = 'pie' | 'bar';
+
+interface UsageSlice {
+  id: string;
+  label: string;
+  sublabel?: string;
+  seconds: number;
+  opens: number;
+  color: string;
+}
+
+const USAGE_COLORS = [
+  '#F5B23D',
+  '#7CC5FF',
+  '#5FE0A0',
+  '#C084FC',
+  '#E0679A',
+  '#5CC8A1',
+  '#E4B96A',
+  '#8B9DFF',
+  '#66C8E8',
+  '#8FE3A8',
+];
+
+const usageDayKey = (date = new Date()) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+const usagePeriodStart = (period: UsagePeriod) => {
+  if (period === 'all') return '';
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  if (period === '7d') date.setDate(date.getDate() - 6);
+  if (period === '30d') date.setDate(date.getDate() - 29);
+  return usageDayKey(date);
+};
+
+const formatUsageTime = (seconds: number) => {
+  const total = Math.max(0, Math.round(seconds));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  if (hours) return `${hours}h ${minutes}m`;
+  if (minutes) return `${minutes}m`;
+  return `${total}s`;
+};
+
+function summarizeUsage(
+  entries: UsageEntry[],
+  group: 'app' | 'file',
+  fileNames: Map<string, string>,
+  fileApps: Map<string, string>,
+): UsageSlice[] {
+  const groups = new Map<string, { seconds: number; opens: number }>();
+  for (const entry of entries) {
+    const id = group === 'app' ? entry.appId : entry.fileId;
+    if (!id) continue;
+    const current = groups.get(id) ?? { seconds: 0, opens: 0 };
+    current.seconds += entry.seconds;
+    current.opens += entry.opens;
+    groups.set(id, current);
+  }
+  const slices = [...groups.entries()]
+    .map(([id, value]) => {
+      const app = appById(group === 'app' ? id : fileApps.get(id) ?? '');
+      const fallback = group === 'app' ? id : id.slice(0, 10);
+      return {
+        id,
+        label: group === 'app' ? app?.name ?? fallback : fileNames.get(id) ?? fallback,
+        sublabel: group === 'file' ? app?.name ?? fileApps.get(id) : undefined,
+        seconds: value.seconds,
+        opens: value.opens,
+        color: '',
+      };
+    })
+    .filter((slice) => slice.seconds > 0 || slice.opens > 0)
+    .sort((a, b) => b.seconds - a.seconds || b.opens - a.opens);
+  return slices.map((slice, index) => ({
+    ...slice,
+    color: USAGE_COLORS[index % USAGE_COLORS.length],
+  }));
+}
+
+function UsageChartPanel({
+  title,
+  items,
+  mode,
+  otherLabel,
+}: {
+  title: string;
+  items: UsageSlice[];
+  mode: UsageChartType;
+  otherLabel: string;
+}) {
+  const { t } = useI18n();
+  const total = items.reduce((sum, item) => sum + item.seconds, 0);
+  const totalOpens = items.reduce((sum, item) => sum + item.opens, 0);
+  const max = items.length > 8 ? 7 : items.length;
+  const shown =
+    mode === 'pie' && items.length > 8
+      ? [
+          ...items.slice(0, max),
+          {
+            id: 'other',
+            label: otherLabel,
+            seconds: items.slice(max).reduce((sum, item) => sum + item.seconds, 0),
+            opens: items.slice(max).reduce((sum, item) => sum + item.opens, 0),
+            color: '#7b8494',
+          },
+        ]
+      : items;
+
+  let cursor = 0;
+  const stops = shown
+    .map((item) => {
+      const start = cursor;
+      cursor += total ? (item.seconds / total) * 100 : 0;
+      return `${item.color} ${start}% ${cursor}%`;
+    })
+    .join(', ');
+
+  return (
+    <section className="usage-panel">
+      <div className="usage-panel-head">
+        <span>{title}</span>
+        <span className="mono">
+          {formatUsageTime(total)} · {totalOpens}×
+        </span>
+      </div>
+      {!items.length ? (
+        <p className="settings-map-note">{t('settings.usageEmpty')}</p>
+      ) : mode === 'pie' ? (
+        <div className="usage-pie-row">
+          <div
+            className="usage-pie"
+            style={{ background: total > 0 && stops ? `conic-gradient(${stops})` : 'var(--line)' }}
+            role="img"
+            aria-label={title}
+          >
+            <span className="usage-pie-hole">
+              <strong>{formatUsageTime(total)}</strong>
+              <small>{t('settings.usageTotal')}</small>
+            </span>
+          </div>
+          <div className="usage-legend">
+            {shown.map((item) => (
+              <div className="usage-legend-row" key={item.id}>
+                <i style={{ background: item.color }} />
+                <span title={item.label}>{item.label}</span>
+                <em>{formatUsageTime(item.seconds)}</em>
+                <small>{item.opens}×</small>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="usage-bars">
+          {items.map((item) => (
+            <div className="usage-bar-row" key={item.id}>
+              <div className="usage-bar-label">
+                <span title={item.label}>{item.label}</span>
+                {item.sublabel && <small>{item.sublabel}</small>}
+                <em>
+                  {formatUsageTime(item.seconds)} · {item.opens}×
+                </em>
+              </div>
+              <div className="usage-bar-track">
+                <i
+                  style={{
+                    width: total ? `${Math.max(2, (item.seconds / total) * 100)}%` : '0%',
+                    background: item.color,
+                  }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function SettingsPage() {
   const settings = useSettings();
   const navigate = useNavigate();
@@ -131,6 +342,10 @@ export function SettingsPage() {
   const [recording, setRecording] = useState<ShortcutId | null>(null);
   const [error, setError] = useState('');
   const [closedTabs, setClosedTabs] = useState<ClosedTab[]>([]);
+  const [usage, setUsage] = useState<UsageEntry[]>([]);
+  const [usageFiles, setUsageFiles] = useState<WorkspaceFile[]>([]);
+  const [usagePeriod, setUsagePeriod] = useState<UsagePeriod>('7d');
+  const [usageChart, setUsageChart] = useState<UsageChartType>('bar');
 
   useEffect(() => {
     let alive = true;
@@ -150,6 +365,60 @@ export function SettingsPage() {
       window.removeEventListener('yuga:prefs-changed', onChange);
     };
   }, []);
+
+  useEffect(() => {
+    let alive = true;
+    const loadUsage = () => {
+      void readUsageStats()
+        .then((entries) => {
+          if (alive) setUsage(entries);
+        })
+        .catch(() => {
+          /* statistics stay empty if local storage is unavailable */
+        });
+    };
+    const loadFiles = () => {
+      void listFiles()
+        .then((files) => {
+          if (alive) setUsageFiles(files);
+        })
+        .catch(() => {
+          /* keep the last known names */
+        });
+    };
+    loadUsage();
+    loadFiles();
+    window.addEventListener('yuga:usage-changed', loadUsage);
+    window.addEventListener('yuga:files-changed', loadFiles);
+    return () => {
+      alive = false;
+      window.removeEventListener('yuga:usage-changed', loadUsage);
+      window.removeEventListener('yuga:files-changed', loadFiles);
+    };
+  }, []);
+
+  const usageFileNames = useMemo(
+    () => new Map(usageFiles.map((file) => [file.id, file.name])),
+    [usageFiles],
+  );
+  const usageFileApps = useMemo(
+    () => new Map(usageFiles.map((file) => [file.id, file.app])),
+    [usageFiles],
+  );
+  const filteredUsage = useMemo(() => {
+    const start = usagePeriodStart(usagePeriod);
+    return start ? usage.filter((entry) => entry.day >= start) : usage;
+  }, [usage, usagePeriod]);
+  const appUsage = useMemo(
+    () => summarizeUsage(filteredUsage, 'app', usageFileNames, usageFileApps),
+    [filteredUsage, usageFileNames, usageFileApps],
+  );
+  const fileUsage = useMemo(
+    () => summarizeUsage(filteredUsage, 'file', usageFileNames, usageFileApps),
+    [filteredUsage, usageFileNames, usageFileApps],
+  );
+  const usageSeconds = filteredUsage.reduce((sum, entry) => sum + entry.seconds, 0);
+  const usageOpens = filteredUsage.reduce((sum, entry) => sum + entry.opens, 0);
 
   const reopenTab = async (tab: ClosedTab) => {
     if (window.parent !== window) {
@@ -267,7 +536,11 @@ export function SettingsPage() {
                 <h2>{t('settings.appearance')}</h2>
               </div>
             </div>
-            <div className="theme-choice" role="group" aria-label={t('settings.appearance')}>
+            <div
+              className="theme-choice three"
+              role="group"
+              aria-label={t('settings.appearance')}
+            >
               <button
                 className={settings.theme === 'dark' ? 'active' : ''}
                 aria-pressed={settings.theme === 'dark'}
@@ -279,6 +552,18 @@ export function SettingsPage() {
                 <Moon />
                 <span>{t('settings.dark')}</span>
                 {settings.theme === 'dark' && <Check className="theme-check" />}
+              </button>
+              <button
+                className={settings.theme === 'moderate' ? 'active' : ''}
+                aria-pressed={settings.theme === 'moderate'}
+                onClick={() => {
+                  updateSettings({ theme: 'moderate' });
+                  setSaved(true);
+                }}
+              >
+                <CloudSun />
+                <span>{t('settings.moderate')}</span>
+                {settings.theme === 'moderate' && <Check className="theme-check" />}
               </button>
               <button
                 className={settings.theme === 'light' ? 'active' : ''}
@@ -456,10 +741,11 @@ export function SettingsPage() {
               </div>
             </div>
             <div className="font-control">
+              <span className="settings-field-label">{t('settings.uiFont')}</span>
               <select
                 className="field settings-select"
                 value={settings.font}
-                aria-label={t('settings.font')}
+                aria-label={t('settings.uiFont')}
                 onChange={(event) => {
                   updateSettings({ font: event.target.value as UiFont });
                   setSaved(true);
@@ -471,6 +757,72 @@ export function SettingsPage() {
                   </option>
                 ))}
               </select>
+            </div>
+            <div className="font-control">
+              <span className="settings-field-label">{t('settings.codeFont')}</span>
+              <select
+                className="field settings-select"
+                value={settings.codeFont}
+                aria-label={t('settings.codeFont')}
+                onChange={(event) => {
+                  updateSettings({ codeFont: event.target.value as CodeFont });
+                  setSaved(true);
+                }}
+              >
+                {CODE_FONT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {t(option.key)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="font-control">
+              <div className="font-control-head">
+                <span className="settings-field-label">{t('settings.fontWeight')}</span>
+                <span className="font-weight-value mono">{settings.fontWeight}</span>
+              </div>
+              <input
+                className="scale-range"
+                type="range"
+                min={MIN_FONT_WEIGHT}
+                max={MAX_FONT_WEIGHT}
+                step={50}
+                value={settings.fontWeight}
+                aria-label={t('settings.fontWeightAria')}
+                onChange={(event) => {
+                  updateSettings({ fontWeight: Number(event.target.value) });
+                  setSaved(true);
+                }}
+              />
+              <div className="scale-marks mono">
+                <span>{MIN_FONT_WEIGHT}</span>
+                <span>{DEFAULT_FONT_WEIGHT}</span>
+                <span>{MAX_FONT_WEIGHT}</span>
+              </div>
+            </div>
+            <div className="font-control">
+              <div className="font-control-head">
+                <span className="settings-field-label">{t('settings.codeFontWeight')}</span>
+                <span className="font-weight-value mono">{settings.codeFontWeight}</span>
+              </div>
+              <input
+                className="scale-range"
+                type="range"
+                min={MIN_CODE_FONT_WEIGHT}
+                max={MAX_CODE_FONT_WEIGHT}
+                step={50}
+                value={settings.codeFontWeight}
+                aria-label={t('settings.codeFontWeightAria')}
+                onChange={(event) => {
+                  updateSettings({ codeFontWeight: Number(event.target.value) });
+                  setSaved(true);
+                }}
+              />
+              <div className="scale-marks mono">
+                <span>{MIN_CODE_FONT_WEIGHT}</span>
+                <span>{DEFAULT_CODE_FONT_WEIGHT}</span>
+                <span>{MAX_CODE_FONT_WEIGHT}</span>
+              </div>
             </div>
           </section>
 
@@ -620,6 +972,7 @@ export function SettingsPage() {
                     osmContrast: DEFAULT_OSM_CONTRAST,
                     mapStreetOpacity: DEFAULT_MAP_STREET_OPACITY,
                     mapLabelOpacity: DEFAULT_MAP_LABEL_OPACITY,
+                    mapBikeOpacity: DEFAULT_MAP_BIKE_OPACITY,
                   });
                   setSaved(true);
                 }}
@@ -629,7 +982,8 @@ export function SettingsPage() {
                   settings.osmBrightness === DEFAULT_OSM_BRIGHTNESS &&
                   settings.osmContrast === DEFAULT_OSM_CONTRAST &&
                   settings.mapStreetOpacity === DEFAULT_MAP_STREET_OPACITY &&
-                  settings.mapLabelOpacity === DEFAULT_MAP_LABEL_OPACITY
+                  settings.mapLabelOpacity === DEFAULT_MAP_LABEL_OPACITY &&
+                  settings.mapBikeOpacity === DEFAULT_MAP_BIKE_OPACITY
                 }
               >
                 {t('settings.standard')}
@@ -669,6 +1023,22 @@ export function SettingsPage() {
                   }}
                 />
                 <span className="mono">{settings.mapLabelOpacity}%</span>
+              </label>
+              <label className="pressure-row">
+                <span>{t('settings.mapBike')}</span>
+                <input
+                  className="scale-range"
+                  type="range"
+                  min={MIN_MAP_OVERLAY_OPACITY}
+                  max={MAX_MAP_OVERLAY_OPACITY}
+                  step={1}
+                  value={settings.mapBikeOpacity}
+                  onChange={(event) => {
+                    updateSettings({ mapBikeOpacity: Number(event.target.value) });
+                    setSaved(true);
+                  }}
+                />
+                <span className="mono">{settings.mapBikeOpacity}%</span>
               </label>
             </div>
             <div className="settings-subhead">{t('settings.mapColours')}</div>
@@ -736,6 +1106,68 @@ export function SettingsPage() {
                   }}
                 />
                 <span className="mono">{settings.osmContrast}%</span>
+              </label>
+            </div>
+          </section>
+
+          <section className="settings-card settings-wide">
+            <div className="settings-card-head">
+              <span className="settings-icon">
+                <Navigation />
+              </span>
+              <div>
+                <h2>{t('settings.nav')}</h2>
+              </div>
+            </div>
+            <p className="settings-map-note">{t('settings.navNote')}</p>
+            <div className="navigation-toggles">
+              <label className="nav-toggle-row">
+                <span>{t('settings.navSpeed')}</span>
+                <input
+                  className="nav-toggle"
+                  type="checkbox"
+                  checked={settings.navCollectSpeed}
+                  onChange={(event) => {
+                    updateSettings({ navCollectSpeed: event.target.checked });
+                    setSaved(true);
+                  }}
+                />
+              </label>
+              <label className="nav-toggle-row">
+                <span>{t('settings.navAltitude')}</span>
+                <input
+                  className="nav-toggle"
+                  type="checkbox"
+                  checked={settings.navCollectAltitude}
+                  onChange={(event) => {
+                    updateSettings({ navCollectAltitude: event.target.checked });
+                    setSaved(true);
+                  }}
+                />
+              </label>
+              <label className="nav-toggle-row">
+                <span>{t('settings.navAscent')}</span>
+                <input
+                  className="nav-toggle"
+                  type="checkbox"
+                  checked={settings.navCollectAscent}
+                  onChange={(event) => {
+                    updateSettings({ navCollectAscent: event.target.checked });
+                    setSaved(true);
+                  }}
+                />
+              </label>
+              <label className="nav-toggle-row">
+                <span>{t('settings.navTimes')}</span>
+                <input
+                  className="nav-toggle"
+                  type="checkbox"
+                  checked={settings.navCollectTimes}
+                  onChange={(event) => {
+                    updateSettings({ navCollectTimes: event.target.checked });
+                    setSaved(true);
+                  }}
+                />
               </label>
             </div>
           </section>
@@ -826,6 +1258,77 @@ export function SettingsPage() {
               ) : (
                 <span className="shortcut-note">{t('settings.shortcutNote')}</span>
               )}
+            </div>
+          </section>
+
+          <section className="settings-card settings-wide">
+            <div className="settings-card-head">
+              <span className="settings-icon">
+                <Clock />
+              </span>
+              <div>
+                <h2>{t('settings.usage')}</h2>
+              </div>
+            </div>
+            <p className="settings-map-note">{t('settings.usageNote')}</p>
+            <div className="usage-controls">
+              <div className="usage-segment" role="group" aria-label={t('settings.usagePeriod')}>
+                {([
+                  ['today', 'settings.usageToday'],
+                  ['7d', 'settings.usage7d'],
+                  ['30d', 'settings.usage30d'],
+                  ['all', 'settings.usageAll'],
+                ] as const).map(([period, key]) => (
+                  <button
+                    key={period}
+                    className={usagePeriod === period ? 'active' : ''}
+                    onClick={() => setUsagePeriod(period)}
+                    aria-pressed={usagePeriod === period}
+                  >
+                    {t(key)}
+                  </button>
+                ))}
+              </div>
+              <div className="usage-segment" role="group" aria-label={t('settings.usageChart')}>
+                <button
+                  className={usageChart === 'pie' ? 'active' : ''}
+                  onClick={() => setUsageChart('pie')}
+                  aria-pressed={usageChart === 'pie'}
+                >
+                  <PieChart size={12} /> {t('settings.usagePie')}
+                </button>
+                <button
+                  className={usageChart === 'bar' ? 'active' : ''}
+                  onClick={() => setUsageChart('bar')}
+                  aria-pressed={usageChart === 'bar'}
+                >
+                  <BarChart3 size={12} /> {t('settings.usageBar')}
+                </button>
+              </div>
+            </div>
+            <div className="usage-summary">
+              <div>
+                <span>{t('settings.usageScreenTime')}</span>
+                <strong>{formatUsageTime(usageSeconds)}</strong>
+              </div>
+              <div>
+                <span>{t('settings.usageOpened')}</span>
+                <strong>{usageOpens}×</strong>
+              </div>
+            </div>
+            <div className="usage-grid">
+              <UsageChartPanel
+                title={t('settings.usageByApp')}
+                items={appUsage}
+                mode={usageChart}
+                otherLabel={t('settings.usageOther')}
+              />
+              <UsageChartPanel
+                title={t('settings.usageByFile')}
+                items={fileUsage}
+                mode={usageChart}
+                otherLabel={t('settings.usageOther')}
+              />
             </div>
           </section>
 

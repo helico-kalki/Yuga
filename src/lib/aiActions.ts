@@ -28,6 +28,18 @@ import {
   trashAppointment,
   trashTask,
 } from '../yuga/records';
+import {
+  addEntry,
+  createDatabase,
+  createTable,
+  findTable,
+  loadDatabases,
+  patchEntry,
+  saveDatabases,
+  templateById,
+  type DbEntry,
+  type YugaDatabase,
+} from '../yuga/databases';
 import { MAILBOX_KEY, type Mailbox, type MailMessage } from '../mail/types';
 import { seedMailbox } from '../mail/model';
 import { uid } from './utils';
@@ -112,6 +124,9 @@ const KNOWN = new Set([
   'remove-event',
   'add-mail',
   'set-setting',
+  'add-database',
+  'add-table',
+  'add-entry',
   'add-object',
   'remove-object',
   'set-object',
@@ -457,6 +472,12 @@ export function describeAiAction(action: AiAction): string {
       return `Mail: ${attrOf(action, 'subject', 'to') || '…'}`;
     case 'set-setting':
       return `Setting: ${attrOf(action, 'key') || '?'} = ${attrOf(action, 'value') || '?'}`;
+    case 'add-database':
+      return `Database: ${attrOf(action, 'name', 'title') || '…'}`;
+    case 'add-table':
+      return `Table: ${attrOf(action, 'name', 'title') || attrOf(action, 'template') || '…'}`;
+    case 'add-entry':
+      return `Entry: ${attrOf(action, 'name', 'title', 'value') || '…'}`;
     case 'add-object':
       return `Model: + ${attrOf(action, 'kind', 'shape') || 'box'} ${attrOf(action, 'name') || ''}`.trim();
     case 'remove-object':
@@ -525,7 +546,7 @@ export function appActionHelp(app: AppId): string[] | null {
         '[[add-marker place="Berlin"]] — place the marker (coordinates work too).',
         '[[clear-map]] — remove marker, route and captured area.',
         '[[clear-route]] — remove only the route.',
-        '[[set-layer layer="satellite"]] — layer is map, satellite or bike.',
+        '[[set-layer layer="satellite"]] — layer is map, satellite, topo or bike.',
         '[[set-zoom value="9"]] — zoom level 2–19.',
         '[[set-center place="Berlin"]] — center the map (coordinates work too).',
         '[[toggle-overlay value="false"]] — OSM overlay on the satellite layer.',
@@ -591,6 +612,9 @@ export function workspaceActionHelp(compact = false, additiveOnly = false): stri
       '[[add-event title="Dentist" date="YYYY-MM-DD"]] — add a Yuga calendar event (date defaults to today).',
       '[[add-mail to="mira@example.com" subject="Hi" body="..."]] — save a mail draft.',
       '[[set-setting key="theme" value="light"]] — change a setting.',
+      '[[add-database name="Rezepte"]] — create a database.',
+      '[[add-table database="Rezepte" name="Kochbuch" template="cookbook"]] — add a table to a database; template is tags, contacts, dictionary, priorities, cookbook or none.',
+      '[[add-entry table="Kochbuch" name="Pasta" values="Portionen=2"]] — add an entry to a table.',
     ];
   }
   if (compact) {
@@ -599,6 +623,8 @@ export function workspaceActionHelp(compact = false, additiveOnly = false): stri
       '[[rename-file match="..." name="..."]] [[delete-file match="..."]] [[pin-file match="..."]]',
       '[[add-task title="..."]] [[add-event title="..." date="YYYY-MM-DD"]]',
       '[[add-mail to="..." subject="..." body="..."]] [[set-setting key="theme" value="light"]]',
+      'Databases: [[add-database name="..."]] [[add-table database="..." name="..." template="tags|contacts|dictionary|priorities|cookbook"]]',
+      '[[add-entry table="..." name="..." icon="..." color="#4a7bd0" values="Field=Value;Field=Value"]]',
     ];
   }
   return [
@@ -610,7 +636,10 @@ export function workspaceActionHelp(compact = false, additiveOnly = false): stri
     '[[add-task title="Call Mira"]] / [[complete-task match="Mira"]] / [[remove-task match="Mira"]] — Yuga tasks.',
     '[[add-event title="Dentist" date="2026-12-12"]] / [[remove-event match="Dentist"]] — Yuga calendar (date defaults to today).',
     '[[add-mail to="mira@example.com" subject="Hi" body="..."]] — save a mail draft in Yuga Mail.',
-    '[[set-setting key="theme" value="light"]] — theme, language, font, uiScale, undoLimit, pressureMin/Max/Curve, osmHue/Saturation/Brightness/Contrast or mapStreetOpacity/mapLabelOpacity.',
+    '[[add-database name="Rezepte" icon="🍳" color="#c0507a"]] — create a database in the database app.',
+    '[[add-table database="Rezepte" name="Kochbuch" template="cookbook"]] — add a table to the named database (first database when omitted); template is tags, contacts, dictionary, priorities or cookbook.',
+    '[[add-entry table="Kochbuch" name="Pasta" icon="🍝" values="Portionen=2"]] — add an entry to the named table (the only table when omitted); values sets field values, semicolons separate them.',
+    '[[set-setting key="theme" value="light"]] — theme, language, font, uiScale, undoLimit, pressureMin/Max/Curve, osmHue/Saturation/Brightness/Contrast or mapStreetOpacity/mapLabelOpacity/mapBikeOpacity.',
   ];
 }
 
@@ -1005,6 +1034,7 @@ const SETTING_KEYS = new Set([
   'osmContrast',
   'mapStreetOpacity',
   'mapLabelOpacity',
+  'mapBikeOpacity',
 ]);
 
 /** File-system, task, calendar, mail and settings actions (no context file). */
@@ -1142,6 +1172,46 @@ async function applyWorkspaceAction(action: AiAction): Promise<string | null> {
     return subject;
   }
 
+  if (action.type === 'add-database') {
+    const name = (attrOf(action, 'name', 'title', 'value') ?? '').trim();
+    if (!name) return null;
+    const database = await createDatabase(name, attrOf(action, 'icon'), attrOf(action, 'color'));
+    return database.name;
+  }
+
+  if (action.type === 'add-table') {
+    const databases = await loadDatabases();
+    const database = matchDatabase(databases, attrOf(action, 'database', 'db'));
+    if (!database) return null;
+    const template = templateById(attrOf(action, 'template')?.toLowerCase());
+    const name = attrOf(action, 'name', 'title', 'value') ?? template?.name ?? '';
+    if (!name.trim()) return null;
+    const result = createTable(databases, database.id, name, template);
+    await saveDatabases(result.databases);
+    return `${result.table.name} → ${database.name}`;
+  }
+
+  if (action.type === 'add-entry') {
+    const databases = await loadDatabases();
+    const table = matchTable(databases, attrOf(action, 'table'));
+    const name = (attrOf(action, 'name', 'title', 'text', 'value') ?? '').trim();
+    if (!table || !name) return null;
+    let next = addEntry(databases, table.id, name);
+    const added = findTable(next, table.id)?.table.entries ?? [];
+    const entry = added[added.length - 1];
+    if (!entry) return null;
+    const patch: Partial<DbEntry> = {};
+    const icon = attrOf(action, 'icon');
+    const color = attrOf(action, 'color');
+    if (icon) patch.icon = icon;
+    if (color) patch.color = color;
+    const values = parseFieldPairs(attrOf(action, 'values', 'fields'));
+    if (Object.keys(values).length) patch.values = { ...entry.values, ...values };
+    if (Object.keys(patch).length) next = patchEntry(next, table.id, entry.id, patch);
+    await saveDatabases(next);
+    return `${entry.name} → ${table.name}`;
+  }
+
   if (action.type === 'set-setting') {
     const key = attrOf(action, 'key');
     const raw = attrOf(action, 'value');
@@ -1152,6 +1222,44 @@ async function applyWorkspaceAction(action: AiAction): Promise<string | null> {
   }
 
   return null;
+}
+
+function matchDatabase(
+  databases: YugaDatabase[],
+  needle?: string,
+): YugaDatabase | undefined {
+  const key = (needle ?? '').trim().toLowerCase();
+  if (!key) return databases[0];
+  return (
+    databases.find((database) => database.id === key) ??
+    databases.find((database) => database.name.toLowerCase() === key) ??
+    databases.find((database) => database.name.toLowerCase().includes(key))
+  );
+}
+
+/** A table by id or name; without a needle the only table is used. */
+function matchTable(databases: YugaDatabase[], needle?: string) {
+  const key = (needle ?? '').trim().toLowerCase();
+  const tables = databases.flatMap((database) => database.tables);
+  if (!key) return tables.length === 1 ? tables[0] : undefined;
+  return (
+    tables.find((table) => table.id === key) ??
+    tables.find((table) => table.name.toLowerCase() === key) ??
+    tables.find((table) => table.name.toLowerCase().includes(key))
+  );
+}
+
+/** "Portionen=2; Zutaten=Nudeln" → field values. */
+function parseFieldPairs(raw?: string): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const part of (raw ?? '').split(';')) {
+    const index = part.indexOf('=');
+    if (index <= 0) continue;
+    const name = part.slice(0, index).trim();
+    const value = part.slice(index + 1).trim();
+    if (name) values[name] = value;
+  }
+  return values;
 }
 
 function parsePoint(raw?: string): GeoPoint | null {
@@ -1430,6 +1538,9 @@ const WORKSPACE_TYPES = new Set([
   'remove-event',
   'add-mail',
   'set-setting',
+  'add-database',
+  'add-table',
+  'add-entry',
 ]);
 
 /** Applies one action; returns a short note for the toast, or null on failure. */
@@ -1754,10 +1865,26 @@ export async function applyAiAction(
   if (action.type === 'toggle-overlay') {
     if (file.app !== 'map') return null;
     const raw = (attrOf(action, 'value') ?? 'toggle').toLowerCase();
-    const done = await patchData(file.id, (data) => ({
-      ...data,
-      overlay: raw === 'toggle' ? !data.overlay : ['true', 'on', 'yes', '1'].includes(raw),
-    }));
+    const done = await patchData(file.id, (data) => {
+      const current = (Array.isArray(data.overlayLayers)
+        ? data.overlayLayers
+        : typeof data.overlayLayer === 'string' && data.overlayLayer !== 'none'
+          ? [data.overlayLayer]
+          : data.overlay
+            ? ['map']
+            : []) as string[];
+      const enabled =
+        raw === 'toggle' ? !current.includes('map') : ['true', 'on', 'yes', '1'].includes(raw);
+      const overlayLayers = enabled
+        ? Array.from(new Set([...current, 'map']))
+        : current.filter((id) => id !== 'map');
+      return {
+        ...data,
+        overlayLayers,
+        overlayLayer: overlayLayers[0] ?? 'none',
+        overlay: enabled,
+      };
+    });
     return done ? 'overlay' : null;
   }
 

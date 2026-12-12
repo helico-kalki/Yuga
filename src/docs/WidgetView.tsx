@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Clock, Mail, Pin, RotateCw, SquareCheckBig } from 'lucide-react';
 import { appById } from '../lib/apps';
+import { isIconGlyph, iconGlyphId } from './GlyphPicker';
+import { RecordIcon } from '../lib/recordIcons';
 import { filePath } from '../lib/fileRoutes';
 import { TileMap } from '../components/TileMap';
 import { centerFromEmbed, geocode, type GeoPoint } from '../lib/geo';
@@ -16,6 +18,7 @@ import { ChessView } from './ChessView';
 import { TunerView } from './TunerView';
 import { WeatherView } from './WeatherView';
 import { StockView } from './StockView';
+import { MathTableView } from './MathTableView';
 import { MediaSourceDialog } from './MediaSourceDialog';
 import { PollView, QuizView } from './ChoiceWidgets';
 import { useWorkspaceData } from './widgetData';
@@ -1600,7 +1603,16 @@ function WidgetBody({
               }}
             />
           )}
-          <span className="w-glyph-char">{el.glyph || meta.glyph}</span>
+          <span className="w-glyph-char">
+            {isIconGlyph(el.glyph) ? (
+              <RecordIcon
+                icon={iconGlyphId(el.glyph)}
+                size={Math.min(el.w, el.h) * 0.52}
+              />
+            ) : (
+              el.glyph || meta.glyph
+            )}
+          </span>
         </div>
       );
     case 'timer':
@@ -1645,6 +1657,8 @@ function WidgetBody({
       return <WeatherView el={el} />;
     case 'stock':
       return <StockView el={el} />;
+    case 'mathtable':
+      return <MathTableView el={el} onPatch={onPatch} />;
     case 'tuner':
       return <TunerView />;
     case 'audio':
@@ -1725,6 +1739,12 @@ export function WidgetView({
         width: el.w,
         height: el.h,
         borderRadius: el.radius,
+        borderStyle:
+          el.lineStyle === 'dashed' ? 'dashed' : el.lineStyle === 'dotted' ? 'dotted' : undefined,
+        borderColor:
+          plain || el.lineStyle === undefined || el.lineStyle === 'solid'
+            ? undefined
+            : `color-mix(in srgb, ${el.color} 32%, transparent)`,
         background: plain ? 'transparent' : el.fill,
         color: el.color,
         fontSize: el.fontSize,

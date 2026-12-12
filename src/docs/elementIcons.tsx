@@ -79,6 +79,7 @@ const WIDGET_ICONS: Record<WidgetKind, LucideIcon> = {
   graph: ChartLine,
   graph3d: Axis3d,
   chart: BarChart3,
+  mathtable: Table2,
   flashcard: GalleryHorizontalEnd,
   quiz: CircleHelp,
   poll: Vote,

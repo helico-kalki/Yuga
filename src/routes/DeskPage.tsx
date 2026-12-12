@@ -1,16 +1,27 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  CalendarDays,
+  CheckSquare,
+  Copy,
+  Database,
   ExternalLink,
+  FolderOpen,
+  Mail,
   Maximize2,
+  Network,
   PanelLeft,
   PanelRight,
+  PinOff,
   Plus,
+  Settings,
   Square,
+  SquareTerminal,
   X,
+  type LucideIcon,
 } from 'lucide-react';
 import { appById } from '../lib/apps';
-import { getPref, listFiles, type WorkspaceFile } from '../lib/storage';
+import { getPref, listFiles, setPref, type WorkspaceFile } from '../lib/storage';
 import { FileGlyph } from '../lib/fileIcons';
 import { filePath } from '../lib/fileRoutes';
 import { uid } from '../lib/utils';
@@ -22,6 +33,7 @@ import {
   rememberClosedTab,
 } from '../lib/tabHistory';
 import { tr, useI18n, type MessageKey } from '../lib/i18n';
+import { ContextMenu } from '../components/ContextMenu';
 
 interface Rect {
   x: number;
@@ -33,7 +45,59 @@ interface Rect {
 type SnapZone = 'full' | 'left' | 'right' | 'tl' | 'tr' | 'bl' | 'br';
 type ResizeHandle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
+/** A draggable edge shared by two adjacent windows. */
+interface DeskSplitter {
+  id: string;
+  axis: 'x' | 'y';
+  /** Percentage position of the shared edge. */
+  at: number;
+  /** Extent of the divider along the shared edge, in percent. */
+  from: number;
+  to: number;
+  firstId: string;
+  secondId: string;
+}
+
+interface SplitDrag {
+  pointerId: number;
+  axis: 'x' | 'y';
+  startX: number;
+  startY: number;
+  width: number;
+  height: number;
+  startAt: number;
+  min: number;
+  max: number;
+  firstId: string;
+  secondId: string;
+  first: Rect;
+  second: Rect;
+}
+
 const RESIZE_HANDLES: ResizeHandle[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+
+const FILE_DRAG_TYPES = ['application/x-yuga-files', 'application/x-yuga-file'];
+
+const isFileDrag = (dataTransfer: DataTransfer | null) =>
+  !!dataTransfer &&
+  Array.from(dataTransfer.types).some((type) => FILE_DRAG_TYPES.includes(type));
+
+const draggedFileIds = (dataTransfer: DataTransfer): string[] => {
+  const raw = dataTransfer.getData('application/x-yuga-files');
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      if (Array.isArray(parsed))
+        return parsed.filter((id): id is string => typeof id === 'string');
+    } catch {
+      /* malformed payload: fall back to the single id below */
+    }
+  }
+  const single =
+    dataTransfer.getData('application/x-yuga-file') ||
+    dataTransfer.getData('text/plain');
+  return single ? [single] : [];
+};
 
 interface Tab {
   id: string;
@@ -70,15 +134,15 @@ const COMPLEMENT: Record<Exclude<SnapZone, 'full'>, Rect> = {
   br: ZONES.left,
 };
 
-const CORE: { label: string; path: string; key: MessageKey }[] = [
-  { label: 'Dateien', path: '/', key: 'nav.files' },
-  { label: 'Graph', path: '/yuga/graph', key: 'nav.graph' },
-  { label: 'Kalender', path: '/yuga/calendar', key: 'nav.calendar' },
-  { label: 'Tasks', path: '/yuga/tasks', key: 'nav.tasks' },
-  { label: 'Datenbanken', path: '/yuga/databases', key: 'nav.databases' },
-  { label: 'E-Mail', path: '/yuga/mail', key: 'nav.mail' },
-  { label: 'Terminal', path: '/terminal', key: 'nav.terminal' },
-  { label: 'Einstellungen', path: '/settings', key: 'nav.settings' },
+const CORE: { label: string; path: string; key: MessageKey; icon: LucideIcon }[] = [
+  { label: 'Dateien', path: '/', key: 'nav.files', icon: FolderOpen },
+  { label: 'Graph', path: '/yuga/graph', key: 'nav.graph', icon: Network },
+  { label: 'Kalender', path: '/yuga/calendar', key: 'nav.calendar', icon: CalendarDays },
+  { label: 'Tasks', path: '/yuga/tasks', key: 'nav.tasks', icon: CheckSquare },
+  { label: 'Datenbanken', path: '/yuga/databases', key: 'nav.databases', icon: Database },
+  { label: 'E-Mail', path: '/yuga/mail', key: 'nav.mail', icon: Mail },
+  { label: 'Terminal', path: '/terminal', key: 'nav.terminal', icon: SquareTerminal },
+  { label: 'Einstellungen', path: '/settings', key: 'nav.settings', icon: Settings },
 ];
 
 /** Layouts are column counts: 1 full, 2 halves, 3 and 4 equal columns. */
@@ -141,6 +205,25 @@ export function DeskPage() {
   const [drag, setDrag] = useState<{ windowId: string; tabId: string } | null>(null);
   const [snapHover, setSnapHover] = useState<SnapZone | null>(null);
   const [dropWindowId, setDropWindowId] = useState<string | null>(null);
+  const [fileDragSource, setFileDragSource] = useState<{
+    windowId: string;
+    tabId: string;
+  } | null>(null);
+  const frameRefs = useRef(new Map<string, HTMLIFrameElement>());
+  const fileTabTimer = useRef<number | null>(null);
+  const fileTabTarget = useRef<string | null>(null);
+  const [bookmarkMenu, setBookmarkMenu] = useState<{
+    x: number;
+    y: number;
+    windowId: string;
+    file: WorkspaceFile;
+  } | null>(null);
+  const [tabMenu, setTabMenu] = useState<{
+    x: number;
+    y: number;
+    windowId: string;
+    tabId: string;
+  } | null>(null);
   const [move, setMove] = useState<{
     windowId: string;
     pointerId: number;
@@ -160,6 +243,7 @@ export function DeskPage() {
     width: number;
     height: number;
   } | null>(null);
+  const [splitDrag, setSplitDrag] = useState<SplitDrag | null>(null);
   const zRef = useRef(10);
   const queryKey = params.toString();
   /* Most-recently-used tabs across all windows, newest first. */
@@ -352,6 +436,19 @@ export function DeskPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryKey]);
 
+  /* Esc closes the placement card, whether it came from a drag or the tab menu. */
+  useEffect(() => {
+    if (!drag) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setDrag(null);
+      setSnapHover(null);
+      setDropWindowId(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [drag]);
+
   /* Remember which tab was active before the current one, across windows. */
   useEffect(() => {
     for (const win of windows) {
@@ -407,6 +504,17 @@ export function DeskPage() {
     return files.find((item) => clean.endsWith(item.id));
   };
 
+  /** Icon of a core workspace page, for the otherwise icon-less tabs. */
+  const coreIconFor = (path: string): LucideIcon | null => {
+    const clean = path.split('?')[0];
+    const core = CORE.find((item) => item.path === clean);
+    if (core) return core.icon;
+    const prefix = CORE.find(
+      (item) => item.path !== '/' && clean.startsWith(item.path + '/'),
+    );
+    return prefix?.icon ?? null;
+  };
+
   const labelFor = (path: string, stored?: string) => {
     const clean = path.split('?')[0];
     const file = fileForPath(path);
@@ -425,11 +533,56 @@ export function DeskPage() {
     .map((id) => files.find((file) => file.id === id))
     .filter((file): file is WorkspaceFile => Boolean(file && filePath(file)));
 
-  const focusWindow = (id: string) => {
-    zRef.current += 1;
-    const z = zRef.current;
-    setWindows((current) => current.map((win) => (win.id === id ? { ...win, z } : win)));
+  const unpinFile = (id: string) => {
+    const next = pins.filter((pin) => pin !== id);
+    setPins(next);
+    void setPref('yuga:pins', next).then(() =>
+      window.dispatchEvent(new CustomEvent('yuga:pins-changed')),
+    );
   };
+
+  const focusWindow = (id: string) => {
+    setWindows((current) => {
+      const active = current.find((win) => win.id === id);
+      if (!active) return current;
+      /* Re-number instead of incrementing forever, so windows can never climb
+         above the taskbar/dock or the splitter layer. */
+      const next = [
+        ...current.filter((win) => win.id !== id).sort((a, b) => a.z - b.z),
+        active,
+      ].map((win, index) => ({ ...win, z: 10 + index }));
+      zRef.current = 9 + next.length;
+      return next;
+    });
+  };
+
+  const activateTab = useCallback((windowId: string, tabId: string) => {
+    setWindows((current) =>
+      current.map((win) =>
+        win.id === windowId ? { ...win, active: tabId } : win,
+      ),
+    );
+  }, []);
+
+  const clearFileTabTimer = () => {
+    if (fileTabTimer.current !== null) window.clearTimeout(fileTabTimer.current);
+    fileTabTimer.current = null;
+    fileTabTarget.current = null;
+  };
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if ((event.data as { type?: string } | null)?.type !== 'yuga:file-drag-end') return;
+      setFileDragSource(null);
+      clearFileTabTimer();
+    };
+    window.addEventListener('message', onMessage);
+    return () => {
+      window.removeEventListener('message', onMessage);
+      clearFileTabTimer();
+    };
+  }, []);
 
   const startMove = (event: React.PointerEvent<HTMLElement>, win: DeskWindow) => {
     if (event.button !== 0) return;
@@ -555,6 +708,59 @@ export function DeskPage() {
     };
   }, [resize]);
 
+  useEffect(() => {
+    if (!splitDrag) return;
+    const onMove = (event: PointerEvent) => {
+      if (event.pointerId !== splitDrag.pointerId) return;
+      if (splitDrag.width === 0 || splitDrag.height === 0) return;
+      const delta =
+        splitDrag.axis === 'x'
+          ? ((event.clientX - splitDrag.startX) / splitDrag.width) * 100
+          : ((event.clientY - splitDrag.startY) / splitDrag.height) * 100;
+      const at = Math.min(splitDrag.max, Math.max(splitDrag.min, splitDrag.startAt + delta));
+      setWindows((current) =>
+        current.map((win) => {
+          if (win.id === splitDrag.firstId) {
+            return splitDrag.axis === 'x'
+              ? { ...win, rect: { ...win.rect, w: at - splitDrag.first.x } }
+              : { ...win, rect: { ...win.rect, h: at - splitDrag.first.y } };
+          }
+          if (win.id === splitDrag.secondId) {
+            return splitDrag.axis === 'x'
+              ? {
+                  ...win,
+                  rect: {
+                    ...win.rect,
+                    x: at,
+                    w: splitDrag.second.x + splitDrag.second.w - at,
+                  },
+                }
+              : {
+                  ...win,
+                  rect: {
+                    ...win.rect,
+                    y: at,
+                    h: splitDrag.second.y + splitDrag.second.h - at,
+                  },
+                };
+          }
+          return win;
+        }),
+      );
+    };
+    const onEnd = (event: PointerEvent) => {
+      if (event.pointerId === splitDrag.pointerId) setSplitDrag(null);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onEnd);
+    window.addEventListener('pointercancel', onEnd);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onEnd);
+      window.removeEventListener('pointercancel', onEnd);
+    };
+  }, [splitDrag]);
+
   const addTab = (windowId: string, path: string, title?: string) => {
     const tab: Tab = { ...makeTab(path), title };
     setWindows((current) =>
@@ -588,6 +794,41 @@ export function DeskPage() {
         win.active === tabId ? tabs[Math.max(0, Math.min(index - 1, tabs.length - 1))].id : win.active;
       return current.map((item) => (item.id === windowId ? { ...item, tabs, active } : item));
     });
+  };
+
+  const closeOtherTabs = (windowId: string, tabId: string) => {
+    const win = windows.find((item) => item.id === windowId);
+    const keep = win?.tabs.find((tab) => tab.id === tabId);
+    if (!win || !keep) return;
+    for (const tab of win.tabs) {
+      if (tab.id === tabId) continue;
+      const path = tab.displayPath ?? tab.path;
+      void rememberClosedTab(path, tab.title ?? labelFor(path));
+    }
+    setWindows((current) =>
+      current.map((item) =>
+        item.id === windowId ? { ...item, tabs: [keep], active: keep.id } : item,
+      ),
+    );
+  };
+
+  const closeTabsToRight = (windowId: string, tabId: string) => {
+    const win = windows.find((item) => item.id === windowId);
+    if (!win) return;
+    const index = win.tabs.findIndex((tab) => tab.id === tabId);
+    if (index < 0) return;
+    const closing = win.tabs.slice(index + 1);
+    for (const tab of closing) {
+      const path = tab.displayPath ?? tab.path;
+      void rememberClosedTab(path, tab.title ?? labelFor(path));
+    }
+    setWindows((current) =>
+      current.map((item) => {
+        if (item.id !== windowId) return item;
+        const active = closing.some((tab) => tab.id === item.active) ? tabId : item.active;
+        return { ...item, tabs: item.tabs.slice(0, index + 1), active };
+      }),
+    );
   };
 
   const closeWindow = (windowId: string) => {
@@ -642,17 +883,16 @@ export function DeskPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [shortcuts.tabLast, shortcuts.tabReopen, reopenLastClosed, switchToLastTab]);
 
-  const placeTab = (zone: SnapZone) => {
-    if (!drag) return;
+  const placeTabAt = (windowId: string, tabId: string, zone: SnapZone) => {
     const z = ++zRef.current;
     const targetRect = zone === 'full' ? FULL : ZONES[zone];
     const complement = zone === 'full' ? FULL : COMPLEMENT[zone];
     setWindows((current) => {
-      const source = current.find((win) => win.id === drag.windowId);
-      const tab = source?.tabs.find((item) => item.id === drag.tabId);
+      const source = current.find((win) => win.id === windowId);
+      const tab = source?.tabs.find((item) => item.id === tabId);
       if (!source || !tab) return current;
 
-      const remaining = source.tabs.filter((item) => item.id !== drag.tabId);
+      const remaining = source.tabs.filter((item) => item.id !== tabId);
       let next = current;
       if (remaining.length === 0) {
         next = current.filter((win) => win.id !== source.id);
@@ -688,6 +928,11 @@ export function DeskPage() {
     setDrag(null);
     setSnapHover(null);
     setDropWindowId(null);
+  };
+
+  const placeTab = (zone: SnapZone) => {
+    if (!drag) return;
+    placeTabAt(drag.windowId, drag.tabId, zone);
   };
 
   const moveTabToWindow = (targetWindowId: string) => {
@@ -726,6 +971,132 @@ export function DeskPage() {
     setDropWindowId(null);
     setSnapHover(null);
   };
+
+  /** Dropping a dragged tab on a sibling reorders the tab strip. */
+  const reorderTab = (windowId: string, targetTabId: string) => {
+    if (!drag || drag.windowId !== windowId || drag.tabId === targetTabId) return;
+    setWindows((current) =>
+      current.map((win) => {
+        if (win.id !== windowId) return win;
+        const from = win.tabs.findIndex((tab) => tab.id === drag.tabId);
+        const to = win.tabs.findIndex((tab) => tab.id === targetTabId);
+        if (from < 0 || to < 0 || from === to) return win;
+        const tabs = [...win.tabs];
+        const [moved] = tabs.splice(from, 1);
+        tabs.splice(to, 0, moved);
+        return { ...win, tabs };
+      }),
+    );
+    setDrag(null);
+    setSnapHover(null);
+    setDropWindowId(null);
+  };
+
+  /* Two windows that share a full edge get one draggable divider. */
+  const splitters = useMemo(() => {
+    const result: DeskSplitter[] = [];
+    const tolerance = 0.8;
+    for (let index = 0; index < windows.length; index += 1) {
+      for (let next = index + 1; next < windows.length; next += 1) {
+        const a = windows[index];
+        const b = windows[next];
+        const overlapX = Math.min(a.rect.x + a.rect.w, b.rect.x + b.rect.w) - Math.max(a.rect.x, b.rect.x);
+        const overlapY = Math.min(a.rect.y + a.rect.h, b.rect.y + b.rect.h) - Math.max(a.rect.y, b.rect.y);
+        if (Math.abs(a.rect.x + a.rect.w - b.rect.x) <= tolerance && overlapY > 4) {
+          result.push({
+            id: `x:${a.id}:${b.id}`,
+            axis: 'x',
+            at: a.rect.x + a.rect.w,
+            from: Math.max(a.rect.y, b.rect.y),
+            to: Math.min(a.rect.y + a.rect.h, b.rect.y + b.rect.h),
+            firstId: a.id,
+            secondId: b.id,
+          });
+        } else if (Math.abs(b.rect.x + b.rect.w - a.rect.x) <= tolerance && overlapY > 4) {
+          result.push({
+            id: `x:${b.id}:${a.id}`,
+            axis: 'x',
+            at: b.rect.x + b.rect.w,
+            from: Math.max(a.rect.y, b.rect.y),
+            to: Math.min(a.rect.y + a.rect.h, b.rect.y + b.rect.h),
+            firstId: b.id,
+            secondId: a.id,
+          });
+        }
+        if (Math.abs(a.rect.y + a.rect.h - b.rect.y) <= tolerance && overlapX > 4) {
+          result.push({
+            id: `y:${a.id}:${b.id}`,
+            axis: 'y',
+            at: a.rect.y + a.rect.h,
+            from: Math.max(a.rect.x, b.rect.x),
+            to: Math.min(a.rect.x + a.rect.w, b.rect.x + b.rect.w),
+            firstId: a.id,
+            secondId: b.id,
+          });
+        } else if (Math.abs(b.rect.y + b.rect.h - a.rect.y) <= tolerance && overlapX > 4) {
+          result.push({
+            id: `y:${b.id}:${a.id}`,
+            axis: 'y',
+            at: b.rect.y + b.rect.h,
+            from: Math.max(a.rect.x, b.rect.x),
+            to: Math.min(a.rect.x + a.rect.w, b.rect.x + b.rect.w),
+            firstId: b.id,
+            secondId: a.id,
+          });
+        }
+      }
+    }
+    return result;
+  }, [windows]);
+
+  const startSplit = (
+    event: React.PointerEvent<HTMLDivElement>,
+    splitter: DeskSplitter,
+  ) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const workspace = event.currentTarget.closest('.desk-workspace') as HTMLElement | null;
+    if (!workspace) return;
+    const first = windows.find((win) => win.id === splitter.firstId);
+    const second = windows.find((win) => win.id === splitter.secondId);
+    if (!first || !second) return;
+    const box = workspace.getBoundingClientRect();
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      /* synthetic pointers have no capture target */
+    }
+    const minW = (220 / Math.max(1, box.width)) * 100;
+    const minH = (120 / Math.max(1, box.height)) * 100;
+    setSplitDrag({
+      pointerId: event.pointerId,
+      axis: splitter.axis,
+      startX: event.clientX,
+      startY: event.clientY,
+      width: box.width,
+      height: box.height,
+      startAt: splitter.at,
+      min:
+        splitter.axis === 'x'
+          ? first.rect.x + minW
+          : first.rect.y + minH,
+      max:
+        splitter.axis === 'x'
+          ? second.rect.x + second.rect.w - minW
+          : second.rect.y + second.rect.h - minH,
+      firstId: first.id,
+      secondId: second.id,
+      first: { ...first.rect },
+      second: { ...second.rect },
+    });
+  };
+
+  const menuWindow = tabMenu
+    ? windows.find((win) => win.id === tabMenu.windowId) ?? null
+    : null;
+  const menuTab = menuWindow?.tabs.find((tab) => tab.id === tabMenu?.tabId) ?? null;
+  const menuTabIndex = menuWindow && menuTab ? menuWindow.tabs.indexOf(menuTab) : -1;
 
   return (
     <main className="desk">
@@ -777,6 +1148,9 @@ export function DeskPage() {
                 <div className="desk-tabs">
                   {win.tabs.map((tab) => {
                     const tabFile = fileForPath(tab.displayPath ?? tab.path);
+                    const CoreIcon = tabFile
+                      ? null
+                      : coreIconFor(tab.displayPath ?? tab.path);
                     return (
                     <button
                       key={tab.id}
@@ -792,21 +1166,90 @@ export function DeskPage() {
                         setDrag(null);
                         setSnapHover(null);
                         setDropWindowId(null);
+                        setFileDragSource(null);
+                        clearFileTabTimer();
+                      }}
+                      onDragLeave={(event) => {
+                        if (fileTabTarget.current !== tab.id) return;
+                        if (event.currentTarget.contains(event.relatedTarget as Node)) return;
+                        clearFileTabTimer();
+                      }}
+                      onDragOver={(event) => {
+                        if (isFileDrag(event.dataTransfer)) {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          event.dataTransfer.dropEffect = 'move';
+                          setFileDragSource(
+                            (current) => current ?? { windowId: win.id, tabId: win.active },
+                          );
+                          if (tab.id === win.active) {
+                            if (fileTabTarget.current === tab.id) clearFileTabTimer();
+                            return;
+                          }
+                          if (fileTabTarget.current === tab.id) return;
+                          clearFileTabTimer();
+                          fileTabTarget.current = tab.id;
+                          fileTabTimer.current = window.setTimeout(() => {
+                            fileTabTimer.current = null;
+                            fileTabTarget.current = null;
+                            activateTab(win.id, tab.id);
+                          }, 420);
+                          return;
+                        }
+                        if (!drag) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        event.dataTransfer.dropEffect = 'move';
+                      }}
+                      onDrop={(event) => {
+                        if (isFileDrag(event.dataTransfer)) {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          const ids = draggedFileIds(event.dataTransfer);
+                          clearFileTabTimer();
+                          setFileDragSource(null);
+                          focusWindow(win.id);
+                          activateTab(win.id, tab.id);
+                          if (ids.length) {
+                            frameRefs.current
+                              .get(tab.id)
+                              ?.contentWindow?.postMessage(
+                                { type: 'yuga:files-drop', ids },
+                                window.location.origin,
+                              );
+                          }
+                          return;
+                        }
+                        if (!drag) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (drag.windowId === win.id) reorderTab(win.id, tab.id);
+                        else moveTabToWindow(win.id);
                       }}
                       onClick={() => {
                         focusWindow(win.id);
-                        setWindows((current) =>
-                          current.map((item) =>
-                            item.id === win.id ? { ...item, active: tab.id } : item,
-                          ),
-                        );
+                        activateTab(win.id, tab.id);
+                      }}
+                      onContextMenu={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setTabMenu({
+                          x: event.clientX,
+                          y: event.clientY,
+                          windowId: win.id,
+                          tabId: tab.id,
+                        });
                       }}
                     >
-                      {tabFile && (
+                      {tabFile ? (
                         <span className="desk-tab-icon">
                           <FileGlyph file={tabFile} size={12} />
                         </span>
-                      )}
+                      ) : CoreIcon ? (
+                        <span className="desk-tab-icon desk-tab-icon-core">
+                          <CoreIcon size={12} />
+                        </span>
+                      ) : null}
                       <span className="desk-tab-label">
                         {labelFor(tab.displayPath ?? tab.path, tab.title)}
                       </span>
@@ -871,6 +1314,16 @@ export function DeskPage() {
                         className="desk-bookmark"
                         title={file.name}
                         onClick={() => openInWindow(win.id, path, file.name)}
+                        onContextMenu={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          setBookmarkMenu({
+                            x: event.clientX,
+                            y: event.clientY,
+                            windowId: win.id,
+                            file,
+                          });
+                        }}
                       >
                         <FileGlyph file={file} size={11} />
                         <span>{file.name}</span>
@@ -904,7 +1357,16 @@ export function DeskPage() {
                 {win.tabs.map((tab) => (
                   <iframe
                     key={tab.id}
-                    className={`desk-frame ${tab.id === win.active ? 'is-active' : ''}`}
+                    ref={(node) => {
+                      if (node) frameRefs.current.set(tab.id, node);
+                      else frameRefs.current.delete(tab.id);
+                    }}
+                    className={`desk-frame ${tab.id === win.active ? 'is-active' : ''} ${
+                      fileDragSource?.windowId === win.id &&
+                      fileDragSource.tabId === tab.id
+                        ? 'is-file-drag-source'
+                        : ''
+                    }`}
                     src={withEmbed(tab.path)}
                     title={labelFor(tab.displayPath ?? tab.path, tab.title)}
                     /* Scenes present fullscreen from inside the frame. */
@@ -929,9 +1391,39 @@ export function DeskPage() {
           );
         })}
 
+        {splitters.map((splitter) => (
+          <div
+            key={splitter.id}
+            className={`desk-splitter desk-splitter-${splitter.axis}`}
+            role="separator"
+            aria-orientation={splitter.axis === 'x' ? 'vertical' : 'horizontal'}
+            aria-label={tr('Fenster teilen')}
+            style={
+              splitter.axis === 'x'
+                ? {
+                    left: `${splitter.at}%`,
+                    top: `${splitter.from}%`,
+                    height: `${splitter.to - splitter.from}%`,
+                  }
+                : {
+                    top: `${splitter.at}%`,
+                    left: `${splitter.from}%`,
+                    width: `${splitter.to - splitter.from}%`,
+                  }
+            }
+            onPointerDown={(event) => startSplit(event, splitter)}
+          />
+        ))}
+
         {drag && (
           <div
             className="desk-snap"
+            onClick={(event) => {
+              if (event.target !== event.currentTarget) return;
+              setDrag(null);
+              setSnapHover(null);
+              setDropWindowId(null);
+            }}
             onDragOver={(event) => {
               event.preventDefault();
               event.dataTransfer.dropEffect = 'move';
@@ -1005,6 +1497,113 @@ export function DeskPage() {
           </div>
         )}
       </div>
+      {bookmarkMenu && (
+        <ContextMenu
+          x={bookmarkMenu.x}
+          y={bookmarkMenu.y}
+          onClose={() => setBookmarkMenu(null)}
+          items={[
+            {
+              id: 'open',
+              label: tr('Öffnen'),
+              icon: <ExternalLink size={12} />,
+              onSelect: () => {
+                const path = filePath(bookmarkMenu.file);
+                if (path) openInWindow(bookmarkMenu.windowId, path, bookmarkMenu.file.name);
+              },
+            },
+            {
+              id: 'unpin',
+              label: tr('Anheftung lösen'),
+              icon: <PinOff size={12} />,
+              onSelect: () => unpinFile(bookmarkMenu.file.id),
+            },
+          ]}
+        />
+      )}
+      {tabMenu && menuWindow && menuTab && (
+        <ContextMenu
+          x={tabMenu.x}
+          y={tabMenu.y}
+          onClose={() => setTabMenu(null)}
+          items={[
+            {
+              id: 'place-full',
+              label: tr('Ganzes Fenster'),
+              icon: <Square size={12} />,
+              onSelect: () => placeTabAt(menuWindow.id, menuTab.id, 'full'),
+            },
+            {
+              id: 'place-left',
+              label: tr('Linke Hälfte'),
+              icon: <PanelLeft size={12} />,
+              onSelect: () => placeTabAt(menuWindow.id, menuTab.id, 'left'),
+            },
+            {
+              id: 'place-right',
+              label: tr('Rechte Hälfte'),
+              icon: <PanelRight size={12} />,
+              onSelect: () => placeTabAt(menuWindow.id, menuTab.id, 'right'),
+            },
+            {
+              id: 'place-tl',
+              label: tr('Links oben'),
+              icon: <PanelLeft size={12} />,
+              onSelect: () => placeTabAt(menuWindow.id, menuTab.id, 'tl'),
+            },
+            {
+              id: 'place-tr',
+              label: tr('Rechts oben'),
+              icon: <PanelRight size={12} />,
+              onSelect: () => placeTabAt(menuWindow.id, menuTab.id, 'tr'),
+            },
+            {
+              id: 'place-bl',
+              label: tr('Links unten'),
+              icon: <PanelLeft size={12} />,
+              onSelect: () => placeTabAt(menuWindow.id, menuTab.id, 'bl'),
+            },
+            {
+              id: 'place-br',
+              label: tr('Rechts unten'),
+              icon: <PanelRight size={12} />,
+              onSelect: () => placeTabAt(menuWindow.id, menuTab.id, 'br'),
+            },
+            {
+              id: 'duplicate',
+              label: tr('Tab duplizieren'),
+              icon: <Copy size={12} />,
+              onSelect: () =>
+                addTab(
+                  menuWindow.id,
+                  menuTab.displayPath ?? menuTab.path,
+                  menuTab.title,
+                ),
+            },
+            {
+              id: 'close',
+              label: tr('Tab schließen'),
+              icon: <X size={12} />,
+              danger: true,
+              onSelect: () => closeTab(menuWindow.id, menuTab.id),
+            },
+            {
+              id: 'close-others',
+              label: tr('Andere Tabs schließen'),
+              icon: <X size={12} />,
+              disabled: menuWindow.tabs.length < 2,
+              onSelect: () => closeOtherTabs(menuWindow.id, menuTab.id),
+            },
+            {
+              id: 'close-right',
+              label: tr('Tabs rechts schließen'),
+              icon: <PanelRight size={12} />,
+              disabled: menuTabIndex >= menuWindow.tabs.length - 1,
+              onSelect: () => closeTabsToRight(menuWindow.id, menuTab.id),
+            },
+          ]}
+        />
+      )}
     </main>
   );
 }

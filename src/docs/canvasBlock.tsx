@@ -28,7 +28,8 @@ import {
   Triangle,
   X,
 } from 'lucide-react';
-import { shapePath, strokeOutline, strokeWidths } from './geometry';
+import { shapePath, strokeOutline, strokePath, strokeWidths } from './geometry';
+import { dashArray, lineStyleOf } from '../lib/lineStyle';
 import { LineHead } from './LineHead';
 import { WidgetView } from './WidgetView';
 import { MediaSourceDialog } from './MediaSourceDialog';
@@ -1083,11 +1084,12 @@ export function CanvasBlockView({
                       element.radius,
                       element.sides,
                       element.starRatio,
+                      element.cornerRadii,
                     )}
                     fill={element.fill}
                     stroke={element.stroke}
                     strokeWidth={element.strokeWidth}
-                    strokeDasharray={element.dashed ? '7 6' : undefined}
+                    strokeDasharray={dashArray(lineStyleOf(element), element.strokeWidth)}
                     strokeLinejoin="round"
                   />
                 </svg>
@@ -1105,7 +1107,7 @@ export function CanvasBlockView({
                     y2={element.h}
                     stroke={element.color}
                     strokeWidth={element.width}
-                    strokeDasharray={element.dashed ? '7 6' : undefined}
+                    strokeDasharray={dashArray(lineStyleOf(element), element.width)}
                     strokeLinecap="round"
                   />
                   {element.endArrow && (
@@ -1136,14 +1138,32 @@ export function CanvasBlockView({
                   preserveAspectRatio="none"
                   aria-hidden="true"
                 >
-                  <path
-                    d={strokeOutline(
-                      element.points,
-                      strokeWidths(element.size, element.points.length, element.pressures),
-                    )}
-                    fill={element.color}
-                    fillOpacity={element.alpha}
-                  />
+                  {lineStyleOf(element) === 'solid' &&
+                  !(element.mode === 'marker' && element.tip === 'rect') ? (
+                    <path
+                      d={strokeOutline(
+                        element.points,
+                        strokeWidths(element.size, element.points.length, element.pressures),
+                      )}
+                      fill={element.color}
+                      fillOpacity={element.alpha}
+                    />
+                  ) : (
+                    <path
+                      d={strokePath(element.points)}
+                      fill="none"
+                      stroke={element.color}
+                      strokeOpacity={element.alpha}
+                      strokeWidth={element.size}
+                      strokeDasharray={dashArray(lineStyleOf(element), element.size)}
+                      strokeLinecap={
+                        element.mode === 'marker' && element.tip === 'rect' ? 'square' : 'round'
+                      }
+                      strokeLinejoin={
+                        element.mode === 'marker' && element.tip === 'rect' ? 'miter' : 'round'
+                      }
+                    />
+                  )}
                 </svg>
               )}
               {element.type === 'image' && (

@@ -3,8 +3,8 @@
  *
  * Browsers cannot call Yahoo's chart endpoint directly (no CORS headers), so
  * the Vite dev/preview server proxies it under `/api/stocks`. Static builds
- * try the endpoint anyway in case the browser allows it; if not, the widget
- * shows a short error instead of a broken card.
+ * fall back to a public CORS bridge and then a direct request; if all fail,
+ * the widget shows a short error instead of a broken card.
  */
 
 export type StockRange = '1d' | '5d' | '1mo' | '3mo' | '6mo' | '1y' | '5y';
@@ -111,6 +111,8 @@ const normalise = (payload: unknown, symbol: string): StockQuote => {
 };
 
 const YAHOO = 'https://query1.finance.yahoo.com/v8/finance/chart/';
+/** Public CORS bridge for static builds where the local /api proxy is absent. */
+const CORS_PROXY = 'https://proxy.cors.dev/';
 
 const directUrl = (symbol: string, range: StockRange) => {
   const interval =
@@ -134,11 +136,18 @@ const load = async (symbol: string, range: StockRange): Promise<StockQuote> => {
     /* no bridge (static build) — fall through to Yahoo directly */
   }
   try {
-    const response = await fetch(directUrl(symbol, range));
+    const response = await fetch(`${CORS_PROXY}${directUrl(symbol, range)}`);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return normalise(await response.json(), symbol);
   } catch {
-    throw new Error(proxyError || 'Kurs nicht erreichbar');
+    /* Last resort for environments that allow Yahoo's chart endpoint directly. */
+    try {
+      const response = await fetch(directUrl(symbol, range));
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return normalise(await response.json(), symbol);
+    } catch {
+      throw new Error(proxyError || 'Kurs nicht erreichbar');
+    }
   }
 };
 

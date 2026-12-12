@@ -13,6 +13,7 @@ import {
   type WorkspaceFile,
   type WorkspaceFolder,
 } from '../lib/storage';
+import { normalizeRecordIcon } from '../lib/recordIcons';
 import { uid } from '../lib/utils';
 import {
   CALENDARS_KEY,
@@ -60,11 +61,12 @@ export const taskFromFile = (file: TaskFile): YugaTask => ({
   title: file.name,
   done: Boolean(file.data.done),
   createdAt: file.data.createdAt ?? file.createdAt,
-  icon: file.data.icon,
+  icon: normalizeRecordIcon(file.data.icon),
   color: file.data.color,
   notes: file.data.notes,
   dueDate: file.data.dueDate,
   dueTime: file.data.dueTime,
+  cats: file.data.cats,
 });
 
 export const appointmentFromFile = (file: AppointmentFile): YugaEvent => ({
@@ -77,7 +79,7 @@ export const appointmentFromFile = (file: AppointmentFile): YugaEvent => ({
   timezone: file.data.timezone,
   notes: file.data.notes,
   repeat: file.data.repeat,
-  icon: file.data.icon,
+  icon: normalizeRecordIcon(file.data.icon),
   color: file.data.color,
 });
 
@@ -104,6 +106,7 @@ const taskData = (task: YugaTask): TaskData => ({
   notes: task.notes,
   dueDate: task.dueDate,
   dueTime: task.dueTime,
+  cats: task.cats,
 });
 
 export async function saveTask(task: YugaTask): Promise<void> {

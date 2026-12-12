@@ -5,6 +5,9 @@ import {
   ArrowLeft,
   ArrowUp,
   Box,
+  CalendarDays,
+  CheckSquare,
+  Check,
   ClipboardPaste,
   Code2,
   Copy,
@@ -18,6 +21,8 @@ import {
   Image as ImageIcon,
   LayoutGrid,
   List,
+  Link2,
+  Mail,
   Map as MapIcon,
   Orbit,
   Palette,
@@ -26,22 +31,23 @@ import {
   Pin,
   PinOff,
   Plus,
-  Presentation,
   RotateCcw,
   Scissors,
   Search,
+  Tag,
   Trash2,
   Upload,
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { APPS, appById } from '../lib/apps';
+import { appById } from '../lib/apps';
 import {
   createFile,
   createFolder,
   deleteFile,
   deleteFolder,
   emptyTrash,
+  getFile,
   listFiles,
   listTrash,
   restoreFile,
@@ -67,6 +73,7 @@ import {
   fileIconColor,
   fileIconKey,
 } from '../lib/fileIcons';
+import { RecordIcon } from '../lib/recordIcons';
 import { download, formatDate, slugify } from '../lib/utils';
 import { toast } from '../lib/toast';
 import { createDocFile, docExcerpt } from '../docs/model';
@@ -81,10 +88,22 @@ import type { CodeDoc } from '../code/model';
 import type { Doc } from '../docs/types';
 import type { PicsDoc } from '../pics/types';
 import type { MapDoc } from '../map/model';
+import { MAILBOX_KEY, type Mailbox } from '../mail/types';
 import { LibrarySkeleton } from '../components/PageFallback';
 import { preloadRoute } from '../lib/lazyRoutes';
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { useI18n } from '../lib/i18n';
+import { tr, useI18n } from '../lib/i18n';
+import { DbChip } from '../yuga/DatabasesApp';
+import {
+  categoryTables,
+  connectFilesToEntry,
+  fileCategory,
+  loadDatabases,
+  onDatabasesChanged,
+  setEntryConnections,
+  type DbTable,
+  type YugaDatabase,
+} from '../yuga/databases';
 
 /** Keep the last listing in memory so returning to the library is instant. */
 let fileCache: WorkspaceFile[] | null = null;
@@ -138,6 +157,13 @@ type MarqueeOrigin = {
 const fileKey = (id: string) => `file:${id}`;
 const folderKey = (id: string) => `folder:${id}`;
 
+/** Internal file drags also carry these types into other tabs/windows. */
+const FILE_DRAG_TYPES = ['application/x-yuga-files', 'application/x-yuga-file'];
+
+const isFileDrag = (dataTransfer: DataTransfer | null) =>
+  !!dataTransfer &&
+  Array.from(dataTransfer.types).some((type) => FILE_DRAG_TYPES.includes(type));
+
 /** Folder silhouette used as the badge behind a folder's glyph. The viewBox is
  *  square so the badge reads as a box rather than a wide strip. */
 const FolderShape = () => (
@@ -181,7 +207,6 @@ export function FilesPage() {
   const [files, setFiles] = useState<WorkspaceFile[] | null>(fileCache);
   const [folders, setFolders] = useState<WorkspaceFolder[]>([]);
   const [query, setQuery] = useState('');
-  const [newMenu, setNewMenu] = useState(false);
   const [pins, setPins] = useState<string[]>([]);
   const [iconEditor, setIconEditor] = useState<string | null>(null);
   const [iconQuery, setIconQuery] = useState('');
@@ -200,23 +225,34 @@ export function FilesPage() {
   const [selected, setSelected] = useState<string[]>([]);
   const [marquee, setMarquee] = useState<Marquee | null>(null);
   const [pendingBulkDelete, setPendingBulkDelete] = useState(false);
-  const [trashOpen, setTrashOpen] = useState(false);
   const [trash, setTrash] = useState<WorkspaceFile[]>([]);
   const [emptyTrashOpen, setEmptyTrashOpen] = useState(false);
+  const [databases, setDatabases] = useState<YugaDatabase[]>([]);
+  const [mailAttachments, setMailAttachments] = useState<string[]>([]);
+  const [connectFiles, setConnectFiles] = useState<string[] | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const marqueeEl = useRef<HTMLDivElement | null>(null);
   const marqueeOrigin = useRef<MarqueeOrigin | null>(null);
   const selectAnchor = useRef<string | null>(null);
 
+  type YugaFilter = 'cal' | 'task' | 'db' | 'mail';
   const requested = params.get('app');
   const requestedApp = requested ? appById(requested) : undefined;
-  const filter = requestedApp?.id ?? 'all';
+  const yugaFilters: YugaFilter[] = ['cal', 'task', 'db', 'mail'];
+  const filter =
+    requested === 'trash'
+      ? 'trash'
+      : requestedApp?.id ??
+        (requested && yugaFilters.includes(requested as YugaFilter)
+          ? (requested as YugaFilter)
+          : 'all');
   const folderFilter = params.get('folder');
   const currentFolder = folderFilter ? folders.find((folder) => folder.id === folderFilter) : undefined;
   const setFilter = (next: string) => {
     const nextParams = new URLSearchParams(params);
     if (next === 'all') nextParams.delete('app');
     else nextParams.set('app', next);
+    if (next === 'trash') nextParams.delete('folder');
     setParams(nextParams, { replace: true });
     setContextMenu(null);
     setSelected([]);
@@ -246,24 +282,24 @@ export function FilesPage() {
     };
     void listTrash().then(setTrash);
     const onFolders = () => reloadFolders();
-    const onNewFile = () => setNewMenu(true);
+    const onDatabases = () => void loadDatabases().then(setDatabases);
+    void loadDatabases().then(setDatabases);
+    void getPref<Mailbox | null>(MAILBOX_KEY, null).then((mailbox) =>
+      setMailAttachments(
+        (mailbox?.messages ?? []).flatMap((message) =>
+          (message.attachments ?? []).map((attachment) => attachment.name.toLowerCase()),
+        ),
+      ),
+    );
+    const offDatabases = onDatabasesChanged(onDatabases);
     window.addEventListener('yuga:files-changed', onChange);
     window.addEventListener('yuga:folders-changed', onFolders);
-    window.addEventListener('yuga:new-file', onNewFile);
     return () => {
+      offDatabases();
       window.removeEventListener('yuga:files-changed', onChange);
       window.removeEventListener('yuga:folders-changed', onFolders);
-      window.removeEventListener('yuga:new-file', onNewFile);
     };
   }, []);
-
-  useEffect(() => {
-    if (!params.get('new')) return;
-    setNewMenu(true);
-    const next = new URLSearchParams(params);
-    next.delete('new');
-    setParams(next, { replace: true });
-  }, [params, setParams]);
 
   useEffect(() => {
     void getPref<FilesView>('yuga:files-view', 'list').then((saved) => {
@@ -385,7 +421,7 @@ export function FilesPage() {
       return;
     event.preventDefault();
     if (file || folder) event.stopPropagation();
-    const height = folder ? 136 : file ? 336 : 124;
+    const height = folder ? 136 : file ? 380 : 124;
     setIconEditor(null);
     setContextMenu({
       x: Math.max(8, Math.min(event.clientX, window.innerWidth - 222)),
@@ -423,7 +459,7 @@ export function FilesPage() {
     setDropFolder(null);
     let moved = 0;
     for (const id of ids) {
-      const file = files?.find((item) => item.id === id);
+      const file = files?.find((item) => item.id === id) ?? (await getFile(id));
       if (!file || (file.folderId ?? null) === folderId) continue;
       await putFile({ ...file, folderId });
       moved += 1;
@@ -450,7 +486,28 @@ export function FilesPage() {
   const endFileDrag = () => {
     setDraggingFile(null);
     setDropFolder(null);
+    try {
+      if (window.parent !== window) {
+        window.parent.postMessage({ type: 'yuga:file-drag-end' }, window.location.origin);
+      }
+    } catch {
+      /* cross-frame messaging may be blocked in unusual hosts */
+    }
   };
+
+  /* Dropping a file on another Files tab in the desk hands it to this frame. */
+  useEffect(() => {
+    const onDeskDrop = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as { type?: string; ids?: unknown } | null;
+      if (data?.type !== 'yuga:files-drop' || !Array.isArray(data.ids)) return;
+      const ids = data.ids.filter((id): id is string => typeof id === 'string');
+      if (!ids.length) return;
+      void moveFilesToFolder(ids, currentFolder?.id ?? null);
+    };
+    window.addEventListener('message', onDeskDrop);
+    return () => window.removeEventListener('message', onDeskDrop);
+  }, [currentFolder, files]);
 
   const dropOnFolder = (event: React.DragEvent, folderId: string | null) => {
     let ids: string[] = [];
@@ -523,13 +580,6 @@ export function FilesPage() {
   };
 
   useEffect(() => {
-    if (!newMenu) return;
-    const close = () => setNewMenu(false);
-    window.addEventListener('click', close);
-    return () => window.removeEventListener('click', close);
-  }, [newMenu]);
-
-  useEffect(() => {
     if (!iconEditor) return;
     const close = (event: MouseEvent) => {
       const target = event.target;
@@ -575,7 +625,6 @@ export function FilesPage() {
   const create = async (
     kind: 'page' | 'canvas' | 'pics' | 'vid' | 'map' | 'form' | 'code',
   ) => {
-    setNewMenu(false);
     if (kind === 'code') {
       const file = await createCodeFile();
       await enterCreated(file, `/code/${file.id}`);
@@ -607,15 +656,76 @@ export function FilesPage() {
   const rows = files ?? [];
   const activeFolderId = currentFolder?.id ?? null;
 
+  /* The Yuga app was one chip; its four areas get their own compact chip. */
+  const yugaChips = [
+    {
+      id: 'cal' as const,
+      label: 'CAL',
+      title: tr('Kalender'),
+      icon: CalendarDays,
+      count: rows.filter(
+        (file) => file.app === 'yuga' && file.kind === 'appointment',
+      ).length,
+    },
+    {
+      id: 'task' as const,
+      label: 'TASK',
+      title: tr('Tasks'),
+      icon: CheckSquare,
+      count: rows.filter((file) => file.app === 'yuga' && file.kind === 'task').length,
+    },
+    {
+      id: 'db' as const,
+      label: 'DB',
+      title: tr('Datenbanken'),
+      icon: Database,
+      count: rows.filter((file) =>
+        databases.some((database) =>
+          database.tables.some((table) =>
+            table.entries.some((entry) => entry.fileIds.includes(file.id)),
+          ),
+        ),
+      ).length,
+    },
+    {
+      id: 'mail' as const,
+      label: 'MAIL',
+      title: tr('E-Mail'),
+      icon: Mail,
+      count: rows.filter((file) =>
+        mailAttachments.includes(file.name.toLowerCase()),
+      ).length,
+    },
+  ];
+
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (files ?? []).filter(
-      (f) =>
-        (f.folderId ?? null) === activeFolderId &&
-        (filter === 'all' || f.app === filter) &&
-        (!q || f.name.toLowerCase().includes(q) || f.kind.toLowerCase().includes(q)),
-    );
-  }, [files, query, filter, activeFolderId]);
+    const mailNames = new Set(mailAttachments);
+    return (files ?? []).filter((file) => {
+      if ((file.folderId ?? null) !== activeFolderId) return false;
+      if (filter !== 'all') {
+        if (filter === 'cal') {
+          if (file.app !== 'yuga' || file.kind !== 'appointment') return false;
+        } else if (filter === 'task') {
+          if (file.app !== 'yuga' || file.kind !== 'task') return false;
+        } else if (filter === 'db') {
+          const linked = databases.some((database) =>
+            database.tables.some((table) =>
+              table.entries.some((entry) => entry.fileIds.includes(file.id)),
+            ),
+          );
+          if (!linked) return false;
+        } else if (filter === 'mail') {
+          if (!mailNames.has(file.name.toLowerCase())) return false;
+        } else if (file.app !== filter) {
+          return false;
+        }
+      }
+      return (
+        !q || file.name.toLowerCase().includes(q) || file.kind.toLowerCase().includes(q)
+      );
+    });
+  }, [files, query, filter, activeFolderId, databases, mailAttachments]);
 
   const shownFolders = useMemo(() => {
     if (filter !== 'all') return [];
@@ -652,13 +762,24 @@ export function FilesPage() {
   const sortedFiles = useMemo(() => {
     const dir = sort.dir === 'asc' ? 1 : -1;
     return [...shown].sort((a, b) => {
+      const pinOrder = Number(pins.includes(b.id)) - Number(pins.includes(a.id));
+      if (pinOrder) return pinOrder;
       if (sort.key === 'name') return compareNames(a.name, b.name) * dir;
       if (sort.key === 'type')
         return (compareNames(fileTypeLabel(a), fileTypeLabel(b)) || compareNames(a.name, b.name)) * dir;
       if (sort.key === 'size') return (fileBytes(a) - fileBytes(b)) * dir;
       return (a.updatedAt - b.updatedAt) * dir;
     });
-  }, [shown, sort]);
+  }, [shown, sort, pins]);
+
+  const pinnedFiles = useMemo(
+    () => sortedFiles.filter((file) => pins.includes(file.id)),
+    [sortedFiles, pins],
+  );
+  const unpinnedFiles = useMemo(
+    () => sortedFiles.filter((file) => !pins.includes(file.id)),
+    [sortedFiles, pins],
+  );
 
   const folderCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -690,11 +811,18 @@ export function FilesPage() {
 
   const orderedKeys = useMemo(
     () => [
+      ...pinnedFiles.map((file) => fileKey(file.id)),
       ...sortedFolders.map((folder) => folderKey(folder.id)),
-      ...sortedFiles.map((file) => fileKey(file.id)),
+      ...unpinnedFiles.map((file) => fileKey(file.id)),
     ],
-    [sortedFolders, sortedFiles],
+    [pinnedFiles, sortedFolders, unpinnedFiles],
   );
+
+  const fileCategoryTables = categoryTables(databases, 'files');
+  const openConnections = (ids: string[]) => {
+    setContextMenu(null);
+    setConnectFiles(ids);
+  };
 
   const selectedSet = useMemo(() => new Set(selected), [selected]);
   const selectedFiles = useMemo(
@@ -1279,7 +1407,7 @@ export function FilesPage() {
         }`}
         data-select-key={folderKey(folder.id)}
         onDragOver={(event) => {
-          if (!draggingFile) return;
+          if (!draggingFile && !isFileDrag(event.dataTransfer)) return;
           event.preventDefault();
           event.dataTransfer.dropEffect = 'move';
           setDropFolder(folder.id);
@@ -1360,7 +1488,7 @@ export function FilesPage() {
         }`}
         data-select-key={folderKey(folder.id)}
         onDragOver={(event) => {
-          if (!draggingFile) return;
+          if (!draggingFile && !isFileDrag(event.dataTransfer)) return;
           event.preventDefault();
           event.dataTransfer.dropEffect = 'move';
           setDropFolder(folder.id);
@@ -1481,6 +1609,17 @@ export function FilesPage() {
               <div className="truncate files-name-text">{file.name}</div>
             </button>
           )}
+          {fileCategoryTables.length > 0 && (
+            <span className="files-row-tags">
+              {fileCategoryTables.map(({ table: categoryTable }) => (
+                <DbChip
+                  key={categoryTable.id}
+                  entry={fileCategory(file, categoryTable)}
+                  small
+                />
+              ))}
+            </span>
+          )}
         </div>
         <span className="mono truncate files-type">{fileTypeLabel(file)}</span>
         <span className="mono files-size">{fileSize(file)}</span>
@@ -1545,6 +1684,17 @@ export function FilesPage() {
         ) : (
           <div className="truncate files-card-name">{file.name}</div>
         )}
+        {fileCategoryTables.length > 0 && (
+          <div className="files-card-tags">
+            {fileCategoryTables.map(({ table: categoryTable }) => (
+              <DbChip
+                key={categoryTable.id}
+                entry={fileCategory(file, categoryTable)}
+                small
+              />
+            ))}
+          </div>
+        )}
         <div className="mono truncate files-card-meta">
           {app?.name} · {fileSize(file)}
         </div>
@@ -1585,7 +1735,7 @@ export function FilesPage() {
       onPointerDown={startMarquee}
       onContextMenu={openContextMenu}
       onDragOver={(event) => {
-        if (draggingFile) return;
+        if (draggingFile || isFileDrag(event.dataTransfer)) return;
         if (!Array.from(event.dataTransfer.types).includes('Files')) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = 'copy';
@@ -1596,7 +1746,7 @@ export function FilesPage() {
         setFileDragActive(false);
       }}
       onDrop={(event) => {
-        if (draggingFile) return;
+        if (draggingFile || isFileDrag(event.dataTransfer)) return;
         event.preventDefault();
         setFileDragActive(false);
         const dropped = event.dataTransfer.files?.[0];
@@ -1613,64 +1763,18 @@ export function FilesPage() {
               <FolderOpen size={11} style={{ color: 'var(--accent)' }} />
               {t('files.all')} <span style={{ color: 'var(--accent)' }}>{rows.length}</span>
             </button>
-            <div className="chip-add-wrap" onClick={(e) => e.stopPropagation()}>
-              <button
-                className={`chip chip-add ${filter === 'all' ? 'active' : ''}`}
-                onClick={() => setNewMenu((open) => !open)}
-                title={t('files.newFile')}
-                aria-label={t('files.newFile')}
-              >
-                <Plus size={11} />
-              </button>
-              {newMenu && (
-                <div className="popover chip-popover">
-                  <button className="menu-item" onClick={() => void create('page')}>
-                    <FileText /> {t('files.textDocument')}
-                    <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
-                      Text
-                    </span>
-                  </button>
-                  <button className="menu-item" onClick={() => void create('canvas')}>
-                    <PenLine /> Canvas
-                    <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
-                      Canvas
-                    </span>
-                  </button>
-                  <button className="menu-item" onClick={() => void create('vid')}>
-                    <Presentation /> Video / Audio
-                    <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
-                      Trax
-                    </span>
-                  </button>
-                  <button className="menu-item" onClick={() => void create('pics')}>
-                    <ImageIcon /> {t('files.image')}
-                    <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
-                      Pix
-                    </span>
-                  </button>
-                  <button className="menu-item" onClick={() => void create('map')}>
-                    <MapIcon /> {t('files.map')}
-                    <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
-                      Map
-                    </span>
-                  </button>
-                  <button className="menu-item" onClick={() => void create('form')}>
-                    <Box /> 3D-Modell
-                    <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
-                      3D
-                    </span>
-                  </button>
-                  <button className="menu-item" onClick={() => void create('code')}>
-                    <Code2 /> Code
-                    <span className="mono" style={{ marginLeft: 'auto', fontSize: 9, color: 'var(--muted)' }}>
-                      Code
-                    </span>
-                  </button>
-                </div>
-              )}
-            </div>
+            <button
+              className={`chip chip-add ${filter === 'all' ? 'active' : ''}`}
+              onClick={() => void newFolderHere()}
+              title={t('files.newFolder')}
+              aria-label={t('files.newFolder')}
+            >
+              <Plus size={11} />
+            </button>
           </div>
-          {APPS.filter((app) => app.id !== 'terminal' && app.id !== 'settings').map((app) => {
+          {['canvas', 'text', 'pics', 'form', 'vid', 'code', 'map'].map((id) => {
+            const app = appById(id);
+            if (!app) return null;
             const count = rows.filter((f) => f.app === app.id).length;
             const kind = CREATE_KINDS[app.id];
             const active = filter === app.id;
@@ -1700,6 +1804,35 @@ export function FilesPage() {
               </div>
             );
           })}
+          {yugaChips.map((chip) => {
+            const Icon = chip.icon;
+            return (
+              <div className="chip-split solo" key={chip.id}>
+                <button
+                  className={`chip chip-filter ${filter === chip.id ? 'active' : ''}`}
+                  onClick={() => setFilter(chip.id)}
+                  title={chip.title}
+                  aria-pressed={filter === chip.id}
+                >
+                  <Icon size={11} style={{ color: 'var(--muted)' }} />
+                  {chip.label}{' '}
+                  {chip.count > 0 && <span style={{ opacity: 0.6 }}>{chip.count}</span>}
+                </button>
+              </div>
+            );
+          })}
+          <div className="chip-split solo" key="trash">
+            <button
+              className={`chip chip-filter ${filter === 'trash' ? 'active' : ''}`}
+              onClick={() => setFilter('trash')}
+              title={t('files.trash')}
+              aria-pressed={filter === 'trash'}
+            >
+              <Trash2 size={11} style={{ color: 'var(--muted)' }} />
+              {t('files.trash')}{' '}
+              {trash.length > 0 && <span style={{ opacity: 0.6 }}>{trash.length}</span>}
+            </button>
+          </div>
           <button className="btn files-import" onClick={() => fileInput.current?.click()}>
             <Upload size={13} /> {t('files.import')}
           </button>
@@ -1724,7 +1857,7 @@ export function FilesPage() {
             }`}
             onClick={() => setFolderFilter(null)}
             onDragOver={(event) => {
-              if (!draggingFile) return;
+              if (!draggingFile && !isFileDrag(event.dataTransfer)) return;
               event.preventDefault();
               event.dataTransfer.dropEffect = 'move';
               setDropFolder('__root__');
@@ -1748,7 +1881,7 @@ export function FilesPage() {
                 onClick={() => setFolderFilter(folder.id)}
                 title={folder.name}
                 onDragOver={(event) => {
-                  if (!draggingFile) return;
+                  if (!draggingFile && !isFileDrag(event.dataTransfer)) return;
                   event.preventDefault();
                   event.dataTransfer.dropEffect = 'move';
                   setDropFolder(folder.id);
@@ -1803,18 +1936,6 @@ export function FilesPage() {
             aria-label={t('files.folderName')}
           />
         )}
-        <button
-          className={`btn ghost sm${trashOpen ? ' active' : ''}`}
-          onClick={() => {
-            setTrashOpen((open) => !open);
-            setSelected([]);
-          }}
-          title={t('files.trash')}
-          aria-pressed={trashOpen}
-        >
-          <Trash2 size={12} /> {t('files.trash')}
-          {trash.length > 0 && <span style={{ opacity: 0.6 }}>{trash.length}</span>}
-        </button>
         <div className="files-view-toggle" role="group">
           <button
             className={view === 'list' ? 'active' : ''}
@@ -1842,7 +1963,7 @@ export function FilesPage() {
         </span>
       </div>
 
-      {trashOpen ? (
+      {filter === 'trash' ? (
         <div className="files-trash">
           <div className="files-trash-head">
             <span className="mono">{t('files.trashHint')}</span>
@@ -1907,23 +2028,22 @@ export function FilesPage() {
               <span />
             </div>
           )}
+          {pinnedFiles.map(renderFileRow)}
           {sortedFolders.map(renderFolderRow)}
-          {sortedFiles.map(renderFileRow)}
+          {unpinnedFiles.map(renderFileRow)}
           {shownFolders.length === 0 && shown.length === 0 && emptyState}
         </div>
       ) : (
         <div className="files-grid">
+          {pinnedFiles.map(renderFileCard)}
           {sortedFolders.map(renderFolderCard)}
-          {sortedFiles.map(renderFileCard)}
+          {unpinnedFiles.map(renderFileCard)}
           {shownFolders.length === 0 && shown.length === 0 && emptyState}
         </div>
       )}
 
       {selected.length > 0 && (
         <div className="files-selection-bar" role="toolbar" aria-label={t('files.selection')}>
-          <span className="files-selection-count">
-            {t('files.selectionCount', { count: selected.length })}
-          </span>
           {selected.length === 1 && (
             <button
               className="iconbtn"
@@ -1998,6 +2118,16 @@ export function FilesPage() {
           >
             <FolderPlus />
           </button>
+          {selectedFiles.length > 0 && (
+            <button
+              className="iconbtn"
+              onClick={() => openConnections(selectedFiles.map((file) => file.id))}
+              title={tr('Verbindungen')}
+              aria-label={tr('Verbindungen')}
+            >
+              <Link2 />
+            </button>
+          )}
           {selectedFiles.length > 0 && (
             <>
               <span className="files-selection-sep" />
@@ -2124,6 +2254,13 @@ export function FilesPage() {
               >
                 <FolderPlus /> {t('files.moveToNewFolder')}
               </button>
+              <button
+                className="menu-item"
+                onClick={() => openConnections([contextMenu.file!.id])}
+                role="menuitem"
+              >
+                <Link2 /> {tr('Verbindungen')}
+              </button>
               <div className="menu-sep" />
               <button
                 className="menu-item"
@@ -2212,6 +2349,14 @@ export function FilesPage() {
         onConfirm={() => void deleteSelection()}
       />
 
+      {connectFiles && (
+        <FilesConnectionPicker
+          databases={databases}
+          fileIds={connectFiles}
+          onClose={() => setConnectFiles(null)}
+        />
+      )}
+
       <ConfirmDialog
         open={emptyTrashOpen}
         title={t('files.emptyTrashTitle')}
@@ -2241,5 +2386,105 @@ export function FilesPage() {
 
       {marqueeBox}
     </main>
+  );
+}
+
+/** Pick database-table entries to link the selected files with. */
+function FilesConnectionPicker({
+  databases,
+  fileIds,
+  onClose,
+}: {
+  databases: YugaDatabase[];
+  fileIds: string[];
+  onClose: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const tables = databases.flatMap((database) =>
+    database.tables.map((table) => ({ database, table })),
+  );
+  const totalEntries = tables.reduce((count, item) => count + item.table.entries.length, 0);
+
+  const toggle = async (table: DbTable, entryId: string, linked: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (linked) await setEntryConnections(table.id, entryId, fileIds, false);
+      else await connectFilesToEntry(table.id, entryId, fileIds);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="db-modal-backdrop" onClick={onClose}>
+      <div className="db-modal db-connect-modal" onClick={(event) => event.stopPropagation()}>
+        <div className="db-modal-head">
+          <span>
+            <Link2 size={13} /> {tr('Verbindungen')}
+          </span>
+          <button className="iconbtn" onClick={onClose} title={tr('Schließen')}>
+            <X />
+          </button>
+        </div>
+        <p className="yuga-muted db-modal-note">
+          {fileIds.length === 1
+            ? tr('Wähle Datenbank-Einträge, mit denen diese Datei verbunden wird.')
+            : tr('Wähle Datenbank-Einträge, mit denen die Auswahl verbunden wird.')}
+        </p>
+
+        {totalEntries === 0 ? (
+          <p className="yuga-muted">
+            {tr('Lege zuerst in der Datenbank-App eine Tabelle mit Einträgen an.')}
+          </p>
+        ) : (
+          <div className="db-connect-list">
+            {tables
+              .filter(({ table }) => table.entries.length > 0)
+              .map(({ database, table }) => (
+                <div key={table.id} className="db-connect-table">
+                  <div className="db-connect-table-head">
+                    <span className="db-title-icon">
+                      <RecordIcon icon={table.icon} fallback="file-text" size={14} />
+                    </span>
+                    <span>{table.name}</span>
+                    <span className="mono">{database.name}</span>
+                    {table.sortInFiles && (
+                      <span className="db-flag">
+                        <Tag size={9} /> {tr('Sortierkategorie')}
+                      </span>
+                    )}
+                  </div>
+                  <div className="db-connect-entries">
+                    {table.entries.map((entry) => {
+                      const linked = fileIds.every((id) => entry.fileIds.includes(id));
+                      return (
+                        <button
+                          key={entry.id}
+                          className={`db-connect-entry ${linked ? 'linked' : ''}`}
+                          disabled={busy}
+                          onClick={() => void toggle(table, entry.id, linked)}
+                        >
+                          <DbChip entry={entry} small />
+                          {linked && <Check size={11} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

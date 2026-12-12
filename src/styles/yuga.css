@@ -254,7 +254,7 @@
   border-bottom: 1px solid var(--line-strong);
   text-align: left;
   font-size: 8.5px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
@@ -329,7 +329,7 @@ html.embed .mail-client {
   background: var(--accent);
   color: var(--accent-ink);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: var(--fw-bold);
 }
 .mail-avatar.sm {
   width: 24px;
@@ -434,7 +434,7 @@ html.embed .mail-client {
 }
 .mail-list-title {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 .mail-list-count {
   font-size: 9px;
@@ -526,7 +526,7 @@ html.embed .mail-client {
 }
 .mail-row.unread .mail-row-from {
   color: var(--fg);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 .mail-row-date {
   flex: none;
@@ -538,7 +538,7 @@ html.embed .mail-client {
   color: var(--fg);
 }
 .mail-row.unread .mail-row-subject {
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 .mail-row-snippet {
   font-size: 10px;
@@ -646,7 +646,7 @@ html.embed .mail-client {
 }
 .mail-reader-from strong {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 .mail-reader-from .mono {
   font-size: 8.5px;
@@ -1099,9 +1099,22 @@ html.embed .yuga-page.is-graph {
   stroke-width: 1.4;
   stroke-dasharray: 4 3;
 }
+.graph-edge.widget {
+  stroke: color-mix(in srgb, #c6a8ff 28%, transparent);
+  stroke-dasharray: 2 4;
+}
+.graph-edge.connection {
+  stroke: color-mix(in srgb, #c6a8ff 72%, transparent);
+  stroke-width: 1.5;
+}
 
 .graph-edge.folder {
   stroke: color-mix(in srgb, #5fe0a0 32%, transparent);
+}
+
+.graph-edge.db {
+  stroke: color-mix(in srgb, #6bb7d6 42%, transparent);
+  stroke-dasharray: 2 3;
 }
 
 .graph-node {
@@ -1111,19 +1124,21 @@ html.embed .yuga-page.is-graph {
 .graph-node-label {
   fill: var(--fg);
   font-family: var(--sans, sans-serif);
-  font-size: 9.5px;
+  font-size: 13px;
   pointer-events: none;
   paint-order: stroke;
   stroke: var(--bg-soft);
-  stroke-width: 2.5px;
+  stroke-width: 3.2px;
   stroke-linejoin: round;
 }
 
 .graph-node.hub .graph-node-label,
 .graph-node.app .graph-node-label,
-.graph-node.folder .graph-node-label {
-  font-size: 10.5px;
-  font-weight: 600;
+.graph-node.folder .graph-node-label,
+.graph-node.database .graph-node-label,
+.graph-node.table .graph-node-label {
+  font-size: 15px;
+  font-weight: var(--fw-semibold);
 }
 
 .graph-hover {
@@ -1163,14 +1178,14 @@ html.embed .yuga-page.is-graph {
 }
 
 .graph-hover-text strong {
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: var(--fw-semibold);
 }
 
 .graph-hover-text span,
 .graph-hover > .mono {
   color: var(--muted);
-  font-size: 8.5px;
+  font-size: 10px;
 }
 
 .graph-hover > .mono {
@@ -1193,7 +1208,7 @@ html.embed .yuga-page.is-graph {
 .graph-empty strong {
   color: var(--fg);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 .graph-empty span {
@@ -1445,7 +1460,7 @@ html.embed .yuga-page.is-graph {
 }
 .yuga-day-number {
   font-size: 10.5px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 .yuga-day-events {
   display: flex;
@@ -1570,6 +1585,11 @@ html.embed .yuga-page.is-graph {
 .yuga-event-title {
   font-size: 11px;
   line-height: 1.25;
+}
+.yuga-event-icon {
+  display: inline-flex;
+  margin-right: 4px;
+  vertical-align: -1px;
 }
 .yuga-event-meta {
   font-size: 8.5px;
@@ -1743,6 +1763,8 @@ html.embed .yuga-page.is-graph {
 }
 .yuga-task-icon {
   flex: none;
+  display: inline-flex;
+  align-items: center;
   font-size: 13px;
   line-height: 1;
 }
@@ -1839,7 +1861,7 @@ html.embed .yuga-page.is-graph {
   margin: 0;
   font-family: var(--display);
   font-size: 16px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 .mail-setup-note {
   margin: 0;

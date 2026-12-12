@@ -1,42 +1,39 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowUpRight,
   Check,
   CheckSquare,
-  Database,
+  LayoutGrid,
+  List,
   Pencil,
   Plus,
-  Search,
+  Tag,
   Trash2,
   X,
 } from 'lucide-react';
-import { appById } from '../lib/apps';
-import { filePath } from '../lib/fileRoutes';
-import {
-  listFiles,
-  listFolders,
-  trashFile,
-  type WorkspaceFile,
-  type WorkspaceFolder,
-} from '../lib/storage';
-import { formatDate, uid } from '../lib/utils';
 import { ContextMenu } from '../components/ContextMenu';
-import type { TaskData, YugaTask } from '../yuga/types';
+import type { YugaTask } from '../yuga/types';
 import {
   createTask,
-  isAppointmentFile,
-  isTaskFile,
   loadTaskFiles,
-  type TaskFile,
   migrateYugaRecords,
   saveTask,
   taskFromFile,
   trashTask,
 } from '../yuga/records';
+import { DatabasesApp, DbChip } from '../yuga/DatabasesApp';
+import {
+  categoryTables,
+  loadDatabases,
+  onDatabasesChanged,
+  taskCategory,
+  type DbTable,
+  type YugaDatabase,
+} from '../yuga/databases';
 import { MailClient } from '../mail/MailClient';
 import { GraphView } from '../yuga/GraphView';
 import { CalendarApp } from '../yuga/CalendarApp';
+import { normalizeRecordIcon, RECORD_ICON_MAP, RecordIcon } from '../lib/recordIcons';
 import { tr } from '../lib/i18n';
 
 type Section = 'graph' | 'calendar' | 'tasks' | 'databases' | 'mail';
@@ -54,14 +51,27 @@ export function YugaPage() {
         {active === 'graph' && <GraphView />}
         {active === 'calendar' && <CalendarApp />}
         {active === 'tasks' && <TasksView />}
-        {active === 'databases' && <DatabasesView onNavigate={navigate} />}
+        {active === 'databases' && <DatabasesApp onNavigate={navigate} />}
         {active === 'mail' && <MailClient />}
       </div>
     </main>
   );
 }
 
-const TASK_ICONS = ['', '📌', '⭐', '📞', '✉️', '🛒', '🏋️', '📚', '💡', '🏠', '💼', '❤️'];
+const TASK_ICONS = [
+  '',
+  'pin',
+  'star',
+  'phone',
+  'mail',
+  'shopping-cart',
+  'dumbbell',
+  'library',
+  'lightbulb',
+  'home',
+  'briefcase',
+  'heart',
+];
 const TASK_COLORS = [
   '#4a7bd0',
   '#c9694a',
@@ -88,26 +98,63 @@ function TasksView() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<YugaTask | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; task: YugaTask } | null>(null);
+  const [view, setView] = useState<'list' | 'board'>('list');
+  const [databases, setDatabases] = useState<YugaDatabase[]>([]);
+  const [catTableId, setCatTableId] = useState('');
+  const [dragTaskId, setDragTaskId] = useState<string | null>(null);
+  const [dropColumn, setDropColumn] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
     const reload = async () => {
       await migrateYugaRecords();
       const files = await loadTaskFiles();
+      const nextDatabases = await loadDatabases();
       if (!alive) return;
       setTasks(files.map(taskFromFile));
+      setDatabases(nextDatabases);
     };
     void reload();
     const onChange = () => void reload();
+    const offDatabases = onDatabasesChanged(onChange);
     window.addEventListener('yuga:files-changed', onChange);
     return () => {
       alive = false;
+      offDatabases();
       window.removeEventListener('yuga:files-changed', onChange);
     };
   }, []);
 
   const shown = filter === 'open' ? tasks.filter((task) => !task.done) : tasks;
   const open = tasks.filter((task) => !task.done).length;
+  const catTables = categoryTables(databases, 'tasks');
+  const catTable: DbTable | null =
+    catTables.find((item) => item.table.id === catTableId)?.table ??
+    catTables[0]?.table ??
+    null;
+
+  const setTaskCategory = (task: YugaTask, table: DbTable, entryId: string | null) => {
+    const cats = { ...(task.cats ?? {}) };
+    if (entryId) cats[table.id] = entryId;
+    else delete cats[table.id];
+    void saveTask({ ...task, cats });
+  };
+
+  const boardColumns: { id: string | null; entry?: DbTable['entries'][number] }[] =
+    catTable
+      ? [
+          ...catTable.entries.map((entry) => ({ id: entry.id as string | null, entry })),
+          { id: null },
+        ]
+      : [];
+
+  const onDropTask = (targetEntryId: string | null) => {
+    if (!catTable || !dragTaskId) return;
+    const task = tasks.find((item) => item.id === dragTaskId);
+    setDragTaskId(null);
+    setDropColumn(null);
+    if (task) setTaskCategory(task, catTable, targetEntryId);
+  };
 
   const addTask = () => {
     const text = title.trim();
@@ -120,7 +167,7 @@ function TasksView() {
 
   const openEditor = (task: YugaTask) => {
     setEditingId(task.id);
-    setDraft({ ...task });
+    setDraft({ ...task, icon: normalizeRecordIcon(task.icon) });
   };
 
   const patchDraft = (patch: Partial<YugaTask>) =>
@@ -157,6 +204,36 @@ function TasksView() {
             {tr('Alle')}
           </button>
         </div>
+        <div className="yuga-segment">
+          <button
+            className={view === 'list' ? 'active' : ''}
+            onClick={() => setView('list')}
+            title={tr('Liste')}
+          >
+            <List size={11} />
+          </button>
+          <button
+            className={view === 'board' ? 'active' : ''}
+            onClick={() => setView('board')}
+            title={tr('Kanban')}
+          >
+            <LayoutGrid size={11} />
+          </button>
+        </div>
+        {view === 'board' && catTables.length > 1 && (
+          <select
+            className="field db-kanban-select"
+            value={catTable?.id ?? ''}
+            onChange={(event) => setCatTableId(event.target.value)}
+            title={tr('Sortierkategorie')}
+          >
+            {catTables.map(({ table }) => (
+              <option key={table.id} value={table.id}>
+                {table.name}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
       <div className="yuga-task-add">
         <input
@@ -172,7 +249,109 @@ function TasksView() {
           <Plus size={13} /> {tr('Hinzufügen')}
         </button>
       </div>
-      {shown.length === 0 ? (
+      {view === 'board' ? (
+        !catTable ? (
+          <p className="yuga-muted">
+            {tr(
+              'Aktiviere in einer Datenbank-Tabelle „Aufgaben“, um ihre Einträge als Kanban-Spalten zu nutzen.',
+            )}
+          </p>
+        ) : (
+          <div className="db-kanban">
+            {boardColumns.map((column) => {
+              const columnTasks = shown.filter(
+                (task) => (taskCategory(task.cats, catTable)?.id ?? null) === column.id,
+              );
+              const columnKey = column.id ?? 'none';
+              return (
+                <div
+                  key={columnKey}
+                  className={`db-kanban-col ${dropColumn === columnKey ? 'over' : ''}`}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    setDropColumn(columnKey);
+                  }}
+                  onDragLeave={() => setDropColumn(null)}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    onDropTask(column.id);
+                  }}
+                >
+                  <div className="db-kanban-col-head">
+                    {column.entry ? (
+                      <DbChip entry={column.entry} small />
+                    ) : (
+                      <span className="db-kanban-none">{tr('Ohne Kategorie')}</span>
+                    )}
+                    <span className="mono">{columnTasks.length}</span>
+                  </div>
+                  {columnTasks.map((task) => (
+                    <div
+                      key={task.id}
+                      className={`db-kanban-card ${task.done ? 'done' : ''} ${
+                        dragTaskId === task.id ? 'dragging' : ''
+                      }`}
+                      draggable
+                      onDragStart={(event) => {
+                        event.dataTransfer.setData('text/plain', task.id);
+                        event.dataTransfer.effectAllowed = 'move';
+                        setDragTaskId(task.id);
+                      }}
+                      onDragEnd={() => {
+                        setDragTaskId(null);
+                        setDropColumn(null);
+                      }}
+                      onContextMenu={(event) => {
+                        event.preventDefault();
+                        setMenu({ x: event.clientX, y: event.clientY, task });
+                      }}
+                    >
+                      <div className="db-kanban-card-top">
+                        <button
+                          className={`yuga-check-btn ${task.done ? 'checked' : ''}`}
+                          style={{
+                            borderColor: task.color,
+                            background: task.done ? task.color : 'transparent',
+                          }}
+                          onClick={() => toggle(task)}
+                          aria-label={task.done ? 'Als offen markieren' : 'Als erledigt markieren'}
+                        >
+                          {task.done && <Check />}
+                        </button>
+                        {task.icon && (
+                          <span className="yuga-task-icon">
+                            <RecordIcon icon={task.icon} size={12} />
+                          </span>
+                        )}
+                        <button
+                          className="db-kanban-card-title"
+                          onClick={() => openEditor(task)}
+                        >
+                          {task.title}
+                        </button>
+                      </div>
+                      {dueLabel(task) && (
+                        <span
+                          className="yuga-task-due mono"
+                          style={{ color: task.color || undefined }}
+                        >
+                          {dueLabel(task)}
+                        </span>
+                      )}
+                      {task.notes?.trim() && (
+                        <span className="db-kanban-note truncate">{task.notes}</span>
+                      )}
+                    </div>
+                  ))}
+                  {columnTasks.length === 0 && (
+                    <p className="db-kanban-empty">{tr('Leer')}</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )
+      ) : shown.length === 0 ? (
         <p className="yuga-muted">
           {tasks.length === 0 ? tr('Noch keine Aufgaben.') : tr('Nichts offen.')}
         </p>
@@ -198,7 +377,11 @@ function TasksView() {
                 >
                   {task.done && <Check />}
                 </button>
-                {task.icon && <span className="yuga-task-icon">{task.icon}</span>}
+                {task.icon && (
+                  <span className="yuga-task-icon">
+                    <RecordIcon icon={task.icon} size={12} />
+                  </span>
+                )}
                 <button className="yuga-task-title" onClick={() => openEditor(task)}>
                   {task.title}
                 </button>
@@ -207,6 +390,13 @@ function TasksView() {
                     {dueLabel(task)}
                   </span>
                 )}
+                {catTables.map(({ table: categoryTable }) => (
+                  <DbChip
+                    key={categoryTable.id}
+                    entry={taskCategory(task.cats, categoryTable)}
+                    small
+                  />
+                ))}
                 {task.notes?.trim() && (
                   <span className="yuga-task-note truncate" title={task.notes}>
                     {task.notes}
@@ -272,10 +462,10 @@ function TasksView() {
                         <button
                           key={icon || 'none'}
                           className={`yuga-icon-btn ${(draft.icon ?? '') === icon ? 'on' : ''}`}
-                          title={icon || tr('Ohne Symbol')}
+                          title={icon ? tr(RECORD_ICON_MAP[icon]?.label ?? icon) : tr('Ohne Symbol')}
                           onClick={() => patchDraft({ icon })}
                         >
-                          {icon || '–'}
+                          {icon ? <RecordIcon icon={icon} size={14} /> : '–'}
                         </button>
                       ))}
                     </div>
@@ -382,454 +572,4 @@ function TasksView() {
     </section>
   );
 }
-
-type DbTab = 'tasks' | 'appointments' | 'docs' | 'calendars';
-
-function DatabasesView({ onNavigate }: { onNavigate: (path: string) => void }) {
-  const [files, setFiles] = useState<WorkspaceFile[] | null>(null);
-  const [folders, setFolders] = useState<WorkspaceFolder[]>([]);
-  const [query, setQuery] = useState('');
-  const [tab, setTab] = useState<DbTab>('tasks');
-  const [sort, setSort] = useState<'name' | 'updated'>('updated');
-  const [menu, setMenu] = useState<{
-    x: number;
-    y: number;
-    file?: WorkspaceFile;
-    folder?: WorkspaceFolder;
-  } | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    const load = async () => {
-      const [nextFiles, nextFolders] = await Promise.all([listFiles(), listFolders()]);
-      if (!alive) return;
-      setFiles(nextFiles);
-      setFolders(nextFolders);
-    };
-    void load();
-    const onChange = () => void load();
-    window.addEventListener('yuga:files-changed', onChange);
-    window.addEventListener('yuga:folders-changed', onChange);
-    return () => {
-      alive = false;
-      window.removeEventListener('yuga:files-changed', onChange);
-      window.removeEventListener('yuga:folders-changed', onChange);
-    };
-  }, []);
-
-  const all = files ?? [];
-  const tasks = all.filter(isTaskFile);
-  const appointments = all.filter(isAppointmentFile);
-  const docs = all.filter((file) => file.app === 'text' || file.app === 'canvas');
-  const calendars = folders.filter((folder) => folder.kind === 'calendar');
-
-  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const matches = (...values: (string | undefined)[]) => {
-    if (!tokens.length) return true;
-    const haystack = values.filter(Boolean).join(' ').toLowerCase();
-    return tokens.every((token) => haystack.includes(token));
-  };
-
-  const calendarName = (id?: string | null) =>
-    calendars.find((folder) => folder.id === id)?.name ?? '—';
-  const bySort = <T extends { name: string; updatedAt: number }>(rows: T[]) =>
-    [...rows].sort((a, b) =>
-      sort === 'name' ? a.name.localeCompare(b.name, 'de') : b.updatedAt - a.updatedAt,
-    );
-
-  const shownTasks = bySort(
-    tasks.filter((file) =>
-      matches(file.name, file.data.notes, file.data.dueDate, file.data.dueTime),
-    ),
-  );
-  const shownAppointments = bySort(
-    appointments.filter((file) =>
-      matches(
-        file.name,
-        file.data.notes,
-        file.data.date,
-        file.data.start,
-        calendarName(file.folderId),
-      ),
-    ),
-  );
-  const shownDocs = bySort(
-    docs.filter((file) => matches(file.name, file.kind, appById(file.app)?.name)),
-  );
-  const shownCalendars = [...calendars].sort((a, b) =>
-    sort === 'name'
-      ? a.name.localeCompare(b.name, 'de')
-      : b.updatedAt - a.updatedAt,
-  );
-
-  const countFor = (id: DbTab) =>
-    id === 'tasks'
-      ? tasks.length
-      : id === 'appointments'
-        ? appointments.length
-        : id === 'docs'
-          ? docs.length
-          : calendars.length;
-
-  const openFile = (file: WorkspaceFile) => {
-    const path = filePath(file);
-    if (path) onNavigate(path);
-  };
-
-  return (
-    <section className="yuga-panel yuga-databases">
-      <div className="yuga-panel-head">
-        <span className="yuga-panel-title">
-          <Database size={13} /> {tr('Datenbank')}
-        </span>
-        <div className="yuga-db-tools">
-          <button
-            className={`btn ghost sm ${sort === 'updated' ? 'on' : ''}`}
-            onClick={() => setSort('updated')}
-          >
-            {tr('Zuletzt bearbeitet')}
-          </button>
-          <button
-            className={`btn ghost sm ${sort === 'name' ? 'on' : ''}`}
-            onClick={() => setSort('name')}
-          >
-            {tr('Name A–Z')}
-          </button>
-          <div className="search" style={{ position: 'relative', width: 220 }}>
-            <Search
-              size={13}
-              style={{ position: 'absolute', left: 9, top: 9, color: 'var(--muted)' }}
-            />
-            <input
-              className="field"
-              style={{ paddingLeft: 28 }}
-              placeholder={tr('Datensätze durchsuchen …')}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </div>
-        </div>
-      </div>
-
-      <div className="yuga-db-tabs">
-        {(
-          [
-            ['tasks', 'Aufgaben'],
-            ['appointments', 'Termine'],
-            ['docs', 'Dokumente'],
-            ['calendars', 'Kalender'],
-          ] as [DbTab, string][]
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            className={`yuga-db-tab ${tab === id ? 'active' : ''}`}
-            onClick={() => setTab(id)}
-          >
-            {tr(label)}
-            <span className="mono">{countFor(id)}</span>
-          </button>
-        ))}
-      </div>
-
-      {files === null ? (
-        <p className="yuga-muted">{tr('Lädt …')}</p>
-      ) : (
-        <div className="yuga-table-wrap">
-          <table className="yuga-table">
-            {tab === 'tasks' && (
-              <>
-                <thead>
-                  <tr>
-                    <th />
-                    <th>{tr('Aufgabe')}</th>
-                    <th>{tr('Fällig')}</th>
-                    <th>{tr('Notizen')}</th>
-                    <th>{tr('Aktualisiert')}</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {shownTasks.map((file) => (
-                    <tr
-                      key={file.id}
-                      onContextMenu={(event) => {
-                        event.preventDefault();
-                        setMenu({ x: event.clientX, y: event.clientY, file });
-                      }}
-                    >
-                      <td>
-                        <button
-                          className={`yuga-check-btn ${file.data.done ? 'checked' : ''}`}
-                          aria-label={stepDone(file)}
-                          onClick={() => {
-                            const task = taskFromFile(file);
-                            void saveTask({ ...task, done: !task.done });
-                          }}
-                        >
-                          {file.data.done && <Check size={9} />}
-                        </button>
-                      </td>
-                      <td className="yuga-td-name">
-                        {file.data.icon ? `${file.data.icon} ` : ''}
-                        {file.name}
-                      </td>
-                      <td className="mono">
-                        {file.data.dueDate
-                          ? `${file.data.dueDate}${file.data.dueTime ? ` ${file.data.dueTime}` : ''}`
-                          : '—'}
-                      </td>
-                      <td className="truncate">{file.data.notes || '—'}</td>
-                      <td className="mono">{formatDate(file.updatedAt)}</td>
-                      <td>
-                        <button
-                          className="iconbtn"
-                          title={tr('Öffnen')}
-                          onClick={() => onNavigate('/yuga/tasks')}
-                        >
-                          <ArrowUpRight />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                  {!shownTasks.length && (
-                    <tr>
-                      <td colSpan={6} className="yuga-muted">
-                        {tr('Keine Aufgaben.')}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </>
-            )}
-
-            {tab === 'appointments' && (
-              <>
-                <thead>
-                  <tr>
-                    <th>{tr('Datum')}</th>
-                    <th>{tr('Zeit')}</th>
-                    <th>{tr('Termin')}</th>
-                    <th>{tr('Kalender')}</th>
-                    <th>{tr('Aktualisiert')}</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {shownAppointments.map((file) => (
-                    <tr
-                      key={file.id}
-                      onContextMenu={(event) => {
-                        event.preventDefault();
-                        setMenu({ x: event.clientX, y: event.clientY, file });
-                      }}
-                    >
-                      <td className="mono">{file.data.date}</td>
-                      <td className="mono">
-                        {file.data.start
-                          ? `${file.data.start}${file.data.duration ? ` · ${file.data.duration} min` : ''}`
-                          : tr('ganztägig')}
-                      </td>
-                      <td className="yuga-td-name">
-                        {file.data.icon ? `${file.data.icon} ` : ''}
-                        {file.name}
-                      </td>
-                      <td>
-                        <span
-                          className="dot"
-                          style={{
-                            background:
-                              calendars.find((folder) => folder.id === file.folderId)?.iconColor ||
-                              'var(--accent)',
-                          }}
-                        />
-                        {calendarName(file.folderId)}
-                      </td>
-                      <td className="mono">{formatDate(file.updatedAt)}</td>
-                      <td>
-                        <button
-                          className="iconbtn"
-                          title={tr('Öffnen')}
-                          onClick={() => onNavigate('/yuga/calendar')}
-                        >
-                          <ArrowUpRight />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                  {!shownAppointments.length && (
-                    <tr>
-                      <td colSpan={6} className="yuga-muted">
-                        {tr('Keine Termine.')}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </>
-            )}
-
-            {tab === 'docs' && (
-              <>
-                <thead>
-                  <tr>
-                    <th>{tr('Name')}</th>
-                    <th>App</th>
-                    <th>{tr('Aktualisiert')}</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {shownDocs.map((file) => (
-                    <tr
-                      key={file.id}
-                      onContextMenu={(event) => {
-                        event.preventDefault();
-                        setMenu({ x: event.clientX, y: event.clientY, file });
-                      }}
-                    >
-                      <td className="yuga-td-name">{file.name}</td>
-                      <td>{appById(file.app)?.name ?? file.app}</td>
-                      <td className="mono">{formatDate(file.updatedAt)}</td>
-                      <td>
-                        <button
-                          className="iconbtn"
-                          title={tr('Öffnen')}
-                          onClick={() => openFile(file)}
-                        >
-                          <ArrowUpRight />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                  {!shownDocs.length && (
-                    <tr>
-                      <td colSpan={4} className="yuga-muted">
-                        {tr('Keine Dokumente.')}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </>
-            )}
-
-            {tab === 'calendars' && (
-              <>
-                <thead>
-                  <tr>
-                    <th>{tr('Kalender')}</th>
-                    <th>{tr('Termine')}</th>
-                    <th>{tr('Aktualisiert')}</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {shownCalendars.map((folder) => {
-                    const count = appointments.filter(
-                      (file) => file.folderId === folder.id,
-                    ).length;
-                    return (
-                      <tr
-                        key={folder.id}
-                        onContextMenu={(event) => {
-                          event.preventDefault();
-                          setMenu({ x: event.clientX, y: event.clientY, folder });
-                        }}
-                      >
-                        <td className="yuga-td-name">
-                          <span
-                            className="dot"
-                            style={{ background: folder.iconColor || 'var(--accent)' }}
-                          />
-                          {folder.name}
-                        </td>
-                        <td className="mono">{count}</td>
-                        <td className="mono">{formatDate(folder.updatedAt)}</td>
-                        <td>
-                          <button
-                            className="iconbtn"
-                            title={tr('Öffnen')}
-                            onClick={() => onNavigate('/yuga/calendar')}
-                          >
-                            <ArrowUpRight />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                  {!shownCalendars.length && (
-                    <tr>
-                      <td colSpan={4} className="yuga-muted">
-                        {tr('Keine Kalender.')}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </>
-            )}
-          </table>
-        </div>
-      )}
-
-      {menu && (
-        <ContextMenu
-          x={menu.x}
-          y={menu.y}
-          onClose={() => setMenu(null)}
-          items={[
-            {
-              id: 'open',
-              label: tr('Öffnen'),
-              icon: <ArrowUpRight size={12} />,
-              onSelect: () => {
-                if (menu.folder) {
-                  onNavigate('/yuga/calendar');
-                  return;
-                }
-                if (!menu.file) return;
-                if (menu.file.app === 'yuga') {
-                  onNavigate(menu.file.kind === 'task' ? '/yuga/tasks' : '/yuga/calendar');
-                } else {
-                  openFile(menu.file);
-                }
-              },
-            },
-            ...(menu.file?.kind === 'task'
-              ? [
-                  {
-                    id: 'toggle',
-                    label: (menu.file as TaskFile).data.done
-                      ? tr('Als offen markieren')
-                      : tr('Erledigt'),
-                    icon: <Check size={12} />,
-                    onSelect: () => {
-                      const file = menu.file as TaskFile;
-                      void saveTask({
-                        ...taskFromFile(file),
-                        done: !file.data.done,
-                      });
-                    },
-                  },
-                ]
-              : []),
-            ...(menu.file
-              ? [
-                  {
-                    id: 'delete',
-                    label: tr('Löschen'),
-                    icon: <Trash2 size={12} />,
-                    danger: true,
-                    onSelect: () => {
-                      if (menu.file) void trashFile(menu.file.id);
-                    },
-                  },
-                ]
-              : []),
-          ]}
-        />
-      )}
-    </section>
-  );
-}
-
-const stepDone = (file: WorkspaceFile<TaskData>) =>
-  file.data.done ? 'Als offen markieren' : 'Als erledigt markieren';
 

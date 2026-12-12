@@ -5,11 +5,13 @@ import { listFiles, onFilesChanged, type WorkspaceFile } from '../lib/storage';
 import { filePath } from '../lib/fileRoutes';
 import { toast } from '../lib/toast';
 import { uid } from '../lib/utils';
+import { LINE_STYLES, lineStyleOf } from '../lib/lineStyle';
 import { renderPdfPages } from './pdf';
 import { useDocStore } from './store';
 import { DEFAULT_INTERVAL_PLAN, WIDGETS } from './widgets';
 import { toLatex } from './latex';
-import { GlyphPicker, QUICK_GLYPHS } from './GlyphPicker';
+import { GlyphPicker, iconGlyphId, QUICK_GLYPHS } from './GlyphPicker';
+import { RecordIcon } from '../lib/recordIcons';
 import { MediaSourceDialog } from './MediaSourceDialog';
 import { reversePlace } from '../lib/weather';
 import { STOCK_RANGES } from '../lib/stocks';
@@ -538,12 +540,17 @@ export function WidgetControls({
               </select>
             </Row>
             <Row label={tr('Zeichen')}>
-              <input
-                className="field"
-                value={el.glyph}
-                style={{ width: 70, fontSize: 16, textAlign: 'center' }}
-                onChange={(event) => patch({ glyph: event.target.value })}
-              />
+              <span className="glyph-current">
+                {iconGlyphId(el.glyph) && (
+                  <RecordIcon icon={iconGlyphId(el.glyph)} size={20} />
+                )}
+                <input
+                  className="field"
+                  value={el.glyph}
+                  style={{ width: 70, fontSize: 16, textAlign: 'center' }}
+                  onChange={(event) => patch({ glyph: event.target.value })}
+                />
+              </span>
             </Row>
             <div className="glyph-picks">
               {QUICK_GLYPHS.map((glyph) => (
@@ -562,6 +569,7 @@ export function WidgetControls({
             </button>
             {pickerOpen && (
               <GlyphPicker
+                icons
                 value={el.glyph}
                 onPick={(glyph) => patch({ glyph }, true)}
                 onClose={() => setPickerOpen(false)}
@@ -958,6 +966,36 @@ export function WidgetControls({
         <Color label={tr('Fläche')} value={el.fill} onChange={(value) => patch({ fill: value })} />
         <Color label={tr('Text')} value={el.color} onChange={(value) => patch({ color: value })} />
         <Color label={tr('Akzent')} value={el.accent} onChange={(value) => patch({ accent: value })} />
+        <div className="insp-field">
+          <span>{tr('Linienstil')}</span>
+          <div className="mini-seg" style={{ width: 126 }}>
+            {LINE_STYLES.map((option) => (
+              <button
+                key={option.value}
+                className={lineStyleOf(el) === option.value ? 'on' : ''}
+                title={tr(option.label)}
+                aria-label={tr(option.label)}
+                onClick={() => patch({ lineStyle: option.value }, true)}
+              >
+                <svg width="22" height="6" aria-hidden="true">
+                  <path
+                    d="M0 3h22"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap={option.value === 'dotted' ? 'round' : 'butt'}
+                    strokeDasharray={
+                      option.value === 'dashed'
+                        ? '4 3'
+                        : option.value === 'dotted'
+                          ? '0.6 3.4'
+                          : undefined
+                    }
+                  />
+                </svg>
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="insp-field">
           <span>{tr('Radius')}</span>
           <div className="range-row" style={{ width: 126 }}>

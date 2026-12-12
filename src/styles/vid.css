@@ -23,7 +23,7 @@
 .vid-empty h1 {
   font-family: var(--display);
   font-size: 30px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   letter-spacing: -0.03em;
 }
 .vid-muted {
@@ -385,7 +385,7 @@
   border-bottom: 1px solid var(--line);
   background: var(--bg-soft);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 .vid-project-head > span {
@@ -463,7 +463,7 @@
 .vid-project-name {
   overflow: hidden;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -761,7 +761,7 @@
   fill: #241d14;
   font-family: Georgia, 'Times New Roman', serif;
   font-size: 17px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 .vid-score-note {

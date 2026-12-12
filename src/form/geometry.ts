@@ -1,5 +1,5 @@
 import { subtractPolygons, unionPolygons, type Polygon } from './csg';
-import type { FormObject, FormPlaneFrame, SketchPlane, SketchPoint } from './types';
+import type { BevelMode, FormObject, FormPlaneFrame, SketchPlane, SketchPoint } from './types';
 
 export interface Vec3 {
   x: number;
@@ -165,9 +165,20 @@ export function objectMesh(object: FormObject): Tri[] {
       ? Math.min(object.bevel, Math.min(w, d, h) / 2 - 0.01)
       : 0;
     if (bevel > 0) {
-      const solids = object.bevelMode === 'bevel'
-        ? chamferBox(w, d, h, bevel)
-        : roundBox(w, d, h, bevel);
+      const selectedEdges = object.bevelEdges ?? [];
+      const solids =
+        selectedEdges.length > 0 && selectedEdges.length < BOX_EDGE_PAIRS.length
+          ? bevelSelectedBoxEdges(
+              w,
+              d,
+              h,
+              bevel,
+              object.bevelMode ?? 'round',
+              selectedEdges,
+            )
+          : object.bevelMode === 'bevel'
+            ? chamferBox(w, d, h, bevel)
+            : roundBox(w, d, h, bevel);
       for (const [a, b, c] of solids) addTri(out, object, a, b, c);
       return out;
     }
@@ -204,6 +215,46 @@ export function objectMesh(object: FormObject): Tri[] {
       [3, 4, 7],
     ];
     for (const [a, b, c] of faces) addTri(out, object, corners[a], corners[b], corners[c]);
+    return out;
+  }
+
+  if (object.kind === 'sketch') {
+    const raw = cleanProfile(object.profile ?? []);
+    if (raw.length < 2) return out;
+    const basis = basisFor(object.plane, object.frame);
+    const at = (point: SketchPoint) =>
+      v3(
+        basis.u.x * point.x + basis.v.x * point.y,
+        basis.u.y * point.x + basis.v.y * point.y,
+        basis.u.z * point.x + basis.v.z * point.y,
+      );
+    if (object.closed && raw.length >= 3) {
+      /* One closed contour becomes a single two-sided face. */
+      for (const [p, q, r] of triangulateProfile(raw)) {
+        addTri(out, object, at(p), at(q), at(r));
+        addTri(out, object, at(r), at(q), at(p));
+      }
+      return out;
+    }
+    /* Open sketches render as a thin strip so they stay pickable. */
+    const half = 0.45;
+    for (let index = 0; index < raw.length - 1; index += 1) {
+      const a = raw[index];
+      const b = raw[index + 1];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const length = Math.hypot(dx, dy) || 1;
+      const nx = (-dy / length) * half;
+      const ny = (dx / length) * half;
+      const a1 = at({ x: a.x + nx, y: a.y + ny });
+      const a2 = at({ x: a.x - nx, y: a.y - ny });
+      const b1 = at({ x: b.x + nx, y: b.y + ny });
+      const b2 = at({ x: b.x - nx, y: b.y - ny });
+      addTri(out, object, a1, b1, b2);
+      addTri(out, object, a1, b2, a2);
+      addTri(out, object, a2, b2, b1);
+      addTri(out, object, a2, b1, a1);
+    }
     return out;
   }
 
@@ -443,6 +494,276 @@ function chamferBox(w: number, d: number, h: number, t: number): [Vec3, Vec3, Ve
   return tris;
 }
 
+/** Corner pairs of a box; index order matches objectCorners(). */
+export const BOX_EDGE_PAIRS: [number, number][] = [
+  [0, 1],
+  [2, 3],
+  [4, 5],
+  [6, 7],
+  [0, 2],
+  [1, 3],
+  [4, 6],
+  [5, 7],
+  [0, 4],
+  [1, 5],
+  [2, 6],
+  [3, 7],
+];
+
+/** World-space segments of the box edges, used for picking and drawing. */
+export function objectBoxEdges(object: FormObject) {
+  const corners = objectCorners(object);
+  return BOX_EDGE_PAIRS.map(([a, b], index) => ({
+    index,
+    a: corners[a],
+    b: corners[b],
+  }));
+}
+
+type CutPlane = { normal: Vec3; d: number };
+
+type EdgeInfo =
+  | { axis: 'x'; sy: number; zSide: 0 | 1 }
+  | { axis: 'y'; sx: number; zSide: 0 | 1 }
+  | { axis: 'z'; sx: number; sy: number };
+
+const BOX_EDGE_INFO: EdgeInfo[] = [
+  { axis: 'x', sy: -1, zSide: 0 },
+  { axis: 'x', sy: 1, zSide: 0 },
+  { axis: 'x', sy: -1, zSide: 1 },
+  { axis: 'x', sy: 1, zSide: 1 },
+  { axis: 'y', sx: -1, zSide: 0 },
+  { axis: 'y', sx: -1, zSide: 1 },
+  { axis: 'y', sx: 1, zSide: 0 },
+  { axis: 'y', sx: 1, zSide: 1 },
+  { axis: 'z', sx: -1, sy: -1 },
+  { axis: 'z', sx: -1, sy: 1 },
+  { axis: 'z', sx: 1, sy: -1 },
+  { axis: 'z', sx: 1, sy: 1 },
+];
+
+/** Planes that carve one selected box edge, either flat (bevel) or faceted round. */
+function edgeCutPlanes(
+  info: EdgeInfo,
+  w: number,
+  d: number,
+  h: number,
+  amount: number,
+  mode: BevelMode,
+): CutPlane[] {
+  const a = w / 2;
+  const b = d / 2;
+  const planes: CutPlane[] = [];
+  if (mode === 'bevel') {
+    if (info.axis === 'x') {
+      const sz = info.zSide ? 1 : -1;
+      const n = v3(0, info.sy / Math.SQRT2, sz / Math.SQRT2);
+      planes.push({ normal: n, d: dot(n, v3(0, info.sy * b, info.zSide ? h : 0)) - amount / Math.SQRT2 });
+    } else if (info.axis === 'y') {
+      const sz = info.zSide ? 1 : -1;
+      const n = v3(info.sx / Math.SQRT2, 0, sz / Math.SQRT2);
+      planes.push({ normal: n, d: dot(n, v3(info.sx * a, 0, info.zSide ? h : 0)) - amount / Math.SQRT2 });
+    } else {
+      const n = v3(info.sx / Math.SQRT2, info.sy / Math.SQRT2, 0);
+      planes.push({ normal: n, d: dot(n, v3(info.sx * a, info.sy * b, 0)) - amount / Math.SQRT2 });
+    }
+    return planes;
+  }
+
+  const steps = 6;
+  const radius = amount;
+  for (let step = 0; step <= steps; step += 1) {
+    const angle = (step / steps) * (Math.PI / 2);
+    if (info.axis === 'x') {
+      const sz = info.zSide ? 1 : -1;
+      const n = v3(0, info.sy * Math.cos(angle), sz * Math.sin(angle));
+      const center = v3(0, info.sy * (b - radius), (info.zSide ? h : 0) - sz * radius);
+      planes.push({ normal: n, d: dot(n, center) + radius });
+    } else if (info.axis === 'y') {
+      const sz = info.zSide ? 1 : -1;
+      const n = v3(info.sx * Math.cos(angle), 0, sz * Math.sin(angle));
+      const center = v3(info.sx * (a - radius), 0, (info.zSide ? h : 0) - sz * radius);
+      planes.push({ normal: n, d: dot(n, center) + radius });
+    } else {
+      const n = v3(info.sx * Math.cos(angle), info.sy * Math.sin(angle), 0);
+      const center = v3(info.sx * (a - radius), info.sy * (b - radius), 0);
+      planes.push({ normal: n, d: dot(n, center) + radius });
+    }
+  }
+  return planes;
+}
+
+const rawBoxPolygons = (w: number, d: number, h: number): Vec3[][] => {
+  const a = w / 2;
+  const b = d / 2;
+  const p = (x: number, y: number, z: number) => v3(x, y, z);
+  const corners = [
+    p(-a, -b, 0),
+    p(-a, -b, h),
+    p(-a, b, 0),
+    p(-a, b, h),
+    p(a, -b, 0),
+    p(a, -b, h),
+    p(a, b, 0),
+    p(a, b, h),
+  ];
+  return [
+    [0, 1, 3, 2],
+    [4, 6, 7, 5],
+    [0, 4, 5, 1],
+    [2, 3, 7, 6],
+    [0, 2, 6, 4],
+    [1, 5, 7, 3],
+  ].map((face) => face.map((index) => corners[index]));
+};
+
+const clipPolygon = (polygon: Vec3[], plane: CutPlane, cuts: Vec3[]): Vec3[] => {
+  const out: Vec3[] = [];
+  const epsilon = 1e-5;
+  for (let index = 0; index < polygon.length; index += 1) {
+    const previous = polygon[(index - 1 + polygon.length) % polygon.length];
+    const current = polygon[index];
+    const prevDistance = dot(plane.normal, previous) - plane.d;
+    const currentDistance = dot(plane.normal, current) - plane.d;
+    const prevInside = prevDistance <= epsilon;
+    const currentInside = currentDistance <= epsilon;
+    if (currentInside) {
+      if (!prevInside) {
+        const t = prevDistance / (prevDistance - currentDistance || 1);
+        const cut = v3(
+          previous.x + (current.x - previous.x) * t,
+          previous.y + (current.y - previous.y) * t,
+          previous.z + (current.z - previous.z) * t,
+        );
+        out.push(cut);
+        cuts.push(cut);
+      }
+      out.push(current);
+    } else if (prevInside) {
+      const t = prevDistance / (prevDistance - currentDistance || 1);
+      const cut = v3(
+        previous.x + (current.x - previous.x) * t,
+        previous.y + (current.y - previous.y) * t,
+        previous.z + (current.z - previous.z) * t,
+      );
+      out.push(cut);
+      cuts.push(cut);
+    }
+  }
+  return out;
+};
+
+/** Insert vertices that lie on a neighbouring polygon's edge, removing T-junctions. */
+function weldPolygonEdges(polygons: Vec3[][]): Vec3[][] {
+  const pointKey = (point: Vec3) =>
+    `${Math.round(point.x * 1000)},${Math.round(point.y * 1000)},${Math.round(point.z * 1000)}`;
+  const unique = new Map<string, Vec3>();
+  for (const polygon of polygons) {
+    for (const point of polygon) unique.set(pointKey(point), point);
+  }
+  const points = [...unique.values()];
+  const epsilon = 1e-4;
+  return polygons.map((polygon) => {
+    const out: Vec3[] = [];
+    for (let index = 0; index < polygon.length; index += 1) {
+      const a = polygon[index];
+      const b = polygon[(index + 1) % polygon.length];
+      out.push(a);
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dz = b.z - a.z;
+      const lengthSquared = dx * dx + dy * dy + dz * dz;
+      if (lengthSquared < epsilon) continue;
+      const insert: { t: number; point: Vec3 }[] = [];
+      for (const point of points) {
+        const key = pointKey(point);
+        if (key === pointKey(a) || key === pointKey(b)) continue;
+        const t = ((point.x - a.x) * dx + (point.y - a.y) * dy + (point.z - a.z) * dz) / lengthSquared;
+        if (t <= epsilon || t >= 1 - epsilon) continue;
+        const distanceSquared =
+          (point.x - (a.x + dx * t)) ** 2 +
+          (point.y - (a.y + dy * t)) ** 2 +
+          (point.z - (a.z + dz * t)) ** 2;
+        if (distanceSquared <= epsilon * epsilon) insert.push({ t, point });
+      }
+      insert.sort((left, right) => left.t - right.t);
+      for (const item of insert) out.push(item.point);
+    }
+    return out;
+  });
+}
+
+/** Clip a convex box by a set of half-spaces and close every cut with a cap. */
+function clippedBox(w: number, d: number, h: number, planes: CutPlane[]): Vec3[][] {
+  let polygons = rawBoxPolygons(w, d, h);
+  for (const plane of planes) {
+    const cuts: Vec3[] = [];
+    const next: Vec3[][] = [];
+    for (const polygon of polygons) {
+      const clipped = clipPolygon(polygon, plane, cuts);
+      if (clipped.length >= 3) next.push(clipped);
+    }
+    const unique = new Map<string, Vec3>();
+    for (const cut of cuts) {
+      const key = `${Math.round(cut.x * 1000)},${Math.round(cut.y * 1000)},${Math.round(cut.z * 1000)}`;
+      unique.set(key, cut);
+    }
+    const points = [...unique.values()];
+    if (points.length >= 3) {
+      const center = points.reduce(
+        (sum, point) => v3(sum.x + point.x, sum.y + point.y, sum.z + point.z),
+        v3(0, 0, 0),
+      );
+      center.x /= points.length;
+      center.y /= points.length;
+      center.z /= points.length;
+      const helper = Math.abs(plane.normal.z) < 0.9 ? v3(0, 0, 1) : v3(1, 0, 0);
+      const u = norm(cross(plane.normal, helper));
+      const v = cross(plane.normal, u);
+      points.sort(
+        (left, right) =>
+          Math.atan2(dot(v, sub(left, center)), dot(u, sub(left, center))) -
+          Math.atan2(dot(v, sub(right, center)), dot(u, sub(right, center))),
+      );
+      const capNormal = cross(sub(points[1], points[0]), sub(points[2], points[0]));
+      if (dot(capNormal, plane.normal) < 0) points.reverse();
+      next.push(points);
+    }
+    polygons = next;
+  }
+  return weldPolygonEdges(polygons);
+}
+
+function bevelSelectedBoxEdges(
+  w: number,
+  d: number,
+  h: number,
+  amount: number,
+  mode: BevelMode,
+  edges: number[],
+): [Vec3, Vec3, Vec3][] {
+  const limit = Math.min(w, d, h) / 2 - 0.01;
+  const radius = Math.max(0.01, Math.min(amount, limit));
+  const planes = edges.flatMap((index) => {
+    const info = BOX_EDGE_INFO[index];
+    return info ? edgeCutPlanes(info, w, d, h, radius, mode) : [];
+  });
+  const tris: [Vec3, Vec3, Vec3][] = [];
+  for (const polygon of clippedBox(w, d, h, planes)) {
+    for (let index = 2; index < polygon.length; index += 1) {
+      const a = polygon[0];
+      const b = polygon[index - 1];
+      const c = polygon[index];
+      const ab = sub(b, a);
+      const ac = sub(c, a);
+      const normal = cross(ab, ac);
+      if (Math.hypot(normal.x, normal.y, normal.z) < 1e-7) continue;
+      tris.push([a, b, c]);
+    }
+  }
+  return tris;
+}
+
 /** Rounded box as a superellipsoid; larger radii soften the exponent. */
 function roundBox(w: number, d: number, h: number, radius: number): [Vec3, Vec3, Vec3][] {
   const ratio = Math.max(0, Math.min(1, (2 * radius) / Math.min(w, d, h)));
@@ -574,12 +895,21 @@ export function objectCorners(object: FormObject): Vec3[] {
       basis.u.y * x + basis.v.y * y + basis.n.y * z,
       basis.u.z * x + basis.v.z * y + basis.n.z * z,
     );
-  if (object.kind === 'extrude' && object.profile && object.profile.length >= 3) {
+  if (
+    (object.kind === 'extrude' || object.kind === 'sketch') &&
+    object.profile &&
+    object.profile.length >= 2
+  ) {
     const box = profileBox(object.profile);
     xs = [box.minX, box.maxX];
     ys = [box.minY, box.maxY];
   }
-  let zs = object.kind === 'extrude' && object.centered ? [-h / 2, h / 2] : [0, h];
+  let zs =
+    object.kind === 'sketch'
+      ? [0, 0]
+      : object.kind === 'extrude' && object.centered
+        ? [-h / 2, h / 2]
+        : [0, h];
   if (object.kind === 'mesh' && object.mesh) {
     const base = object.mesh.base;
     xs = [(-base.w / 2) * (w / (base.w || 1)), (base.w / 2) * (w / (base.w || 1))];
@@ -627,8 +957,10 @@ export function sceneBounds(objects: FormObject[]): Bounds {
 
 /** All triangles of the scene, ready for the renderer and the slicer. */
 export function buildMesh(objects: FormObject[]): Tri[] {
+  const sketches = objects.filter((object) => object.kind === 'sketch');
   const bodies = objects.filter(
-    (object) => !object.op || object.op === 'new' || !object.target,
+    (object) =>
+      object.kind !== 'sketch' && (!object.op || object.op === 'new' || !object.target),
   );
   const bodyIds = new Set(bodies.map((object) => object.id));
   const needsBoolean = objects.some(
@@ -658,7 +990,8 @@ export function buildMesh(objects: FormObject[]): Tri[] {
     }
     out.push(...polygonsToTris(polygons, body.id));
   }
-  // Bodies without triangles can still carry their tools; nothing to render.
+  // Sketch profiles stay selectable overlays and never take part in booleans.
+  out.push(...sketches.flatMap(objectMesh));
   return out;
 }
 

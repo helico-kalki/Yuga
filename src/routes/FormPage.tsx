@@ -11,6 +11,7 @@ import {
   ArrowLeft,
   Box,
   Boxes,
+  Check,
   Circle,
   ClipboardPaste,
   Combine,
@@ -21,13 +22,17 @@ import {
   FileCode2,
   FlipHorizontal2,
   Grid3x3,
+  GripHorizontal,
   Home,
+  Info,
   Layers,
   Maximize2,
   Minus,
+  MousePointer2,
   MousePointerSquareDashed,
   Move3D,
   PanelRight,
+  Pencil,
   PenTool,
   Play,
   Plus,
@@ -38,16 +43,20 @@ import {
   Scissors,
   Spline,
   Split,
+  Square,
   Terminal as TerminalIcon,
   Trash2,
   Undo2,
+  X,
 } from 'lucide-react';
-import { ContextMenu } from '../components/ContextMenu';
-import { getFile, putFile, type WorkspaceFile } from '../lib/storage';
+import { ContextMenu, type ContextMenuItem } from '../components/ContextMenu';
+import { getFile, getPref, putFile, setPref, type WorkspaceFile } from '../lib/storage';
 import { openTerminalForFile } from '../lib/openTerminal';
 import { useFileUpdated } from '../lib/aiActions';
+import { useBarDragScroll } from '../lib/useBarDragScroll';
 import { download, slugify } from '../lib/utils';
 import { tr } from '../lib/i18n';
+import { useSettings } from '../lib/settings';
 import { toast } from '../lib/toast';
 import {
   buildMesh,
@@ -55,18 +64,22 @@ import {
   faceFrame,
   meshToStl,
   objectBounds,
-  pointOnPlane,
+  objectBoxEdges,
   roundProfile,
   sceneBounds,
   type Tri,
 } from '../form/geometry';
 import { circleProfile, splineProfile } from '../form/sketch';
+import { meshTo3mf } from '../form/threemf';
 import {
   cameraBasis,
+  drawSliceLayers,
   frameCamera,
   pickFace,
   pickObject,
+  pickSketchObject,
   planePointAt,
+  projectPoint,
   renderScene,
 } from '../form/render';
 import {
@@ -87,7 +100,9 @@ import {
 import {
   createFormDoc,
   createFormFile,
+  DEFAULT_FORM_NAME,
   createObject,
+  createSketchObject,
   formExcerpt,
   KIND_LABEL,
   OBJECT_COLORS,
@@ -95,11 +110,11 @@ import {
 } from '../form/model';
 import {
   combineObjects,
-  loftSketches,
+  loftObjects,
   meshObjectFromTris,
   mirrorObject,
   nextObjectId,
-  revolveSketch,
+  revolveSketchObject,
   splitObject,
 } from '../form/ops';
 import {
@@ -125,9 +140,47 @@ import type {
   SketchPoint,
 } from '../form/types';
 
-const CLAMP_PITCH = 1.45;
+const CLAMP_PITCH = Math.PI / 2;
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
+
+const distanceToSegment = (
+  x: number,
+  y: number,
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+) => {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const length = dx * dx + dy * dy;
+  const t = length ? clamp(((x - a.x) * dx + (y - a.y) * dy) / length, 0, 1) : 0;
+  return Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t));
+};
+
+/** Nearest projected box edge within the pointer tolerance. */
+const pickBoxEdge = (
+  object: FormObject,
+  camera: FormCamera,
+  width: number,
+  height: number,
+  x: number,
+  y: number,
+) => {
+  const cam = cameraBasis(camera, width, height);
+  let best: number | null = null;
+  let bestDistance = 8;
+  for (const edge of objectBoxEdges(object)) {
+    const a = projectPoint(edge.a, cam);
+    const b = projectPoint(edge.b, cam);
+    if (!a || !b) continue;
+    const distance = distanceToSegment(x, y, a, b);
+    if (distance <= bestDistance) {
+      bestDistance = distance;
+      best = edge.index;
+    }
+  }
+  return best;
+};
 
 const KIND_ICON: Record<FormPrimitive, typeof Box> = {
   box: Box,
@@ -136,6 +189,7 @@ const KIND_ICON: Record<FormPrimitive, typeof Box> = {
   cone: Cone,
   extrude: PenTool,
   mesh: Boxes,
+  sketch: Spline,
 };
 
 const FIELD_STEP = 1;
@@ -151,6 +205,44 @@ const OPERATIONS: { op: FormOp; label: string }[] = [
   { op: 'join', label: 'Vereinigen' },
   { op: 'cut', label: 'Subtrahieren' },
 ];
+
+/** Older documents kept sketches in a stash; they are scene objects now. */
+function migrateSketches(data: FormDoc): FormDoc {
+  const legacy = data.sketches ?? [];
+  if (!legacy.length) return { ...data, sketches: [] };
+  const sketchCount = data.objects.filter((object) => object.kind === 'sketch').length;
+  return {
+    ...data,
+    sketches: [],
+    objects: [
+      ...data.objects,
+      ...legacy.map((sketch, index) => createSketchObject(sketch, sketchCount + index + 1)),
+    ],
+  };
+}
+
+function Printer3dIcon({ size = 14 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M5 21V8h14v13" />
+      <path d="M5 8V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3" />
+      <path d="M8 21v-6h8v6" />
+      <path d="M12 8v3" />
+      <path d="M10 11h4" />
+      <path d="M3 21h18" />
+    </svg>
+  );
+}
 
 function NumberField({
   label,
@@ -191,16 +283,40 @@ function NumberField({
 export function FormPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  /* Subscribes to the settings so the panel follows a language change. */
+  const { language } = useSettings();
 
   const [file, setFile] = useState<WorkspaceFile<FormDoc> | null>(null);
   const [doc, setDoc] = useState<FormDoc | null>(null);
-  const [title, setTitle] = useState('Modell');
+  const [title, setTitle] = useState(DEFAULT_FORM_NAME);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [saved, setSaved] = useState(false);
   const [selection, setSelection] = useState<string[]>([]);
-  const [tab, setTab] = useState<'object' | 'slicer'>('object');
+  const [edgeSelection, setEdgeSelection] = useState<number[]>([]);
+  const [slicerOpen, setSlicerOpen] = useState(false);
+  const [overlayDock, setOverlayDock] = useState<'top' | 'bottom' | 'left' | 'right'>('top');
+  const overlayBarDrag = useBarDragScroll(
+    overlayDock === 'top' || overlayDock === 'bottom' ? 'x' : 'y',
+  );
+  const [overlayDrag, setOverlayDrag] = useState<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void getPref<string>('formActionDock', 'top').then((value) => {
+      if (
+        alive &&
+        (value === 'left' || value === 'right' || value === 'top' || value === 'bottom')
+      ) {
+        setOverlayDock(value);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [panelOpen, setPanelOpen] = useState(true);
+  const [hintOpen, setHintOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [planesOpen, setPlanesOpen] = useState(false);
   const [tool, setTool] = useState<'select' | 'sketch' | 'face'>('sketch');
@@ -214,11 +330,33 @@ export function FormPage() {
   const [extrudeMode, setExtrudeMode] = useState<FormOp>('new');
   const [gizmo, setGizmo] = useState<GizmoMode>('move');
   const [bevelRadius, setBevelRadius] = useState(3);
-  const [revolveAxis, setRevolveAxis] = useState<'u' | 'v'>('v');
+  const [revolveAxis, setRevolveAxis] = useState<'x' | 'y' | 'z'>('y');
   const [revolveAngle, setRevolveAngle] = useState(360);
+  const [formTool, setFormTool] = useState<
+    'extrude' | 'revolve' | 'loft' | 'mirror' | 'split' | null
+  >(null);
+  const [extrudeProfileId, setExtrudeProfileId] = useState<string | null>(null);
+  const [extrudeTargetId, setExtrudeTargetId] = useState<string | null>(null);
+  const [revolveProfileId, setRevolveProfileId] = useState<string | null>(null);
+  const [loftAId, setLoftAId] = useState<string | null>(null);
+  const [loftBId, setLoftBId] = useState<string | null>(null);
+  const [splitTargetId, setSplitTargetId] = useState<string | null>(null);
+  const [mirrorPlane, setMirrorPlane] = useState<SketchPlane>('xy');
+  const [mirrorOffset, setMirrorOffset] = useState(0);
+  const [mirrorKeep, setMirrorKeep] = useState(true);
+  const [marquee, setMarquee] = useState<{
+    x0: number;
+    y0: number;
+    x1: number;
+    y1: number;
+    additive: boolean;
+  } | null>(null);
+  const marqueeRef = useRef<typeof marquee>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const clipboard = useRef<FormObject[]>([]);
   const keys = useRef(new Set<string>());
+  /* Middle mouse held: A/D orbit the camera instead of strafing. */
+  const mmbHeld = useRef(false);
   const gizmoDrag = useRef<{
     axis: GizmoAxis;
     mode: GizmoMode;
@@ -237,6 +375,7 @@ export function FormPage() {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const previewRef = useRef<HTMLCanvasElement | null>(null);
+  const viewRef = useRef<HTMLDivElement | null>(null);
   const cubeRef = useRef<HTMLCanvasElement | null>(null);
   const docRef = useRef<FormDoc | null>(null);
   const cameraRef = useRef<FormCamera | null>(null);
@@ -257,6 +396,15 @@ export function FormPage() {
 
   const tris = useMemo(() => (doc ? buildMesh(doc.objects) : []), [doc?.objects]);
   trisRef.current = tris;
+  /* Flat sketch profiles stay pickable but never enter slicing or STL export. */
+  const solidTris = useMemo(() => {
+    const sketchIds = new Set(
+      (doc?.objects ?? []).filter((object) => object.kind === 'sketch').map((object) => object.id),
+    );
+    return tris.filter((tri) => !sketchIds.has(tri.objectId));
+  }, [tris, doc?.objects]);
+  const solidTrisRef = useRef<Tri[]>([]);
+  solidTrisRef.current = solidTris;
 
   const selectedId = selection[selection.length - 1] ?? null;
   const setSelectedId = (id: string | null) => setSelection(id ? [id] : []);
@@ -269,6 +417,34 @@ export function FormPage() {
     () => doc?.objects.filter((object) => selection.includes(object.id)) ?? [],
     [doc, selection],
   );
+
+  useEffect(() => {
+    setEdgeSelection(selected?.kind === 'box' ? selected.bevelEdges ?? [] : []);
+  }, [selectedId, selected?.kind, selected?.bevelEdges]);
+
+  const toolSelectedIds = useMemo(() => {
+    if (!formTool) return selection;
+    if (formTool === 'loft') return [loftAId, loftBId].filter((id): id is string => Boolean(id));
+    if (formTool === 'extrude')
+      return [extrudeProfileId, extrudeMode === 'new' ? null : extrudeTargetId].filter(
+        (id): id is string => Boolean(id),
+      );
+    if (formTool === 'revolve')
+      return [revolveProfileId].filter((id): id is string => Boolean(id));
+    if (formTool === 'split')
+      return [splitTargetId].filter((id): id is string => Boolean(id));
+    return selection;
+  }, [
+    formTool,
+    selection,
+    loftAId,
+    loftBId,
+    extrudeProfileId,
+    extrudeTargetId,
+    extrudeMode,
+    revolveProfileId,
+    splitTargetId,
+  ]);
   const stats = useMemo(
     () => (layers && doc ? sliceStats(layers, doc.slice) : null),
     [layers, doc],
@@ -292,7 +468,7 @@ export function FormPage() {
       docRef.current = data;
       cameraRef.current = data.camera;
       setTool('sketch');
-      setTitle('Modell');
+      setTitle(DEFAULT_FORM_NAME);
       setLoading(false);
       setNotFound(false);
       return;
@@ -306,11 +482,11 @@ export function FormPage() {
         setLoading(false);
         return;
       }
-      const data: FormDoc = {
+      const data = migrateSketches({
         ...createFormDoc(),
         ...loaded.data,
         sketch: loaded.data.sketch ?? null,
-      };
+      });
       setFile(loaded);
       setDoc(data);
       docRef.current = data;
@@ -336,7 +512,7 @@ export function FormPage() {
     const timer = window.setTimeout(() => {
       void putFile({
         ...file,
-        name: title.trim() || 'Modell',
+        name: title.trim() || DEFAULT_FORM_NAME,
         data: doc,
         meta: { excerpt: formExcerpt(doc) },
       }).then(() => setSaved(true));
@@ -348,12 +524,11 @@ export function FormPage() {
   useFileUpdated(file?.id, (update) => {
     if (!update.data) return;
     const incoming = update.data as FormDoc;
-    const data: FormDoc = {
+    const data = migrateSketches({
       ...createFormDoc(),
       ...incoming,
       sketch: incoming.sketch ?? null,
-      sketches: incoming.sketches ?? [],
-    };
+    });
     docRef.current = data;
     cameraRef.current = data.camera;
     setDoc(data);
@@ -388,19 +563,54 @@ export function FormPage() {
         : sketchCursor && sketchShape === 'spline' && splineDraft.length
           ? splineProfile([...splineDraft, sketchCursor])
           : null;
+    const sliced =
+      slicerOpen && !sliceStale && layers && layers.length > 0 ? layers : null;
     renderScene({
       ctx,
       width: rect.width,
       height: rect.height,
       doc: current,
-      tris: trisRef.current,
+      tris: sliced ? [] : trisRef.current,
       camera,
-      selectedIds: selection,
+      selectedIds: sliced ? [] : toolSelectedIds,
       sketchCursor,
-      sketchPreview: preview,
+      sketchPreview: sliced ? null : preview,
     });
+    if (sliced) drawSliceLayers(ctx, rect.width, rect.height, sliced, layerIndex, camera);
     const active = current.objects.find((object) => object.id === selectedId);
-    if (active && tool === 'select') {
+    if (!sliced && !formTool && active?.kind === 'box' && tool === 'select') {
+      const cam = cameraBasis(camera, rect.width, rect.height);
+      const accent = getComputedStyle(canvas).getPropertyValue('--accent').trim() || '#5cc8a1';
+      const edges = objectBoxEdges(active);
+      ctx.save();
+      ctx.lineWidth = 1;
+      ctx.globalAlpha = 0.33;
+      ctx.strokeStyle = accent;
+      for (const edge of edges) {
+        const a = projectPoint(edge.a, cam);
+        const b = projectPoint(edge.b, cam);
+        if (!a || !b) continue;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = accent;
+      for (const edge of edges) {
+        if (!edgeSelection.includes(edge.index)) continue;
+        const a = projectPoint(edge.a, cam);
+        const b = projectPoint(edge.b, cam);
+        if (!a || !b) continue;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (!sliced && !formTool && active && tool === 'select') {
       drawGizmo(
         ctx,
         camera,
@@ -412,7 +622,23 @@ export function FormPage() {
       );
     }
     if (cubeRef.current) drawOrientationCube(cubeRef.current, camera, tr);
-  }, [selection, selectedId, sketchCursor, gizmo, tool, sketchShape, circleDraft, splineDraft]);
+  }, [
+    selection,
+    selectedId,
+    sketchCursor,
+    gizmo,
+    tool,
+    sketchShape,
+    circleDraft,
+    splineDraft,
+    layers,
+    layerIndex,
+    slicerOpen,
+    sliceStale,
+    edgeSelection,
+    formTool,
+    toolSelectedIds,
+  ]);
   drawRef.current = draw;
 
   useEffect(() => {
@@ -429,13 +655,13 @@ export function FormPage() {
 
   useEffect(() => {
     const canvas = previewRef.current;
-    if (!canvas || !layers || !doc || tab !== 'slicer') return;
+    if (!canvas || !layers || !doc || !slicerOpen) return;
     const timer = window.setTimeout(
       () => drawSlicePreview(canvas, layers, layerIndex, doc.slice),
       0,
     );
     return () => window.clearTimeout(timer);
-  }, [layers, layerIndex, doc, tab, panelOpen]);
+  }, [layers, layerIndex, doc, slicerOpen]);
 
   /* ------------------------------------------------------------ document */
 
@@ -501,7 +727,6 @@ export function FormPage() {
       object.x = Math.round(sceneBounds(current.objects).max.x + object.w / 2 + 10);
     patch({ objects: [...current.objects, object] });
     setSelectedId(object.id);
-    setTab('object');
     setAddOpen(false);
     setSliceStale(true);
   };
@@ -582,15 +807,23 @@ export function FormPage() {
       toast(tr('Runden und Fasen gehen bei Quadern und Extrusionen.'));
       return;
     }
+    const edges =
+      selected.kind === 'box' &&
+      edgeSelection.length > 0 &&
+      edgeSelection.length < 12
+        ? [...edgeSelection].sort((a, b) => a - b)
+        : undefined;
     updateObject(selected.id, {
       bevel: Math.max(0.2, bevelRadius),
       bevelMode: mode,
+      bevelEdges: edges,
     });
   };
 
   const clearBevel = () => {
     if (!selected) return;
-    updateObject(selected.id, { bevel: 0 });
+    updateObject(selected.id, { bevel: 0, bevelEdges: undefined });
+    setEdgeSelection([]);
   };
 
   const combineWith = (targetId: string) => {
@@ -620,88 +853,97 @@ export function FormPage() {
 
   const splitSelected = () => {
     const current = docRef.current;
-    if (!current || !selected) return;
+    if (!current) return;
+    const target =
+      current.objects.find((object) => object.id === splitTargetId) ?? selected;
+    if (!target || target.kind === 'sketch') {
+      toast(tr('Wähle ein Formteil zum Teilen.'));
+      return;
+    }
     const parts = splitObject(
-      selected,
+      target,
       current.sketchPlane ?? 'xy',
       current.sketchOffset ?? 0,
-      selected.name,
+      target.name,
     );
     if (parts.length < 2) {
       toast(tr('Die Ebene schneidet dieses Formteil nicht.'));
       return;
     }
-    const index = current.objects.findIndex((object) => object.id === selected.id);
+    const index = current.objects.findIndex((object) => object.id === target.id);
     const objects = [...current.objects];
     objects.splice(index, 1, ...parts);
     patch({ objects });
     setSelectedId(parts[0]?.id ?? null);
+    setFormTool(null);
     setSliceStale(true);
   };
 
-  const mirrorSelected = () => {
+  /** Open one of the Fusion-style tools; targets are then picked in the viewport. */
+  const openFormTool = (kind: 'extrude' | 'revolve' | 'loft' | 'mirror' | 'split') => {
     const current = docRef.current;
-    if (!current || !selected) return;
-    const mirrored = mirrorObject(
-      selected,
-      current.sketchPlane ?? 'xy',
-      current.sketchOffset ?? 0,
-      `${selected.name} ${tr('gespiegelt')}`,
+    const sketches = current?.objects.filter((object) => object.kind === 'sketch') ?? [];
+    const closed = sketches.filter(
+      (object) => object.closed !== false && (object.profile?.length ?? 0) >= 3,
     );
-    if (!mirrored) return;
-    patch({ objects: [...current.objects, mirrored] });
-    setSelectedId(mirrored.id);
-    setSliceStale(true);
-  };
-
-  const stashSketch = () => {
-    const current = docRef.current;
-    if (!current?.sketch || current.sketch.points.length < 3) return;
-    const sketches = [...(current.sketches ?? []), { ...current.sketch }].slice(-12);
-    patch({ sketches });
-    toast(tr('Skizze gespeichert'));
-  };
-
-  const removeStashedSketch = (index: number) => {
-    const current = docRef.current;
-    if (!current) return;
-    patch({ sketches: (current.sketches ?? []).filter((_, position) => position !== index) });
-  };
-
-  const loftSaved = () => {
-    const current = docRef.current;
-    const sketches = current?.sketches ?? [];
-    if (!current || sketches.length < 2) return;
-    const [first, second] = sketches.slice(-2);
-    const loft = loftSketches(first, second, {
-      name: `${tr('Loft')} ${current.objects.length + 1}`,
-      color: OBJECT_COLORS[current.objects.length % OBJECT_COLORS.length],
-    });
-    if (!loft) {
-      toast(tr('Für einen Loft brauchst du zwei geschlossene Skizzen.'));
-      return;
+    const preferred = selected?.kind === 'sketch' ? selected.id : null;
+    if (kind === 'extrude') {
+      setExtrudeProfileId(
+        selected?.kind === 'sketch' && closed.some((object) => object.id === selected.id)
+          ? selected.id
+          : null,
+      );
+      setExtrudeTargetId(null);
+      setExtrudeMode('new');
     }
-    patch({ objects: [...current.objects, loft] });
-    setSelectedId(loft.id);
-    setTab('object');
-    setSliceStale(true);
-  };
-
-  const revolveActive = () => {
-    const current = docRef.current;
-    if (!current?.sketch || current.sketch.points.length < 3) return;
-    const body = revolveSketch(current.sketch, revolveAxis, revolveAngle, {
-      name: `${tr('Rotation')} ${current.objects.length + 1}`,
-      color: OBJECT_COLORS[current.objects.length % OBJECT_COLORS.length],
-    });
-    if (!body) {
-      toast(tr('Aus dieser Skizze entsteht keine Rotation.'));
-      return;
+    if (kind === 'revolve') setRevolveProfileId(preferred);
+    if (kind === 'loft') {
+      const chosen = closed.filter((object) => selection.includes(object.id));
+      setLoftAId(chosen[0]?.id ?? null);
+      setLoftBId(chosen[1]?.id ?? null);
     }
-    patch({ objects: [...current.objects, body], sketch: null });
-    setSelectedId(body.id);
-    setTab('object');
+    if (kind === 'mirror') {
+      setMirrorPlane(current?.sketchPlane ?? 'xy');
+      setMirrorOffset(current?.sketchOffset ?? 0);
+      setMirrorKeep(true);
+    }
+    if (kind === 'split') {
+      const target =
+        selected && selected.kind !== 'sketch' ? selected.id : null;
+      setSplitTargetId(target);
+      if (target) setSelection([target]);
+    }
     setTool('select');
+    setContextMenu(null);
+    setFormTool(kind);
+  };
+
+  /** Mirror the selected bodies across a construction plane. */
+  const mirrorSelection = () => {
+    const current = docRef.current;
+    if (!current || !selection.length) return;
+    const originals = current.objects.filter((object) => selection.includes(object.id));
+    const copies = originals
+      .map((object) =>
+        mirrorObject(
+          object,
+          mirrorPlane,
+          mirrorOffset,
+          `${object.name} ${tr('gespiegelt')}`,
+        ),
+      )
+      .filter((object): object is FormObject => Boolean(object));
+    if (!copies.length) {
+      toast(tr('Spiegeln ist für diese Auswahl nicht möglich.'));
+      return;
+    }
+    patch({
+      objects: mirrorKeep
+        ? [...current.objects, ...copies]
+        : [...current.objects.filter((object) => !selection.includes(object.id)), ...copies],
+    });
+    setSelection(copies.map((copy) => copy.id));
+    setFormTool(null);
     setSliceStale(true);
   };
 
@@ -743,7 +985,13 @@ export function FormPage() {
         return;
       }
       patch({
-        sketch: { points: circleProfile(circleDraft, point), plane: sketchPlane, offset, frame },
+        sketch: {
+          points: circleProfile(circleDraft, point),
+          plane: sketchPlane,
+          offset,
+          frame,
+          closed: true,
+        },
       });
       setCircleDraft(null);
       setTool('sketch');
@@ -825,56 +1073,134 @@ export function FormPage() {
     if (docRef.current?.sketch) patch({ sketch: null });
   };
 
-  /** 2D sketch → 3D body: extrude the closed profile out of its plane. */
-  const extrudeSketch = () => {
+  /** Close the drawing and turn it into a selectable scene object. */
+  const finishSketch = () => {
     const current = docRef.current;
-    const points = current?.sketch?.points ?? [];
-    if (!current || points.length < 3) return;
-    const plane = current.sketch?.plane ?? current.sketchPlane ?? 'xy';
-    const offset = current.sketch?.offset ?? current.sketchOffset ?? 0;
-    const frame = current.sketch?.frame ?? current.workFrame ?? undefined;
-    const xs = points.map((point) => point.x);
-    const ys = points.map((point) => point.y);
-    const minX = Math.min(...xs);
-    const maxX = Math.max(...xs);
-    const minY = Math.min(...ys);
-    const maxY = Math.max(...ys);
-    const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2;
-    const object = createObject('extrude', current.objects.length + 1);
-    const base = pointOnPlane(plane, offset, { x: cx, y: cy }, frame);
-    object.x = Math.round(base.x * 100) / 100;
-    object.y = Math.round(base.y * 100) / 100;
-    object.z = Math.round(base.z * 100) / 100;
-    object.plane = plane;
-    object.frame = frame;
-    object.w = Math.max(1, Math.round(maxX - minX));
-    object.d = Math.max(1, Math.round(maxY - minY));
-    object.h = Math.max(0.5, extrudeHeight);
-    object.centered = symmetricExtrude;
-    object.profile = points.map((point) => ({
-      x: Math.round((point.x - cx) * 100) / 100,
-      y: Math.round((point.y - cy) * 100) / 100,
-    }));
-    const target = current.objects.find(
-      (item) => item.id === selectedId && (!item.op || item.op === 'new'),
+    const sketch = current?.sketch;
+    if (!current || !sketch || sketch.points.length < 2) return;
+    const object = createSketchObject(
+      sketch,
+      current.objects.filter((item) => item.kind === 'sketch').length + 1,
     );
-    if (extrudeMode !== 'new' && target) {
-      object.op = extrudeMode;
-      object.target = target.id;
-    }
     patch({ objects: [...current.objects, object], sketch: null });
     setSelectedId(object.id);
-    setTab('object');
+    setCircleDraft(null);
+    setSplineDraft([]);
+    setSketchCursor(null);
+    setTool('select');
+    setSliceStale(true);
+    toast(
+      tr(
+        object.closed
+          ? 'Geschlossene Skizze als Fläche erstellt'
+          : 'Offene Skizze als Linien erstellt',
+      ),
+    );
+  };
+
+  /** Drop the drawing on the offset sketch layer into the scene so tools can pick it. */
+  const addSketchLayerToScene = () => {
+    const current = docRef.current;
+    const sketch = current?.sketch;
+    if (!current || !sketch || sketch.points.length < 2) return;
+    const object = createSketchObject(
+      sketch,
+      current.objects.filter((item) => item.kind === 'sketch').length + 1,
+    );
+    patch({ objects: [...current.objects, object] });
+    setSelectedId(object.id);
+    setSliceStale(true);
+    toast(tr('Skizzenebene in die Szene gelegt'));
+  };
+
+  /** Extrude a closed sketch shape from the scene. */
+  const extrudeProfile = () => {
+    const current = docRef.current;
+    const source = current?.objects.find((object) => object.id === extrudeProfileId);
+    if (!current || !source || source.kind !== 'sketch') return;
+    if (!source.profile || source.profile.length < 3 || source.closed === false) return;
+    const object = createObject('extrude', current.objects.length + 1);
+    object.x = source.x;
+    object.y = source.y;
+    object.z = source.z;
+    object.plane = source.plane;
+    object.frame = source.frame;
+    object.w = source.w;
+    object.d = source.d;
+    object.h = Math.max(0.5, extrudeHeight);
+    object.centered = symmetricExtrude;
+    object.profile = source.profile.map((point) => ({ ...point }));
+    object.name = `${tr('Extrusion')} ${current.objects.length + 1}`;
+    if (extrudeMode !== 'new' && extrudeTarget) {
+      object.op = extrudeMode;
+      object.target = extrudeTarget.id;
+    }
+    patch({ objects: [...current.objects, object] });
+    setSelectedId(object.id);
+    setFormTool(null);
     setTool('select');
     setSliceStale(true);
   };
 
-  const canExtrude = (doc?.sketch?.points.length ?? 0) >= 3;
-  const extrudeTarget =
-    doc?.objects.find((object) => object.id === selectedId && (!object.op || object.op === 'new')) ??
-    null;
-  const bodyObjects = doc?.objects.filter((object) => !object.op || object.op === 'new') ?? [];
+  /** Revolve a sketch (open lines or a closed shape) around a world axis. */
+  const revolveProfile = () => {
+    const current = docRef.current;
+    const source = current?.objects.find((object) => object.id === revolveProfileId);
+    if (!current || !source || source.kind !== 'sketch') return;
+    const body = revolveSketchObject(source, revolveAxis, revolveAngle, {
+      name: `${tr('Rotation')} ${current.objects.length + 1}`,
+      color: OBJECT_COLORS[current.objects.length % OBJECT_COLORS.length],
+    });
+    if (!body) {
+      toast(tr('Aus dieser Skizze entsteht keine Rotation.'));
+      return;
+    }
+    patch({ objects: [...current.objects, body] });
+    setSelectedId(body.id);
+    setFormTool(null);
+    setTool('select');
+    setSliceStale(true);
+  };
+
+  /** Loft between two closed sketch shapes. */
+  const loftProfiles = () => {
+    const current = docRef.current;
+    if (!current || !loftAId || !loftBId || loftAId === loftBId) return;
+    const first = current.objects.find((object) => object.id === loftAId);
+    const second = current.objects.find((object) => object.id === loftBId);
+    if (!first || !second) return;
+    const loft = loftObjects(first, second, {
+      name: `${tr('Loft')} ${current.objects.length + 1}`,
+      color: OBJECT_COLORS[current.objects.length % OBJECT_COLORS.length],
+    });
+    if (!loft) {
+      toast(tr('Für einen Loft brauchst du zwei geschlossene Skizzen.'));
+      return;
+    }
+    patch({ objects: [...current.objects, loft] });
+    setSelectedId(loft.id);
+    setFormTool(null);
+    setTool('select');
+    setSliceStale(true);
+  };
+
+  const canFinishSketch = (doc?.sketch?.points.length ?? 0) >= 2;
+  const sketching = tool === 'sketch';
+  const sketchObjects = doc?.objects.filter((object) => object.kind === 'sketch') ?? [];
+  const closedSketchObjects = sketchObjects.filter(
+    (object) => object.closed !== false && (object.profile?.length ?? 0) >= 3,
+  );
+  const bodyObjects =
+    doc?.objects.filter(
+      (object) => object.kind !== 'sketch' && (!object.op || object.op === 'new'),
+    ) ?? [];
+  const extrudeTarget = bodyObjects.find((object) => object.id === extrudeTargetId) ?? null;
+  const extrudeProfileSource =
+    sketchObjects.find((object) => object.id === extrudeProfileId) ?? null;
+  const revolveProfileSource =
+    sketchObjects.find((object) => object.id === revolveProfileId) ?? null;
+  const splitTarget =
+    doc?.objects.find((object) => object.id === splitTargetId) ?? null;
   const plane = doc?.sketchPlane ?? 'xy';
   const planeOffset = doc?.sketchOffset ?? 0;
   const workFrame = doc?.workFrame ?? doc?.sketch?.frame ?? null;
@@ -920,7 +1246,6 @@ export function FormPage() {
     patch({ workFrame: faceFrame(hit.point, normal), sketch: null, sketchOffset: 0 });
     setTool('sketch');
     setSketchCursor(null);
-    setTab('object');
     toast(tr('Fläche als Skizzenebene gewählt'));
   };
 
@@ -948,6 +1273,20 @@ export function FormPage() {
     applyCamera(frameCamera(camera, bounds, rect.width, rect.height), true);
   };
 
+  /* Face views are framed head-on and centred, so a box reads as a flat side. */
+  const faceView = (normal: { x: number; y: number; z: number }) => {
+    const current = docRef.current;
+    const camera = cameraRef.current;
+    const canvas = canvasRef.current;
+    if (!current || !camera || !canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const bounds = selected ? objectBounds(selected) : sceneBounds(current.objects);
+    applyCamera(
+      frameCamera({ ...camera, ...viewForFace(normal) }, bounds, rect.width, rect.height),
+      true,
+    );
+  };
+
   const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     const camera = cameraRef.current;
     const canvas = canvasRef.current;
@@ -959,7 +1298,10 @@ export function FormPage() {
     }
 
     /* Transform handles take the press before orbiting does. */
-    if (event.button === 1) event.preventDefault();
+    if (event.button === 1) {
+      event.preventDefault();
+      mmbHeld.current = true;
+    }
     if (event.button === 0 && selected && tool === 'select' && canvas) {
       const rect = canvas.getBoundingClientRect();
       const localX = event.clientX - rect.left;
@@ -989,6 +1331,20 @@ export function FormPage() {
         };
         return;
       }
+    }
+
+    /* Left drag in the select tool draws a marquee around objects. */
+    if (event.button === 0 && tool === 'select' && !event.shiftKey && canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const box = {
+        x0: event.clientX - rect.left,
+        y0: event.clientY - rect.top,
+        x1: event.clientX - rect.left,
+        y1: event.clientY - rect.top,
+        additive: event.ctrlKey || event.metaKey,
+      };
+      marqueeRef.current = box;
+      setMarquee(box);
     }
 
     drag.current = {
@@ -1080,9 +1436,24 @@ export function FormPage() {
       }
       return;
     }
+    /* W/S while the middle button is down: the middle button is ignored. */
+    if (state.button === 1 && (keys.current.has('w') || keys.current.has('s'))) {
+      drag.current = null;
+      return;
+    }
     const dx = event.clientX - state.x;
     const dy = event.clientY - state.y;
     if (Math.abs(dx) + Math.abs(dy) > 2) state.moved = true;
+    if (marqueeRef.current && canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const box = {
+        ...marqueeRef.current,
+        x1: event.clientX - rect.left,
+        y1: event.clientY - rect.top,
+      };
+      marqueeRef.current = box;
+      setMarquee(box);
+    }
     if (!state.moved) return;
     // Always move from the camera captured on pointerdown, with the total
     // pointer delta. Applying deltas to the already moved camera ran away.
@@ -1120,21 +1491,164 @@ export function FormPage() {
     applyCamera(next);
   };
 
+  /** Resolve a viewport click to a sketch profile and/or a body. */
+  const pickToolEntity = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    const camera = cameraRef.current;
+    const current = docRef.current;
+    if (!canvas || !camera || !current) return null;
+    const rect = canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const sketchId = pickSketchObject(
+      current.objects,
+      camera,
+      rect.width,
+      rect.height,
+      x,
+      y,
+    );
+    const face = pickFace(trisRef.current, camera, rect.width, rect.height, x, y);
+    const bodyId =
+      face?.tri.objectId ??
+      pickObject(trisRef.current, camera, rect.width, rect.height, x, y);
+    return { current, sketchId, bodyId };
+  };
+
+  const handleToolClick = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    const hit = pickToolEntity(event);
+    if (!hit) return;
+    const { current, sketchId, bodyId } = hit;
+    const sketch = sketchId
+      ? current.objects.find((object) => object.id === sketchId)
+      : null;
+    const closed =
+      Boolean(sketch) && sketch?.closed !== false && (sketch?.profile?.length ?? 0) >= 3;
+
+    if (formTool === 'extrude') {
+      if (sketchId) {
+        if (!closed) {
+          toast(tr('Extrusion braucht ein geschlossenes Profil.'));
+          return;
+        }
+        setExtrudeProfileId(sketchId);
+        setSelectedId(sketchId);
+        return;
+      }
+      if (bodyId && extrudeMode !== 'new') {
+        setExtrudeTargetId(bodyId);
+        setSelectedId(bodyId);
+        return;
+      }
+      toast(
+        tr('Klicke ein geschlossenes Profil im 3D-Fenster an.'),
+      );
+      return;
+    }
+
+    if (formTool === 'revolve') {
+      if (sketchId) {
+        setRevolveProfileId(sketchId);
+        setSelectedId(sketchId);
+      } else {
+        toast(tr('Klicke eine Skizze oder Linie im 3D-Fenster an.'));
+      }
+      return;
+    }
+
+    if (formTool === 'loft') {
+      if (!sketchId) {
+        toast(tr('Klicke zwei geschlossene Profile im 3D-Fenster an.'));
+        return;
+      }
+      if (!closed) {
+        toast(tr('Loft braucht geschlossene Profile.'));
+        return;
+      }
+      if (loftAId === sketchId) setLoftAId(null);
+      else if (loftBId === sketchId) setLoftBId(null);
+      else if (!loftAId) setLoftAId(sketchId);
+      else setLoftBId(sketchId);
+      setSelectedId(sketchId);
+      return;
+    }
+
+    if (formTool === 'mirror') {
+      if (!bodyId) {
+        toast(tr('Klicke ein Formteil im 3D-Fenster an.'));
+        return;
+      }
+      setSelection((currentSelection) =>
+        currentSelection.includes(bodyId)
+          ? currentSelection.filter((id) => id !== bodyId)
+          : [...currentSelection, bodyId],
+      );
+      setSelectedId(bodyId);
+      return;
+    }
+
+    if (formTool === 'split') {
+      if (!bodyId) {
+        toast(tr('Klicke ein Formteil im 3D-Fenster an.'));
+        return;
+      }
+      setSplitTargetId(bodyId);
+      setSelection([bodyId]);
+      setSelectedId(bodyId);
+    }
+  };
+
   const finishDrag = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     if (gizmoDrag.current) {
       gizmoDrag.current = null;
       drawRef.current();
       return;
     }
+    if (event.button === 1) mmbHeld.current = false;
     const state = drag.current;
     drag.current = null;
     if (!state) return;
     const camera = cameraRef.current;
     if (camera && state.moved) patch({ camera }, false);
+    const box = marqueeRef.current;
+    marqueeRef.current = null;
+    setMarquee(null);
+    if (box && state.moved && camera) {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const minX = Math.min(box.x0, box.x1);
+      const maxX = Math.max(box.x0, box.x1);
+      const minY = Math.min(box.y0, box.y1);
+      const maxY = Math.max(box.y0, box.y1);
+      if (maxX - minX > 4 && maxY - minY > 4) {
+        const cam = cameraBasis(camera, rect.width, rect.height);
+        const hits = (docRef.current?.objects ?? [])
+          .filter((object) => {
+            const center = projectPoint(objectBounds(object).center, cam);
+            return (
+              center &&
+              center.x >= minX &&
+              center.x <= maxX &&
+              center.y >= minY &&
+              center.y <= maxY
+            );
+          })
+          .map((object) => object.id);
+        setSelection((current) =>
+          box.additive ? Array.from(new Set([...current, ...hits])) : hits,
+        );
+        return;
+      }
+    }
     if (!state.moved && event.button === 0) {
       const canvas = canvasRef.current;
       if (!canvas || !camera) return;
       const rect = canvas.getBoundingClientRect();
+      if (formTool) {
+        handleToolClick(event);
+        return;
+      }
       if (tool === 'face') {
         sketchOnFace(event.clientX, event.clientY);
         return;
@@ -1143,6 +1657,26 @@ export function FormPage() {
         const point = sketchPoint(camera, rect, event.clientX, event.clientY);
         if (point) handleSketchClick(point);
         return;
+      }
+      const active = docRef.current?.objects.find((object) => object.id === selectedId);
+      if (active?.kind === 'box') {
+        const edge = pickBoxEdge(
+          active,
+          camera,
+          rect.width,
+          rect.height,
+          event.clientX - rect.left,
+          event.clientY - rect.top,
+        );
+        if (edge !== null) {
+          setEdgeSelection((current) =>
+            current.includes(edge)
+              ? current.filter((index) => index !== edge)
+              : [...current, edge],
+          );
+          drawRef.current();
+          return;
+        }
       }
       const picked = pickObject(
         trisRef.current,
@@ -1155,11 +1689,12 @@ export function FormPage() {
       if (picked && (event.ctrlKey || event.metaKey)) {
         toggleSelected(picked);
       } else if (picked) {
+        if (picked === selectedId) setEdgeSelection([]);
         setSelectedId(picked);
       } else if (!event.ctrlKey && !event.metaKey) {
         setSelectedId(null);
+        setEdgeSelection([]);
       }
-      if (picked) setTab('object');
     }
   };
 
@@ -1193,26 +1728,71 @@ export function FormPage() {
     if (!current) return;
     setSlicing(true);
     window.setTimeout(() => {
-      const result = sliceModel(trisRef.current, current.slice);
+      const result = sliceModel(solidTrisRef.current, current.slice);
       setLayers(result);
       setLayerIndex(Math.max(0, result.length - 1));
       setSlicing(false);
       setSliceStale(false);
-      setTab('slicer');
+      setSlicerOpen(true);
       if (!result.length) toast(tr('Keine Schichten – das Modell ist leer.'));
     }, 20);
   }, []);
 
+  /* The floating action bar snaps to the closest edge after a drag. */
+  const barScale = () =>
+    Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui')) || 1;
+
+  const overlayGripDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setOverlayDrag({ x: event.clientX, y: event.clientY });
+  };
+
+  const overlayGripMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!overlayDrag) return;
+    setOverlayDrag({ x: event.clientX, y: event.clientY });
+  };
+
+  const overlayGripUp = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!overlayDrag) return;
+    setOverlayDrag(null);
+    const area = viewRef.current?.getBoundingClientRect();
+    if (!area) return;
+    const gaps = {
+      top: Math.max(0, event.clientY - area.top),
+      bottom: Math.max(0, area.bottom - event.clientY),
+      left: Math.max(0, event.clientX - area.left),
+      right: Math.max(0, area.right - event.clientX),
+    };
+    const side = (Object.keys(gaps) as ('top' | 'bottom' | 'left' | 'right')[]).reduce(
+      (best, key) => (gaps[key] < gaps[best] ? key : best),
+    );
+    setOverlayDock(side);
+    void setPref('formActionDock', side);
+  };
+
+  const overlayStyle = overlayDrag
+    ? { left: overlayDrag.x / barScale(), top: overlayDrag.y / barScale() }
+    : undefined;
+
   const exportStl = () => {
-    if (!trisRef.current.length) return;
-    download(`${slugify(title || 'modell')}.stl`, meshToStl(trisRef.current, title));
+    if (!solidTrisRef.current.length) return;
+    download(`${slugify(title || 'modell')}.stl`, meshToStl(solidTrisRef.current, title));
     toast(tr('STL exportiert.'));
+  };
+
+  const export3mf = () => {
+    if (!solidTrisRef.current.length) return;
+    download(`${slugify(title || 'modell')}.3mf`, meshTo3mf(solidTrisRef.current, title));
+    toast(tr('3MF exportiert.'));
   };
 
   const exportGcode = () => {
     const current = docRef.current;
     if (!current) return;
-    const result = !layers || sliceStale ? sliceModel(trisRef.current, current.slice) : layers;
+    const result =
+      !layers || sliceStale ? sliceModel(solidTrisRef.current, current.slice) : layers;
     if (!result.length) return;
     download(`${slugify(title || 'modell')}.gcode`, sliceGcode(result, current.slice, title));
     toast(tr('G-code exportiert.'));
@@ -1221,7 +1801,7 @@ export function FormPage() {
   const saveAsFile = async () => {
     const current = docRef.current;
     if (!current) return;
-    const created = await createFormFile(title.trim() || 'Modell');
+    const created = await createFormFile(title.trim() || DEFAULT_FORM_NAME);
     const next = { ...created, data: current };
     await putFile(next);
     ready.current = created.id;
@@ -1235,7 +1815,7 @@ export function FormPage() {
     if (!file || !current) return;
     await putFile({
       ...file,
-      name: title.trim() || 'Modell',
+      name: title.trim() || DEFAULT_FORM_NAME,
       data: current,
       meta: { ...file.meta, excerpt: formExcerpt(current) },
     });
@@ -1289,10 +1869,16 @@ export function FormPage() {
         event.preventDefault();
         if (sketchShape === 'circle' && circleDraft && sketchCursor) {
           handleSketchClick(sketchCursor);
-        } else if (sketchShape === 'spline' && splineDraft.length > 1) {
-          finishSpline();
+          setSketchCursor(null);
+        } else if ((docRef.current?.sketch?.points.length ?? 0) >= 2) {
+          finishSketch();
+        } else {
+          setSketchCursor(null);
+          setTool('select');
         }
-        setSketchCursor(null);
+        return;
+      }
+      if (!event.ctrlKey && !event.metaKey && key === 'v') {
         setTool('select');
         return;
       }
@@ -1329,6 +1915,20 @@ export function FormPage() {
       last = time;
       const active = keys.current;
       if (!camera || !active.size || dt <= 0) return;
+      /* Holding the middle mouse button turns A/D into an orbit. W/S keep
+         moving the camera and make the middle button step aside. */
+      const orbit = mmbHeld.current && !active.has('w') && !active.has('s');
+      if (orbit && (active.has('a') || active.has('d'))) {
+        const turn = (active.has('d') ? 1 : 0) - (active.has('a') ? 1 : 0);
+        cameraRef.current = { ...camera, yaw: camera.yaw + turn * 1.8 * dt };
+        drawRef.current();
+        window.clearTimeout(saveTimer);
+        saveTimer = window.setTimeout(() => {
+          const latest = cameraRef.current;
+          if (latest) patch({ camera: latest }, false);
+        }, 400);
+        return;
+      }
       let fx = 0;
       let fy = 0;
       let fz = 0;
@@ -1377,16 +1977,27 @@ export function FormPage() {
       keys.current.add(key);
     };
     const up = (event: KeyboardEvent) => keys.current.delete(event.key.toLowerCase());
-    const blur = () => keys.current.clear();
+    const blur = () => {
+      keys.current.clear();
+      mmbHeld.current = false;
+    };
+    /* The button can be released outside the viewport. */
+    const pointerUp = (event: PointerEvent) => {
+      if (event.button === 1) mmbHeld.current = false;
+    };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     window.addEventListener('blur', blur);
+    window.addEventListener('pointerup', pointerUp);
+    window.addEventListener('pointercancel', pointerUp);
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(saveTimer);
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', blur);
+      window.removeEventListener('pointerup', pointerUp);
+      window.removeEventListener('pointercancel', pointerUp);
     };
   }, []);
 
@@ -1407,6 +2018,171 @@ export function FormPage() {
     );
   }
 
+  const zoomPercent = Math.max(1, Math.round((175 / doc.camera.distance) * 100));
+
+  const contextItems: ContextMenuItem[] = selected
+    ? selected.kind === 'sketch'
+      ? [
+          {
+            id: 'copy',
+            label: tr('Kopieren'),
+            icon: <Copy size={12} />,
+            onSelect: copySelected,
+          },
+          {
+            id: 'duplicate',
+            label: tr('Duplizieren'),
+            icon: <Copy size={12} />,
+            onSelect: duplicateSelected,
+          },
+          {
+            id: 'frame',
+            label: tr('Einpassen'),
+            icon: <Maximize2 size={12} />,
+            onSelect: () => frame(selected),
+          },
+          {
+            id: 'extrude',
+            label: tr('Extrudieren …'),
+            icon: <Layers size={12} />,
+            disabled: selected.closed === false,
+            onSelect: () => openFormTool('extrude'),
+          },
+          {
+            id: 'revolve',
+            label: tr('Rotieren …'),
+            icon: <Rotate3D size={12} />,
+            onSelect: () => openFormTool('revolve'),
+          },
+          {
+            id: 'loft',
+            label: tr('Loft …'),
+            icon: <Combine size={12} />,
+            disabled: closedSketchObjects.length < 2,
+            onSelect: () => openFormTool('loft'),
+          },
+          {
+            id: 'mirror',
+            label: tr('Spiegeln …'),
+            icon: <FlipHorizontal2 size={12} />,
+            onSelect: () => openFormTool('mirror'),
+          },
+          {
+            id: 'delete',
+            label: tr('Löschen'),
+            icon: <Trash2 size={12} />,
+            danger: true,
+            onSelect: removeSelected,
+          },
+        ]
+      : [
+          {
+            id: 'copy',
+            label: tr('Kopieren'),
+            icon: <Copy size={12} />,
+            onSelect: copySelected,
+          },
+          {
+            id: 'cut',
+            label: tr('Ausschneiden'),
+            icon: <Scissors size={12} />,
+            onSelect: cutSelected,
+          },
+          {
+            id: 'paste',
+            label: tr('Einfügen (Zwischenablage)'),
+            icon: <ClipboardPaste size={12} />,
+            onSelect: pasteClipboard,
+            disabled: !clipboard.current,
+          },
+          {
+            id: 'duplicate',
+            label: tr('Duplizieren'),
+            icon: <Copy size={12} />,
+            onSelect: duplicateSelected,
+          },
+          {
+            id: 'frame',
+            label: tr('Einpassen'),
+            icon: <Maximize2 size={12} />,
+            onSelect: () => frame(selected),
+          },
+          {
+            id: 'split',
+            label: tr('Teilen …'),
+            icon: <Split size={12} />,
+            onSelect: () => openFormTool('split'),
+          },
+          {
+            id: 'mirror',
+            label: tr('Spiegeln …'),
+            icon: <FlipHorizontal2 size={12} />,
+            onSelect: () => openFormTool('mirror'),
+          },
+          {
+            id: 'round',
+            label: `${tr('Abrunden')} · ${bevelRadius} mm`,
+            onSelect: () => applyBevel('round'),
+            disabled: selected.kind !== 'box' && selected.kind !== 'extrude',
+          },
+          {
+            id: 'bevel',
+            label: `${tr('Fase')} · ${bevelRadius} mm`,
+            onSelect: () => applyBevel('bevel'),
+            disabled: selected.kind !== 'box' && selected.kind !== 'extrude',
+          },
+          ...bodyObjects
+            .filter((object) => object.id !== selected.id)
+            .map((object) => ({
+              id: `combine-${object.id}`,
+              label: `${tr('Kombinieren mit')} ${object.name}`,
+              icon: <Combine size={12} />,
+              onSelect: () => combineWith(object.id),
+            })),
+          {
+            id: 'delete',
+            label: tr('Löschen'),
+            icon: <Trash2 size={12} />,
+            danger: true,
+            onSelect: removeSelected,
+          },
+        ]
+    : [
+        {
+          id: 'paste',
+          label: tr('Einfügen (Zwischenablage)'),
+          icon: <ClipboardPaste size={12} />,
+          onSelect: pasteClipboard,
+          disabled: !clipboard.current,
+        },
+        {
+          id: 'frame-all',
+          label: tr('Alles einpassen'),
+          icon: <Maximize2 size={12} />,
+          onSelect: () => frame(null),
+        },
+        {
+          id: 'new-sketch',
+          label: tr('Neue Skizze'),
+          icon: <PenTool size={12} />,
+          onSelect: () => setTool('sketch'),
+        },
+        {
+          id: 'finish-sketch',
+          label: tr('Skizze fertigstellen'),
+          icon: <Check size={12} />,
+          disabled: !canFinishSketch,
+          onSelect: finishSketch,
+        },
+        {
+          id: 'loft',
+          label: tr('Loft …'),
+          icon: <Combine size={12} />,
+          disabled: closedSketchObjects.length < 2,
+          onSelect: () => openFormTool('loft'),
+        },
+      ];
+
   const slice = doc.slice;
 
   return (
@@ -1422,7 +2198,7 @@ export function FormPage() {
         <input
           className="form-title"
           value={title}
-          placeholder={tr('Modell')}
+          placeholder={DEFAULT_FORM_NAME}
           aria-label={tr('Modellname')}
           onChange={(event) => setTitle(event.target.value)}
         />
@@ -1441,104 +2217,14 @@ export function FormPage() {
         <span className="spacer" />
         <div className="form-tools">
           <button
-            className="form-top-btn"
-            onClick={undo}
-            disabled={undoStack.current.length === 0}
-            title={tr('Rückgängig (Strg+Z)')}
+            className={`form-top-btn ${slicerOpen ? 'on' : ''}`}
+            onClick={() => setSlicerOpen((open) => !open)}
+            title={tr('Slicer öffnen')}
+            aria-pressed={slicerOpen}
           >
-            <Undo2 size={14} />
-          </button>
-          <button
-            className="form-top-btn"
-            onClick={redo}
-            disabled={redoStack.current.length === 0}
-            title={tr('Wiederholen (Strg+Shift+Z)')}
-          >
-            <Redo2 size={14} />
+            <Printer3dIcon />
           </button>
           <span className="form-sep" />
-          <div className="form-add-wrap">
-            <button
-              className={`form-top-btn ${addOpen ? 'on' : ''}`}
-              onClick={() => setAddOpen((open) => !open)}
-              title={tr('Objekt hinzufügen')}
-            >
-              <Plus size={14} />
-            </button>
-            {addOpen && (
-              <div className="popover form-add-menu">
-                {PRIMITIVES.map((primitive) => {
-                  const Icon = KIND_ICON[primitive.kind];
-                  return (
-                    <button
-                      key={primitive.kind}
-                      className="menu-item"
-                      onClick={() => addObject(primitive.kind)}
-                    >
-                      <Icon /> {tr(primitive.label)}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-          <span className="form-sep" />
-          <button
-            className={`form-top-btn ${tool === 'sketch' ? 'on' : ''}`}
-            onClick={() => {
-              setTool((current) => (current === 'sketch' ? 'select' : 'sketch'));
-              setSketchCursor(null);
-            }}
-            title={tr('2D-Skizze auf eine Konstruktionsebene zeichnen')}
-            aria-pressed={tool === 'sketch'}
-          >
-            <PenTool size={14} />
-          </button>
-          <button
-            className={`form-top-btn ${tool === 'face' ? 'on' : ''}`}
-            onClick={() => {
-              setTool('face');
-              setSketchCursor(null);
-            }}
-            title={tr('Auf einer Fläche skizzieren')}
-            aria-pressed={tool === 'face'}
-          >
-            <MousePointerSquareDashed size={14} />
-          </button>
-          <span className="form-sep" />
-          <button
-            className={`form-top-btn ${tool === 'select' && gizmo === 'move' ? 'on' : ''}`}
-            onClick={() => {
-              setTool('select');
-              setGizmo('move');
-            }}
-            title={tr('Verschieben (bewegen)')}
-            aria-pressed={gizmo === 'move' && tool === 'select'}
-          >
-            <Move3D size={14} />
-          </button>
-          <button
-            className={`form-top-btn ${tool === 'select' && gizmo === 'rotate' ? 'on' : ''}`}
-            onClick={() => {
-              setTool('select');
-              setGizmo('rotate');
-            }}
-            title={tr('Rotieren')}
-            aria-pressed={gizmo === 'rotate' && tool === 'select'}
-          >
-            <Rotate3D size={14} />
-          </button>
-          <button
-            className={`form-top-btn ${tool === 'select' && gizmo === 'scale' ? 'on' : ''}`}
-            onClick={() => {
-              setTool('select');
-              setGizmo('scale');
-            }}
-            title={tr('Skalieren')}
-            aria-pressed={gizmo === 'scale' && tool === 'select'}
-          >
-            <Scaling size={14} />
-          </button>
           <div className="form-add-wrap">
             <button
               className={`form-top-btn ${planesOpen ? 'on' : ''}`}
@@ -1571,9 +2257,26 @@ export function FormPage() {
                     </button>
                   );
                 })}
+                <button
+                  className="menu-item"
+                  onClick={() => {
+                    setTool('face');
+                    setSketchCursor(null);
+                    setPlanesOpen(false);
+                  }}
+                  aria-pressed={tool === 'face'}
+                >
+                  <span
+                    className="form-plane-dot"
+                    style={{ background: '#B9A5FF', opacity: tool === 'face' ? 1 : 0.35 }}
+                  />
+                  {tr('Face')}
+                  <em>{tool === 'face' ? tr('aktiv') : tr('wählen')}</em>
+                </button>
               </div>
             )}
           </div>
+          <span className="form-sep" />
           <button
             className={`form-top-btn ${doc.grid ? 'on' : ''}`}
             onClick={() => patch({ grid: !doc.grid }, false)}
@@ -1609,7 +2312,7 @@ export function FormPage() {
       </header>
 
       <div className="form-body">
-        <div className="form-view">
+        <div className="form-view" ref={viewRef}>
           <canvas
             ref={canvasRef}
             className={`form-canvas ${tool === 'sketch' ? 'sketch' : ''}`}
@@ -1618,6 +2321,8 @@ export function FormPage() {
             onPointerUp={finishDrag}
             onPointerCancel={() => {
               drag.current = null;
+              marqueeRef.current = null;
+              setMarquee(null);
             }}
             onContextMenu={(event) => {
               event.preventDefault();
@@ -1640,337 +2345,151 @@ export function FormPage() {
                       ? [...current.filter((id) => id !== picked), picked]
                       : [picked],
                   );
-                  setTab('object');
-                }
+                              }
               }
               setContextMenu({ x: event.clientX, y: event.clientY });
             }}
             onDoubleClick={() => frame(selected)}
           />
-          <span className="form-hint mono">
-            {tool === 'face'
-              ? tr('Klicke auf eine Fläche, um dort eine Skizze zu beginnen')
-              : tool === 'sketch'
-                ? tr('Skizze: Klick setzt Punkte · WASD: bewegen · Mittel: drehen · Rechts/Shift: verschieben')
-                : tr('Linksklick: wählen · Strg+Klick: mehrere · Mittel: drehen · Rechts/Shift: verschieben · WASD: bewegen · Rad: zoomen')}
-          </span>
-          <div className="form-cube">
-            <button
-              className="form-cube-home"
-              onClick={() => presetView(0.72, 0.55)}
-              title={tr('Isometrie')}
-              aria-label={tr('Isometrie')}
-            >
-              <Home size={10} />
-            </button>
-            <canvas
-              ref={cubeRef}
-              className="form-cube-canvas"
-              width={92}
-              height={92}
-              title={tr('Ansicht über den Würfel wechseln')}
-              onPointerDown={(event) => {
-                const camera = cameraRef.current;
-                if (!camera) return;
-                const rect = event.currentTarget.getBoundingClientRect();
-                const size = event.currentTarget.clientWidth || 92;
-                const face = cubeFaceAt(
-                  camera,
-                  size,
-                  event.clientX - rect.left,
-                  event.clientY - rect.top,
-                );
-                if (!face) return;
-                event.preventDefault();
-                const view = viewForFace(face.normal);
-                presetView(view.yaw, view.pitch);
+          {marquee && (
+            <div
+              className="form-marquee"
+              style={{
+                left: Math.min(marquee.x0, marquee.x1),
+                top: Math.min(marquee.y0, marquee.y1),
+                width: Math.abs(marquee.x1 - marquee.x0),
+                height: Math.abs(marquee.y1 - marquee.y0),
               }}
             />
-          </div>
-          <div className="form-badges mono">
-            <span>{doc.objects.length} {doc.objects.length === 1 ? tr('Objekt') : tr('Objekte')}</span>
-            <span>{tris.length.toLocaleString('de-DE')} {tr('Dreiecke')}</span>
-          </div>
-          <div className="form-view-tools">
-            <button className="form-view-btn" onClick={() => frame(selected)} title={tr('Einpassen (Doppelklick)')}>
-              <Maximize2 size={13} />
-            </button>
+          )}
+          <div className="form-hint-wrap">
             <button
-              className="form-view-btn"
-              onClick={() => {
-                const camera = cameraRef.current;
-                if (!camera) return;
-                applyCamera({ ...camera, distance: clamp(camera.distance * 1.2, 30, 6000) }, true);
-              }}
-              title={tr('Herauszoomen')}
+              className={`form-hint-toggle ${hintOpen ? 'on' : ''}`}
+              onClick={() => setHintOpen((open) => !open)}
+              title={tr('Hinweise')}
+              aria-label={tr('Hinweise')}
+              aria-expanded={hintOpen}
             >
-              <Minus size={13} />
+              <Info size={12} />
             </button>
-            <button
-              className="form-view-btn"
-              onClick={() => {
-                const camera = cameraRef.current;
-                if (!camera) return;
-                applyCamera({ ...camera, distance: clamp(camera.distance / 1.2, 30, 6000) }, true);
-              }}
-              title={tr('Hineinzoomen')}
-            >
-              <Plus size={13} />
-            </button>
+            {hintOpen && (
+              <span className="form-hint mono" role="status">
+                {tool === 'face'
+                  ? tr('Klicke auf eine Fläche, um dort eine Skizze zu beginnen')
+                  : tool === 'sketch'
+                    ? tr('Skizze: Klick setzt Punkte · Enter/Fertig stellt fertig · WASD: bewegen · Mittel: drehen')
+                    : tr('Linksklick: wählen · Ziehen: Rahmenauswahl · Strg+Klick: mehrere · Mittel: drehen · Rechts/Shift: verschieben · Rad: zoomen')}
+                <button
+                  className="form-hint-close"
+                  onClick={() => setHintOpen(false)}
+                  aria-label={tr('Schließen')}
+                >
+                  <X size={10} />
+                </button>
+              </span>
+            )}
           </div>
-        </div>
+          {formTool && (
+            <div className="form-tool-card" role="dialog" aria-label={tr('Werkzeug')}>
+              <header className="form-tool-head">
+                <strong>
+                  {formTool === 'extrude'
+                    ? tr('Extrudieren')
+                    : formTool === 'revolve'
+                      ? tr('Rotieren (Revolve)')
+                      : formTool === 'loft'
+                        ? tr('Loft')
+                        : formTool === 'split'
+                          ? tr('Teilen')
+                          : tr('Spiegeln')}
+                </strong>
+                <button
+                  className="form-tool-close"
+                  onClick={() => setFormTool(null)}
+                  title={tr('Schließen')}
+                >
+                  <X size={13} />
+                </button>
+              </header>
 
-        {panelOpen && (
-          <aside className="form-side">
-            <div className="form-tabs">
-              <button
-                className={`form-tab ${tab === 'object' ? 'on' : ''}`}
-                onClick={() => setTab('object')}
-              >
-                <Box size={12} /> {tr('Objekt')}
-              </button>
-              <button
-                className={`form-tab ${tab === 'slicer' ? 'on' : ''}`}
-                onClick={() => setTab('slicer')}
-              >
-                <Layers size={12} /> {tr('Slicer')}
-                {sliceStale && <i className="form-dot" />}
-              </button>
-            </div>
-
-            {tab === 'object' ? (
-              <>
-                <section className="form-section form-sketch-section">
-                  <span className="form-section-title mono">{tr('2D-Skizze → 3D')}</span>
-                  <div className="form-chips">
-                    {SKETCH_PLANES.map((item) => (
-                      <button
-                        key={item.plane}
-                        className={`form-chip ${plane === item.plane ? 'on' : ''}`}
-                        onClick={() => setSketchPlane(item.plane)}
-                        title={tr('Skizzenebene wählen')}
-                        aria-pressed={plane === item.plane}
-                      >
-                        <span className="form-plane-inline" style={{ background: item.color }} />{' '}
-                        {item.plane.toUpperCase()}
-                      </button>
-                    ))}
-                  </div>
-                  <NumberField
-                    label={tr('Abstand')}
-                    value={planeOffset}
-                    step={5}
-                    onChange={setSketchOffset}
-                  />
-                  {workFrame && (
-                    <div className="form-sketch-row mono">
-                      <span>{tr('Fläche aktiv')}</span>
-                      <button
-                        className="form-mini"
-                        onClick={() => {
-                          const current = docRef.current;
-                          patch({
-                            workFrame: null,
-                            sketch: current?.sketch
-                              ? { ...current.sketch, frame: undefined }
-                              : null,
-                          });
-                        }}
-                      >
-                        {tr('Ebene verlassen')}
-                      </button>
-                    </div>
-                  )}
-                  {tool === 'face' && (
-                    <p className="form-empty mono">
-                      {tr('Klicke im Modell auf eine Fläche. Die Skizze liegt danach auf dieser Fläche.')}
-                    </p>
-                  )}
-                  <div className="form-chips">
-                    {([
-                      ['poly', 'Linie', PenTool],
-                      ['circle', 'Kreis', Circle],
-                      ['spline', 'Spline', Spline],
-                    ] as const).map(([shape, label, Icon]) => (
-                      <button
-                        key={shape}
-                        className={`form-chip ${tool === 'sketch' && sketchShape === shape ? 'on' : ''}`}
-                        onClick={() => chooseSketchShape(shape)}
-                        aria-pressed={tool === 'sketch' && sketchShape === shape}
-                      >
-                        <Icon size={12} /> {tr(label)}
-                      </button>
-                    ))}
-                    {sketchShape === 'spline' && splineDraft.length > 0 && (
-                      <button className="form-chip" onClick={finishSpline}>
-                        {tr('Spline fertig')}
-                      </button>
-                    )}
-                  </div>
-                  <div className="form-inline-field">
-                    <NumberField
-                      label={tr('Radius')}
-                      value={sketchRound}
-                      min={1}
-                      onChange={(value) => setSketchRound(Math.max(1, value))}
-                    />
-                  </div>
-                  <div className="form-actions">
-                    <button
-                      className="form-action"
-                      onClick={() => roundSketchCorners('round')}
-                      disabled={(doc.sketch?.points.length ?? 0) < 3}
-                    >
-                      <Circle size={13} /> {tr('Ecken abrunden')}
-                    </button>
-                    <button
-                      className="form-action"
-                      onClick={() => roundSketchCorners('bevel')}
-                      disabled={(doc.sketch?.points.length ?? 0) < 3}
-                    >
-                      <Scissors size={13} /> {tr('Ecken fasen')}
-                    </button>
-                  </div>
-                  {circleDraft && (
-                    <p className="form-empty mono">{tr('Klick setzt den Radius des Kreises.')}</p>
-                  )}
-                  {tool === 'sketch' ? (
-                    <>
-                      <p className="form-empty">
-                        {tr('Klick setzt Punkte auf der aktiven Ebene (5-mm-Raster), Enter beendet die Skizze. Aus dem geschlossenen Umriss wird ein Körper.')}
-                      </p>
-                      <div className="form-sketch-row mono">
-                        <span>{doc.sketch?.points.length ?? 0} {tr('Punkte')}</span>
-                        <button
-                          className="form-mini"
-                          onClick={removeSketchPoint}
-                          disabled={!doc.sketch?.points.length}
-                        >
-                          {tr('Punkt zurück')}
-                        </button>
-                        <button
-                          className="form-mini"
-                          onClick={clearSketch}
-                          disabled={!doc.sketch?.points.length}
-                        >
-                          {tr('Löschen')}
-                        </button>
-                      </div>
-                      <div className="form-extrude-row">
-                        <NumberField
-                          label={tr('Höhe')}
-                          value={extrudeHeight}
-                          min={0.5}
-                          onChange={(value) => setExtrudeHeight(Math.max(0.5, value))}
-                        />
-                        <label className="form-check mono">
-                          <input
-                            type="checkbox"
-                            checked={symmetricExtrude}
-                            onChange={(event) => setSymmetricExtrude(event.target.checked)}
-                          />
-                          {tr('symmetrisch')}
-                        </label>
-                      </div>
-                      <div className="form-chips">
-                        {OPERATIONS.map((item) => {
-                          const disabled = item.op !== 'new' && !extrudeTarget;
-                          return (
-                            <button
-                              key={item.op}
-                              className={`form-chip ${extrudeMode === item.op ? 'on' : ''}`}
-                              disabled={disabled}
-                              onClick={() => setExtrudeMode(item.op)}
-                              title={
-                                disabled
-                                  ? tr('Zuerst ein Formteil auswählen')
-                                  : tr('Extrusion mit dem gewählten Formteil verrechnen')
-                              }
-                              aria-pressed={extrudeMode === item.op}
-                            >
-                              {tr(item.label)}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      {extrudeMode !== 'new' && (
-                        <p className="form-empty mono">
-                          {tr('Ziel')}: {extrudeTarget ? extrudeTarget.name : tr('kein Formteil gewählt')}
-                        </p>
-                      )}
-                      <button
-                        className="form-slice-btn"
-                        onClick={extrudeSketch}
-                        disabled={!canExtrude}
-                        title={tr('Geschlossene Skizze zu einem Körper extrudieren')}
-                      >
-                        <Layers size={14} /> {tr('Extrudieren')}
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <p className="form-empty">
-                        {canExtrude
-                          ? tr('Die Skizze ist bereit für eine 3D-Aktion.')
-                          : tr('Zeichne zuerst einen geschlossenen Umriss auf der aktiven Ebene.')}
-                      </p>
-                      <div className="form-actions">
-                        <button className="form-action" onClick={() => setTool('sketch')}>
-                          <PenTool size={13} /> {tr('Skizze starten')}
-                        </button>
-                        {canExtrude && (
-                          <button className="form-action" onClick={extrudeSketch}>
-                            <Layers size={13} /> {tr('Extrudieren')}
-                          </button>
-                        )}
-                      </div>
-                    </>
-                  )}
-                  <div className="form-sketch-row mono">
-                    <span>
-                      {doc.sketches?.length ?? 0} {tr('gespeicherte Skizzen')}
+              {formTool === 'extrude' && (
+                <>
+                  <div className="form-field wide">
+                    <span>{tr('Profil')}</span>
+                    <span className="form-picked">
+                      {extrudeProfileSource?.name ?? tr('Im 3D-Fenster anklicken')}
                     </span>
-                    <button className="form-mini" onClick={stashSketch} disabled={!canExtrude}>
-                      {tr('Skizze merken')}
-                    </button>
                   </div>
-                  {!!doc.sketches?.length && (
-                    <div className="form-stash">
-                      {doc.sketches.map((item, index) => (
-                        <div key={`${item.points.length}-${index}`} className="form-stash-row mono">
-                          <span>
-                            {tr('Skizze')} {index + 1} · {item.points.length} {tr('Punkte')} ·{' '}
-                            {(item.plane ?? 'xy').toUpperCase()}
-                          </span>
-                          <button
-                            className="form-mini"
-                            onClick={() => removeStashedSketch(index)}
-                            title={tr('Entfernen')}
-                          >
-                            ×
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  <div className="form-actions">
-                    <button
-                      className="form-action"
-                      onClick={loftSaved}
-                      disabled={(doc.sketches?.length ?? 0) < 2}
-                      title={tr('Zwei gespeicherte Skizzen verbinden')}
-                    >
-                      <Combine size={13} /> {tr('Loft')}
-                    </button>
+                  <div className="form-extrude-row">
+                    <NumberField
+                      label={tr('Höhe')}
+                      value={extrudeHeight}
+                      min={0.5}
+                      onChange={(value) => setExtrudeHeight(Math.max(0.5, value))}
+                    />
+                    <label className="form-check mono">
+                      <input
+                        type="checkbox"
+                        checked={symmetricExtrude}
+                        onChange={(event) => setSymmetricExtrude(event.target.checked)}
+                      />
+                      {tr('symmetrisch')}
+                    </label>
                   </div>
                   <div className="form-chips">
-                    {(['u', 'v'] as const).map((axis) => (
+                    {OPERATIONS.map((item) => (
+                      <button
+                        key={item.op}
+                        className={`form-chip ${extrudeMode === item.op ? 'on' : ''}`}
+                        disabled={item.op !== 'new' && !bodyObjects.length}
+                        onClick={() => setExtrudeMode(item.op)}
+                        aria-pressed={extrudeMode === item.op}
+                      >
+                        {tr(item.label)}
+                      </button>
+                    ))}
+                  </div>
+                  {extrudeMode !== 'new' && (
+                    <div className="form-field wide">
+                      <span>{tr('Ziel')}</span>
+                      <span className="form-picked">
+                        {extrudeTarget?.name ?? tr('Formteil im 3D-Fenster anklicken')}
+                      </span>
+                    </div>
+                  )}
+                  <p className="form-empty mono">
+                    {tr('Klicke ein geschlossenes Profil im 3D-Fenster an.')}
+                  </p>
+                  <button
+                    className="form-slice-btn"
+                    onClick={extrudeProfile}
+                    disabled={
+                      !extrudeProfileSource ||
+                      extrudeProfileSource.closed === false ||
+                      (extrudeMode !== 'new' && !extrudeTarget)
+                    }
+                  >
+                    <Layers size={14} /> {tr('Extrudieren')}
+                  </button>
+                </>
+              )}
+
+              {formTool === 'revolve' && (
+                <>
+                  <div className="form-field wide">
+                    <span>{tr('Skizze / Linien')}</span>
+                    <span className="form-picked">
+                      {revolveProfileSource?.name ?? tr('Im 3D-Fenster anklicken')}
+                    </span>
+                  </div>
+                  <div className="form-chips">
+                    {(['x', 'y', 'z'] as const).map((axis) => (
                       <button
                         key={axis}
                         className={`form-chip ${revolveAxis === axis ? 'on' : ''}`}
                         onClick={() => setRevolveAxis(axis)}
-                        title={tr('Achse der Rotation')}
                         aria-pressed={revolveAxis === axis}
+                        title={tr('Weltachse der Rotation')}
                       >
                         {tr('Achse')} {axis.toUpperCase()}
                       </button>
@@ -1987,298 +2506,477 @@ export function FormPage() {
                       />
                     </span>
                   </div>
+                  <p className="form-empty mono">
+                    {tr('Offene Linien erzeugen eine Rotationsfläche, geschlossene einen Körper.')}
+                  </p>
                   <button
                     className="form-slice-btn"
-                    onClick={revolveActive}
-                    disabled={!canExtrude}
-                    title={tr('Skizze um ihre Achse rotieren')}
+                    onClick={revolveProfile}
+                    disabled={!revolveProfileSource}
                   >
-                    <Rotate3D size={14} /> {tr('Revolve')}
+                    <Rotate3D size={14} /> {tr('Rotieren (Revolve)')}
                   </button>
-                </section>
+                </>
+              )}
 
-                <section className="form-section">
-                  <span className="form-section-title mono">{tr('Szene')}</span>
-                  {doc.objects.length === 0 ? (
-                    <p className="form-empty">{tr('Noch kein Objekt. Füge oben über + eine Form hinzu.')}</p>
-                  ) : (
-                    <div className="form-objects">
-                      {doc.objects.map((object) => {
-                        const Icon = KIND_ICON[object.kind];
-                        return (
-                          <button
-                            key={object.id}
-                            className={`form-object ${selection.includes(object.id) ? 'active' : ''}`}
-                            onClick={(event) => {
-                              if (event.ctrlKey || event.metaKey) toggleSelected(object.id);
-                              else setSelectedId(object.id);
-                              setTab('object');
-                            }}
-                          >
-                            <Icon size={13} style={{ color: object.color }} />
-                            <span>{object.name}</span>
-                            {object.op && object.op !== 'new' && (
-                              <i className="form-op mono">
-                                {tr(object.op === 'join' ? 'Vereinigen' : 'Subtrahieren')}
-                              </i>
-                            )}
-                            <em className="mono">
-                              {Math.round(object.w)}×{Math.round(object.d)}×{Math.round(object.h)}
-                            </em>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                  <div className="form-add-row">
-                    {PRIMITIVES.map((primitive) => {
-                      const Icon = KIND_ICON[primitive.kind];
-                      return (
-                        <button
-                          key={primitive.kind}
-                          className="form-add-btn"
-                          onClick={() => addObject(primitive.kind)}
-                          title={tr(primitive.label)}
-                        >
-                          <Icon size={14} />
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
-
-                {selected ? (
-                  <>
-                    <section className="form-section">
-                      <span className="form-section-title mono">
-                        {tr(KIND_LABEL[selected.kind])}
+              {formTool === 'loft' && (
+                <>
+                  {([
+                    ['A', loftAId, setLoftAId],
+                    ['B', loftBId, setLoftBId],
+                  ] as const).map(([label, id, clear]) => (
+                    <div className="form-field wide" key={label}>
+                      <span>{tr('Profil')} {label}</span>
+                      <span className="form-picked">
+                        {closedSketchObjects.find((object) => object.id === id)?.name ??
+                          tr('Im 3D-Fenster anklicken')}
                       </span>
-                      <input
-                        className="form-name"
-                        value={selected.name}
-                        onChange={(event) => updateObject(selected.id, { name: event.target.value }, false)}
-                        aria-label={tr('Objektname')}
-                      />
-                      <div className="form-triple">
-                        <NumberField
-                          label="X"
-                          value={selected.x}
-                          onChange={(value) => updateObject(selected.id, { x: value }, false)}
-                        />
-                        <NumberField
-                          label="Y"
-                          value={selected.y}
-                          onChange={(value) => updateObject(selected.id, { y: value }, false)}
-                        />
-                        <NumberField
-                          label="Z"
-                          value={selected.z}
-                          onChange={(value) => updateObject(selected.id, { z: value }, false)}
-                        />
-                      </div>
-                    </section>
-
-                    <section className="form-section">
-                      <span className="form-section-title mono">{tr('Maße')}</span>
-                      {selected.kind === 'extrude' ? (
-                        <>
-                          <p className="form-empty mono">
-                            {tr('Profil')} · {selected.profile?.length ?? 0} {tr('Punkte')} ·{' '}
-                            {selected.centered ? tr('symmetrisch') : tr('nach oben')}
-                          </p>
-                          <NumberField
-                            label={tr('Extrusion')}
-                            value={selected.h}
-                            min={0.5}
-                            onChange={(value) => updateObject(selected.id, { h: Math.max(0.5, value) }, false)}
-                          />
-                          <div className="form-chips">
-                            {OPERATIONS.map((item) => {
-                              const others = bodyObjects.filter(
-                                (object) => object.id !== selected.id,
-                              );
-                              return (
-                                <button
-                                  key={item.op}
-                                  className={`form-chip ${
-                                    (selected.op ?? 'new') === item.op ? 'on' : ''
-                                  }`}
-                                  disabled={item.op !== 'new' && !others.length}
-                                  onClick={() =>
-                                    updateObject(
-                                      selected.id,
-                                      item.op === 'new'
-                                        ? { op: 'new', target: undefined }
-                                        : {
-                                            op: item.op,
-                                            target: selected.target ?? others[0]?.id,
-                                          },
-                                    )
-                                  }
-                                  title={tr('Extrusion mit dem gewählten Formteil verrechnen')}
-                                >
-                                  {tr(item.label)}
-                                </button>
-                              );
-                            })}
-                          </div>
-                          {(selected.op === 'join' || selected.op === 'cut') && (
-                            <label className="form-field wide">
-                              <span>{tr('Ziel')}</span>
-                              <select
-                                value={selected.target ?? ''}
-                                onChange={(event) =>
-                                  updateObject(selected.id, {
-                                    target: event.target.value || undefined,
-                                  })
-                                }
-                              >
-                                {bodyObjects
-                                  .filter((object) => object.id !== selected.id)
-                                  .map((object) => (
-                                    <option key={object.id} value={object.id}>
-                                      {object.name}
-                                    </option>
-                                  ))}
-                              </select>
-                            </label>
-                          )}
-                        </>
-                      ) : (
-                        <div className="form-triple">
-                          <NumberField
-                            label={selected.kind === 'box' ? tr('Breite') : tr('Durchmesser')}
-                            value={selected.w}
-                            min={1}
-                            onChange={(value) => updateObject(selected.id, { w: Math.max(1, value) }, false)}
-                          />
-                          <NumberField
-                            label={tr('Tiefe')}
-                            value={selected.d}
-                            min={1}
-                            onChange={(value) => updateObject(selected.id, { d: Math.max(1, value) }, false)}
-                          />
-                          <NumberField
-                            label={tr('Höhe')}
-                            value={selected.h}
-                            min={1}
-                            onChange={(value) => updateObject(selected.id, { h: Math.max(1, value) }, false)}
-                          />
-                        </div>
-                      )}
-                    </section>
-
-                    <section className="form-section">
-                      <span className="form-section-title mono">{tr('Kanten')}</span>
-                      <div className="form-extrude-row">
-                        <NumberField
-                          label={tr('Radius')}
-                          value={bevelRadius}
-                          step={0.5}
-                          min={0.2}
-                          onChange={(value) => setBevelRadius(Math.max(0.2, value))}
-                        />
+                      {id && (
                         <button
                           className="form-mini"
-                          onClick={clearBevel}
-                          disabled={!selected.bevel}
+                          onClick={() => clear(null)}
+                          title={tr('Auswahl entfernen')}
                         >
-                          {tr('Entfernen')}
+                          <X size={10} />
                         </button>
-                      </div>
-                      <div className="form-actions">
-                        <button
-                          className="form-action"
-                          onClick={() => applyBevel('round')}
-                          disabled={selected.kind !== 'box' && selected.kind !== 'extrude'}
-                        >
-                          <Circle size={13} /> {tr('Abrunden')}
-                        </button>
-                        <button
-                          className="form-action"
-                          onClick={() => applyBevel('bevel')}
-                          disabled={selected.kind !== 'box' && selected.kind !== 'extrude'}
-                        >
-                          <Box size={13} /> {tr('Fase')}
-                        </button>
-                      </div>
-                      <div className="form-actions">
-                        <button className="form-action" onClick={mirrorSelected}>
-                          <FlipHorizontal2 size={13} /> {tr('Spiegeln')}
-                        </button>
-                        <button className="form-action" onClick={splitSelected}>
-                          <Split size={13} /> {tr('Teilen')}
-                        </button>
-                      </div>
-                      <p className="form-empty">
-                        {tr('Rechtsklick auf der Fläche: Kopieren, Kombinieren, Teilen, Spiegeln, Runden und mehr.')}
-                      </p>
-                    </section>
-
-                    <section className="form-section">
-                      <span className="form-section-title mono">{tr('Drehung')}</span>
-                      <div className="form-triple">
-                        <NumberField
-                          label="X"
-                          value={selected.rx}
-                          suffix="°"
-                          onChange={(value) => updateObject(selected.id, { rx: value }, false)}
-                        />
-                        <NumberField
-                          label="Y"
-                          value={selected.ry}
-                          suffix="°"
-                          onChange={(value) => updateObject(selected.id, { ry: value }, false)}
-                        />
-                        <NumberField
-                          label="Z"
-                          value={selected.rz}
-                          suffix="°"
-                          onChange={(value) => updateObject(selected.id, { rz: value }, false)}
-                        />
-                      </div>
-                    </section>
-
-                    <section className="form-section">
-                      <span className="form-section-title mono">{tr('Farbe')}</span>
-                      <div className="form-colors">
-                        {OBJECT_COLORS.map((color) => (
-                          <button
-                            key={color}
-                            className={`form-color ${selected.color === color ? 'on' : ''}`}
-                            style={{ background: color }}
-                            onClick={() => updateObject(selected.id, { color })}
-                            title={color}
-                            aria-label={color}
-                          />
-                        ))}
-                        <label className="form-color-custom" title={tr('Eigene Farbe')}>
-                          <input
-                            type="color"
-                            value={selected.color}
-                            onChange={(event) =>
-                              updateObject(selected.id, { color: event.target.value }, false)
-                            }
-                          />
-                        </label>
-                      </div>
-                    </section>
-
-                    <div className="form-actions">
-                      <button className="form-action" onClick={duplicateSelected}>
-                        <Copy size={13} /> {tr('Duplizieren')}
-                      </button>
-                      <button className="form-action danger" onClick={removeSelected}>
-                        <Trash2 size={13} /> {tr('Löschen')}
-                      </button>
+                      )}
                     </div>
-                  </>
-                ) : (
-                  <p className="form-empty">{tr('Klicke ein Objekt auf der Fläche an, um es zu bearbeiten.')}</p>
-                )}
+                  ))}
+                  <p className="form-empty mono">
+                    {tr('Klicke zwei geschlossene Profile im 3D-Fenster an.')}
+                  </p>
+                  <button
+                    className="form-slice-btn"
+                    onClick={loftProfiles}
+                    disabled={!loftAId || !loftBId || loftAId === loftBId}
+                  >
+                    <Combine size={14} /> {tr('Loft erzeugen')}
+                  </button>
+                </>
+              )}
+
+              {formTool === 'mirror' && (
+                <>
+                  <p className="form-empty mono">
+                    {selection.length === 1
+                      ? `${tr('Objekt')}: ${selected?.name ?? ''}`
+                      : `${selection.length} ${tr('Objekte gewählt')}`}
+                  </p>
+                  <p className="form-empty mono">
+                    {tr('Klicke Formteile im 3D-Fenster an, um sie zu wählen oder abzuwählen.')}
+                  </p>
+                  <div className="form-chips">
+                    {SKETCH_PLANES.map((item) => (
+                      <button
+                        key={item.plane}
+                        className={`form-chip ${mirrorPlane === item.plane ? 'on' : ''}`}
+                        onClick={() => setMirrorPlane(item.plane)}
+                        aria-pressed={mirrorPlane === item.plane}
+                      >
+                        {item.plane.toUpperCase()}
+                      </button>
+                    ))}
+                  </div>
+                  <NumberField
+                    label={tr('Ebenenabstand')}
+                    value={mirrorOffset}
+                    step={5}
+                    onChange={setMirrorOffset}
+                  />
+                  <label className="form-check mono">
+                    <input
+                      type="checkbox"
+                      checked={mirrorKeep}
+                      onChange={(event) => setMirrorKeep(event.target.checked)}
+                    />
+                    {tr('Original behalten')}
+                  </label>
+                  <button
+                    className="form-slice-btn"
+                    onClick={mirrorSelection}
+                    disabled={!selection.length}
+                  >
+                    <FlipHorizontal2 size={14} /> {tr('Spiegeln')}
+                  </button>
+                </>
+              )}
+
+              {formTool === 'split' && (
+                <>
+                  <div className="form-field wide">
+                    <span>{tr('Formteil')}</span>
+                    <span className="form-picked">
+                      {splitTarget?.name ?? tr('Im 3D-Fenster anklicken')}
+                    </span>
+                  </div>
+                  <div className="form-chips">
+                    {SKETCH_PLANES.map((item) => (
+                      <button
+                        key={item.plane}
+                        className={`form-chip ${plane === item.plane ? 'on' : ''}`}
+                        onClick={() => setSketchPlane(item.plane)}
+                        aria-pressed={plane === item.plane}
+                      >
+                        {item.plane.toUpperCase()}
+                      </button>
+                    ))}
+                  </div>
+                  <NumberField
+                    label={tr('Ebenenabstand')}
+                    value={planeOffset}
+                    step={5}
+                    onChange={setSketchOffset}
+                  />
+                  <p className="form-empty mono">
+                    {tr('Klicke ein Formteil im 3D-Fenster an und wähle die Schnittebene.')}
+                  </p>
+                  <button
+                    className="form-slice-btn"
+                    onClick={splitSelected}
+                    disabled={!splitTarget}
+                  >
+                    <Split size={14} /> {tr('Teilen')}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+          <div
+            className={`form-overlay-bar dock-${overlayDock}${overlayDrag ? ' is-dragging' : ''}`}
+            style={overlayStyle}
+            {...overlayBarDrag}
+          >
+            <button
+              className="form-overlay-grip"
+              data-no-drag-scroll
+              title={tr('Leiste verschieben')}
+              aria-label={tr('Leiste verschieben')}
+              onPointerDown={overlayGripDown}
+              onPointerMove={overlayGripMove}
+              onPointerUp={overlayGripUp}
+              onPointerCancel={overlayGripUp}
+            >
+              <GripHorizontal size={13} />
+            </button>
+            <button
+              className="form-top-btn"
+              onClick={undo}
+              disabled={undoStack.current.length === 0}
+              title={tr('Rückgängig (Strg+Z)')}
+            >
+              <Undo2 size={14} />
+            </button>
+            <button
+              className="form-top-btn"
+              onClick={redo}
+              disabled={redoStack.current.length === 0}
+              title={tr('Wiederholen (Strg+Shift+Z)')}
+            >
+              <Redo2 size={14} />
+            </button>
+            <span className="form-sep" />
+            <div className="form-add-wrap">
+              <button
+                className={`form-top-btn ${addOpen ? 'on' : ''}`}
+                onClick={() => setAddOpen((open) => !open)}
+                title={tr('Objekt hinzufügen')}
+                aria-pressed={addOpen}
+              >
+                <Plus size={14} />
+              </button>
+              {addOpen && (
+                <div className="popover form-add-menu">
+                  {PRIMITIVES.map((primitive) => {
+                    const Icon = KIND_ICON[primitive.kind];
+                    return (
+                      <button
+                        key={primitive.kind}
+                        className="menu-item"
+                        onClick={() => addObject(primitive.kind)}
+                      >
+                        <Icon /> {tr(primitive.label)}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+            <span className="form-sep" />
+            <button
+              className={`form-top-btn ${tool === 'select' ? 'on' : ''}`}
+              onClick={() => {
+                setTool('select');
+                setCircleDraft(null);
+                setSplineDraft([]);
+              }}
+              title={tr('Auswählen (V) · Ziehen für Rahmenauswahl')}
+              aria-pressed={tool === 'select'}
+            >
+              <MousePointer2 size={14} />
+            </button>
+            <button
+              className={`form-top-btn ${tool === 'select' && gizmo === 'move' ? 'on' : ''}`}
+              onClick={() => {
+                setTool('select');
+                setGizmo('move');
+              }}
+              title={tr('Verschieben (bewegen)')}
+              aria-pressed={gizmo === 'move' && tool === 'select'}
+            >
+              <Move3D size={14} />
+            </button>
+            <button
+              className={`form-top-btn ${tool === 'select' && gizmo === 'rotate' ? 'on' : ''}`}
+              onClick={() => {
+                setTool('select');
+                setGizmo('rotate');
+              }}
+              title={tr('Rotieren')}
+              aria-pressed={gizmo === 'rotate' && tool === 'select'}
+            >
+              <Rotate3D size={14} />
+            </button>
+            <button
+              className={`form-top-btn ${tool === 'select' && gizmo === 'scale' ? 'on' : ''}`}
+              onClick={() => {
+                setTool('select');
+                setGizmo('scale');
+              }}
+              title={tr('Skalieren')}
+              aria-pressed={gizmo === 'scale' && tool === 'select'}
+            >
+              <Scaling size={14} />
+            </button>
+            <span className="form-sep" />
+            <button
+              className={`form-top-btn ${tool === 'sketch' ? 'on' : ''}`}
+              onClick={() => setTool('sketch')}
+              title={tr('Skizze starten')}
+              aria-pressed={tool === 'sketch'}
+            >
+              <Pencil size={14} />
+            </button>
+            {tool === 'sketch' ? (
+              <>
+                <button
+                  className={`form-top-btn ${sketchShape === 'poly' ? 'on' : ''}`}
+                  onClick={() => chooseSketchShape('poly')}
+                  title={tr('Linie')}
+                  aria-pressed={sketchShape === 'poly'}
+                >
+                  <PenTool size={14} />
+                </button>
+                <button
+                  className={`form-top-btn ${sketchShape === 'circle' ? 'on' : ''}`}
+                  onClick={() => chooseSketchShape('circle')}
+                  title={tr('Kreis')}
+                  aria-pressed={sketchShape === 'circle'}
+                >
+                  <Circle size={14} />
+                </button>
+                <button
+                  className={`form-top-btn ${sketchShape === 'spline' ? 'on' : ''}`}
+                  onClick={() => chooseSketchShape('spline')}
+                  title={tr('Spline')}
+                  aria-pressed={sketchShape === 'spline'}
+                >
+                  <Spline size={14} />
+                </button>
+                <button
+                  className="form-top-btn"
+                  onClick={() => roundSketchCorners('round')}
+                  disabled={(doc.sketch?.points.length ?? 0) < 3}
+                  title={tr('Ecken abrunden')}
+                >
+                  <Circle size={14} />
+                </button>
+                <button
+                  className="form-top-btn"
+                  onClick={() => roundSketchCorners('bevel')}
+                  disabled={(doc.sketch?.points.length ?? 0) < 3}
+                  title={tr('Ecken fasen')}
+                >
+                  <Scissors size={14} />
+                </button>
               </>
             ) : (
               <>
+                <button
+                  className="form-top-btn"
+                  onClick={() => openFormTool('extrude')}
+                  disabled={!closedSketchObjects.length}
+                  title={tr('Extrudieren')}
+                >
+                  <Layers size={14} />
+                </button>
+                <button
+                  className="form-top-btn"
+                  onClick={() => openFormTool('revolve')}
+                  disabled={!sketchObjects.length}
+                  title={tr('Rotieren (Revolve)')}
+                >
+                  <Rotate3D size={14} />
+                </button>
+                <button
+                  className="form-top-btn"
+                  onClick={() => openFormTool('loft')}
+                  disabled={closedSketchObjects.length < 2}
+                  title={tr('Loft')}
+                >
+                  <Combine size={14} />
+                </button>
+                <button
+                  className="form-top-btn"
+                  onClick={() => openFormTool('mirror')}
+                  disabled={!bodyObjects.length}
+                  title={tr('Spiegeln')}
+                >
+                  <FlipHorizontal2 size={14} />
+                </button>
+                <button
+                  className="form-top-btn"
+                  onClick={() => openFormTool('split')}
+                  disabled={!bodyObjects.length}
+                  title={tr('Teilen')}
+                >
+                  <Split size={14} />
+                </button>
+                <button
+                  className="form-top-btn"
+                  onClick={() => applyBevel('round')}
+                  disabled={!selected || (selected.kind !== 'box' && selected.kind !== 'extrude')}
+                  title={tr('Abrunden')}
+                >
+                  <Circle size={14} />
+                </button>
+                <button
+                  className="form-top-btn"
+                  onClick={() => applyBevel('bevel')}
+                  disabled={!selected || (selected.kind !== 'box' && selected.kind !== 'extrude')}
+                  title={tr('Fase')}
+                >
+                  <Box size={14} />
+                </button>
+                <button
+                  className="form-top-btn"
+                  onClick={splitSelected}
+                  disabled={!selected || selected.kind === 'sketch'}
+                  title={tr('Teilen')}
+                >
+                  <Split size={14} />
+                </button>
+              </>
+            )}
+            {canFinishSketch && (
+              <>
+                <span className="form-sep" />
+                <button
+                  className={`form-top-btn ${tool === 'sketch' ? 'on' : ''}`}
+                  onClick={finishSketch}
+                  title={tr('Skizze fertigstellen')}
+                >
+                  <Check size={14} />
+                </button>
+              </>
+            )}
+          </div>
+          <div className="form-cube">
+            <button
+              className="form-cube-home"
+              onClick={() => presetView(0.72, 0.55)}
+              title={tr('Isometrie')}
+              aria-label={tr('Isometrie')}
+            >
+              <Home size={10} />
+            </button>
+            <canvas
+              ref={cubeRef}
+              className="form-cube-canvas"
+              width={100}
+              height={100}
+              title={tr('Ansicht über den Würfel wechseln')}
+              onPointerDown={(event) => {
+                const camera = cameraRef.current;
+                if (!camera) return;
+                const rect = event.currentTarget.getBoundingClientRect();
+                const size = event.currentTarget.clientWidth || 100;
+                const face = cubeFaceAt(
+                  camera,
+                  size,
+                  event.clientX - rect.left,
+                  event.clientY - rect.top,
+                );
+                if (!face) return;
+                event.preventDefault();
+                faceView(face.normal);
+              }}
+            />
+          </div>
+          <div className="form-view-tools">
+            <button
+              className="form-view-btn"
+              onClick={() => {
+                const camera = cameraRef.current;
+                if (!camera) return;
+                applyCamera({ ...camera, distance: clamp(camera.distance * 1.2, 30, 6000) }, true);
+              }}
+              title={tr('Herauszoomen')}
+            >
+              <Minus size={13} />
+            </button>
+            <span className="form-zoom-level mono">{zoomPercent}%</span>
+            <button
+              className="form-view-btn"
+              onClick={() => {
+                const camera = cameraRef.current;
+                if (!camera) return;
+                applyCamera({ ...camera, distance: clamp(camera.distance / 1.2, 30, 6000) }, true);
+              }}
+              title={tr('Hineinzoomen')}
+            >
+              <Plus size={13} />
+            </button>
+            <span className="form-zoom-sep" />
+            <button className="form-view-btn" onClick={() => frame(selected)} title={tr('Einpassen (Doppelklick)')}>
+              <Maximize2 size={13} />
+            </button>
+            <span className="form-zoom-sep" />
+            <button
+              className={`form-view-btn ${doc.camera.ortho ? 'on' : ''}`}
+              onClick={() => {
+                const camera = cameraRef.current;
+                if (!camera) return;
+                applyCamera({ ...camera, ortho: !camera.ortho }, true);
+              }}
+              title={tr('Orthografisch')}
+              aria-label={tr('Orthografisch')}
+              aria-pressed={doc.camera.ortho}
+            >
+              <Square size={12} />
+            </button>
+          </div>
+          {slicerOpen && (
+            <aside className="form-slicer" aria-label={tr('Slicer')}>
+              <div className="form-slicer-head">
+                <span className="mono">
+                  <Layers size={12} /> {tr('Slicer')}
+                  {sliceStale && (
+                    <i
+                      className="form-dot"
+                      title={tr('Modell geändert – Slicer aktualisieren')}
+                    />
+                  )}
+                </span>
+                <button
+                  className="form-top-btn"
+                  onClick={() => setSlicerOpen(false)}
+                  title={tr('Schließen')}
+                  aria-label={tr('Schließen')}
+                >
+                  ×
+                </button>
+              </div>
+              <div className="form-slicer-body">
                 <section className="form-section">
                   <span className="form-section-title mono">{tr('Druck')}</span>
                   <div className="form-chips">
@@ -2411,6 +3109,9 @@ export function FormPage() {
                       <button className="form-action" onClick={exportStl}>
                         <Download size={13} /> STL
                       </button>
+                      <button className="form-action" onClick={export3mf}>
+                        <Download size={13} /> 3MF
+                      </button>
                     </div>
                   </>
                 )}
@@ -2422,8 +3123,464 @@ export function FormPage() {
                     )}
                   </p>
                 )}
-              </>
-            )}
+              </div>
+            </aside>
+          )}
+        </div>
+
+        {panelOpen && (
+          <aside className="form-side">
+                <section className="form-section form-sketch-section">
+                  <span className="form-section-title mono">{tr('Skizze')}</span>
+                  <div className="form-chips">
+                    {SKETCH_PLANES.map((item) => (
+                      <button
+                        key={item.plane}
+                        className={`form-chip ${plane === item.plane ? 'on' : ''}`}
+                        onClick={() => setSketchPlane(item.plane)}
+                        title={tr('Skizzenebene wählen')}
+                        aria-pressed={plane === item.plane}
+                      >
+                        <span className="form-plane-inline" style={{ background: item.color }} />{' '}
+                        {item.plane.toUpperCase()}
+                      </button>
+                    ))}
+                    <button
+                      className={`form-chip ${tool === 'face' ? 'on' : ''}`}
+                      onClick={() => {
+                        setTool('face');
+                        setSketchCursor(null);
+                      }}
+                      title={tr('Auf einer Fläche skizzieren')}
+                      aria-pressed={tool === 'face'}
+                    >
+                      <MousePointerSquareDashed size={12} /> {tr('Face')}
+                    </button>
+                  </div>
+                  <NumberField
+                    label={tr('Abstand')}
+                    value={planeOffset}
+                    step={5}
+                    onChange={setSketchOffset}
+                  />
+                  {planeOffset !== 0 && (
+                    <button
+                      className="form-action"
+                      onClick={addSketchLayerToScene}
+                      disabled={(doc.sketch?.points.length ?? 0) < 2}
+                      title={tr('Skizze als Objekt in die Szene legen')}
+                    >
+                      <Layers size={13} /> {tr('Ebene zur Szene hinzufügen')}
+                    </button>
+                  )}
+                  {workFrame && (
+                    <div className="form-sketch-row mono">
+                      <span>{tr('Fläche aktiv')}</span>
+                      <button
+                        className="form-mini"
+                        onClick={() => {
+                          const current = docRef.current;
+                          patch({
+                            workFrame: null,
+                            sketch: current?.sketch
+                              ? { ...current.sketch, frame: undefined }
+                              : null,
+                          });
+                        }}
+                      >
+                        {tr('Ebene verlassen')}
+                      </button>
+                    </div>
+                  )}
+                  {tool === 'face' && (
+                    <p className="form-empty mono">
+                      {tr('Klicke im Modell auf eine Fläche. Die Skizze liegt danach auf dieser Fläche.')}
+                    </p>
+                  )}
+                  {sketching ? (
+                    <>
+                      <div className="form-inline-field">
+                        <NumberField
+                          label={tr('Radius')}
+                          value={sketchRound}
+                          min={1}
+                          onChange={(value) => setSketchRound(Math.max(1, value))}
+                        />
+                      </div>
+                      <div className="form-sketch-row mono">
+                        <span>{doc.sketch?.points.length ?? 0} {tr('Punkte')}</span>
+                        <button
+                          className="form-mini"
+                          onClick={removeSketchPoint}
+                          disabled={!doc.sketch?.points.length}
+                        >
+                          {tr('Punkt zurück')}
+                        </button>
+                        <button
+                          className="form-mini"
+                          onClick={clearSketch}
+                          disabled={!doc.sketch?.points.length}
+                        >
+                          {tr('Löschen')}
+                        </button>
+                      </div>
+                    </>
+                  ) : null}
+                </section>
+
+                <section className="form-section">
+                  <span className="form-section-title mono">{tr('Szene')}</span>
+                  {doc.objects.length === 0 ? (
+                    <p className="form-empty">{tr('Noch kein Objekt. Füge oben über + eine Form hinzu.')}</p>
+                  ) : (
+                    <div
+                      className="form-objects"
+                      onContextMenu={(event) => {
+                        if (event.target !== event.currentTarget) return;
+                        event.preventDefault();
+                        setSelectedId(null);
+                        setContextMenu({ x: event.clientX, y: event.clientY });
+                      }}
+                    >
+                      {doc.objects.map((object) => {
+                        const Icon = KIND_ICON[object.kind];
+                        return (
+                          <button
+                            key={object.id}
+                            className={`form-object ${selection.includes(object.id) ? 'active' : ''}`}
+                            onClick={(event) => {
+                              if (event.ctrlKey || event.metaKey) toggleSelected(object.id);
+                              else setSelectedId(object.id);
+                            }}
+                            onContextMenu={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              if (!selection.includes(object.id)) setSelectedId(object.id);
+                              setContextMenu({ x: event.clientX, y: event.clientY });
+                            }}
+                          >
+                            <Icon size={13} style={{ color: object.color }} />
+                            <span>{object.name}</span>
+                            {object.op && object.op !== 'new' && (
+                              <i className="form-op mono">
+                                {tr(object.op === 'join' ? 'Vereinigen' : 'Subtrahieren')}
+                              </i>
+                            )}
+                            <em className="mono">
+                              {object.kind === 'sketch'
+                                ? `${object.profile?.length ?? 0} ${tr('Punkte')} · ${
+                                    object.closed ? tr('geschlossen') : tr('offen')
+                                  }`
+                                : `${Math.round(object.w)}×${Math.round(object.d)}×${Math.round(object.h)}`}
+                            </em>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {sketching && (
+                    <div className="form-add-row">
+                      {PRIMITIVES.map((primitive) => {
+                        const Icon = KIND_ICON[primitive.kind];
+                        return (
+                          <button
+                            key={primitive.kind}
+                            className="form-add-btn"
+                            onClick={() => addObject(primitive.kind)}
+                            title={tr(primitive.label)}
+                          >
+                            <Icon size={14} />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+
+                {selected ? (
+                  <>
+                    <section className="form-section">
+                      <span className="form-section-title mono">
+                        {tr(KIND_LABEL[selected.kind])}
+                      </span>
+                      <input
+                        className="form-name"
+                        value={selected.name}
+                        onChange={(event) => updateObject(selected.id, { name: event.target.value }, false)}
+                        aria-label={tr('Objektname')}
+                      />
+                      <div className="form-triple">
+                        <NumberField
+                          label="X"
+                          value={selected.x}
+                          onChange={(value) => updateObject(selected.id, { x: value }, false)}
+                        />
+                        <NumberField
+                          label="Y"
+                          value={selected.y}
+                          onChange={(value) => updateObject(selected.id, { y: value }, false)}
+                        />
+                        <NumberField
+                          label="Z"
+                          value={selected.z}
+                          onChange={(value) => updateObject(selected.id, { z: value }, false)}
+                        />
+                      </div>
+                    </section>
+
+                    <section className="form-section">
+                      <span className="form-section-title mono">{tr('Maße')}</span>
+                      {selected.kind === 'extrude' ? (
+                        <>
+                          <p className="form-empty mono">
+                            {tr('Profil')} · {selected.profile?.length ?? 0} {tr('Punkte')} ·{' '}
+                            {selected.centered ? tr('symmetrisch') : tr('nach oben')}
+                          </p>
+                          <NumberField
+                            label={tr('Extrusion')}
+                            value={selected.h}
+                            min={0.5}
+                            onChange={(value) => updateObject(selected.id, { h: Math.max(0.5, value) }, false)}
+                          />
+                          <div className="form-chips">
+                            {OPERATIONS.map((item) => {
+                              const others = bodyObjects.filter(
+                                (object) => object.id !== selected.id,
+                              );
+                              return (
+                                <button
+                                  key={item.op}
+                                  className={`form-chip ${
+                                    (selected.op ?? 'new') === item.op ? 'on' : ''
+                                  }`}
+                                  disabled={item.op !== 'new' && !others.length}
+                                  onClick={() =>
+                                    updateObject(
+                                      selected.id,
+                                      item.op === 'new'
+                                        ? { op: 'new', target: undefined }
+                                        : {
+                                            op: item.op,
+                                            target: selected.target ?? others[0]?.id,
+                                          },
+                                    )
+                                  }
+                                  title={tr('Extrusion mit dem gewählten Formteil verrechnen')}
+                                >
+                                  {tr(item.label)}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {(selected.op === 'join' || selected.op === 'cut') && (
+                            <label className="form-field wide">
+                              <span>{tr('Ziel')}</span>
+                              <select
+                                value={selected.target ?? ''}
+                                onChange={(event) =>
+                                  updateObject(selected.id, {
+                                    target: event.target.value || undefined,
+                                  })
+                                }
+                              >
+                                {bodyObjects
+                                  .filter((object) => object.id !== selected.id)
+                                  .map((object) => (
+                                    <option key={object.id} value={object.id}>
+                                      {object.name}
+                                    </option>
+                                  ))}
+                              </select>
+                            </label>
+                          )}
+                        </>
+                      ) : selected.kind === 'sketch' ? (
+                        <>
+                          <p className="form-empty mono">
+                            {selected.profile?.length ?? 0} {tr('Punkte')} ·{' '}
+                            {selected.closed ? tr('geschlossene Fläche') : tr('offene Linien')} ·{' '}
+                            {(selected.plane ?? 'xy').toUpperCase()}
+                          </p>
+                          <div className="form-actions">
+                            <button
+                              className="form-action"
+                              onClick={() => openFormTool('extrude')}
+                              disabled={selected.closed === false}
+                            >
+                              <Layers size={13} /> {tr('Extrudieren')}
+                            </button>
+                            <button className="form-action" onClick={() => openFormTool('revolve')}>
+                              <Rotate3D size={13} /> {tr('Rotieren (Revolve)')}
+                            </button>
+                          </div>
+                          <div className="form-actions">
+                            <button
+                              className="form-action"
+                              onClick={() => openFormTool('loft')}
+                              disabled={closedSketchObjects.length < 2}
+                            >
+                              <Combine size={13} /> {tr('Loft')}
+                            </button>
+                            <button className="form-action" onClick={() => openFormTool('mirror')}>
+                              <FlipHorizontal2 size={13} /> {tr('Spiegeln')}
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="form-triple">
+                          <NumberField
+                            label={selected.kind === 'box' ? tr('Breite') : tr('Durchmesser')}
+                            value={selected.w}
+                            min={1}
+                            onChange={(value) => updateObject(selected.id, { w: Math.max(1, value) }, false)}
+                          />
+                          <NumberField
+                            label={tr('Tiefe')}
+                            value={selected.d}
+                            min={1}
+                            onChange={(value) => updateObject(selected.id, { d: Math.max(1, value) }, false)}
+                          />
+                          <NumberField
+                            label={tr('Höhe')}
+                            value={selected.h}
+                            min={1}
+                            onChange={(value) => updateObject(selected.id, { h: Math.max(1, value) }, false)}
+                          />
+                        </div>
+                      )}
+                    </section>
+
+                    <section className="form-section">
+                      <span className="form-section-title mono">{tr('Kanten')}</span>
+                      <div className="form-extrude-row">
+                        <NumberField
+                          label={tr('Radius')}
+                          value={bevelRadius}
+                          step={0.5}
+                          min={0.2}
+                          onChange={(value) => setBevelRadius(Math.max(0.2, value))}
+                        />
+                        <button
+                          className="form-mini"
+                          onClick={clearBevel}
+                          disabled={!selected.bevel}
+                        >
+                          {tr('Entfernen')}
+                        </button>
+                      </div>
+                      {selected.kind === 'box' && (
+                        <>
+                          <div className="form-extrude-row">
+                            <span className="form-empty mono">
+                              {edgeSelection.length
+                                ? `${edgeSelection.length} / 12 ${tr('Kanten gewählt')}`
+                                : tr('Ganzes Objekt · alle Kanten')}
+                            </span>
+                            {edgeSelection.length > 0 && (
+                              <button
+                                className="form-mini"
+                                onClick={() => setEdgeSelection([])}
+                              >
+                                {tr('Alle Kanten')}
+                              </button>
+                            )}
+                          </div>
+                          <p className="form-empty mono">
+                            {tr(
+                              'Kanten im 3D-Fenster anklicken. Ohne Auswahl gilt das ganze Objekt.',
+                            )}
+                          </p>
+                        </>
+                      )}
+                      <div className="form-actions">
+                        <button
+                          className="form-action"
+                          onClick={() => applyBevel('round')}
+                          disabled={selected.kind !== 'box' && selected.kind !== 'extrude'}
+                        >
+                          <Circle size={13} /> {tr('Abrunden')}
+                        </button>
+                        <button
+                          className="form-action"
+                          onClick={() => applyBevel('bevel')}
+                          disabled={selected.kind !== 'box' && selected.kind !== 'extrude'}
+                        >
+                          <Box size={13} /> {tr('Fase')}
+                        </button>
+                      </div>
+                      <div className="form-actions">
+                        <button className="form-action" onClick={() => openFormTool('mirror')}>
+                          <FlipHorizontal2 size={13} /> {tr('Spiegeln')}
+                        </button>
+                        <button
+                          className="form-action"
+                          onClick={splitSelected}
+                          disabled={selected.kind === 'sketch'}
+                        >
+                          <Split size={13} /> {tr('Teilen')}
+                        </button>
+                      </div>
+                    </section>
+
+                    <section className="form-section">
+                      <span className="form-section-title mono">{tr('Drehung')}</span>
+                      <div className="form-triple">
+                        <NumberField
+                          label="X"
+                          value={selected.rx}
+                          suffix="°"
+                          onChange={(value) => updateObject(selected.id, { rx: value }, false)}
+                        />
+                        <NumberField
+                          label="Y"
+                          value={selected.ry}
+                          suffix="°"
+                          onChange={(value) => updateObject(selected.id, { ry: value }, false)}
+                        />
+                        <NumberField
+                          label="Z"
+                          value={selected.rz}
+                          suffix="°"
+                          onChange={(value) => updateObject(selected.id, { rz: value }, false)}
+                        />
+                      </div>
+                    </section>
+
+                    <section className="form-section">
+                      <span className="form-section-title mono">{tr('Farbe')}</span>
+                      <div className="form-colors">
+                        {OBJECT_COLORS.map((color) => (
+                          <button
+                            key={color}
+                            className={`form-color ${selected.color === color ? 'on' : ''}`}
+                            style={{ background: color }}
+                            onClick={() => updateObject(selected.id, { color })}
+                            title={color}
+                            aria-label={color}
+                          />
+                        ))}
+                        <label className="form-color-custom" title={tr('Eigene Farbe')}>
+                          <input
+                            type="color"
+                            value={selected.color}
+                            onChange={(event) =>
+                              updateObject(selected.id, { color: event.target.value }, false)
+                            }
+                          />
+                        </label>
+                      </div>
+                    </section>
+
+                    <div className="form-actions">
+                      <button className="form-action" onClick={duplicateSelected}>
+                        <Copy size={13} /> {tr('Duplizieren')}
+                      </button>
+                      <button className="form-action danger" onClick={removeSelected}>
+                        <Trash2 size={13} /> {tr('Löschen')}
+                      </button>
+                    </div>
+                  </>
+                ) : null}
           </aside>
         )}
       </div>
@@ -2433,128 +3590,7 @@ export function FormPage() {
           x={contextMenu.x}
           y={contextMenu.y}
           onClose={() => setContextMenu(null)}
-          items={
-            selected
-              ? [
-                  {
-                    id: 'copy',
-                    label: tr('Kopieren'),
-                    icon: <Copy size={12} />,
-                    onSelect: copySelected,
-                  },
-                  {
-                    id: 'cut',
-                    label: tr('Ausschneiden'),
-                    icon: <Scissors size={12} />,
-                    onSelect: cutSelected,
-                  },
-                  {
-                    id: 'paste',
-                    label: tr('Einfügen (Zwischenablage)'),
-                    icon: <ClipboardPaste size={12} />,
-                    onSelect: pasteClipboard,
-                    disabled: !clipboard.current,
-                  },
-                  {
-                    id: 'duplicate',
-                    label: tr('Duplizieren'),
-                    icon: <Copy size={12} />,
-                    onSelect: duplicateSelected,
-                  },
-                  {
-                    id: 'frame',
-                    label: tr('Einpassen'),
-                    icon: <Maximize2 size={12} />,
-                    onSelect: () => frame(selected),
-                  },
-                  {
-                    id: 'split',
-                    label: tr('Teilen'),
-                    icon: <Split size={12} />,
-                    onSelect: splitSelected,
-                  },
-                  {
-                    id: 'mirror',
-                    label: tr('Spiegeln'),
-                    icon: <FlipHorizontal2 size={12} />,
-                    onSelect: mirrorSelected,
-                  },
-                  {
-                    id: 'round',
-                    label: `${tr('Abrunden')} · ${bevelRadius} mm`,
-                    onSelect: () => applyBevel('round'),
-                    disabled: selected.kind !== 'box' && selected.kind !== 'extrude',
-                  },
-                  {
-                    id: 'bevel',
-                    label: `${tr('Fase')} · ${bevelRadius} mm`,
-                    onSelect: () => applyBevel('bevel'),
-                    disabled: selected.kind !== 'box' && selected.kind !== 'extrude',
-                  },
-                  ...doc.objects
-                    .filter(
-                      (object) =>
-                        object.id !== selected.id && (!object.op || object.op === 'new'),
-                    )
-                    .map((object) => ({
-                      id: `combine-${object.id}`,
-                      label: `${tr('Kombinieren mit')} ${object.name}`,
-                      icon: <Combine size={12} />,
-                      onSelect: () => combineWith(object.id),
-                    })),
-                  {
-                    id: 'loft',
-                    label: tr('Loft aus zwei Skizzen'),
-                    disabled: (doc.sketches?.length ?? 0) < 2,
-                    onSelect: loftSaved,
-                  },
-                  {
-                    id: 'revolve',
-                    label: tr('Rotieren (Revolve)'),
-                    disabled: !doc.sketch || doc.sketch.points.length < 3,
-                    onSelect: revolveActive,
-                  },
-                  {
-                    id: 'delete',
-                    label: tr('Löschen'),
-                    icon: <Trash2 size={12} />,
-                    danger: true,
-                    onSelect: removeSelected,
-                  },
-                ]
-              : [
-                  {
-                    id: 'paste',
-                    label: tr('Einfügen (Zwischenablage)'),
-                    icon: <ClipboardPaste size={12} />,
-                    onSelect: pasteClipboard,
-                    disabled: !clipboard.current,
-                  },
-                  ...PRIMITIVES.map((primitive) => ({
-                    id: `add-${primitive.kind}`,
-                    label: `${tr('Hinzufügen')}: ${tr(primitive.label)}`,
-                    onSelect: () => addObject(primitive.kind),
-                  })),
-                  {
-                    id: 'frame-all',
-                    label: tr('Alles einpassen'),
-                    icon: <Maximize2 size={12} />,
-                    onSelect: () => frame(null),
-                  },
-                  {
-                    id: 'loft',
-                    label: tr('Loft aus zwei Skizzen'),
-                    disabled: (doc.sketches?.length ?? 0) < 2,
-                    onSelect: loftSaved,
-                  },
-                  {
-                    id: 'revolve',
-                    label: tr('Rotieren (Revolve)'),
-                    disabled: !doc.sketch || doc.sketch.points.length < 3,
-                    onSelect: revolveActive,
-                  },
-                ]
-          }
+          items={contextItems}
         />
       )}
     </div>

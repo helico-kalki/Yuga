@@ -22,7 +22,7 @@ import { useUiText } from '../lib/i18n';
 import { paletteById, usePalettes } from '../lib/palettes';
 import { useDocStore } from './store';
 import { docPages } from './model';
-import { elementBounds } from './geometry';
+import { elementBounds, type AnchorId } from './geometry';
 import {
   DEFAULT_PAGE_SETUP,
   PAGE_GEOMETRY,
@@ -35,8 +35,9 @@ import { ScenesPanel } from './ScenesPanel';
 import { PaletteManager } from './PaletteManager';
 import { ColorPicker } from './ColorPicker';
 import { WidgetControls } from './WidgetInspector';
-import { widgetMeta, widgetPreview } from './widgets';
+import { widgetMeta, widgetPreview, widgetTitle } from './widgets';
 import { ElementIcon } from './elementIcons';
+import { LINE_STYLES, lineStyleOf, type LineStyle } from '../lib/lineStyle';
 import type {
   CodeElement,
   DocElement,
@@ -84,17 +85,173 @@ function ColorField({
   value,
   onChange,
   allowTransparent = false,
+  showRgb = false,
+  alpha,
+  onAlpha,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   allowTransparent?: boolean;
+  showRgb?: boolean;
+  alpha?: number;
+  onAlpha?: (v: number) => void;
 }) {
   return (
     <div className="insp-field">
       <span>{label}</span>
-      <ColorPicker value={value} onChange={onChange} allowTransparent={allowTransparent} />
+      <ColorPicker
+        value={value}
+        onChange={onChange}
+        allowTransparent={allowTransparent}
+        showRgb={showRgb}
+        alpha={alpha}
+        onAlpha={onAlpha}
+      />
     </div>
+  );
+}
+
+/** Three-way solid/dashed/dotted control for outlines and lines. */
+function LineStyleField({
+  value,
+  onChange,
+  disabled = false,
+}: {
+  value: LineStyle;
+  onChange: (value: LineStyle) => void;
+  disabled?: boolean;
+}) {
+  const tx = useUiText();
+  return (
+    <div className="insp-field">
+      <span>{tx('Linienstil')}</span>
+      <div className="mini-seg" style={{ width: 126 }}>
+        {LINE_STYLES.map((option) => (
+          <button
+            key={option.value}
+            className={value === option.value ? 'on' : ''}
+            disabled={disabled}
+            title={tx(option.label)}
+            aria-label={tx(option.label)}
+            onClick={() => onChange(option.value)}
+          >
+            <svg width="22" height="6" aria-hidden="true">
+              <path
+                d="M0 3h22"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap={option.value === 'dotted' ? 'round' : 'butt'}
+                strokeDasharray={
+                  option.value === 'dashed'
+                    ? '4 3'
+                    : option.value === 'dotted'
+                      ? '0.6 3.4'
+                      : undefined
+                }
+              />
+            </svg>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Defaults for new canvas elements, used by the Setup dialog. */
+export function ElementDefaults() {
+  const tx = useUiText();
+  const style = useDocStore((s) => s.style);
+  const setStyle = useDocStore((s) => s.setStyle);
+  const doc = useDocStore((s) => s.doc);
+  if (!doc) return null;
+  return (
+    <>
+      <ColorField
+        label={tx('Füllung')}
+        value={style.fill}
+        onChange={(v) => setStyle({ fill: v })}
+      />
+      <ColorField
+        label={tx('Kontur')}
+        value={style.stroke}
+        onChange={(v) => setStyle({ stroke: v })}
+      />
+      <ColorField
+        label={tx('Stiftfarbe')}
+        value={style.penColor}
+        showRgb
+        alpha={style.penAlpha}
+        onAlpha={(v) => setStyle({ penAlpha: v })}
+        onChange={(v) => setStyle({ penColor: v })}
+      />
+      <LineStyleField
+        value={style.lineStyle}
+        onChange={(v) => setStyle({ lineStyle: v, dashed: v !== 'solid' })}
+      />
+      <ColorField
+        label={tx('Schriftfarbe')}
+        value={style.textColor}
+        onChange={(v) => setStyle({ textColor: v })}
+      />
+      <div className="insp-field">
+        <span>{tx('Schrift')}</span>
+        <select
+          className="field"
+          value={style.fontFamily}
+          onChange={(e) => setStyle({ fontFamily: e.target.value })}
+        >
+          {FONTS.map((f) => (
+            <option key={f.family} value={f.family}>
+              {f.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="insp-field">
+        <span>{tx('Schriftgröße')}</span>
+        <select
+          className="field"
+          value={doc.defaultFontSize}
+          onChange={(e) =>
+            useDocStore.setState({
+              doc: { ...doc, defaultFontSize: Number(e.target.value) },
+              dirty: true,
+            })
+          }
+        >
+          {FONT_SIZES.map((s) => (
+            <option key={s} value={s}>
+              {s} px
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="insp-field">
+        <span>{tx('Stiftstärke')}</span>
+        <div className="range-row" style={{ width: 126 }}>
+          <input
+            type="range"
+            min={1}
+            max={32}
+            value={style.penSize}
+            onChange={(e) => setStyle({ penSize: Number(e.target.value) })}
+          />
+          <span className="val">{style.penSize}</span>
+        </div>
+      </div>
+      <div className="insp-field">
+        <span>{tx('Stylus-Druck')}</span>
+        <button
+          className={`btn sm ${style.pressure ? 'primary' : ''}`}
+          style={{ height: 25 }}
+          onClick={() => setStyle({ pressure: !style.pressure })}
+        >
+          {style.pressure ? <Check size={12} /> : null}
+          {style.pressure ? tx('An') : tx('Aus')}
+        </button>
+      </div>
+    </>
   );
 }
 
@@ -470,74 +627,6 @@ export function Inspector({
             </div>
           )}
 
-          <div className="insp-sec">
-            <div className="insp-sec-title">{tx('Standard für neue Elemente')}</div>
-            {doc.mode === 'canvas' ? (
-              <>
-                <ColorField
-                  label={tx('Füllung')}
-                  value={style.fill}
-                  onChange={(v) => setStyle({ fill: v })}
-                />
-                <ColorField
-                  label={tx('Kontur')}
-                  value={style.stroke}
-                  onChange={(v) => setStyle({ stroke: v })}
-                />
-                <ColorField
-                  label={tx('Schriftfarbe')}
-                  value={style.textColor}
-                  onChange={(v) => setStyle({ textColor: v })}
-                />
-                <div className="insp-field">
-                  <span>{tx('Schrift')}</span>
-                  <select
-                    className="field"
-                    value={style.fontFamily}
-                    onChange={(e) => setStyle({ fontFamily: e.target.value })}
-                  >
-                    {FONTS.map((f) => (
-                      <option key={f.family} value={f.family}>
-                        {f.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="insp-field">
-                  <span>{tx('Stiftstärke')}</span>
-                  <div className="range-row" style={{ width: 126 }}>
-                    <input
-                      type="range"
-                      min={1}
-                      max={32}
-                      value={style.penSize}
-                      onChange={(e) => setStyle({ penSize: Number(e.target.value) })}
-                    />
-                    <span className="val">{style.penSize}</span>
-                  </div>
-                </div>
-                <div className="insp-field">
-                  <span>{tx('Stylus-Druck')}</span>
-                  <button
-                    className={`btn sm ${style.pressure ? 'primary' : ''}`}
-                    style={{ height: 25 }}
-                    onClick={() => setStyle({ pressure: !style.pressure })}
-                  >
-                    {style.pressure ? <Check size={12} /> : null}
-                    {style.pressure ? tx('An') : tx('Aus')}
-                  </button>
-                </div>
-                <p className="insp-empty" style={{ padding: 0 }}>
-                  {tx('Mit Grafiktablett steuert der Stiftdruck die Strichstärke; Maus und Finger zeichnen immer in voller Stärke.')}
-                </p>
-              </>
-            ) : (
-              <p className="insp-empty" style={{ padding: 0 }}>
-                {tx('Textformatierung und Farben findest du in der Leiste über dem Dokument. Paletten wirken auf Papier und Akzente.')}
-              </p>
-            )}
-          </div>
-
           {doc.mode === 'canvas' && (
             <>
               <div className="insp-sec">
@@ -628,93 +717,9 @@ export function Inspector({
                   )}
                 </div>
               </div>
-              <div className="insp-sec">
-                <div className="insp-sec-title">
-                  <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                    <Link2 size={11} /> {tx('Verbindungen')}
-                  </span>
-                  <span>{doc.connections.length}</span>
-                </div>
-                <div className="conn-list">
-                  {doc.connections.map((c) => {
-                    const a = doc.elements.find((e) => e.id === c.from);
-                    const b = doc.elements.find((e) => e.id === c.to);
-                    return (
-                      <div className="conn-item" key={c.id}>
-                        <span className="truncate" style={{ maxWidth: 82 }}>
-                          {a ? preview(a) : '—'}
-                        </span>
-                        <span style={{ opacity: 0.4 }}>→</span>
-                        <span className="truncate" style={{ maxWidth: 82 }}>
-                          {b ? preview(b) : '—'}
-                        </span>
-                        <button
-                          className="x iconbtn"
-                          style={{ width: 18, height: 18 }}
-                          onClick={() => useDocStore.getState().removeConnection(c.id)}
-                        >
-                          <X size={11} />
-                        </button>
-                      </div>
-                    );
-                  })}
-                  {doc.connections.length === 0 && (
-                    <span className="insp-empty" style={{ padding: '4px 6px' }}>
-                      {tx('Werkzeug „Verbinden“ wählen, dann zwei Elemente anklicken.')}
-                    </span>
-                  )}
-                </div>
-              </div>
             </>
           )}
 
-          <div className="insp-sec" style={{ borderBottom: 0 }}>
-            <div className="insp-sec-title">{tx('Dokument')}</div>
-            <div className="insp-field">
-              <span>{tx('Modus')}</span>
-              <span className="mono" style={{ fontSize: 9.5, color: 'var(--dim)' }}>
-                {doc.mode === 'page' ? 'Text first' : 'Draw first'}
-              </span>
-            </div>
-            <div className="insp-field">
-              <span>{tx('Schriftgröße')}</span>
-              <select
-                className="field"
-                value={doc.defaultFontSize}
-                onChange={(e) =>
-                  useDocStore.setState({
-                    doc: { ...doc, defaultFontSize: Number(e.target.value) },
-                    dirty: true,
-                  })
-                }
-              >
-                {FONT_SIZES.map((s) => (
-                  <option key={s} value={s}>
-                    {s} px
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="insp-field">
-              <span>{tx('Schrift')}</span>
-              <select
-                className="field"
-                value={doc.defaultFont}
-                onChange={(e) =>
-                  useDocStore.setState({
-                    doc: { ...doc, defaultFont: e.target.value },
-                    dirty: true,
-                  })
-                }
-              >
-                {FONTS.map((f) => (
-                  <option key={f.family} value={f.family}>
-                    {f.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
         </>
       )}
 
@@ -742,6 +747,7 @@ export function ElementControls({
 }) {
   const tx = useUiText();
   const activeNode = useDocStore((s) => s.selectedNode);
+  const doc = useDocStore((s) => s.doc);
   if (el.type === 'note') {
     const note = el as NoteElement;
     return (
@@ -932,7 +938,10 @@ export function ElementControls({
                 max={80}
                 value={shape.radius}
                 onChange={(e) =>
-                  patchEl({ radius: Number(e.target.value) } as Partial<DocElement>)
+                  patchEl({
+                    radius: Number(e.target.value),
+                    cornerRadii: undefined,
+                  } as Partial<DocElement>)
                 }
               />
               <span className="val">{shape.radius}</span>
@@ -968,18 +977,12 @@ export function ElementControls({
               <span className="val">{shape.strokeWidth}</span>
             </div>
           </div>
-          <div className="insp-field">
-            <span>{tx('Strichelung')}</span>
-            <button
-              className={`btn sm ${shape.dashed ? 'primary' : ''}`}
-              style={{ height: 25, padding: '0 9px' }}
-              onClick={() => patchEl({ dashed: !shape.dashed } as Partial<DocElement>, true)}
-            >
-              <svg width="26" height="6">
-                <path d="M0 3h26" stroke="currentColor" strokeWidth="1.4" strokeDasharray={shape.dashed ? '0' : '4 3'} />
-              </svg>
-            </button>
-          </div>
+          <LineStyleField
+            value={lineStyleOf(shape)}
+            onChange={(v) =>
+              patchEl({ lineStyle: v, dashed: v !== 'solid' } as Partial<DocElement>, true)
+            }
+          />
         </div>
       </>
     );
@@ -1031,12 +1034,118 @@ export function ElementControls({
       next[nodeIndex] = mode;
       patchEl({ nodeMirroring: next } as Partial<DocElement>, true);
     };
+    const anchorName = (anchor: AnchorId) =>
+      tx(
+        ({
+          tl: 'Oben links',
+          t: 'Oben',
+          tr: 'Oben rechts',
+          r: 'Rechts',
+          br: 'Unten rechts',
+          b: 'Unten',
+          bl: 'Unten links',
+          l: 'Links',
+        } as const)[anchor],
+      );
+    const targetName = (id: string) => {
+      const target = doc?.elements.find((item) => item.id === id);
+      if (!target) return tx('Element fehlt');
+      if (target.type === 'widget') return widgetTitle(target);
+      if (target.type === 'note' && target.text.trim()) {
+        return target.text.trim().slice(0, 32);
+      }
+      return labelFor(target, tx);
+    };
+    const linkedNodes = (line.nodeLinks ?? [])
+      .map((link, index) => ({ link, index }))
+      .filter((item) => !!item.link);
+    const hasLinks = !!line.startLink || !!line.endLink || linkedNodes.length > 0;
+    const unlinkNode = (index: number) => {
+      const nodeLinks = Array.from(
+        { length: line.nodes?.length ?? 0 },
+        (_, node) => line.nodeLinks?.[node] ?? null,
+      );
+      nodeLinks[index] = null;
+      patchEl(
+        { nodeLinks: nodeLinks.some(Boolean) ? nodeLinks : undefined } as Partial<DocElement>,
+        true,
+      );
+    };
     return (
       <div className="insp-sec">
         <div className="insp-sec-title">
           {nodeIndex >= 0
             ? `${tx('Linie')} · ${tx('Knoten')} ${nodeIndex + 1}`
             : tx('Linie')}
+        </div>
+        <div className="line-links">
+          <div className="line-links-title">
+            <Link2 size={10} /> {tx('Verbindungen')}
+          </div>
+          {line.startLink && (
+            <div className="line-link-row">
+              <span className="line-link-slot">{tx('Start')}</span>
+              <span className="line-link-target" title={targetName(line.startLink.id)}>
+                {targetName(line.startLink.id)} · {anchorName(line.startLink.anchor)}
+              </span>
+              <button
+                type="button"
+                className="x iconbtn"
+                title={tx('Verbindung lösen')}
+                aria-label={tx('Startverbindung lösen')}
+                onClick={() =>
+                  patchEl({ startLink: undefined } as Partial<DocElement>, true)
+                }
+              >
+                <X size={10} />
+              </button>
+            </div>
+          )}
+          {line.endLink && (
+            <div className="line-link-row">
+              <span className="line-link-slot">{tx('Ende')}</span>
+              <span className="line-link-target" title={targetName(line.endLink.id)}>
+                {targetName(line.endLink.id)} · {anchorName(line.endLink.anchor)}
+              </span>
+              <button
+                type="button"
+                className="x iconbtn"
+                title={tx('Verbindung lösen')}
+                aria-label={tx('Endverbindung lösen')}
+                onClick={() => patchEl({ endLink: undefined } as Partial<DocElement>, true)}
+              >
+                <X size={10} />
+              </button>
+            </div>
+          )}
+          {linkedNodes.map(({ link, index }) =>
+            link ? (
+              <div className="line-link-row" key={`node-link-${index}`}>
+                <span className="line-link-slot">
+                  {tx('Knoten')} {index + 1}
+                </span>
+                <span className="line-link-target" title={targetName(link.id)}>
+                  {targetName(link.id)} · {anchorName(link.anchor)}
+                </span>
+                <button
+                  type="button"
+                  className="x iconbtn"
+                  title={tx('Verbindung lösen')}
+                  aria-label={tx('Knotenverbindung lösen')}
+                  onClick={() => unlinkNode(index)}
+                >
+                  <X size={10} />
+                </button>
+              </div>
+            ) : null,
+          )}
+          {!hasLinks && (
+            <div className="line-links-hint">
+              {tx(
+                'Endpunkt auf einen Verbindungspunkt ziehen oder bei ausgewählter Linie einen Verbindungspunkt anklicken.',
+              )}
+            </div>
+          )}
         </div>
         {nodeIndex >= 0 && (
           <>
@@ -1176,17 +1285,13 @@ export function ElementControls({
             </p>
           </>
         )}
-        <div className="insp-field">
-          <span>{tx('Strichelung')}</span>
-          <button
-            className={`btn sm ${line.dashed ? 'primary' : ''}`}
-            style={{ height: 25, padding: '0 9px' }}
-            onClick={() => patchEl({ dashed: !line.dashed } as Partial<DocElement>, true)}
-          >
-            <Minus size={13} />
-            {line.dashed ? 'gestrichelt' : 'durchgezogen'}
-          </button>
-        </div>
+        <LineStyleField
+          value={lineStyleOf(line)}
+          disabled={!!line.vectorPoint}
+          onChange={(v) =>
+            patchEl({ lineStyle: v, dashed: v !== 'solid' } as Partial<DocElement>, true)
+          }
+        />
         <p className="insp-empty" style={{ padding: 0 }}>
           {tx('Knoten über das + auf der Linie hinzufügen; Doppelklick auf einen Knoten entfernt ihn.')}
         </p>
@@ -1235,6 +1340,12 @@ export function ElementControls({
             <span className="val">{Math.round(stroke.alpha * 100)}</span>
           </div>
         </div>
+        <LineStyleField
+          value={lineStyleOf(stroke)}
+          onChange={(v) =>
+            patchEl({ lineStyle: v, dashed: v !== 'solid' } as Partial<DocElement>, true)
+          }
+        />
         <div className="insp-field">
           <span>{tx('Modus')}</span>
           <span className="mono" style={{ fontSize: 9.5, color: 'var(--dim)' }}>

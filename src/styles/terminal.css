@@ -334,6 +334,9 @@ pre.term-chat-output {
   word-break: break-word;
   overflow-x: auto;
 }
+.term-inspect-actions {
+  margin: 6px 0 0 36px;
+}
 .term-chat-error {
   margin-left: 36px;
   padding: 5px 12px;
@@ -653,6 +656,7 @@ html.embed .term-chat {
   }
   pre.term-chat-output,
   .term-chat-error,
+  .term-inspect-actions,
   .term-loading,
   .term-typing {
     margin-left: 0;

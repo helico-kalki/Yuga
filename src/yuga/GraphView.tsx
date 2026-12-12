@@ -21,7 +21,18 @@ import { filePath } from '../lib/fileRoutes';
 import { tr } from '../lib/i18n';
 import { useWorkspaceData, type WorkspaceData } from '../docs/widgetData';
 
-type NodeKind = 'file' | 'task' | 'event' | 'mail' | 'hub' | 'app' | 'folder';
+type NodeKind =
+  | 'file'
+  | 'task'
+  | 'event'
+  | 'mail'
+  | 'hub'
+  | 'app'
+  | 'folder'
+  | 'database'
+  | 'table'
+  | 'entry'
+  | 'widget';
 type Point = { x: number; y: number };
 
 interface GraphNode {
@@ -37,7 +48,7 @@ interface GraphEdge {
   id: string;
   source: string;
   target: string;
-  kind: 'app' | 'folder' | 'task' | 'event' | 'mail' | 'pin' | 'link';
+  kind: 'app' | 'folder' | 'task' | 'event' | 'mail' | 'pin' | 'link' | 'db' | 'widget' | 'connection';
 }
 
 interface ForceSettings {
@@ -62,6 +73,10 @@ const MAIL_COLOR = '#8B9DFF';
 const PIN_COLOR = '#E4B96A';
 const HUB_COLOR = '#8A93A6';
 const FOLDER_COLOR = '#5FE0A0';
+const DATABASE_COLOR = '#4A7BD0';
+const TABLE_COLOR = '#6BB7D6';
+const ENTRY_COLOR = '#8FB8E8';
+const WIDGET_COLOR = '#C6A8FF';
 
 const FILTERS: { kind: NodeKind; label: string; color: string }[] = [
   { kind: 'file', label: 'Dateien', color: '#C084FC' },
@@ -70,6 +85,10 @@ const FILTERS: { kind: NodeKind; label: string; color: string }[] = [
   { kind: 'task', label: 'Tasks', color: TASK_COLOR },
   { kind: 'event', label: 'Termine', color: EVENT_COLOR },
   { kind: 'mail', label: 'Mail', color: MAIL_COLOR },
+  { kind: 'database', label: 'Datenbanken', color: DATABASE_COLOR },
+  { kind: 'table', label: 'Tabellen', color: TABLE_COLOR },
+  { kind: 'entry', label: 'Einträge', color: ENTRY_COLOR },
+  { kind: 'widget', label: 'Widgets', color: WIDGET_COLOR },
   { kind: 'hub', label: 'Struktur', color: HUB_COLOR },
 ];
 
@@ -78,6 +97,67 @@ const clamp = (value: number, min: number, max: number) =>
 
 const short = (value: string, limit = 24) =>
   value.length > limit ? `${value.slice(0, limit - 1)}…` : value;
+
+interface GraphElement {
+  id?: string;
+  type?: string;
+  widget?: string;
+  title?: string;
+  text?: string;
+  expression?: string;
+  glyph?: string;
+  fileId?: string;
+  startLink?: { id?: string };
+  endLink?: { id?: string };
+  nodeLinks?: ({ id?: string } | null)[];
+}
+
+interface GraphJsonNode {
+  type?: string;
+  attrs?: { elements?: GraphElement[] };
+  content?: GraphJsonNode[];
+}
+
+interface GraphDocData {
+  elements?: GraphElement[];
+  page?: GraphJsonNode;
+  pages?: GraphJsonNode[];
+  connections?: { id?: string; from?: string; to?: string }[];
+}
+
+const collectJsonWidgets = (node: GraphJsonNode | undefined, out: GraphElement[]) => {
+  if (!node) return;
+  if (node.type === 'canvasBlock') {
+    for (const element of node.attrs?.elements ?? []) {
+      if (element.type === 'widget') out.push(element);
+    }
+  }
+  for (const child of node.content ?? []) collectJsonWidgets(child, out);
+};
+
+/** Widgets on a Canvas document or inside a Dox document's canvas blocks. */
+function documentWidgets(doc: GraphDocData): GraphElement[] {
+  const widgets: GraphElement[] = [];
+  for (const element of doc.elements ?? []) {
+    if (element.type === 'widget') widgets.push(element);
+  }
+  collectJsonWidgets(doc.page, widgets);
+  for (const page of doc.pages ?? []) collectJsonWidgets(page, widgets);
+  return widgets;
+}
+
+const widgetLabel = (element: GraphElement) => {
+  const candidates = [element.title, element.text, element.expression, element.glyph];
+  const label = candidates.find(
+    (value) => typeof value === 'string' && value.trim() && !value.startsWith('icon:'),
+  );
+  return (label ?? element.widget ?? tr('Widget')).trim();
+};
+
+const widgetKindLabel = (element: GraphElement) => {
+  const kind = element.widget || 'Widget';
+  return `${kind.charAt(0).toUpperCase()}${kind.slice(1)}`;
+};
 
 function buildGraph(data: WorkspaceData): { nodes: GraphNode[]; edges: GraphEdge[] } {
   const nodes: GraphNode[] = [];
@@ -90,7 +170,7 @@ function buildGraph(data: WorkspaceData): { nodes: GraphNode[]; edges: GraphEdge
     label: string,
     color: string,
     path?: string,
-    kind: 'hub' | 'app' | 'folder' = 'hub',
+    kind: 'hub' | 'app' | 'folder' | 'database' | 'table' | 'entry' = 'hub',
     subtitle = tr('Struktur'),
   ) => {
     if (nodes.some((node) => node.id === id)) return;
@@ -194,6 +274,63 @@ function buildGraph(data: WorkspaceData): { nodes: GraphNode[]; edges: GraphEdge
     });
   }
 
+  // Databases and their tables/entries live beside files. Entry links to
+  // workspace files become real graph edges, so DB connections are visible.
+  for (const database of data.databases) {
+    const databaseId = `database:${database.id}`;
+    addHub(
+      databaseId,
+      database.name,
+      database.color ?? DATABASE_COLOR,
+      '/yuga/databases',
+      'database',
+      tr('Datenbank'),
+    );
+    for (const table of database.tables) {
+      const tableId = `db-table:${database.id}:${table.id}`;
+      addHub(
+        tableId,
+        table.name,
+        table.color ?? database.color ?? TABLE_COLOR,
+        '/yuga/databases',
+        'table',
+        `${database.name} · ${tr('Tabelle')}`,
+      );
+      edges.push({
+        id: `db-table-edge:${database.id}:${table.id}`,
+        source: databaseId,
+        target: tableId,
+        kind: 'db',
+      });
+      for (const entry of table.entries) {
+        const entryId = `db-entry:${database.id}:${table.id}:${entry.id}`;
+        nodes.push({
+          id: entryId,
+          kind: 'entry',
+          label: entry.name,
+          subtitle: `${database.name} · ${table.name}`,
+          color: entry.color ?? table.color ?? database.color ?? ENTRY_COLOR,
+          path: '/yuga/databases',
+        });
+        edges.push({
+          id: `db-entry-edge:${database.id}:${table.id}:${entry.id}`,
+          source: tableId,
+          target: entryId,
+          kind: 'db',
+        });
+        for (const fileId of entry.fileIds) {
+          if (!filesById.has(fileId)) continue;
+          edges.push({
+            id: `db-file-edge:${database.id}:${table.id}:${entry.id}:${fileId}`,
+            source: entryId,
+            target: `file:${fileId}`,
+            kind: 'db',
+          });
+        }
+      }
+    }
+  }
+
   const pinned = data.pins.filter((id) => filesById.has(id));
   if (pinned.length) {
     addHub('hub:yuga:pinned', tr('Angepinnt'), PIN_COLOR, '/');
@@ -207,28 +344,93 @@ function buildGraph(data: WorkspaceData): { nodes: GraphNode[]; edges: GraphEdge
     }
   }
 
-  // Canvas "file link" widgets are real connections between files. Draw them
-  // as graph edges so the linked files are pulled together by the layout.
-  const linkedPairs = new Set<string>();
+  // Widgets on Canvas documents and inside Dox canvas blocks are graph nodes.
+  // Canvas connections and line links become edges between those widget nodes.
+  const widgetNodes = new Map<string, string>();
+  const connectedPairs = new Set<string>();
+  const addConnectionEdge = (source?: string, target?: string, key = '') => {
+    if (!source || !target || source === target) return;
+    const pair = [source, target].sort().join('>');
+    if (connectedPairs.has(pair)) return;
+    connectedPairs.add(pair);
+    edges.push({
+      id: `connection:${key}:${pair}`,
+      source,
+      target,
+      kind: 'connection',
+    });
+  };
+
   for (const host of data.files) {
-    if (host.app !== 'canvas') continue;
-    const doc = host.data as
-      | { elements?: { id?: string; type?: string; widget?: string; fileId?: string }[] }
-      | null;
-    for (const element of doc?.elements ?? []) {
-      if (element.type !== 'widget' || element.widget !== 'file' || !element.fileId) continue;
-      if (element.fileId === host.id || !filesById.has(element.fileId)) continue;
-      const source = `file:${host.id}`;
-      const target = `file:${element.fileId}`;
-      const pair = [source, target].sort().join('>');
-      if (linkedPairs.has(pair)) continue;
-      linkedPairs.add(pair);
-      edges.push({
-        id: `file-link:${element.id ?? pair}`,
-        source,
-        target,
-        kind: 'link',
+    if (host.app !== 'canvas' && host.app !== 'text') continue;
+    if (!filesById.has(host.id)) continue;
+    const app = appById(host.app);
+    if (!app) continue;
+    const doc = (host.data ?? {}) as GraphDocData;
+    const hostNodeId = `file:${host.id}`;
+    const seen = new Set<string>();
+    documentWidgets(doc).forEach((element, index) => {
+      const key = element.id ?? `index:${index}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      const widgetId = `widget:${host.id}:${key}`;
+      widgetNodes.set(`${host.id}:${key}`, widgetId);
+      nodes.push({
+        id: widgetId,
+        kind: 'widget',
+        label: widgetLabel(element),
+        subtitle: `${app.name} · ${widgetKindLabel(element)}`,
+        color: WIDGET_COLOR,
+        path: filePath(host) ?? undefined,
       });
+      edges.push({
+        id: `widget-host:${host.id}:${key}`,
+        source: widgetId,
+        target: hostNodeId,
+        kind: 'widget',
+      });
+      if (
+        element.widget === 'file' &&
+        element.fileId &&
+        element.fileId !== host.id &&
+        filesById.has(element.fileId)
+      ) {
+        edges.push({
+          id: `file-link:${host.id}:${key}`,
+          source: widgetId,
+          target: `file:${element.fileId}`,
+          kind: 'link',
+        });
+      }
+    });
+
+    /* The explicit connect tool stores element-to-element connections. */
+    for (const connection of doc.connections ?? []) {
+      addConnectionEdge(
+        connection.from ? widgetNodes.get(`${host.id}:${connection.from}`) : undefined,
+        connection.to ? widgetNodes.get(`${host.id}:${connection.to}`) : undefined,
+        `${host.id}:${connection.id ?? ''}`,
+      );
+    }
+
+    /* Lines can attach to elements at their start, end and intermediate nodes. */
+    for (const element of doc.elements ?? []) {
+      if (element.type !== 'line') continue;
+      const linkedIds = [
+        element.startLink?.id,
+        element.endLink?.id,
+        ...(element.nodeLinks ?? []).map((link) => link?.id),
+      ].filter((id): id is string => !!id);
+      const widgetIds = [
+        ...new Set(
+          linkedIds
+            .map((id) => widgetNodes.get(`${host.id}:${id}`))
+            .filter((id): id is string => !!id),
+        ),
+      ];
+      for (let index = 1; index < widgetIds.length; index += 1) {
+        addConnectionEdge(widgetIds[0], widgetIds[index], `${host.id}:${element.id ?? ''}`);
+      }
     }
   }
 
@@ -392,6 +594,10 @@ export function GraphView() {
     hub: true,
     app: true,
     folder: true,
+    database: true,
+    table: true,
+    entry: true,
+    widget: true,
   });
   const [positions, setPositions] = useState<Record<string, Point>>({});
   const [zoom, setZoom] = useState(1);
@@ -694,11 +900,16 @@ export function GraphView() {
               {filteredNodes.map((node) => {
                 const position = positions[node.id];
                 if (!position) return null;
-                const isHub = node.kind === 'hub' || node.kind === 'app' || node.kind === 'folder';
+                const isHub =
+                  node.kind === 'hub' ||
+                  node.kind === 'app' ||
+                  node.kind === 'folder' ||
+                  node.kind === 'database' ||
+                  node.kind === 'table';
                 const isHovered = hovered === node.id;
-                const radius = isHub ? 10.5 : 5.6;
+                const radius = isHub ? 14 : node.kind === 'widget' ? 9.5 : 8;
                 // Like Obsidian, keep the wide view clean and reveal names on hover or zoom.
-                const labelVisible = isHub || isHovered || (zoom > 0.55 && filteredNodes.length < 90);
+                const labelVisible = isHub || isHovered || (zoom > 0.42 && filteredNodes.length < 140);
                 return (
                   <g
                     key={node.id}
@@ -710,12 +921,12 @@ export function GraphView() {
                   >
                     <circle
                       className="graph-node-hit"
-                      r={isHub ? 19 : 13}
+                      r={isHub ? 25 : 18}
                       fill="transparent"
                     />
                     {isHub && (
                       <circle
-                        r={radius + 7}
+                        r={radius + 8}
                         fill="none"
                         stroke={node.color}
                         strokeOpacity={0.22}
@@ -724,11 +935,11 @@ export function GraphView() {
                     )}
                     {isHovered && (
                       <circle
-                        r={radius + 5}
+                        r={radius + 6}
                         fill="none"
                         stroke={node.color}
                         strokeOpacity={0.65}
-                        strokeWidth={1.2}
+                        strokeWidth={1.4}
                       />
                     )}
                     <circle
@@ -740,7 +951,7 @@ export function GraphView() {
                     />
                     {labelVisible && (
                       <text
-                        y={radius + 12}
+                        y={radius + 16}
                         textAnchor="middle"
                         className="graph-node-label"
                       >

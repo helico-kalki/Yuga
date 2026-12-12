@@ -22,6 +22,144 @@ html[data-theme='light'] {
   --accent-ink: #1a1408;
 }
 
+/* Moderate: the mid moss theme. #373d35 is the base surface. */
+html[data-theme='moderate'] {
+  color-scheme: dark;
+  --bg: #373d35;
+  --bg-soft: #3c433a;
+  --panel: #414940;
+  --raise: #475046;
+  --field: #4f594e;
+  --hover: #566151;
+  --active: #5e6a59;
+  --line: #4a5348;
+  --line-strong: #5b6659;
+  --fg: #f2f4ef;
+  --dim: #c9cec4;
+  --muted: #9ba495;
+  --danger: #ff8a8a;
+  --blue: #8ab4ff;
+  --accent-ink: #221806;
+}
+
+html[data-theme='moderate'] ::selection {
+  background: rgba(245, 178, 61, 0.26);
+  color: #ffffff;
+}
+
+html[data-theme='moderate'] * {
+  scrollbar-color: #6b7868 transparent;
+}
+html[data-theme='moderate'] *::-webkit-scrollbar-thumb {
+  background: #6b7868;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+html[data-theme='moderate'] .topbar {
+  background: rgba(55, 61, 53, 0.9);
+}
+html[data-theme='moderate'] .brand-mark {
+  background: radial-gradient(circle at 35% 30%, #485246, #30362e);
+}
+
+/* Moderate: app canvases sit one step darker than the slate chrome, so
+   editors keep their focus without falling back to pure black. */
+html[data-theme='moderate'] .desk-workspace {
+  background:
+    radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.035), transparent 60%),
+    #31372f;
+}
+
+html[data-theme='moderate'] .code-workspace {
+  background: #2c332b;
+}
+html[data-theme='moderate'] .code-preview {
+  background: #303730;
+}
+html[data-theme='moderate'] .md-preview pre.md-code,
+html[data-theme='moderate'] .code-runner-out {
+  background: #272d26;
+}
+html[data-theme='moderate'] .code-runner-line {
+  color: #dee2d9;
+}
+
+html[data-theme='moderate'] .term-chat-head {
+  background: rgba(55, 61, 53, 0.85);
+}
+html[data-theme='moderate'] pre.term-chat-output {
+  background: #2c332b;
+  color: #cdd3c8;
+}
+
+html[data-theme='moderate'] .page-scroll {
+  background: #30362f;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px);
+}
+html[data-theme='moderate'] .page-paper {
+  box-shadow: 0 30px 80px rgba(14, 17, 13, 0.45), 0 0 0 1px rgba(14, 17, 13, 0.3);
+}
+
+html[data-theme='moderate'] .pics-stage {
+  background-color: #293028;
+  background-image:
+    linear-gradient(45deg, #323931 25%, transparent 25%),
+    linear-gradient(-45deg, #323931 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #323931 75%),
+    linear-gradient(-45deg, transparent 75%, #323931 75%);
+}
+html[data-theme='moderate'] .pics-page {
+  box-shadow: 0 22px 60px rgba(14, 17, 13, 0.45);
+}
+
+html[data-theme='moderate'] .vid-preview {
+  background:
+    radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.04), transparent 60%),
+    #2c332b;
+}
+
+html[data-theme='moderate'] .mail-client {
+  background: #31372f;
+}
+html[data-theme='moderate'] .mail-rail {
+  background: #2e342d;
+}
+html[data-theme='moderate'] .mail-row:hover {
+  background: #3c433a;
+}
+html[data-theme='moderate'] .mail-row.active {
+  background: #434b41;
+}
+
+/* Moderate: map chrome and overlays get slate-tinted glass, softer
+   shadows and readable dark labels over light and satellite tiles. */
+html[data-theme='moderate'] .tilemap {
+  background: #293028;
+}
+html[data-theme='moderate'] .map-side,
+html[data-theme='moderate'] .map-layers {
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  box-shadow: 0 18px 44px rgba(14, 17, 13, 0.42);
+}
+html[data-theme='moderate'] .route-details {
+  box-shadow: 0 22px 60px rgba(14, 17, 13, 0.5);
+}
+html[data-theme='moderate'] .map-clear {
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+}
+html[data-theme='moderate'] .map-track {
+  background: rgba(255, 255, 255, 0.04);
+}
+html[data-theme='moderate'] .tilemap-pin span {
+  background: #1a1f19;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+html[data-theme='moderate'] .tilemap-credit {
+  background: rgba(26, 31, 25, 0.78);
+  color: #eef1ec;
+}
+
 html[data-theme='light'] ::selection {
   background: rgba(224, 103, 154, 0.2);
   color: #1d1b18;
@@ -72,6 +210,9 @@ html[data-theme='light'] .cmdk-scrim,
 html[data-theme='light'] .scrim,
 html[data-theme='light'] .pics-modal-scrim {
   background: rgba(30, 25, 18, 0.32);
+}
+html[data-theme='light'] .pics-window-scrim {
+  background: transparent;
 }
 html[data-theme='light'] .toast {
   background: #fffdfa;

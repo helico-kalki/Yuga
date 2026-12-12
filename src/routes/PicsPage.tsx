@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
+  AlignCenterHorizontal,
   Aperture,
   ArrowLeft,
   Blend,
   Brush,
   Check,
+  ChevronDown,
   Circle,
   CircleDot,
   CloudFog,
@@ -18,6 +20,7 @@ import {
   EyeOff,
   Focus,
   Grid2x2,
+  GripHorizontal,
   GripVertical,
   History as HistoryIcon,
   FilePlus2,
@@ -27,21 +30,29 @@ import {
   Layers,
   Lasso,
   Maximize,
+  Maximize2,
   Minus,
+  Move,
   MousePointer2,
   Pipette,
   PaintBucket,
+  PanelRight,
   Plus,
   Redo2,
   RotateCcw,
   RotateCw,
+  Ruler,
+  Scaling,
+  Scissors,
   Shapes,
   ScanLine,
   SlidersHorizontal,
   Spline,
   SquareDashed,
+  SquareStack,
   Sparkles,
   Square,
+  Stamp,
   Terminal as TerminalIcon,
   Thermometer,
   Trash2,
@@ -56,23 +67,42 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { getFile, putFile, type WorkspaceFile } from '../lib/storage';
+import { Pop } from '../components/Pop';
+import { getFile, getPref, putFile, setPref, type WorkspaceFile } from '../lib/storage';
 import { download, slugify } from '../lib/utils';
 import { toast } from '../lib/toast';
 import { FONTS } from '../lib/fonts';
 import { pressureWidth } from '../lib/settings';
-import { createPicsDoc, picsExcerpt } from '../pics/model';
+import { createPicsDoc, createPicsFile, picsExcerpt } from '../pics/model';
 import { openTerminalForFile } from '../lib/openTerminal';
 import { useFileUpdated } from '../lib/aiActions';
+import {
+  collabColor,
+  publishPixSelection,
+  subscribeCollab,
+  useCollabPeerCount,
+  type CollabPixSelection,
+} from '../lib/collab';
+import { useBarDragScroll } from '../lib/useBarDragScroll';
 import { ColorControls, SliderRow } from '../pics/ColorControls';
 import { CurvesDialog } from '../pics/CurvesDialog';
+import { TransformDialog } from '../pics/TransformDialog';
+import { ShadowDialog } from '../pics/ShadowDialog';
+import { OutlineDialog, type OutlineOptions } from '../pics/OutlineDialog';
+import { AlignDialog } from '../pics/AlignDialog';
+import { PicsWindow } from '../pics/PicsWindow';
+import { applyShadow, type ShadowOptions } from '../pics/shadow';
+import { alignCanvasContent } from '../pics/align';
+import type { TransformKind } from '../pics/transform';
 import { applyCurvesToCanvas, createCurves, type CurvesState } from '../pics/curves';
 import { hexToRgb, hslToRgb, rgbToHex, rgbToHsl, splitHex } from '../pics/color';
 import {
   PICS_DEFAULTS,
   type LayerBlendMode,
   type PicsDoc,
+  type PicsEffectSettings,
   type PicsLayer,
+  type PicsSettings,
 } from '../pics/types';
 import { tr } from '../lib/i18n';
 import { FontMenu } from '../docs/FontMenu';
@@ -102,6 +132,8 @@ import {
   maskBoundaryPath,
   maskToCanvas,
   rotateSelectionToMask,
+  combineSelection,
+  type SelectionCombine,
   scaleSelection,
   resizeCanvas,
   rgba,
@@ -125,15 +157,13 @@ type Tool =
   | 'text'
   | 'brush'
   | 'eraser'
+  | 'clone'
   | 'picker'
   | 'fill'
-  | 'gradient'
-  | 'outline';
+  | 'gradient';
 type SelKind = Selection['kind'];
+type SelectionMove = 'selection' | 'pixels';
 type LineStyle = 'solid' | 'dashed' | 'dotted';
-type CornerStyle = 'miter' | 'round' | 'bevel';
-/** Where the outline sits relative to the selection edge. */
-type OutlineLocation = 'inside' | 'outside' | 'center';
 type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
 const LAYER_BLENDS: { value: LayerBlendMode; label: string }[] = [
@@ -211,8 +241,13 @@ type Gesture =
   | { kind: 'brush'; last: Point }
   | { kind: 'shape'; start: Point; tool: ShapeKind; snapshot: ImageData }
   | { kind: 'gradient'; start: Point; snapshot: ImageData }
-  | { kind: 'select'; start: Point; additive: boolean }
-  | { kind: 'lasso'; points: Point[] }
+  | {
+      kind: 'select';
+      start: Point;
+      base: Selection | null;
+      combine: SelectionCombine;
+    }
+  | { kind: 'lasso'; points: Point[]; base: Selection | null; combine: SelectionCombine }
   | {
       kind: 'moveSel';
       start: Point;
@@ -220,6 +255,7 @@ type Gesture =
       snapshot: ImageData;
       clip: HTMLCanvasElement;
       recorded: boolean;
+      movePixels: boolean;
     }
   | {
       kind: 'scaleSel';
@@ -229,6 +265,7 @@ type Gesture =
       clip: HTMLCanvasElement;
       maskCanvas: HTMLCanvasElement | null;
       recorded: boolean;
+      movePixels: boolean;
     }
   | {
       kind: 'rotateSel';
@@ -237,6 +274,7 @@ type Gesture =
       clip: HTMLCanvasElement;
       center: Point;
       recorded: boolean;
+      movePixels: boolean;
     }
   | null;
 
@@ -251,24 +289,107 @@ const EFFECT_ICONS: Record<EffectId, React.ReactNode> = {
   findEdges: <ScanLine />,
   contour: <CircleDot />,
   edgeEnhance: <Sparkles />,
+  halftone: <CircleDot />,
+};
+
+const EFFECT_GROUPS: { label: string; effects: EffectId[] }[] = [
+  { label: 'Raster', effects: ['halftone'] },
+  { label: 'Weichzeichnen', effects: ['blur', 'smooth', 'unsharp'] },
+  {
+    label: 'Kanten',
+    effects: ['sharpen', 'detail', 'emboss', 'findEdges', 'contour', 'edgeEnhance'],
+  },
+];
+
+function EffectScope({
+  label,
+  open,
+  onToggle,
+  children,
+}: {
+  label: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="pics-effect-scope">
+      <button
+        type="button"
+        className="pics-menu-scope"
+        onClick={onToggle}
+        aria-expanded={open}
+      >
+        <span>{tr(label)}</span>
+        <ChevronDown size={12} className={open ? '' : 'closed'} />
+      </button>
+      {open && <div className="pics-menu-group">{children}</div>}
+    </div>
+  );
+}
+
+/** The original picture is stored in `src` but appears as a regular layer. */
+const baseLayer = (): PicsLayer => ({
+  id: 'base',
+  name: tr('Basis'),
+  src: '',
+  visible: true,
+  opacity: 1,
+  mode: 'source-over',
+});
+
+/** Older documents predate the base-layer entry; add it below their layers. */
+const withBaseLayer = (doc: PicsDoc): PicsDoc => {
+  if (!doc.src || doc.baseRemoved) return doc;
+  if ((doc.layers ?? []).some((layer) => layer.id === 'base')) return doc;
+  return { ...doc, layers: [baseLayer(), ...(doc.layers ?? [])] };
 };
 
 const TOOLS: { id: Tool; label: string; icon: React.ReactNode; group: number }[] = [
   { id: 'select', label: 'Auswahl (V)', icon: <MousePointer2 />, group: 0 },
-  { id: 'wand', label: 'Zauberstab (W)', icon: <Wand2 />, group: 0 },
   { id: 'shape', label: 'Formen (R)', icon: <Shapes />, group: 1 },
-  { id: 'outline', label: 'Kontur (O)', icon: <SquareDashed />, group: 1 },
   { id: 'text', label: 'Text (T)', icon: <Type />, group: 1 },
   { id: 'brush', label: 'Pinsel (B)', icon: <Brush />, group: 2 },
   { id: 'eraser', label: 'Radierer (E)', icon: <Eraser />, group: 2 },
-  { id: 'picker', label: 'Pipette (K)', icon: <Pipette />, group: 3 },
+  { id: 'clone', label: 'Klonen (S)', icon: <Stamp />, group: 2 },
   { id: 'fill', label: 'Füllen (F)', icon: <PaintBucket />, group: 3 },
   { id: 'gradient', label: 'Verlauf (G)', icon: <Blend />, group: 3 },
 ];
 
+const SELECTION_COMBINES: { id: SelectionCombine; label: string; icon: ReactNode }[] = [
+  { id: 'replace', label: 'Ersetzen', icon: <SquareDashed size={13} /> },
+  { id: 'add', label: 'Hinzufügen', icon: <Plus size={14} /> },
+  { id: 'subtract', label: 'Subtrahieren', icon: <Minus size={14} /> },
+  { id: 'cut', label: 'Schnitt (Cut)', icon: <Scissors size={13} /> },
+  { id: 'xor', label: 'XOR', icon: <X size={14} /> },
+];
+
+const RULER_STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+
+const rulerTicks = (offset: number, zoom: number, length: number) => {
+  const step = RULER_STEPS.find((value) => value * zoom >= 54) ?? 20000;
+  const minor = step / 5;
+  const unit = minor * zoom >= 5 ? minor : step;
+  const start = Math.floor(-offset / zoom / unit);
+  const count = Math.ceil(length / (unit * zoom)) + 2;
+  const ticks: { px: number; value: number; major: boolean }[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const value = (start + index) * unit;
+    const px = value * zoom + offset;
+    if (px < -1 || px > length + 1) continue;
+    ticks.push({
+      px,
+      value: Math.round(value * 100) / 100,
+      major: Math.abs(value / step - Math.round(value / step)) < 1e-6,
+    });
+  }
+  return ticks;
+};
+
 const DEFAULT_SIZE: Record<string, number> = {
   brush: 12,
   eraser: 30,
+  clone: 24,
   shape: 4,
 };
 
@@ -342,11 +463,90 @@ const filterString = (doc: PicsDoc) =>
 const dashFor = (style: LineStyle): number[] =>
   style === 'dashed' ? [12, 8] : style === 'dotted' ? [2, 7] : [];
 
+type PicsExport = 'png' | 'jpg' | 'tiff' | 'webp';
+const PICS_EXPORTS: { id: PicsExport; label: string; ext: string }[] = [
+  { id: 'png', label: 'PNG', ext: 'png' },
+  { id: 'jpg', label: 'JPG', ext: 'jpg' },
+  { id: 'tiff', label: 'TIFF', ext: 'tiff' },
+  { id: 'webp', label: 'WEBP', ext: 'webp' },
+];
+
+/** Minimal uncompressed RGB TIFF encoder; Canvas has no TIFF export. */
+function canvasToTiff(canvas: HTMLCanvasElement): Blob {
+  const context = canvas.getContext('2d')!;
+  const { width, height } = canvas;
+  const source = context.getImageData(0, 0, width, height).data;
+  const rgb = new Uint8Array(width * height * 3);
+  for (let i = 0, j = 0; i < source.length; i += 4) {
+    const alpha = source[i + 3] / 255;
+    rgb[j++] = Math.round(source[i] * alpha + 255 * (1 - alpha));
+    rgb[j++] = Math.round(source[i + 1] * alpha + 255 * (1 - alpha));
+    rgb[j++] = Math.round(source[i + 2] * alpha + 255 * (1 - alpha));
+  }
+
+  const entries = 13;
+  const ifdOffset = 8;
+  const ifdSize = 2 + entries * 12 + 4;
+  const bitsOffset = ifdOffset + ifdSize;
+  const xResOffset = bitsOffset + 6;
+  const yResOffset = xResOffset + 8;
+  const dataOffset = yResOffset + 8;
+  const buffer = new ArrayBuffer(dataOffset + rgb.length);
+  const view = new DataView(buffer);
+
+  view.setUint16(0, 0x4949, true);
+  view.setUint16(2, 42, true);
+  view.setUint32(4, ifdOffset, true);
+  view.setUint16(ifdOffset, entries, true);
+
+  let offset = ifdOffset + 2;
+  const entry = (tag: number, type: number, count: number, value: number) => {
+    view.setUint16(offset, tag, true);
+    view.setUint16(offset + 2, type, true);
+    view.setUint32(offset + 4, count, true);
+    view.setUint32(offset + 8, value, true);
+    offset += 12;
+  };
+  entry(256, 4, 1, width);
+  entry(257, 4, 1, height);
+  entry(258, 3, 3, bitsOffset);
+  entry(259, 3, 1, 1);
+  entry(262, 3, 1, 2);
+  entry(273, 4, 1, dataOffset);
+  entry(277, 3, 1, 3);
+  entry(278, 4, 1, height);
+  entry(279, 4, 1, rgb.length);
+  entry(282, 5, 1, xResOffset);
+  entry(283, 5, 1, yResOffset);
+  entry(284, 3, 1, 1);
+  entry(296, 3, 1, 2);
+  view.setUint32(offset, 0, true);
+
+  view.setUint16(bitsOffset, 8, true);
+  view.setUint16(bitsOffset + 2, 8, true);
+  view.setUint16(bitsOffset + 4, 8, true);
+  view.setUint32(xResOffset, 72, true);
+  view.setUint32(xResOffset + 4, 1, true);
+  view.setUint32(yResOffset, 72, true);
+  view.setUint32(yResOffset + 4, 1, true);
+  new Uint8Array(buffer, dataOffset).set(rgb);
+
+  return new Blob([buffer], { type: 'image/tiff' });
+}
+
 const hexOf = (r: number, g: number, b: number, a = 255) =>
   '#' +
   [r, g, b, a].slice(0, a < 255 ? 4 : 3).map((v) => v.toString(16).padStart(2, '0')).join('');
 
 const clampView = (zoom: number) => Math.min(64, Math.max(0.05, zoom));
+
+/** #root is scaled with zoom: var(--ui); pointer coords share that space. */
+const uiScale = () => {
+  const value = Number.parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue('--ui'),
+  );
+  return Number.isFinite(value) && value > 0 ? value : 1;
+};
 
 export function PicsPage() {
   const { id } = useParams<{ id: string }>();
@@ -358,6 +558,7 @@ export function PicsPage() {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>('saved');
+  const collabPeers = useCollabPeerCount(id);
   const [dragLayer, setDragLayer] = useState<string | null>(null);
   const [overLayer, setOverLayer] = useState<string | null>(null);
   /** `base` or the id of the layer the painting tools write to. */
@@ -367,17 +568,19 @@ export function PicsPage() {
 
   const [tool, setTool] = useState<Tool>('select');
   const [selKind, setSelKind] = useState<SelKind>('rect');
+  const [selCombine, setSelCombine] = useState<SelectionCombine>('replace');
+  const [selMove, setSelMove] = useState<SelectionMove>('selection');
   const [wandTolerance, setWandTolerance] = useState(32);
   const [fillTolerance, setFillTolerance] = useState(40);
   const [selection, setSelection] = useState<Selection | null>(null);
+  const [rulers, setRulers] = useState(false);
+  const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
   const [color1, setColor1] = useState('#000000');
   const [color2, setColor2] = useState('#ffffff');
   const [colorTarget, setColorTarget] = useState<'fg' | 'bg'>('fg');
   const [size, setSize] = useState(6);
   const [opacity, setOpacity] = useState(1);
   const [lineStyle, setLineStyle] = useState<LineStyle>('solid');
-  const [cornerStyle, setCornerStyle] = useState<CornerStyle>('miter');
-  const [outlineLocation, setOutlineLocation] = useState<OutlineLocation>('center');
   const [shapeKind, setShapeKind] = useState<ShapeKind>('rect');
   const [shapeFill, setShapeFill] = useState<'solid' | 'gradient'>('solid');
   const [capStyle, setCapStyle] = useState<'round' | 'flat'>('round');
@@ -391,15 +594,22 @@ export function PicsPage() {
   /* The displayed canvas can differ from doc.width/height (e.g. legacy images).
      The pixel grid must divide the page by the real source pixels. */
   const [baseDims, setBaseDims] = useState({ width: 0, height: 0 });
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [shadowOpen, setShadowOpen] = useState(false);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [alignOpen, setAlignOpen] = useState(false);
   const [curveOpen, setCurveOpen] = useState(false);
   const [curves, setCurves] = useState<CurvesState>(createCurves);
   const curvesRef = useRef(curves);
   curvesRef.current = curves;
   const curveOpenRef = useRef(false);
   const curvePreviewRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null);
+  const [effectSettings, setEffectSettings] = useState<PicsEffectSettings>({});
   const [hoverEffect, setHoverEffect] = useState<EffectId | null>(null);
   const hoverEffectRef = useRef<EffectId | null>(null);
+  const effectDialogPreviewRef = useRef<{
+    effect: EffectId;
+    params: Record<string, number>;
+  } | null>(null);
   const effectPreviewCache = useRef(new Map<string, HTMLCanvasElement>());
   const [textFont, setTextFont] = useState(FONTS[0].family);
   const [textSize, setTextSize] = useState(48);
@@ -407,15 +617,33 @@ export function PicsPage() {
   const [textDraft, setTextDraft] = useState<{ x: number; y: number; value: string } | null>(
     null,
   );
+  const [cloneSource, setCloneSource] = useState<Point | null>(null);
   const [view, setView] = useState({ x: 0, y: 0, zoom: 1 });
   /* Tool antialiasing: off paints hard, pixel-exact edges. */
   const [toolSmooth, setToolSmooth] = useState(true);
   const [space, setSpace] = useState(false);
   const [menu, setMenu] = useState<'effects' | null>(null);
   const [menuAt, setMenuAt] = useState<{ left: number; top: number } | null>(null);
+  const [collapsedScopes, setCollapsedScopes] = useState<Record<string, boolean>>({});
+  const scopeOpen = (label: string) => !collapsedScopes[label];
+  const toggleScope = (label: string) =>
+    setCollapsedScopes((current) => ({ ...current, [label]: !current[label] }));
   const [dialog, setDialog] = useState<
     { kind: 'resize' | 'new'; width: number; height: number; background: 'white' | 'transparent' } | null
   >(null);
+  /** Image picked for import, waiting for the layer/canvas/file choice. */
+  const [pendingImport, setPendingImport] = useState<File | null>(null);
+  const [panelOpen, setPanelOpen] = useState(true);
+  /* The tool rail floats over the stage, snaps to its edges and remembers where. */
+  const [railAt, setRailAt] = useState<{ x: number; y: number } | null>(null);
+  const [railDock, setRailDock] = useState<'left' | 'right' | 'top' | 'bottom'>('top');
+  const topActionsDrag = useBarDragScroll('x');
+  const selectionBarDrag = useBarDragScroll('x');
+  const toolsBarDrag = useBarDragScroll(
+    railDock === 'top' || railDock === 'bottom' ? 'x' : 'y',
+  );
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const railGrab = useRef<{ dx: number; dy: number } | null>(null);
   const [effectDialog, setEffectDialog] = useState<
     | {
         kind: 'combined' | 'temperature';
@@ -427,13 +655,20 @@ export function PicsPage() {
         label: string;
         params: Record<string, number>;
       }
+    | {
+        kind: 'transform';
+        mode: TransformKind;
+        label: string;
+        source: HTMLCanvasElement;
+        origin: Point;
+        selection: Selection | null;
+      }
     | null
   >(null);
   const [, setHistoryVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   /* The effect dialog floats free of the scrim and can be dragged by its head. */
-  const [effectPos, setEffectPos] = useState<{ x: number; y: number } | null>(null);
-  const effectDrag = useRef<{ dx: number; dy: number } | null>(null);
+
 
   const baseRef = useRef<HTMLCanvasElement | null>(null);
     if (!baseRef.current) baseRef.current = createCanvas(1, 1);
@@ -442,7 +677,6 @@ export function PicsPage() {
   const activeRef = useRef<'base' | string>('base');
   const layerInput = useRef<HTMLInputElement>(null);
   const displayRef = useRef<HTMLCanvasElement>(null);
-  const filterPreviewRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const textInputRef = useRef<HTMLTextAreaElement>(null);
@@ -467,11 +701,18 @@ export function PicsPage() {
   const toolSmoothRef = useRef(toolSmooth);
   toolSmoothRef.current = toolSmooth;
   const selRef = useRef<Selection | null>(null);
+  const skipRemoteSaveRef = useRef(false);
+  const remoteSelectionRef = useRef<{
+    sender: string;
+    selection: CollabPixSelection;
+  } | null>(null);
   const loadedSrc = useRef<string | null>(null);
   const previousSize = useRef({ width: 0, height: 0 });
   const past = useRef<HistoryEntry[]>([]);
   const future = useRef<HistoryEntry[]>([]);
   const clipboard = useRef<HTMLCanvasElement | null>(null);
+  const cloneSnapshot = useRef<HTMLCanvasElement | null>(null);
+  const cloneOffset = useRef<Point | null>(null);
   /** Bumped whenever the base bitmap changes, so the preview cache expires. */
   const baseRev = useRef(0);
   const previewRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null);
@@ -485,6 +726,7 @@ export function PicsPage() {
   const [cursorPos, setCursorPos] = useState<{ x: number; y: number } | null>(null);
   const [hoverHandle, setHoverHandle] = useState<Handle | null>(null);
   const [hoverRotate, setHoverRotate] = useState(false);
+  const [hoverMove, setHoverMove] = useState(false);
   const rotatePreview = useRef<{ center: Point; angle: number } | null>(null);
   const rotateOffset = 18;
   /** Screen-space offset of the marching ants (animated). */
@@ -495,6 +737,8 @@ export function PicsPage() {
   const boundaryCache = useRef<{ sel: Selection; path: Path2D } | null>(null);
   const readyRef = useRef<string | null>(null);
   const dirtyRef = useRef(false);
+  /** Serialised tool/effect settings last written into the document. */
+  const settingsKeyRef = useRef('');
   const latestRef = useRef<{
     file: WorkspaceFile<PicsDoc> | null;
     doc: PicsDoc | null;
@@ -502,6 +746,70 @@ export function PicsPage() {
   }>({ file: null, doc: null, title: '' });
   docRef.current = doc;
   viewRef.current = view;
+
+  /* Tool and effect options live in the document so each Pix file reopens
+     with the settings it was last edited with. */
+  const editorSettings = useMemo<PicsSettings>(
+    () => ({
+      tool: {
+        tool,
+        selKind,
+        selCombine,
+        selMove,
+        wandTolerance,
+        fillTolerance,
+        color1,
+        color2,
+        size,
+        opacity,
+        lineStyle,
+        shapeKind,
+        shapeFill,
+        capStyle,
+        pressure,
+        filled,
+        corner,
+        arrowEnd,
+        brushStyle,
+        toolSmooth,
+        pixelGrid,
+        rulers,
+        textFont,
+        textSize,
+        textBold,
+      },
+      effects: effectSettings,
+    }),
+    [
+      tool,
+      selKind,
+      selCombine,
+      selMove,
+      wandTolerance,
+      fillTolerance,
+      color1,
+      color2,
+      size,
+      opacity,
+      lineStyle,
+      shapeKind,
+      shapeFill,
+      capStyle,
+      pressure,
+      filled,
+      corner,
+      arrowEnd,
+      brushStyle,
+      toolSmooth,
+      pixelGrid,
+      rulers,
+      textFont,
+      textSize,
+      textBold,
+      effectSettings,
+    ],
+  );
+  const editorSettingsKey = JSON.stringify(editorSettings);
 
   /* ---------------------------------------------------------- *
    * Loading
@@ -528,14 +836,51 @@ export function PicsPage() {
       past.current = [];
       future.current = [];
       setHistoryVersion((v) => v + 1);
-      setDoc({ ...createPicsDoc(), ...f.data });
+      setDoc(withBaseLayer({ ...createPicsDoc(), ...f.data }));
       setTitle(f.name);
+      const saved = f.data.settings?.tool;
+      if (saved) {
+        if (saved.tool !== undefined) setTool(saved.tool);
+        if (saved.selKind !== undefined) setSelKind(saved.selKind);
+        if (saved.selCombine !== undefined) setSelCombine(saved.selCombine);
+        if (saved.selMove !== undefined) setSelMove(saved.selMove);
+        if (saved.wandTolerance !== undefined) setWandTolerance(saved.wandTolerance);
+        if (saved.fillTolerance !== undefined) setFillTolerance(saved.fillTolerance);
+        if (saved.color1 !== undefined) setColor1(saved.color1);
+        if (saved.color2 !== undefined) setColor2(saved.color2);
+        if (saved.size !== undefined) setSize(saved.size);
+        if (saved.opacity !== undefined) setOpacity(saved.opacity);
+        if (saved.lineStyle !== undefined) setLineStyle(saved.lineStyle);
+        if (saved.shapeKind !== undefined) setShapeKind(saved.shapeKind);
+        if (saved.shapeFill !== undefined) setShapeFill(saved.shapeFill);
+        if (saved.capStyle !== undefined) setCapStyle(saved.capStyle);
+        if (saved.pressure !== undefined) setPressure(saved.pressure);
+        if (saved.filled !== undefined) setFilled(saved.filled);
+        if (saved.corner !== undefined) setCorner(saved.corner);
+        if (saved.arrowEnd !== undefined) setArrowEnd(saved.arrowEnd);
+        if (saved.brushStyle !== undefined) setBrushStyle(saved.brushStyle);
+        if (saved.toolSmooth !== undefined) setToolSmooth(saved.toolSmooth);
+        if (saved.pixelGrid !== undefined) setPixelGrid(saved.pixelGrid);
+        if (saved.rulers !== undefined) setRulers(saved.rulers);
+        if (saved.textFont !== undefined) setTextFont(saved.textFont);
+        if (saved.textSize !== undefined) setTextSize(saved.textSize);
+        if (saved.textBold !== undefined) setTextBold(saved.textBold);
+      }
+      if (f.data.settings?.effects) setEffectSettings(f.data.settings.effects);
+      settingsKeyRef.current = JSON.stringify(f.data.settings ?? {});
       setLoading(false);
     });
     return () => {
       cancelled = true;
     };
   }, [id]);
+
+  useEffect(() => {
+    if (!docRef.current) return;
+    if (settingsKeyRef.current === editorSettingsKey) return;
+    settingsKeyRef.current = editorSettingsKey;
+    setDoc((current) => (current ? { ...current, settings: editorSettings } : current));
+  }, [editorSettings, editorSettingsKey]);
 
   /**
    * The canvas is displayed at `zoom * UI-Zoom * devicePixelRatio`. Giving it a
@@ -549,7 +894,9 @@ export function PicsPage() {
     const rect = display.getBoundingClientRect();
     if (!rect.width) return { scale: 1 };
     const needed = (rect.width / base.width) * (window.devicePixelRatio || 1);
-    const maxScale = Math.min(2, Math.sqrt(12_000_000 / (base.width * base.height)));
+    /* No fixed cap: small canvases zoomed in need a matching backing store,
+       otherwise the browser stretches few pixels and they render unevenly. */
+    const maxScale = Math.sqrt(12_000_000 / (base.width * base.height));
     const scale = Math.max(0.02, Math.min(needed, maxScale));
     return { scale };
   };
@@ -573,7 +920,8 @@ export function PicsPage() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, overlay.width, overlay.height);
     const sel = selRef.current;
-    if (!sel) return;
+    const remote = remoteSelectionRef.current;
+    if (!sel && !remote) return;
     const view = viewRef.current;
     const zoom = view.zoom;
     const width = 1.6 / zoom;
@@ -581,6 +929,40 @@ export function PicsPage() {
     ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
     ctx.translate(view.x, view.y);
     ctx.scale(zoom, zoom);
+    if (remote) {
+      const shape = remote.selection;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, base.width, base.height);
+      ctx.clip();
+      ctx.beginPath();
+      if (shape.kind === 'ellipse') {
+        ctx.ellipse(
+          shape.x + shape.w / 2,
+          shape.y + shape.h / 2,
+          Math.max(0.5, shape.w / 2),
+          Math.max(0.5, shape.h / 2),
+          0,
+          0,
+          Math.PI * 2,
+        );
+      } else if (shape.kind === 'lasso' && shape.points.length > 2) {
+        ctx.moveTo(shape.points[0].x, shape.points[0].y);
+        for (const point of shape.points.slice(1)) ctx.lineTo(point.x, point.y);
+        ctx.closePath();
+      } else {
+        ctx.rect(shape.x, shape.y, shape.w, shape.h);
+      }
+      ctx.setLineDash([5 / zoom, 4 / zoom]);
+      ctx.lineWidth = 1.6 / zoom;
+      ctx.strokeStyle = collabColor(remote.sender);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (!sel) {
+      ctx.restore();
+      return;
+    }
     const rotation = rotatePreview.current;
     if (rotation) {
       ctx.translate(rotation.center.x, rotation.center.y);
@@ -608,6 +990,13 @@ export function PicsPage() {
       ctx.stroke(path);
       ctx.lineDashOffset = 0;
     };
+    /* The selection may extend past the image after moving it, but its
+       outline and mask tint only make sense on the canvas. Nodes stay
+       unrestricted below. */
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, base.width, base.height);
+    ctx.clip();
     if (sel.kind === 'mask') {
       /* The wand selects arbitrary pixels, so tint the area and trace only
          its outer edge instead of stroking every span. */
@@ -617,6 +1006,7 @@ export function PicsPage() {
     } else {
       ants(selectionPathFor(sel));
     }
+    ctx.restore();
     if (!rotation && (tool === 'select' || tool === 'wand')) {
       const size = 7 / zoom;
       ctx.setLineDash([]);
@@ -627,7 +1017,22 @@ export function PicsPage() {
         ctx.strokeStyle = '#111111';
         ctx.strokeRect(spot.x - size / 2, spot.y - size / 2, size, size);
       }
+      const move = moveGrip(sel, zoom);
+      const gap = 3 / zoom;
+      const dot = 1.25 / zoom;
+      for (let row = -1; row <= 1; row += 1) {
+        for (let col = -0.5; col <= 0.5; col += 1) {
+          ctx.beginPath();
+          ctx.arc(move.x + col * gap, move.y + row * gap, dot, 0, Math.PI * 2);
+          ctx.fillStyle = accent;
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.65)';
+          ctx.lineWidth = 0.8 / zoom;
+          ctx.stroke();
+        }
+      }
       const grip = rotateGrip(sel, zoom, rotateOffset);
+      ctx.lineWidth = 1 / zoom;
       ctx.strokeStyle = accent;
       ctx.beginPath();
       ctx.moveTo(sel.x + sel.w / 2, sel.y);
@@ -709,39 +1114,32 @@ export function PicsPage() {
     ctx.scale(scale, scale);
     const filter = d ? filterString(d) : '';
     const sel = selRef.current;
-    if (sel) {
-      /* With a selection the filter preview only covers the selected pixels,
-         matching what "übernehmen" will bake. */
-      ctx.drawImage(base, 0, 0);
+    const drawBaseLayer = (layer: PicsLayer) => {
+      if (!layer.visible || layer.opacity <= 0) return;
       ctx.save();
-      ctx.clip(selectionPath(sel));
-      ctx.filter = filter;
-      ctx.drawImage(previewSource, 0, 0);
-      ctx.restore();
-    } else {
-      if (filter) ctx.filter = filter;
-      ctx.drawImage(previewSource, 0, 0);
-    }
-    /* Hovering an effect in the menu previews it on the canvas (or selection). */
-    const previewEffectId = hoverEffectRef.current;
-    if (previewEffectId) {
-      const effectSource = surface();
-      const key = `${baseRev.current}|${activeRef.current}|${base.width}x${base.height}|${previewEffectId}`;
-      let preview = effectPreviewCache.current.get(key);
-      if (!preview) {
-        preview = createCanvas(base.width, base.height);
-        preview.getContext('2d')!.drawImage(effectSource, 0, 0);
-        applyEffect(preview, previewEffectId, defaultEffectParams(previewEffectId));
-        effectPreviewCache.current.set(key, preview);
+      ctx.globalAlpha = layer.opacity;
+      ctx.globalCompositeOperation = layer.mode ?? 'source-over';
+      if (sel) {
+        /* With a selection the filter preview only covers the selected pixels,
+           matching what "übernehmen" will bake. */
+        ctx.drawImage(base, 0, 0);
+        ctx.save();
+        ctx.clip(selectionPath(sel));
+        ctx.filter = filter;
+        ctx.drawImage(previewSource, 0, 0);
+        ctx.restore();
+      } else {
+        if (filter) ctx.filter = filter;
+        ctx.drawImage(previewSource, 0, 0);
       }
-      ctx.save();
-      if (sel) ctx.clip(selectionPath(sel));
-      if (filter) ctx.filter = filter;
-      ctx.drawImage(preview, 0, 0);
       ctx.restore();
-    }
-    /* Layer canvases sit above the retouched base picture. */
-    for (const layer of docRef.current?.layers ?? []) {
+    };
+    /* The original picture is a normal entry in the same bottom-to-top stack. */
+    for (const layer of d?.layers ?? []) {
+      if (layer.id === 'base') {
+        drawBaseLayer(layer);
+        continue;
+      }
       if (!layer.visible || layer.opacity <= 0) continue;
       const canvas = layerCanvases.current.get(layer.id);
       if (!canvas) continue;
@@ -749,6 +1147,27 @@ export function PicsPage() {
       ctx.globalAlpha = layer.opacity;
       ctx.globalCompositeOperation = layer.mode ?? 'source-over';
       ctx.drawImage(canvas, 0, 0, base.width, base.height);
+      ctx.restore();
+    }
+    /* Hovering an effect and adjusting its dialog both preview on the canvas. */
+    const dialogPreview = effectDialogPreviewRef.current;
+    const previewEffectId = dialogPreview?.effect ?? hoverEffectRef.current;
+    if (previewEffectId) {
+      const previewParams =
+        dialogPreview?.params ?? defaultEffectParams(previewEffectId);
+      const effectSource = surface();
+      const key = `${baseRev.current}|${activeRef.current}|${base.width}x${base.height}|${previewEffectId}|${JSON.stringify(previewParams)}`;
+      let preview = effectPreviewCache.current.get(key);
+      if (!preview) {
+        preview = createCanvas(base.width, base.height);
+        preview.getContext('2d')!.drawImage(effectSource, 0, 0);
+        applyEffect(preview, previewEffectId, previewParams);
+        effectPreviewCache.current.set(key, preview);
+      }
+      ctx.save();
+      if (sel) ctx.clip(selectionPath(sel));
+      if (filter) ctx.filter = filter;
+      ctx.drawImage(preview, 0, 0);
       ctx.restore();
     }
     /* The running stroke previews on top of the whole stack. */
@@ -769,6 +1188,21 @@ export function PicsPage() {
     selRef.current = sel;
     setSelection(sel);
     drawOverlay();
+    if (id) {
+      publishPixSelection(
+        id,
+        sel
+          ? {
+              kind: sel.kind,
+              x: sel.x,
+              y: sel.y,
+              w: sel.w,
+              h: sel.h,
+              points: sel.points.map((point) => ({ x: point.x, y: point.y })),
+            }
+          : null,
+      );
+    }
   };
 
   const mountBase = (next: HTMLCanvasElement) => {
@@ -795,9 +1229,9 @@ export function PicsPage() {
     const stage = stageRef.current;
     if (!base || !stage || base.width <= 1) return;
     const rect = stage.getBoundingClientRect();
-    const zoom = clampView(
-      Math.min((rect.width - 72) / base.width, (rect.height - 72) / base.height, 2),
-    );
+    const raw = Math.min((rect.width - 72) / base.width, (rect.height - 72) / base.height);
+    /* Whole-pixel zoom keeps tiny canvases crisp and their pixel grid even. */
+    const zoom = clampView(raw >= 1 ? Math.floor(raw) : raw);
     setView({
       zoom,
       x: Math.round((rect.width - base.width * zoom) / 2),
@@ -867,6 +1301,13 @@ export function PicsPage() {
    * ---------------------------------------------------------- */
   useEffect(() => {
     if (!file || !doc) return;
+    /* A remote snapshot is already stored; never echo it back as a new save. */
+    if (skipRemoteSaveRef.current) {
+      skipRemoteSaveRef.current = false;
+      setSaveState('saved');
+      dirtyRef.current = false;
+      return;
+    }
     if (readyRef.current !== file.id) {
       readyRef.current = file.id;
       return;
@@ -891,6 +1332,89 @@ export function PicsPage() {
     }, 700);
     return () => window.clearTimeout(timer);
   }, [doc, title, file]);
+
+  /* Another tab's save replaces the picture when this tab is idle. Local
+     settings stay local, so the tool state does not bounce between tabs. */
+  useEffect(() => {
+    if (!id) return;
+    let cancelled = false;
+    const comparable = (value: PicsDoc | null | undefined) => {
+      if (!value) return '';
+      const { settings: _settings, ...rest } = value;
+      return JSON.stringify(rest);
+    };
+    const unsubscribe = subscribeCollab(id, (message) => {
+      if (message.type !== 'file' || message.file.app !== 'pics') return;
+      if (dirtyRef.current) return;
+      const incoming = message.file.data as PicsDoc;
+      if (comparable(incoming) === comparable(docRef.current)) {
+        setFile(message.file as WorkspaceFile<PicsDoc>);
+        setTitle(message.file.name);
+        return;
+      }
+      const next = withBaseLayer({
+        ...incoming,
+        settings: docRef.current?.settings ?? incoming.settings,
+      });
+      const loadLayer = (src: string) =>
+        new Promise<HTMLCanvasElement>((resolve) => {
+          const canvas = createCanvas(next.width, next.height);
+          if (!src) {
+            resolve(canvas);
+            return;
+          }
+          const image = new Image();
+          image.onload = () => {
+            canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+            resolve(canvas);
+          };
+          image.onerror = () => resolve(canvas);
+          image.src = src;
+        });
+      void Promise.all(
+        (next.layers ?? [])
+          .filter((layer) => layer.id !== 'base')
+          .map(async (layer) => [layer.id, await loadLayer(layer.src)] as const),
+      ).then((entries) => {
+        if (cancelled) return;
+        if (docRef.current?.src !== next.src) loadedSrc.current = null;
+        layerCanvases.current = new Map(entries);
+        skipRemoteSaveRef.current = true;
+        setFile(message.file as WorkspaceFile<PicsDoc>);
+        setTitle(message.file.name);
+        setDoc(next);
+        past.current = [];
+        future.current = [];
+        setHistoryVersion((value) => value + 1);
+        setSaveState('saved');
+        dirtyRef.current = false;
+        baseRev.current += 1;
+        window.setTimeout(drawDisplay, 0);
+      });
+    });
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [id]);
+
+  /* Remote Pix selections are drawn alongside the local marching ants. */
+  useEffect(() => {
+    if (!id) return;
+    return subscribeCollab(id, (message) => {
+      if (message.type === 'leave') {
+        if (remoteSelectionRef.current?.sender !== message.sender) return;
+        remoteSelectionRef.current = null;
+        drawOverlay();
+        return;
+      }
+      if (message.type !== 'pix-selection') return;
+      remoteSelectionRef.current = message.selection
+        ? { sender: message.sender, selection: message.selection }
+        : null;
+      drawOverlay();
+    });
+  }, [id]);
 
   useEffect(() => {
     latestRef.current = { file, doc, title };
@@ -990,9 +1514,7 @@ export function PicsPage() {
 
   const selectLayer = (id: 'base' | string) => {
     if (activeRef.current === id) return;
-    if (id !== 'base' && !(docRef.current?.layers ?? []).some((layer) => layer.id === id)) {
-      return;
-    }
+    if (!(docRef.current?.layers ?? []).some((layer) => layer.id === id)) return;
     commitSurface();
     activeRef.current = id;
     setActiveLayer(id);
@@ -1099,10 +1621,38 @@ export function PicsPage() {
     };
   };
 
+  /** Selection outlines never extend past the image edges. */
+  const clampToImage = (point: Point): Point => {
+    const base = baseRef.current!;
+    return {
+      x: Math.min(base.width, Math.max(0, point.x)),
+      y: Math.min(base.height, Math.max(0, point.y)),
+    };
+  };
+
   const rotateGrip = (sel: Selection, zoom: number, offset: number) => ({
     x: sel.x + sel.w / 2,
     y: sel.y - offset / zoom,
   });
+
+  /** Six-dot grip in the selection's top-left corner that moves it. */
+  const moveGrip = (sel: Selection, zoom: number) => {
+    const inset = Math.min(10 / zoom, sel.w / 2, sel.h / 2);
+    return { x: sel.x + inset, y: sel.y + inset };
+  };
+
+  const moveHandleAt = (e: React.PointerEvent<HTMLElement>) => {
+    const sel = selRef.current;
+    const display = displayRef.current;
+    const base = baseRef.current;
+    if (!sel || !display || !base) return false;
+    const rect = display.getBoundingClientRect();
+    if (!rect.width) return false;
+    const grip = moveGrip(sel, viewRef.current.zoom);
+    const cx = rect.left + (grip.x / base.width) * rect.width;
+    const cy = rect.top + (grip.y / base.height) * rect.height;
+    return Math.hypot(e.clientX - cx, e.clientY - cy) <= 9;
+  };
 
   const rotateHandleAt = (e: React.PointerEvent<HTMLElement>) => {
     const sel = selRef.current;
@@ -1263,6 +1813,17 @@ export function PicsPage() {
     );
   };
 
+  /** Distance travelled once at the start of a brush stroke.
+   *  The dash pattern alternates painted and skipped stamps along the path. */
+  const brushDash = useRef(0);
+  const brushPaints = (advance: number, eraser: boolean) => {
+    if (eraser || tool !== 'brush' || lineStyle === 'solid') return true;
+    const [on, off] = dashFor(lineStyle);
+    const period = on + off;
+    brushDash.current = (brushDash.current + advance) % period;
+    return brushDash.current < on;
+  };
+
   const paintHardLine = (
     ctx: CanvasRenderingContext2D,
     from: Point,
@@ -1275,12 +1836,9 @@ export function PicsPage() {
     const count = Math.max(1, Math.ceil(distance / step));
     for (let i = 1; i <= count; i += 1) {
       const t = i / count;
-      stampHard(
-        ctx,
-        { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t },
-        eraser,
-        width,
-      );
+      const point = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+      if (!brushPaints(distance / count, eraser)) continue;
+      stampHard(ctx, point, eraser, width);
     }
   };
 
@@ -1376,6 +1934,25 @@ export function PicsPage() {
     ctx.drawImage(layer, 0, 0);
   };
 
+  const stampClone = (
+    ctx: CanvasRenderingContext2D,
+    point: Point,
+    width = size,
+  ) => {
+    const snapshot = cloneSnapshot.current;
+    const offset = cloneOffset.current;
+    if (!snapshot || !offset) return;
+    ctx.save();
+    clipToSelection(ctx);
+    ctx.globalAlpha = opacity;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, Math.max(0.5, width / 2), 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(snapshot, offset.x, offset.y);
+    ctx.restore();
+  };
+
   const beginPan = (e: React.PointerEvent<HTMLElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
     gesture.current = {
@@ -1412,6 +1989,26 @@ export function PicsPage() {
         clip: copySelection(target, origin),
         center: { x: origin.x + origin.w / 2, y: origin.y + origin.h / 2 },
         recorded: false,
+        movePixels: selMove === 'pixels',
+      };
+      return;
+    }
+
+    /* The move grip sits inside the bounding box, which for lasso and ellipse
+       selections can be outside the selected shape. Grab it before any new
+       selection gesture starts. */
+    if ((tool === 'select' || tool === 'wand') && selRef.current && moveHandleAt(e)) {
+      const origin = selRef.current;
+      paintingRef.current = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      gesture.current = {
+        kind: 'moveSel',
+        start: point,
+        origin,
+        snapshot: ctx.getImageData(0, 0, base.width, base.height),
+        clip: copySelection(target, origin),
+        recorded: false,
+        movePixels: selMove === 'pixels',
       };
       return;
     }
@@ -1430,12 +2027,39 @@ export function PicsPage() {
           clip: copySelection(target, origin),
           maskCanvas: origin.kind === 'mask' ? maskToCanvas(origin) : null,
           recorded: false,
+          movePixels: selMove === 'pixels',
         };
         return;
       }
     }
 
     if (point.x < 0 || point.y < 0 || point.x > base.width || point.y > base.height) return;
+
+    if (tool === 'clone') {
+      if (e.altKey) {
+        setCloneSource(point);
+        toast(tr('Klonquelle gesetzt'));
+        return;
+      }
+      if (!cloneSource) {
+        toast(tr('Alt-Klick setzt zuerst die Klonquelle'), 'error');
+        return;
+      }
+      pushHistory();
+      paintingRef.current = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      const snapshot = createCanvas(base.width, base.height);
+      snapshot.getContext('2d')!.drawImage(target, 0, 0);
+      cloneSnapshot.current = snapshot;
+      cloneOffset.current = {
+        x: point.x - cloneSource.x,
+        y: point.y - cloneSource.y,
+      };
+      stampClone(ctx, point, strokeWidth(e));
+      drawDisplay();
+      gesture.current = { kind: 'brush', last: point };
+      return;
+    }
 
     if (tool === 'picker') {
       const [r, g, b, a] = ctx.getImageData(
@@ -1480,10 +2104,20 @@ export function PicsPage() {
     }
 
     if (tool === 'wand') {
-      const next = magicSelection(target, point, wandTolerance, e.shiftKey ? selRef.current : null);
-      if (!next)
+      const next = magicSelection(target, point, wandTolerance);
+      if (!next) {
         toast(tr('Keine Fläche gefunden – Toleranz erhöhen'), 'error');
-      else updateSelection(next);
+      } else {
+        updateSelection(
+          combineSelection(
+            selRef.current,
+            next,
+            e.shiftKey ? 'add' : selCombine,
+            base.width,
+            base.height,
+          ),
+        );
+      }
       return;
     }
 
@@ -1499,21 +2133,38 @@ export function PicsPage() {
           snapshot: ctx.getImageData(0, 0, base.width, base.height),
           clip: copySelection(target, current),
           recorded: false,
+          movePixels: selMove === 'pixels',
         };
         return;
       }
       e.currentTarget.setPointerCapture(e.pointerId);
+      const combine = e.shiftKey ? 'add' : selCombine;
+      const baseSelection = selRef.current;
       if (selKind === 'lasso') {
-        gesture.current = { kind: 'lasso', points: [point] };
-        updateSelection(selectionFromPoints('lasso', [point]));
-      } else {
-        gesture.current = { kind: 'select', start: point, additive: e.shiftKey };
+        gesture.current = { kind: 'lasso', points: [point], base: baseSelection, combine };
         updateSelection(
-          selectionFromPoints(selKind, [
-            point,
-            { x: point.x, y: point.y },
-            { x: point.x, y: point.y },
-          ]),
+          combineSelection(
+            baseSelection,
+            selectionFromPoints('lasso', [point]),
+            combine,
+            base.width,
+            base.height,
+          ),
+        );
+      } else {
+        gesture.current = { kind: 'select', start: point, base: baseSelection, combine };
+        updateSelection(
+          combineSelection(
+            baseSelection,
+            selectionFromPoints(selKind, [
+              point,
+              { x: point.x, y: point.y },
+              { x: point.x, y: point.y },
+            ]),
+            combine,
+            base.width,
+            base.height,
+          ),
         );
       }
       return;
@@ -1528,25 +2179,6 @@ export function PicsPage() {
         start: point,
         snapshot: ctx.getImageData(0, 0, base.width, base.height),
       };
-      return;
-    }
-
-    if (tool === 'outline') {
-      const sel = selRef.current;
-      if (!sel) {
-        toast(tr('Zuerst eine Auswahl treffen'), 'error');
-        return;
-      }
-      pushHistory();
-      strokeSelectionOutline(ctx, sel, {
-        width: size,
-        color: paintColor.current,
-        dash: dashFor(lineStyle),
-        corner: cornerStyle,
-        location: outlineLocation,
-      });
-      commitSurface();
-      toast(tr('Kontur gezeichnet'));
       return;
     }
 
@@ -1565,6 +2197,7 @@ export function PicsPage() {
 
     // brush / eraser
     pushHistory();
+    brushDash.current = 0;
     paintingRef.current = true;
     e.currentTarget.setPointerCapture(e.pointerId);
     if (tool === 'eraser') {
@@ -1594,6 +2227,7 @@ export function PicsPage() {
       const selectionTool = tool === 'select' || tool === 'wand';
       setHoverHandle(selectionTool ? handleAt(e) : null);
       setHoverRotate(selectionTool ? rotateHandleAt(e) : false);
+      setHoverMove(selectionTool ? moveHandleAt(e) : false);
       return;
     }
     const base = baseRef.current!;
@@ -1609,6 +2243,22 @@ export function PicsPage() {
     const target = surface();
     const ctx = target.getContext('2d')!;
     if (g.kind === 'brush') {
+      if (tool === 'clone') {
+        const width = strokeWidth(e);
+        const distance = Math.hypot(point.x - g.last.x, point.y - g.last.y);
+        const steps = Math.max(1, Math.ceil(distance / Math.max(1, width * 0.2)));
+        for (let i = 1; i <= steps; i += 1) {
+          const t = i / steps;
+          stampClone(
+            ctx,
+            { x: g.last.x + (point.x - g.last.x) * t, y: g.last.y + (point.y - g.last.y) * t },
+            width,
+          );
+        }
+        g.last = point;
+        drawDisplay();
+        return;
+      }
       const hard = hardLayer.current;
       if (hard?.eraser) {
         const layerCtx = hard.canvas.getContext('2d')!;
@@ -1639,6 +2289,7 @@ export function PicsPage() {
         const steps = Math.max(1, Math.ceil(distance / Math.max(1, width * 0.15)));
         for (let i = 1; i <= steps; i += 1) {
           const t = i / steps;
+          if (!brushPaints(distance / steps, false)) continue;
           paintDot(
             ctx,
             { x: g.last.x + (point.x - g.last.x) * t, y: g.last.y + (point.y - g.last.y) * t },
@@ -1658,6 +2309,13 @@ export function PicsPage() {
       ctx.lineWidth = strokeWidth(e);
       ctx.lineCap = capStyle === 'flat' ? 'butt' : 'round';
       ctx.lineJoin = capStyle === 'flat' ? 'miter' : 'round';
+      if (tool === 'brush' && lineStyle !== 'solid') {
+        brushDash.current += Math.hypot(point.x - g.last.x, point.y - g.last.y);
+        ctx.setLineDash(dashFor(lineStyle));
+        ctx.lineDashOffset = -brushDash.current;
+      } else {
+        ctx.setLineDash([]);
+      }
       ctx.beginPath();
       ctx.moveTo(g.last.x, g.last.y);
       ctx.lineTo(point.x, point.y);
@@ -1709,27 +2367,49 @@ export function PicsPage() {
       return;
     }
     if (g.kind === 'select') {
+      const corner = clampToImage(point);
       updateSelection(
-        selectionFromPoints(selKind, [
-          g.start,
-          { x: point.x, y: g.start.y },
-          point,
-          { x: g.start.x, y: point.y },
-        ]),
+        combineSelection(
+          g.base,
+          selectionFromPoints(selKind, [
+            g.start,
+            { x: corner.x, y: g.start.y },
+            corner,
+            { x: g.start.x, y: corner.y },
+          ]),
+          g.combine,
+          base.width,
+          base.height,
+        ),
       );
       return;
     }
     if (g.kind === 'lasso') {
+      const nextPoint = clampToImage(point);
       const last = g.points[g.points.length - 1];
-      if (Math.hypot(point.x - last.x, point.y - last.y) > 2) {
-        g.points.push(point);
-        updateSelection(selectionFromPoints('lasso', g.points));
+      if (Math.hypot(nextPoint.x - last.x, nextPoint.y - last.y) > 2) {
+        g.points.push(nextPoint);
+        updateSelection(
+          combineSelection(
+            g.base,
+            selectionFromPoints('lasso', g.points),
+            g.combine,
+            base.width,
+            base.height,
+          ),
+        );
       }
       return;
     }
     if (g.kind === 'moveSel') {
+      /* The selection and its nodes may leave the image; the dashed outline
+         is clipped to the canvas when drawn. */
       const dx = point.x - g.start.x;
       const dy = point.y - g.start.y;
+      if (!g.movePixels) {
+        updateSelection(translateSelection(g.origin, dx, dy));
+        return;
+      }
       if (!g.recorded) {
         if (Math.hypot(dx, dy) < 1) return;
         pushHistory();
@@ -1753,12 +2433,17 @@ export function PicsPage() {
     if (g.kind === 'scaleSel') {
       const originRect = { x: g.origin.x, y: g.origin.y, w: g.origin.w, h: g.origin.h };
       const next = scaledBounds(originRect, g.handle, point);
+      const nextSel = scaleSelection(g.origin, originRect, next, g.maskCanvas);
+      if (!g.movePixels) {
+        if (Math.abs(next.w - originRect.w) < 1 && Math.abs(next.h - originRect.h) < 1) return;
+        updateSelection(nextSel);
+        return;
+      }
       if (!g.recorded) {
         if (Math.abs(next.w - originRect.w) < 1 && Math.abs(next.h - originRect.h) < 1) return;
         pushHistory();
         g.recorded = true;
       }
-      const nextSel = scaleSelection(g.origin, originRect, next, g.maskCanvas);
       ctx.putImageData(g.snapshot, 0, 0);
       ctx.save();
       ctx.clip(selectionPath(g.origin));
@@ -1787,6 +2472,11 @@ export function PicsPage() {
     if (g.kind === 'rotateSel') {
       let angle = Math.atan2(point.y - g.center.y, point.x - g.center.x) + Math.PI / 2;
       if (e.shiftKey) angle = Math.round(angle / (Math.PI / 12)) * (Math.PI / 12);
+      if (!g.movePixels) {
+        rotatePreview.current = { center: g.center, angle };
+        drawOverlay();
+        return;
+      }
       if (!g.recorded) {
         if (Math.abs(angle) < 0.01) return;
         pushHistory();
@@ -1839,7 +2529,7 @@ export function PicsPage() {
     }
     if (g.kind === 'moveSel' || g.kind === 'scaleSel') {
       paintingRef.current = false;
-      commitSurface();
+      if (g.movePixels) commitSurface();
     }
     if (g.kind === 'scaleSel') setHoverHandle(null);
     if (g.kind === 'rotateSel') {
@@ -1847,10 +2537,14 @@ export function PicsPage() {
       rotatePreview.current = null;
       paintingRef.current = false;
       const base = baseRef.current;
-      if (rotation && g.recorded && base) {
+      if (rotation && g.movePixels && g.recorded && base) {
         const next = rotateSelectionToMask(g.origin, rotation.angle, base.width, base.height);
         if (next) updateSelection(next);
         commitSurface();
+      } else if (rotation && !g.movePixels && base) {
+        const next = rotateSelectionToMask(g.origin, rotation.angle, base.width, base.height);
+        if (next) updateSelection(next);
+        else drawOverlay();
       } else {
         drawDisplay();
       }
@@ -1861,6 +2555,16 @@ export function PicsPage() {
       if (sel && (sel.w < 2 || sel.h < 2)) updateSelection(null);
     }
   };
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const update = () => setStageSize({ w: stage.clientWidth, h: stage.clientHeight });
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, [loading, notFound]);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -1901,7 +2605,7 @@ export function PicsPage() {
     if (reduced) return;
     let frame = 0;
     const tick = (time: number) => {
-      if (selRef.current) {
+      if (selRef.current || remoteSelectionRef.current) {
         dashPhase.current = (time / 1000) * 26;
         drawOverlayRef.current();
       }
@@ -2030,30 +2734,31 @@ export function PicsPage() {
       toast(tr('Bitte eine Bilddatei wählen'), 'error');
       return;
     }
-    targetBase();
     const reader = new FileReader();
     reader.onload = () => {
       const src = String(reader.result);
       const image = new Image();
       image.onload = () => {
-        pushHistory();
+        targetBase();
+        /* A canvas opened from an image is a fresh document surface: older
+           layers no longer match its size and would distort the result. */
+        layerCanvases.current.clear();
+        activeRef.current = 'base';
+        setActiveLayer('base');
+        past.current = [];
+        future.current = [];
+        setCloneSource(null);
+        setHistoryVersion((v) => v + 1);
         setDoc((current) => ({
-          ...(current ?? {
-            version: 1,
-            rotate: 0,
-            flipX: false,
-            flipY: false,
-            ...PICS_DEFAULTS,
-            src: '',
-            width: 0,
-            height: 0,
-          }),
+          ...(current ?? createPicsDoc()),
           src,
           width: image.naturalWidth,
           height: image.naturalHeight,
           rotate: 0,
           flipX: false,
           flipY: false,
+          layers: [baseLayer()],
+          baseRemoved: false,
         }));
         updateSelection(null);
         previousSize.current = { width: 0, height: 0 };
@@ -2064,27 +2769,77 @@ export function PicsPage() {
     reader.readAsDataURL(f);
   };
 
+  /** Opens the picked image as its own Pix document in a new desk tab. */
+  const openImageAsPixFile = (f: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const src = String(reader.result);
+      const image = new Image();
+      image.onload = async () => {
+        const name = f.name.replace(/\.[^.]+$/, '') || 'Pic';
+        const created = await createPicsFile(name);
+        const width = image.naturalWidth;
+        const height = image.naturalHeight;
+        const next: WorkspaceFile<PicsDoc> = {
+          ...created,
+          name,
+          data: { ...createPicsDoc(), src, width, height },
+          meta: { ...created.meta, hasImage: true, width, height, excerpt: `${width} × ${height}` },
+        };
+        await putFile(next);
+        setPendingImport(null);
+        const path = `/pix/${next.id}`;
+        if (window.parent !== window) {
+          window.parent.postMessage(
+            { type: 'yuga:open-tab', path, title: name },
+            window.location.origin,
+          );
+        } else {
+          navigate(path);
+        }
+      };
+      image.onerror = () => toast(tr('Bild konnte nicht gelesen werden'), 'error');
+      image.src = src;
+    };
+    reader.onerror = () => toast(tr('Bild konnte nicht gelesen werden'), 'error');
+    reader.readAsDataURL(f);
+  };
+
+  const queueImport = (f: File) => {
+    if (!f.type.startsWith('image/')) {
+      toast(tr('Bitte eine Bilddatei wählen'), 'error');
+      return;
+    }
+    setPendingImport(f);
+  };
+
   const newCanvas = (width: number, height: number, background: 'white' | 'transparent') => {
     const next = createCanvas(width, height);
     if (background === 'white') fillCanvas(next, '#ffffff');
     targetBase();
     pushHistory();
+    layerCanvases.current.clear();
     mountBase(next);
     commitBase();
+    setCloneSource(null);
+    setDoc((current) =>
+      current ? { ...current, layers: [baseLayer()], baseRemoved: false } : current,
+    );
     updateSelection(null);
     previousSize.current = { width: 0, height: 0 };
     window.setTimeout(fit, 0);
   };
 
-    const exportImage = (type: 'image/png' | 'image/jpeg') => {
+  const exportImage = (format: PicsExport) => {
     const base = baseRef.current;
     const d = docRef.current;
     if (!base || !d) return;
-    let output = bakeFilter(base, filterString(d));
+    const filteredBase = bakeFilter(base, filterString(d));
+    let output = createCanvas(base.width, base.height);
     const outCtx = output.getContext('2d')!;
     for (const layer of d.layers ?? []) {
       if (!layer.visible || layer.opacity <= 0) continue;
-      const canvas = layerCanvases.current.get(layer.id);
+      const canvas = layer.id === 'base' ? filteredBase : layerCanvases.current.get(layer.id);
       if (!canvas) continue;
       outCtx.save();
       outCtx.globalAlpha = layer.opacity;
@@ -2092,7 +2847,7 @@ export function PicsPage() {
       outCtx.drawImage(canvas, 0, 0, output.width, output.height);
       outCtx.restore();
     }
-    if (type === 'image/jpeg') {
+    if (format === 'jpg') {
       const flat = createCanvas(output.width, output.height);
       const ctx = flat.getContext('2d')!;
       ctx.fillStyle = '#ffffff';
@@ -2100,18 +2855,21 @@ export function PicsPage() {
       ctx.drawImage(output, 0, 0);
       output = flat;
     }
+    const meta = PICS_EXPORTS.find((item) => item.id === format)!;
+    const name = `${slugify(title || 'bild')}.${meta.ext}`;
+
+    if (format === 'tiff') {
+      download(name, canvasToTiff(output), 'image/tiff');
+      return;
+    }
+    const mime =
+      format === 'png' ? 'image/png' : format === 'webp' ? 'image/webp' : 'image/jpeg';
     output.toBlob(
       (blob) => {
-        if (blob) {
-          download(
-            slugify(title || 'bild') + (type === 'image/png' ? '.png' : '.jpg'),
-            blob,
-            type,
-          );
-        }
+        if (blob) download(name, blob, mime);
       },
-      type,
-      type === 'image/jpeg' ? 0.92 : undefined,
+      mime,
+      format === 'png' ? undefined : 0.92,
     );
   };
 
@@ -2134,7 +2892,7 @@ export function PicsPage() {
               ...(current.layers ?? []),
               {
                 id,
-                name: `${tr('Ebene')} ${(current.layers?.length ?? 0) + 1}`,
+                name: `${tr('Ebene')} ${(current.layers ?? []).filter((layer) => layer.id !== 'base').length + 1}`,
                 src: '',
                 visible: true,
                 opacity: 1,
@@ -2212,16 +2970,38 @@ export function PicsPage() {
   };
 
   const removeLayer = (id: string) => {
+    const current = docRef.current;
+    if (!current) return;
     layerCanvases.current.delete(id);
-    if (activeRef.current === id) {
-      activeRef.current = 'base';
-      setActiveLayer('base');
+    let layers = (current.layers ?? []).filter((layer) => layer.id !== id);
+    /* Deleting the background image leaves the canvas empty but paintable. */
+    if (!layers.length && current.src && baseRef.current) {
+      const blankId = `layer_${Math.random().toString(36).slice(2, 8)}`;
+      layerCanvases.current.set(
+        blankId,
+        createCanvas(baseRef.current.width, baseRef.current.height),
+      );
+      layers = [
+        {
+          id: blankId,
+          name: `${tr('Ebene')} 1`,
+          src: '',
+          visible: true,
+          opacity: 1,
+          mode: 'source-over',
+        },
+      ];
     }
-    setDoc((current) =>
-      current
-        ? { ...current, layers: (current.layers ?? []).filter((layer) => layer.id !== id) }
-        : current,
-    );
+    if (activeRef.current === id) {
+      const next = layers[layers.length - 1]?.id ?? 'base';
+      activeRef.current = next;
+      setActiveLayer(next);
+    }
+    setDoc({
+      ...current,
+      layers,
+      baseRemoved: id === 'base' ? true : current.baseRemoved,
+    });
     setSaveState('dirty');
     window.setTimeout(drawDisplay, 0);
   };
@@ -2229,7 +3009,7 @@ export function PicsPage() {
   /** Copies a layer, naming the copy like the other editors do. */
   const duplicateLayer = (id: string) => {
     const source = docRef.current?.layers?.find((layer) => layer.id === id);
-    const sourceCanvas = layerCanvases.current.get(id);
+    const sourceCanvas = id === 'base' ? baseRef.current : layerCanvases.current.get(id);
     if (!source || !sourceCanvas) return;
     commitSurface();
     const copyId = `layer_${Math.random().toString(36).slice(2, 8)}`;
@@ -2282,6 +3062,7 @@ export function PicsPage() {
     const d = docRef.current;
     if (!d) return;
     for (const layer of d.layers ?? []) {
+      if (layer.id === 'base') continue;
       if (layerCanvases.current.has(layer.id)) continue;
       if (!layer.src) {
         /* Empty layers still need a transparent, paintable canvas. */
@@ -2329,7 +3110,10 @@ export function PicsPage() {
       kind: 'filter',
       effect,
       label: EFFECTS.find((entry) => entry.id === effect)?.label ?? effect,
-      params: defaultEffectParams(effect),
+      params: {
+        ...defaultEffectParams(effect),
+        ...(effectSettings.filters?.[effect] ?? {}),
+      },
     });
   };
 
@@ -2345,15 +3129,145 @@ export function PicsPage() {
     setEffectDialog({ kind, snapshot });
   };
 
-  const closeEffectDialog = () => {
-    if (effectDialog && effectDialog.kind !== 'filter') patch(effectDialog.snapshot);
+  /* Perspective and warp preview the whole active canvas (or the selected
+     region) with a draggable transform grid. */
+  const openTransformDialog = (mode: TransformKind) => {
+    if (!docRef.current?.src) return;
+    clearEffectPreview();
+    setMenu(null);
+    const target = surface();
+    const sel = selRef.current;
+    let source = target;
+    let origin: Point = { x: 0, y: 0 };
+    if (sel) {
+      const x = Math.max(0, Math.floor(sel.x));
+      const y = Math.max(0, Math.floor(sel.y));
+      const width = Math.max(1, Math.min(target.width - x, Math.ceil(sel.w)));
+      const height = Math.max(1, Math.min(target.height - y, Math.ceil(sel.h)));
+      source = createCanvas(width, height);
+      const sourceCtx = source.getContext('2d')!;
+      sourceCtx.drawImage(target, x, y, width, height, 0, 0, width, height);
+      sourceCtx.save();
+      sourceCtx.translate(-x, -y);
+      sourceCtx.globalCompositeOperation = 'destination-in';
+      sourceCtx.fill(selectionPath(sel));
+      sourceCtx.restore();
+      origin = { x, y };
+    }
+    setEffectDialog({
+      kind: 'transform',
+      mode,
+      label: mode === 'perspective' ? 'Perspektive' : 'Verzerren',
+      source,
+      origin,
+      selection: sel,
+    });
+  };
+
+  const applyTransformDialog = (result: HTMLCanvasElement) => {
+    if (effectDialog?.kind !== 'transform') return;
+    const target = surface();
+    pushHistory();
+    if (effectDialog.selection) {
+      const sel = effectDialog.selection;
+      const layer = createCanvas(target.width, target.height);
+      const ctx = layer.getContext('2d')!;
+      ctx.drawImage(target, 0, 0);
+      /* Remove the old pixels first so a quad dragged inwards leaves
+         transparency where the selection used to be. */
+      ctx.save();
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fill(selectionPath(sel));
+      ctx.restore();
+      ctx.drawImage(result, effectDialog.origin.x, effectDialog.origin.y);
+      compositeSelection(target, layer, sel);
+    } else {
+      const ctx = target.getContext('2d')!;
+      ctx.clearRect(0, 0, target.width, target.height);
+      ctx.drawImage(result, 0, 0);
+    }
+    commitSurface();
     setEffectDialog(null);
+    toast(effectDialog.selection ? 'Effekt in der Auswahl übernommen' : 'Effekt übernommen');
+  };
+
+  const closeEffectDialog = () => {
+    if (effectDialog && (effectDialog.kind === 'combined' || effectDialog.kind === 'temperature')) {
+      patch(effectDialog.snapshot);
+    }
+    setEffectDialog(null);
+  };
+
+  const applyLayerShadow = (options: ShadowOptions) => {
+    setEffectSettings((current) => ({ ...current, shadow: options }));
+    if (!baseRef.current) return;
+    const sel = selRef.current;
+    const target = surface();
+    pushHistory();
+    if (!sel) {
+      applyShadow(target, options);
+    } else {
+      /* Outer shadows extend past a tight selection. Isolate the selected
+         pixels first, then draw the shadow back over the whole layer instead
+         of clipping the result to the selection bounds. */
+      const layer = createCanvas(target.width, target.height);
+      const layerCtx = layer.getContext('2d')!;
+      layerCtx.drawImage(target, 0, 0);
+      layerCtx.globalCompositeOperation = 'destination-in';
+      layerCtx.fill(selectionPath(sel));
+      applyShadow(layer, options);
+      target.getContext('2d')!.drawImage(layer, 0, 0);
+    }
+    commitSurface();
+    setShadowOpen(false);
+    toast(sel ? tr('Schatten in der Auswahl übernommen') : tr('Schatten übernommen'));
+  };
+
+  const applyLayerOutline = (options: OutlineOptions) => {
+    setEffectSettings((current) => ({ ...current, outline: options }));
+    const sel = selRef.current;
+    if (!sel) {
+      toast(tr('Zuerst eine Auswahl treffen'), 'error');
+      return;
+    }
+    const target = surface();
+    pushHistory();
+    strokeSelectionOutline(target.getContext('2d')!, sel, {
+      width: options.width,
+      color: options.color,
+      dash: dashFor(options.style),
+      corner: options.corner,
+      location: options.location,
+    });
+    commitSurface();
+    setOutlineOpen(false);
+    toast(tr('Kontur gezeichnet'));
+  };
+
+  const applyAlign = (horizontal: 'left' | 'center' | 'right', vertical: 'top' | 'middle' | 'bottom') => {
+    const target = surface();
+    const selection = selRef.current;
+    const box = selection ?? { x: 0, y: 0, w: target.width, h: target.height };
+    pushHistory();
+    if (alignCanvasContent(target, box, horizontal, vertical)) {
+      commitSurface();
+      toast(
+        selection
+          ? tr('Objekt in der Auswahl ausgerichtet')
+          : tr('Objekt am Bild ausgerichtet'),
+      );
+    } else {
+      past.current.pop();
+      setHistoryVersion((value) => value + 1);
+      toast(tr('Keine sichtbaren Pixel zum Ausrichten'), 'error');
+    }
+    setAlignOpen(false);
   };
 
   const applyEffectDialog = () => {
     const current = docRef.current;
     const ed = effectDialog;
-    if (!baseRef.current || !current || !ed) return;
+    if (!baseRef.current || !current || !ed || ed.kind === 'transform') return;
     const sel = selRef.current;
     if (ed.kind === 'filter') {
       pushHistory();
@@ -2381,36 +3295,21 @@ export function PicsPage() {
     toast(sel ? 'Effekt in der Auswahl übernommen' : 'Effekt übernommen');
   };
 
-  /* The filter dialog shows a live preview of the effect and its current values. */
+  /* Effect dialogs preview their current values directly on the main canvas. */
   useEffect(() => {
-    if (effectDialog?.kind !== 'filter') return;
-    const canvas = filterPreviewRef.current;
-    const base = baseRef.current;
-    if (!canvas || !base || base.width < 2) return;
-    const sel = selRef.current;
-    const sx = sel ? Math.max(0, Math.floor(sel.x)) : 0;
-    const sy = sel ? Math.max(0, Math.floor(sel.y)) : 0;
-    const sw = sel
-      ? Math.max(1, Math.min(base.width - sx, Math.ceil(sel.w)))
-      : base.width;
-    const sh = sel
-      ? Math.max(1, Math.min(base.height - sy, Math.ceil(sel.h)))
-      : base.height;
-    /* Compute at native/capped resolution, then show it at a readable size. */
-    const displayScale = Math.min(300 / sw, 180 / sh);
-    const workScale = Math.min(1, displayScale);
-    const workW = Math.max(1, Math.round(sw * workScale));
-    const workH = Math.max(1, Math.round(sh * workScale));
-    const work = document.createElement('canvas');
-    work.width = workW;
-    work.height = workH;
-    work.getContext('2d')!.drawImage(surface(), sx, sy, sw, sh, 0, 0, workW, workH);
-    applyEffect(work, effectDialog.effect, effectDialog.params);
-    canvas.width = Math.max(1, Math.round(sw * displayScale));
-    canvas.height = Math.max(1, Math.round(sh * displayScale));
-    const ctx = canvas.getContext('2d')!;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(work, 0, 0, canvas.width, canvas.height);
+    if (effectDialog?.kind === 'filter') {
+      effectDialogPreviewRef.current = {
+        effect: effectDialog.effect,
+        params: effectDialog.params,
+      };
+      effectPreviewCache.current.clear();
+      drawDisplay();
+      return;
+    }
+    if (effectDialogPreviewRef.current) {
+      effectDialogPreviewRef.current = null;
+      drawDisplay();
+    }
   }, [effectDialog]);
 
   const updateCurves = (next: CurvesState) => {
@@ -2461,7 +3360,6 @@ export function PicsPage() {
     ];
     past.current = past.current.slice(0, index);
     restore(target);
-    setHistoryOpen(false);
   };
 
   const cropSelection = () => {
@@ -2527,6 +3425,109 @@ export function PicsPage() {
     setTextDraft(null);
     setMenu(null);
   };
+
+  const chooseSelectionShape = (shape: 'rect' | 'ellipse' | 'lasso' | 'wand') => {
+    if (shape === 'wand') {
+      changeTool('wand');
+      return;
+    }
+    setSelKind(shape);
+    changeTool('select');
+  };
+
+  const openEffectsMenu = (event: React.MouseEvent<HTMLElement>) => {
+    event.stopPropagation();
+    if (menu === 'effects') {
+      setMenu(null);
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const menuHeight = Math.min(620, window.innerHeight - 16);
+    let top = rect.bottom + 6;
+    if (top + menuHeight > window.innerHeight) top = rect.top - menuHeight - 6;
+    setMenuAt({
+      left: Math.max(8, Math.min(rect.right - 244, window.innerWidth - 256)),
+      top: Math.max(8, top),
+    });
+    setMenu('effects');
+  };
+
+  const railDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const stage = stageRef.current;
+    const rail = railRef.current;
+    if (!stage || !rail || event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const stageRect = stage.getBoundingClientRect();
+    const railRect = rail.getBoundingClientRect();
+    railGrab.current = { dx: event.clientX - railRect.left, dy: event.clientY - railRect.top };
+    const scale = uiScale();
+    setRailAt({
+      x: (railRect.left - stageRect.left) / scale,
+      y: (railRect.top - stageRect.top) / scale,
+    });
+  };
+
+  const railMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const stage = stageRef.current;
+    const rail = railRef.current;
+    if (!railGrab.current || !stage || !rail) return;
+    const scale = uiScale();
+    const rect = stage.getBoundingClientRect();
+    const width = rect.width / scale;
+    const height = rect.height / scale;
+    setRailAt({
+      x: Math.min(
+        Math.max(
+          (event.clientX - rect.left - railGrab.current.dx) / scale,
+          4,
+        ),
+        Math.max(4, width - rail.offsetWidth - 4),
+      ),
+      y: Math.min(
+        Math.max(
+          (event.clientY - rect.top - railGrab.current.dy) / scale,
+          4,
+        ),
+        Math.max(4, height - rail.offsetHeight - 4),
+      ),
+    });
+  };
+
+  const railUp = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const grabbed = railGrab.current;
+    railGrab.current = null;
+    const stage = stageRef.current;
+    if (!grabbed || !stage) return;
+    const rect = stage.getBoundingClientRect();
+    const gaps = {
+      left: Math.max(0, event.clientX - rect.left),
+      right: Math.max(0, rect.right - event.clientX),
+      top: Math.max(0, event.clientY - rect.top),
+      bottom: Math.max(0, rect.bottom - event.clientY),
+    };
+    const side = (Object.keys(gaps) as ('left' | 'right' | 'top' | 'bottom')[]).reduce(
+      (best, key) => (gaps[key] < gaps[best] ? key : best),
+    );
+    setRailDock(side);
+    setRailAt(null);
+    void setPref('picsActionDock', side);
+  };
+
+  useEffect(() => {
+    let alive = true;
+    void getPref<string>('picsActionDock', 'top').then((value) => {
+      if (
+        alive &&
+        (value === 'left' || value === 'right' || value === 'top' || value === 'bottom')
+      ) {
+        setRailDock(value);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   /* ---------------------------------------------------------- *
    * Keyboard
@@ -2613,6 +3614,7 @@ export function PicsPage() {
         f: 'fill',
         k: 'picker',
         w: 'wand',
+        s: 'clone',
       };
       if (shortcuts[key]) changeTool(shortcuts[key]);
     };
@@ -2716,9 +3718,14 @@ export function PicsPage() {
     openTerminalForFile(navigate, file.id);
   };
 
-  const statusLabel = tr(
-    saveState === 'saved' ? 'gespeichert' : saveState === 'saving' ? 'speichert …' : 'ungespeichert',
-  );
+  const statusLabel =
+    collabPeers > 0
+      ? tr('Live')
+      : saveState === 'saving'
+        ? tr('Speichert …')
+        : saveState === 'dirty'
+          ? tr('○ ungespeichert')
+          : tr('✓ gespeichert');
   const hasImage = !!doc.src;
   const designBase = rgbToHsl(hexToRgb(splitHex(colorTarget === 'fg' ? color1 : color2).base));
   const harmony = (delta: number, light = 0) =>
@@ -2737,10 +3744,16 @@ export function PicsPage() {
     { label: 'Hell', color: harmony(0, 0.22) },
     { label: 'Dunkel', color: harmony(0, -0.22) },
   ];
+  const rulerX = rulers ? rulerTicks(view.x, view.zoom, stageSize.w) : [];
+  const rulerY = rulers ? rulerTicks(view.y, view.zoom, stageSize.h) : [];
+  const showSelectionOverlay =
+    hasImage && (tool === 'select' || tool === 'wand' || !!selection);
 
   const cursor =
     hoverRotate && selection && (tool === 'select' || tool === 'wand')
       ? 'grab'
+      : hoverMove && selection && (tool === 'select' || tool === 'wand')
+      ? 'move'
       : hoverHandle && selection && (tool === 'select' || tool === 'wand')
       ? HANDLE_CURSORS[hoverHandle]
       : space
@@ -2770,49 +3783,7 @@ export function PicsPage() {
         <span className={`save-dot ${saveState === 'saving' ? 'saving' : ''}`} />
         <span className="pics-status mono">{statusLabel}</span>
 
-        <div className="pics-top-actions">
-          <button
-            className="pics-top"
-            onClick={() => void openTerminalForPic()}
-            disabled={!file}
-            title={tr('Chat mit diesem Bild als Kontext')}
-          >
-            <TerminalIcon size={14} />
-          </button>
-          <div className="pics-group">
-            <button className="pics-top" onClick={undo} disabled={!past.current.length} title={tr('Rückgängig (⌘Z)')}>
-              <Undo2 size={14} />
-            </button>
-            <button className="pics-top" onClick={redo} disabled={!future.current.length} title={tr('Wiederholen (⇧⌘Z)')}>
-              <Redo2 size={14} />
-            </button>
-            <div className="pics-menu-wrap">
-              <button
-                className={`pics-top ${historyOpen ? 'on' : ''}`}
-                onClick={() => setHistoryOpen((value) => !value)}
-                title={tr('Verlauf (History)')}
-              >
-                <HistoryIcon size={14} />
-              </button>
-              {historyOpen && (
-                <div className="pics-history" onMouseDown={(e) => e.stopPropagation()}>
-                  <div className="pics-history-head mono">{tr('Verlauf (History)')}</div>
-                  {past.current.length === 0 && (
-                    <span className="pics-hint mono">{tr('Noch keine Schritte.')}</span>
-                  )}
-                  {[...past.current].reverse().map((entry, reverseIndex) => {
-                    const index = past.current.length - 1 - reverseIndex;
-                    return (
-                      <button key={index} onClick={() => jumpHistory(index)}>
-                        <img src={entry.src} alt="" />
-                        {tr('Schritt')} {index + 1}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </div>
+        <div className="pics-top-actions" {...topActionsDrag}>
           <div className="pics-group">
             <button
               className={`pics-top ${toolSmooth ? 'on' : ''}`}
@@ -2833,20 +3804,6 @@ export function PicsPage() {
               aria-pressed={pixelGrid}
             >
               <Grid2x2 size={14} />
-            </button>
-          </div>
-          <div className="pics-group">
-            <button className="pics-top" onClick={() => rotate(true)} disabled={!hasImage} title={tr('90° im Uhrzeigersinn')}>
-              <RotateCw size={14} />
-            </button>
-            <button className="pics-top" onClick={() => rotate(false)} disabled={!hasImage} title={tr('90° gegen den Uhrzeigersinn')}>
-              <RotateCcw size={14} />
-            </button>
-            <button className="pics-top" onClick={() => flip('x')} disabled={!hasImage} title={tr('Horizontal spiegeln')}>
-              <FlipHorizontal2 size={14} />
-            </button>
-            <button className="pics-top" onClick={() => flip('y')} disabled={!hasImage} title={tr('Vertikal spiegeln')}>
-              <FlipVertical2 size={14} />
             </button>
           </div>
           <div className="pics-group">
@@ -2874,64 +3831,76 @@ export function PicsPage() {
             >
               <Square size={14} />
             </button>
-            <div className="pics-menu-wrap">
-              <button
-                className="pics-top"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (menu === 'effects') {
-                    setMenu(null);
-                    return;
-                  }
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  setMenuAt({
-                    left: Math.max(8, Math.min(rect.right - 244, window.innerWidth - 256)),
-                    top: rect.bottom + 6,
-                  });
-                  setMenu('effects');
-                }}
-                disabled={!hasImage}
-                title={tr('Effekte')}
-              >
-                <Sparkles size={14} />
-                <span className="pics-top-label">{tr('Effekte')}</span>
-              </button>
-            </div>
           </div>
           <div className="pics-group">
-            <button className="btn sm" onClick={() => imageInput.current?.click()}>
-              <Upload size={13} /> {tr('Bild')}
+            <button
+              className={`form-top-btn ${panelOpen ? 'on' : ''}`}
+              onClick={() => setPanelOpen((value) => !value)}
+              title={tr('Seitenleiste ein- und ausblenden')}
+              aria-pressed={panelOpen}
+            >
+              <PanelRight size={14} />
             </button>
-            <button className="btn sm" onClick={() => setDialog({ kind: 'new', width: 1280, height: 800, background: 'white' })}>
-              <FilePlus2 size={13} /> {tr('Neu')}
+            <button
+              className="form-top-btn"
+              onClick={() => void openTerminalForPic()}
+              disabled={!file}
+              title={tr('Chat mit diesem Bild als Kontext')}
+            >
+              <TerminalIcon size={14} />
             </button>
-            <button className="btn primary sm" onClick={() => exportImage('image/png')} disabled={!hasImage}>
-              <Download size={13} /> PNG
+            <button
+              className="form-top-btn"
+              onClick={() => imageInput.current?.click()}
+              title={tr('Bild')}
+            >
+              <Upload size={14} />
             </button>
-            <button className="btn sm" onClick={() => exportImage('image/jpeg')} disabled={!hasImage}>
-              JPG
+            <button
+              className="form-top-btn"
+              onClick={() =>
+                setDialog({ kind: 'new', width: 1280, height: 800, background: 'white' })
+              }
+              title={tr('Neu')}
+            >
+              <FilePlus2 size={14} />
             </button>
+            <Pop
+              align="right"
+              fixed
+              trigger={(open) => (
+                <button
+                  className={`form-top-btn ${open ? 'on' : ''}`}
+                  disabled={!hasImage}
+                  title={tr('Exportieren')}
+                >
+                  <Download size={14} />
+                </button>
+              )}
+            >
+              {(close) => (
+                <div className="pics-export-menu">
+                  {PICS_EXPORTS.map((format) => (
+                    <button
+                      key={format.id}
+                      className="menu-item"
+                      onClick={() => {
+                        exportImage(format.id);
+                        close();
+                      }}
+                    >
+                      {format.label}
+                      <span className="mono pics-export-ext">.{format.ext}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </Pop>
           </div>
         </div>
       </div>
 
       <div className="pics-body">
-        <div className="pics-tools" role="toolbar" aria-label={tr('Werkzeuge')}>
-          {TOOLS.map((entry, index) => (
-            <div key={entry.id} className="pics-tool-slot">
-              {index > 0 && TOOLS[index - 1].group !== entry.group && <span className="pics-tool-sep" />}
-              <button
-                className={`pics-tool ${tool === entry.id ? 'on' : ''}`}
-                onClick={() => changeTool(entry.id)}
-                title={tr(entry.label)}
-                aria-pressed={tool === entry.id}
-              >
-                {entry.icon}
-              </button>
-            </div>
-          ))}
-        </div>
-
         <div
           className="pics-stage"
           ref={stageRef}
@@ -2939,10 +3908,67 @@ export function PicsPage() {
           onDrop={(e) => {
             e.preventDefault();
             const f = e.dataTransfer.files?.[0];
-            if (f) pickImage(f);
+            if (f) queueImport(f);
           }}
           style={{ cursor }}
         >
+          {rulers && hasImage && (
+            <>
+              <div className="pics-ruler pics-ruler-top">
+                {rulerX.map((tick) => (
+                  <span
+                    key={tick.value}
+                    className={`pics-ruler-tick ${tick.major ? 'major' : ''}`}
+                    style={{ left: tick.px }}
+                  />
+                ))}
+                {rulerX
+                  .filter((tick) => tick.major)
+                  .map((tick) => (
+                    <span
+                      key={`label-${tick.value}`}
+                      className="pics-ruler-label"
+                      style={{ left: tick.px + 2 }}
+                    >
+                      {tick.value}
+                    </span>
+                  ))}
+              </div>
+              <div className="pics-ruler pics-ruler-left">
+                {rulerY.map((tick) => (
+                  <span
+                    key={tick.value}
+                    className={`pics-ruler-tick ${tick.major ? 'major' : ''}`}
+                    style={{ top: tick.px }}
+                  />
+                ))}
+                {rulerY
+                  .filter((tick) => tick.major)
+                  .map((tick) => (
+                    <span
+                      key={`label-${tick.value}`}
+                      className="pics-ruler-label"
+                      style={{ top: tick.px + 1 }}
+                    >
+                      {tick.value}
+                    </span>
+                  ))}
+              </div>
+              <span className="pics-ruler-corner mono">0</span>
+              {cursorPos && (
+                <>
+                  <span
+                    className="pics-ruler-guide x"
+                    style={{ left: view.x + cursorPos.x * view.zoom }}
+                  />
+                  <span
+                    className="pics-ruler-guide y"
+                    style={{ top: view.y + cursorPos.y * view.zoom }}
+                  />
+                </>
+              )}
+            </>
+          )}
           {hasImage ? (
             <>
             <div
@@ -3005,11 +4031,127 @@ export function PicsPage() {
               )}
             </div>
             <canvas ref={overlayRef} className="pics-overlay" aria-hidden />
-            {selection && (
-              <div className="pics-hud mono">
-                <span>
-                  {selection.w} × {selection.h} px
-                </span>
+            {showSelectionOverlay && (
+              <div
+                className={`pics-selection-overlay dock-${railDock}`}
+                role="toolbar"
+                aria-label={tr('Auswahl')}
+                {...selectionBarDrag}
+                onPointerDown={(event) => {
+                  event.stopPropagation();
+                  selectionBarDrag.onPointerDown(event);
+                }}
+              >
+                <div className="pics-overlay-group">
+                  <button
+                    className={tool !== 'wand' && selKind === 'rect' ? 'on' : ''}
+                    onClick={() => chooseSelectionShape('rect')}
+                    title={tr('Rechteck')}
+                    aria-pressed={tool !== 'wand' && selKind === 'rect'}
+                  >
+                    <Square size={13} />
+                  </button>
+                  <button
+                    className={tool !== 'wand' && selKind === 'ellipse' ? 'on' : ''}
+                    onClick={() => chooseSelectionShape('ellipse')}
+                    title={tr('Ellipse')}
+                    aria-pressed={tool !== 'wand' && selKind === 'ellipse'}
+                  >
+                    <Circle size={13} />
+                  </button>
+                  <button
+                    className={tool !== 'wand' && selKind === 'lasso' ? 'on' : ''}
+                    onClick={() => chooseSelectionShape('lasso')}
+                    title="Lasso"
+                    aria-pressed={tool !== 'wand' && selKind === 'lasso'}
+                  >
+                    <Lasso size={13} />
+                  </button>
+                  <button
+                    className={tool === 'wand' ? 'on' : ''}
+                    onClick={() => chooseSelectionShape('wand')}
+                    title={tr('Zauberstab (W)')}
+                    aria-pressed={tool === 'wand'}
+                  >
+                    <Wand2 size={13} />
+                  </button>
+                </div>
+
+                {tool === 'wand' && (
+                  <label className="pics-overlay-range" title={tr('Toleranz')}>
+                    <input
+                      type="range"
+                      min={0}
+                      max={WAND_TOLERANCE_MAX}
+                      value={wandTolerance}
+                      aria-label={tr('Toleranz')}
+                      onChange={(event) => setWandTolerance(Number(event.target.value))}
+                    />
+                    <span className="mono">{wandTolerance}</span>
+                  </label>
+                )}
+
+                <span className="pics-overlay-sep" />
+                <div className="pics-overlay-group">
+                  <button
+                    className={selMove === 'selection' ? 'on' : ''}
+                    onClick={() => setSelMove('selection')}
+                    disabled={!selection}
+                    title={tr('Auswahl bewegen')}
+                    aria-pressed={selMove === 'selection'}
+                  >
+                    <Move size={13} />
+                  </button>
+                  <button
+                    className={selMove === 'pixels' ? 'on' : ''}
+                    onClick={() => setSelMove('pixels')}
+                    disabled={!selection}
+                    title={tr('Pixel bewegen')}
+                    aria-pressed={selMove === 'pixels'}
+                  >
+                    <Scaling size={13} />
+                  </button>
+                </div>
+
+                <span className="pics-overlay-sep" />
+                <div className="pics-overlay-group">
+                  {SELECTION_COMBINES.map((mode) => (
+                    <button
+                      key={mode.id}
+                      className={selCombine === mode.id ? 'on' : ''}
+                      onClick={() => setSelCombine(mode.id)}
+                      title={tr(mode.label)}
+                      aria-pressed={selCombine === mode.id}
+                    >
+                      {mode.icon}
+                    </button>
+                  ))}
+                </div>
+
+                <span className="pics-overlay-sep" />
+                <div className="pics-overlay-group">
+                  <button
+                    onClick={cropSelection}
+                    disabled={!selection}
+                    title={tr('Auf Auswahl zuschneiden')}
+                  >
+                    <Crop size={13} />
+                  </button>
+                  <button
+                    onClick={() => updateSelection(null)}
+                    disabled={!selection}
+                    title={tr('Auswahl aufheben')}
+                  >
+                    <X size={13} />
+                  </button>
+                  <button
+                    onClick={deleteSelection}
+                    disabled={!selection}
+                    title={tr('Auswahl löschen')}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
               </div>
             )}
             </>
@@ -3057,31 +4199,112 @@ export function PicsPage() {
             >
               <Maximize />
             </button>
+            <button
+              className={`iconbtn ${rulers ? 'on' : ''}`}
+              onClick={() => setRulers((value) => !value)}
+              title={tr('Lineale')}
+              aria-pressed={rulers}
+            >
+              <Ruler />
+            </button>
             <span className="zoom-sep" />
-            <span className="zoom-pos mono">
-              x {cursorPos ? Math.round(cursorPos.x) : '—'} · y{' '}
-              {cursorPos ? Math.round(cursorPos.y) : '—'}
+            <span className="zoom-pos mono pics-readout">
+              <span>
+                x {cursorPos ? Math.round(cursorPos.x) : '—'} · y{' '}
+                {cursorPos ? Math.round(cursorPos.y) : '—'}
+              </span>
+              {selection && (
+                <span className="pics-readout-selection">
+                  {selection.w} × {selection.h} px
+                </span>
+              )}
+              <span className="pics-readout-image">
+                {doc.width} × {doc.height} px
+              </span>
             </span>
+          </div>
+
+          <div
+            className={`pics-tools dock-${railDock}${railAt ? ' is-dragging' : ''}`}
+            ref={railRef}
+            style={
+              railAt
+                ? {
+                    left: railAt.x,
+                    top: railAt.y,
+                    right: 'auto',
+                    bottom: 'auto',
+                    transform: 'none',
+                  }
+                : undefined
+            }
+            role="toolbar"
+            aria-label={tr('Werkzeuge')}
+            {...toolsBarDrag}
+          >
+            <button
+              className="pics-rail-grip"
+              data-no-drag-scroll
+              title={tr('Leiste verschieben')}
+              aria-label={tr('Leiste verschieben')}
+              onPointerDown={railDown}
+              onPointerMove={railMove}
+              onPointerUp={railUp}
+              onPointerCancel={railUp}
+            >
+              {railDock === 'top' || railDock === 'bottom' ? (
+                <GripHorizontal size={13} />
+              ) : (
+                <GripVertical size={13} />
+              )}
+            </button>
+            <span className="pics-tool-sep" />
+            <button
+              className="pics-tool"
+              onClick={undo}
+              disabled={!past.current.length}
+              title={tr('Rückgängig (⌘Z)')}
+            >
+              <Undo2 size={15} />
+            </button>
+            <button
+              className="pics-tool"
+              onClick={redo}
+              disabled={!future.current.length}
+              title={tr('Wiederholen (⇧⌘Z)')}
+            >
+              <Redo2 size={15} />
+            </button>
+            <span className="pics-tool-sep" />
+            {TOOLS.map((entry, index) => (
+              <div key={entry.id} className="pics-tool-slot">
+                {index > 0 && TOOLS[index - 1].group !== entry.group && (
+                  <span className="pics-tool-sep" />
+                )}
+                <button
+                  className={`pics-tool ${tool === entry.id ? 'on' : ''}`}
+                  onClick={() => changeTool(entry.id)}
+                  title={tr(entry.label)}
+                  aria-pressed={tool === entry.id}
+                >
+                  {entry.icon}
+                </button>
+              </div>
+            ))}
+            <span className="pics-tool-sep" />
+            <button
+              className={`pics-tool ${menu === 'effects' ? 'on' : ''}`}
+              onClick={openEffectsMenu}
+              disabled={!hasImage}
+              title={tr('Effekte')}
+            >
+              <Sparkles size={15} />
+            </button>
           </div>
         </div>
 
-        <aside className="pics-panel">
+        <aside className={`pics-panel ${panelOpen ? '' : 'off'}`}>
           <div className="pics-panel-head mono">{tr('Werkzeug')}</div>
-
-          {tool === 'wand' && (
-            <>
-              <SliderRow
-                label="Toleranz"
-                min={0}
-                max={WAND_TOLERANCE_MAX}
-                value={wandTolerance}
-                onChange={setWandTolerance}
-              />
-              <div className="pics-hint mono">
-                {tr('Klick wählt die zusammenhängende Fläche, am Anschlag das ganze Bild · Umschalt+Klick ergänzt die Auswahl')}
-              </div>
-            </>
-          )}
 
           {tool === 'fill' && (
             <>
@@ -3093,23 +4316,6 @@ export function PicsPage() {
                 onChange={setFillTolerance}
               />
             </>
-          )}
-
-          {tool === 'select' && (
-            <div className="pics-field">
-              <span className="pics-field-label">{tr('Auswahlform')}</span>
-              <div className="mini-seg">
-                <button className={selKind === 'rect' ? 'on' : ''} onClick={() => setSelKind('rect')} title={tr('Rechteck')}>
-                  <Square size={13} />
-                </button>
-                <button className={selKind === 'ellipse' ? 'on' : ''} onClick={() => setSelKind('ellipse')} title={tr('Ellipse')}>
-                  <Circle size={13} />
-                </button>
-                <button className={selKind === 'lasso' ? 'on' : ''} onClick={() => setSelKind('lasso')} title="Lasso">
-                  <Lasso size={13} />
-                </button>
-              </div>
-            </div>
           )}
 
           {tool === 'shape' && (
@@ -3137,7 +4343,7 @@ export function PicsPage() {
             </>
           )}
 
-          {['brush', 'eraser', 'shape', 'outline'].includes(tool) && (
+          {['brush', 'eraser', 'clone', 'shape'].includes(tool) && (
             <SliderRow
               label={tr(tool === 'eraser' ? 'Radierer' : 'Stärke')}
               min={1}
@@ -3146,6 +4352,27 @@ export function PicsPage() {
               allowOverMax
               onChange={setSize}
             />
+          )}
+
+          {tool === 'clone' && (
+            <div className="pics-field">
+              <span className="pics-field-label">{tr('Klonquelle')}</span>
+              <div className="pics-clone-source">
+                <span className="mono">
+                  {cloneSource
+                    ? `${Math.round(cloneSource.x)}, ${Math.round(cloneSource.y)}`
+                    : tr('Noch keine Quelle')}
+                </span>
+                {cloneSource && (
+                  <button className="btn ghost sm" onClick={() => setCloneSource(null)}>
+                    {tr('zurücksetzen')}
+                  </button>
+                )}
+              </div>
+              <p className="pics-hint mono">
+                {tr('Alt-Klick setzt die Klonquelle, danach wie ein Pinsel malen.')}
+              </p>
+            </div>
           )}
 
           {(tool === 'brush' || tool === 'eraser') && (
@@ -3168,72 +4395,9 @@ export function PicsPage() {
             </div>
           )}
 
-          {tool === 'outline' && (
-            <>
-              <p className="pics-hint mono">
-                {tr('Zeichnet die Kontur der aktiven Auswahl mit der aktuellen Farbe und Stärke.')}
-              </p>
-              <div className="pics-field">
-                <span className="pics-field-label">{tr('Ecken')}</span>
-                <div className="mini-seg">
-                  <button
-                    className={cornerStyle === 'miter' ? 'on' : ''}
-                    onClick={() => setCornerStyle('miter')}
-                    title={tr('Gehrung')}
-                  >
-                    {tr('Gehrung')}
-                  </button>
-                  <button
-                    className={cornerStyle === 'round' ? 'on' : ''}
-                    onClick={() => setCornerStyle('round')}
-                    title={tr('Rund')}
-                  >
-                    {tr('Rund')}
-                  </button>
-                  <button
-                    className={cornerStyle === 'bevel' ? 'on' : ''}
-                    onClick={() => setCornerStyle('bevel')}
-                    title={tr('Fase')}
-                  >
-                    {tr('Fase')}
-                  </button>
-                </div>
-              </div>
-              <div className="pics-field">
-                <span className="pics-field-label">{tr('Lage')}</span>
-                <div className="mini-seg">
-                  <button
-                    className={outlineLocation === 'inside' ? 'on' : ''}
-                    onClick={() => setOutlineLocation('inside')}
-                    title={tr('Innen')}
-                  >
-                    {tr('Innen')}
-                  </button>
-                  <button
-                    className={outlineLocation === 'outside' ? 'on' : ''}
-                    onClick={() => setOutlineLocation('outside')}
-                    title={tr('Außen')}
-                  >
-                    {tr('Außen')}
-                  </button>
-                  <button
-                    className={outlineLocation === 'center' ? 'on' : ''}
-                    onClick={() => setOutlineLocation('center')}
-                    title={tr('Beide')}
-                  >
-                    {tr('Beide')}
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
-
           {['brush', 'eraser', 'shape'].includes(tool) && (
             <div className="pics-field">
-              <span className="pics-field-label">
-                {tr('Enden')}
-                <span className="mono">{tr(capStyle === 'flat' ? 'kantig' : 'rund')}</span>
-              </span>
+              <span className="pics-field-label">{tr('Enden')}</span>
               <div className="mini-seg">
                 <button className={capStyle === 'round' ? 'on' : ''} onClick={() => setCapStyle('round')}>
                   {tr('Rund')}
@@ -3247,16 +4411,14 @@ export function PicsPage() {
 
           {(tool === 'brush' || tool === 'eraser') && (
             <div className="pics-field">
-              <span className="pics-field-label">
-                {tr('Druck')}
-                <span className="mono">{tr(pressure ? 'an' : 'aus')}</span>
-              </span>
+              <span className="pics-field-label">{tr('Stylus-Druck')}</span>
               <button
                 className={`btn sm ${pressure ? 'primary' : ''}`}
                 style={{ height: 24 }}
                 onClick={() => setPressure((value) => !value)}
                 title={tr('Stiftdruck vom Grafiktablett')}
               >
+                {pressure ? <Check size={12} /> : null}
                 {pressure ? tr('An') : tr('Aus')}
               </button>
             </div>
@@ -3310,7 +4472,7 @@ export function PicsPage() {
             </div>
           )}
 
-          {(tool === 'shape' || tool === 'outline') && (
+          {(tool === 'brush' || tool === 'shape') && (
             <div className="pics-field">
               <span className="pics-field-label">{tr('Linienstil')}</span>
               <div className="mini-seg">
@@ -3599,38 +4761,26 @@ export function PicsPage() {
                 </div>
               </div>
             ))}
-            <div
-              className={`pics-layer base ${activeLayer === 'base' ? 'on' : ''}`}
-              onClick={() => selectLayer('base')}
-              title={tr('Auf der Basis malen')}
-            >
-              <Layers size={11} /> <span className="pics-layer-name">{tr('Basis')}</span>
-            </div>
           </div>
 
           <div className="pics-panel-head mono" style={{ marginTop: 4 }}>
-            {tr('Auswahl')}
+            <HistoryIcon size={11} /> {tr('Verlauf (History)')}
           </div>
-          <div className="pics-actions">
-            <button className="pics-action" onClick={cropSelection} disabled={!selection} title={tr('Auf Auswahl zuschneiden')}>
-              <Crop size={15} />
-            </button>
-            <button className="pics-action" onClick={copyArea} disabled={!selection} title={tr('Auswahl kopieren')}>
-              <Copy size={15} />
-            </button>
-            <button className="pics-action" onClick={pasteArea} disabled={!clipboard.current} title={tr('Einfügen')}>
-              <Download size={15} />
-            </button>
-            <button className="pics-action" onClick={deleteSelection} disabled={!hasImage} title={tr('Auswahl löschen')}>
-              <Trash2 size={15} />
-            </button>
+          <div className="pics-history inline">
+            {past.current.length === 0 && (
+              <span className="pics-hint mono">{tr('Noch keine Schritte.')}</span>
+            )}
+            {[...past.current].reverse().map((entry, reverseIndex) => {
+              const index = past.current.length - 1 - reverseIndex;
+              return (
+                <button key={index} onClick={() => jumpHistory(index)}>
+                  <img src={entry.src} alt="" />
+                  {tr('Schritt')} {index + 1}
+                </button>
+              );
+            })}
           </div>
 
-          <div className="pics-info mono pics-cursor">
-            <span>
-              {doc.src ? `${doc.width} × ${doc.height} px` : 'kein Bild geladen'}
-            </span>
-          </div>
         </aside>
       </div>
 
@@ -3652,14 +4802,62 @@ export function PicsPage() {
         style={{ display: 'none' }}
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) pickImage(f);
+          if (f) queueImport(f);
           e.target.value = '';
         }}
       />
 
+      {pendingImport && (
+        <PicsWindow
+          className="pics-import-modal"
+          label={tr('Bild importieren')}
+          onClose={() => setPendingImport(null)}
+        >
+            <div className="pics-modal-head">
+              <span>{tr('Bild importieren')}</span>
+              <button className="pics-top" onClick={() => setPendingImport(null)}>
+                <X size={14} />
+              </button>
+            </div>
+            <div className="pics-modal-body">
+              <p className="pics-hint">{tr('Wohin soll das Bild?')}</p>
+              <button
+                className="pics-import-option"
+                disabled={!hasImage}
+                onClick={() => {
+                  importLayer(pendingImport);
+                  setPendingImport(null);
+                }}
+              >
+                <Layers size={16} />
+                <span>{tr('Als neue Ebene öffnen')}</span>
+              </button>
+              <button
+                className="pics-import-option"
+                onClick={() => {
+                  pickImage(pendingImport);
+                  setPendingImport(null);
+                }}
+              >
+                <Square size={16} />
+                <span>{tr('Als neue Leinwand öffnen')}</span>
+              </button>
+              <button
+                className="pics-import-option"
+                onClick={() => openImageAsPixFile(pendingImport)}
+              >
+                <FilePlus2 size={16} />
+                <span>{tr('Als neue Pix-Datei öffnen')}</span>
+              </button>
+            </div>
+        </PicsWindow>
+      )}
+
       {dialog && (
-        <div className="pics-modal-scrim" onMouseDown={() => setDialog(null)}>
-          <div className="pics-modal" onMouseDown={(e) => e.stopPropagation()}>
+        <PicsWindow
+          label={dialog.kind === 'new' ? tr('Neue Leinwand') : tr('Leinwandgröße')}
+          onClose={() => setDialog(null)}
+        >
             <div className="pics-modal-head">
               <span>{dialog.kind === 'new' ? 'Neue Leinwand' : 'Leinwandgröße'}</span>
               <button className="pics-top" onClick={() => setDialog(null)}>
@@ -3729,41 +4927,31 @@ export function PicsPage() {
                 </button>
               </div>
             </div>
-          </div>
-        </div>
+        </PicsWindow>
       )}
 
-      {effectDialog && doc && (
-        <div className="pics-modal-scrim pics-scrim-clear" onMouseDown={closeEffectDialog}>
-          <div
-            className="pics-modal pics-effect-modal"
-            style={
-              effectPos
-                ? { left: effectPos.x, top: effectPos.y }
-                : { left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }
-            }
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <div
-              className="pics-modal-head"
-              style={{ cursor: 'grab', touchAction: 'none' }}
-              onPointerDown={(e) => {
-                const rect = e.currentTarget.parentElement!.getBoundingClientRect();
-                effectDrag.current = { dx: e.clientX - rect.left, dy: e.clientY - rect.top };
-                e.currentTarget.setPointerCapture(e.pointerId);
-              }}
-              onPointerMove={(e) => {
-                const drag = effectDrag.current;
-                if (!drag) return;
-                setEffectPos({
-                  x: Math.min(window.innerWidth - 220, Math.max(8, e.clientX - drag.dx)),
-                  y: Math.min(window.innerHeight - 80, Math.max(8, e.clientY - drag.dy)),
-                });
-              }}
-              onPointerUp={() => {
-                effectDrag.current = null;
-              }}
-            >
+      {effectDialog?.kind === 'transform' && (
+        <TransformDialog
+          kind={effectDialog.mode}
+          source={effectDialog.source}
+          label={effectDialog.label}
+          onCancel={closeEffectDialog}
+          onApply={applyTransformDialog}
+        />
+      )}
+
+      {effectDialog && effectDialog.kind !== 'transform' && doc && (
+        <PicsWindow
+          className="pics-effect-modal"
+          label={
+            effectDialog.kind === 'filter'
+              ? tr(effectDialog.label)
+              : tr(effectDialog.kind === 'combined' ? 'Kombinierte Anpassungen' : 'Temperatur')
+          }
+          onClose={closeEffectDialog}
+          dismissOnOutside={false}
+        >
+            <div className="pics-modal-head">
               <span>
                 {effectDialog.kind === 'filter'
                   ? tr(effectDialog.label)
@@ -3774,17 +4962,6 @@ export function PicsPage() {
               </button>
             </div>
             <div className="pics-modal-body">
-              {effectDialog.kind === 'filter' && (
-                <div className="pics-effect-preview">
-                  <canvas ref={filterPreviewRef} />
-                  <span className="mono">
-                    {tr('Vorschau')}
-                    {selection
-                      ? ` · ${tr('Auswahl')} ${Math.round(selection.w)}×${Math.round(selection.h)}`
-                      : ''}
-                  </span>
-                </div>
-              )}
               {effectDialog.kind === 'combined' &&
                 SLIDERS.map((slider) => (
                   <SliderRow
@@ -3813,22 +4990,66 @@ export function PicsPage() {
                   />
                 ))}
               {effectDialog.kind === 'filter' &&
-                (EFFECT_PARAMS[effectDialog.effect] ?? []).map((spec) => (
-                  <SliderRow
-                    key={spec.key}
-                    label={tr(spec.label)}
-                    min={spec.min}
-                    max={spec.max}
-                    step={spec.step}
-                    value={effectDialog.params[spec.key] ?? spec.value}
-                    onChange={(value) =>
-                      setEffectDialog({
-                        ...effectDialog,
-                        params: { ...effectDialog.params, [spec.key]: value },
-                      })
-                    }
-                  />
-                ))}
+                (EFFECT_PARAMS[effectDialog.effect] ?? []).map((spec) => {
+                  const value = effectDialog.params[spec.key] ?? spec.value;
+                  const update = (next: number) => {
+                    setEffectDialog({
+                      ...effectDialog,
+                      params: { ...effectDialog.params, [spec.key]: next },
+                    });
+                    setEffectSettings((current) => ({
+                      ...current,
+                      filters: {
+                        ...current.filters,
+                        [effectDialog.effect]: {
+                          ...current.filters?.[effectDialog.effect],
+                          [spec.key]: next,
+                        },
+                      },
+                    }));
+                  };
+                  if (spec.kind === 'select') {
+                    return (
+                      <label className="pics-effect-select" key={spec.key}>
+                        <span>{tr(spec.label)}</span>
+                        <select
+                          className="field"
+                          value={value}
+                          onChange={(event) => update(Number(event.target.value))}
+                        >
+                          {(spec.options ?? []).map((option) => (
+                            <option key={option.value} value={option.value}>
+                              {tr(option.label)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    );
+                  }
+                  if (spec.kind === 'toggle') {
+                    return (
+                      <label className="pics-effect-check" key={spec.key}>
+                        <input
+                          type="checkbox"
+                          checked={value >= 0.5}
+                          onChange={(event) => update(event.target.checked ? 1 : 0)}
+                        />
+                        <span>{tr(spec.label)}</span>
+                      </label>
+                    );
+                  }
+                  return (
+                    <SliderRow
+                      key={spec.key}
+                      label={tr(spec.label)}
+                      min={spec.min}
+                      max={spec.max}
+                      step={spec.step}
+                      value={value}
+                      onChange={update}
+                    />
+                  );
+                })}
               <div className="pics-modal-actions">
                 <button
                   className="btn ghost sm"
@@ -3838,6 +5059,10 @@ export function PicsPage() {
                         ...effectDialog,
                         params: defaultEffectParams(effectDialog.effect),
                       });
+                      setEffectSettings((current) => ({
+                        ...current,
+                        filters: { ...current.filters, [effectDialog.effect]: {} },
+                      }));
                     } else {
                       patch(effectReset(effectDialog.kind));
                     }
@@ -3850,8 +5075,29 @@ export function PicsPage() {
                 </button>
               </div>
             </div>
-          </div>
-        </div>
+        </PicsWindow>
+      )}
+
+      {shadowOpen && (
+        <ShadowDialog
+          initial={effectSettings.shadow}
+          onApply={applyLayerShadow}
+          onClose={() => setShadowOpen(false)}
+        />
+      )}
+
+      {outlineOpen && (
+        <OutlineDialog
+          width={size}
+          color={paintColor.current}
+          initial={effectSettings.outline}
+          onApply={applyLayerOutline}
+          onClose={() => setOutlineOpen(false)}
+        />
+      )}
+
+      {alignOpen && (
+        <AlignDialog onApply={applyAlign} onClose={() => setAlignOpen(false)} />
       )}
 
       {curveOpen && (
@@ -3869,6 +5115,77 @@ export function PicsPage() {
           style={{ left: menuAt.left, top: menuAt.top }}
           onMouseDown={(e) => e.stopPropagation()}
         >
+          <EffectScope
+            label="Transformieren"
+            open={scopeOpen('Transformieren')}
+            onToggle={() => toggleScope('Transformieren')}
+          >
+          <button
+            className="pics-effect-item"
+            onClick={() => {
+              flip('x');
+              setMenu(null);
+            }}
+          >
+            <span className="pics-effect-icon"><FlipHorizontal2 /></span>
+            <span className="pics-effect-label">{tr('Horizontal spiegeln')}</span>
+          </button>
+          <button
+            className="pics-effect-item"
+            onClick={() => {
+              flip('y');
+              setMenu(null);
+            }}
+          >
+            <span className="pics-effect-icon"><FlipVertical2 /></span>
+            <span className="pics-effect-label">{tr('Vertikal spiegeln')}</span>
+          </button>
+          <button
+            className="pics-effect-item"
+            onClick={() => {
+              rotate(true);
+              setMenu(null);
+            }}
+          >
+            <span className="pics-effect-icon"><RotateCw /></span>
+            <span className="pics-effect-label">{tr('90° im Uhrzeigersinn')}</span>
+          </button>
+          <button
+            className="pics-effect-item"
+            onClick={() => {
+              rotate(false);
+              setMenu(null);
+            }}
+          >
+            <span className="pics-effect-icon"><RotateCcw /></span>
+            <span className="pics-effect-label">{tr('90° gegen den Uhrzeigersinn')}</span>
+          </button>
+          <button className="pics-effect-item" onClick={() => openTransformDialog('perspective')}>
+            <span className="pics-effect-icon"><Maximize2 /></span>
+            <span className="pics-effect-label">{tr('Perspektive')} …</span>
+          </button>
+          <button className="pics-effect-item" onClick={() => openTransformDialog('warp')}>
+            <span className="pics-effect-icon"><Grid2x2 /></span>
+            <span className="pics-effect-label">{tr('Verzerren')} …</span>
+          </button>
+          <button
+            className="pics-effect-item"
+            onClick={() => {
+              setAlignOpen(true);
+              setMenu(null);
+            }}
+          >
+            <span className="pics-effect-icon"><AlignCenterHorizontal /></span>
+            <span className="pics-effect-label">{tr('Objekt ausrichten')} …</span>
+          </button>
+
+          </EffectScope>
+
+          <EffectScope
+            label="Farbe"
+            open={scopeOpen('Farbe')}
+            onToggle={() => toggleScope('Farbe')}
+          >
           <button className="pics-effect-item" onClick={() => openEffectDialog('combined')}>
             <span className="pics-effect-icon">
               <SlidersHorizontal />
@@ -3885,22 +5202,73 @@ export function PicsPage() {
             <span className="pics-effect-icon"><Spline /></span>
             {tr('Kurven')} …
           </button>
-          {EFFECTS.map((effect) => (
-            <button
-              key={effect.id}
-              className={`pics-effect-item ${hoverEffect === effect.id ? 'on' : ''}`}
-              onClick={() => pickEffect(effect.id)}
-              onMouseEnter={() => previewEffect(effect.id)}
-              onMouseLeave={clearEffectPreview}
-              onFocus={() => previewEffect(effect.id)}
-              onBlur={clearEffectPreview}
+          <button
+            className={`pics-effect-item ${hoverEffect === 'invert' ? 'on' : ''}`}
+            onClick={() => pickEffect('invert')}
+            onMouseEnter={() => previewEffect('invert')}
+            onMouseLeave={clearEffectPreview}
+            onFocus={() => previewEffect('invert')}
+            onBlur={clearEffectPreview}
+          >
+            <span className="pics-effect-icon"><Contrast /></span>
+            <span className="pics-effect-label">{tr('Invertieren')}</span>
+          </button>
+          </EffectScope>
+
+          <EffectScope
+            label="Stil"
+            open={scopeOpen('Stil')}
+            onToggle={() => toggleScope('Stil')}
+          >
+          <button
+            className="pics-effect-item"
+            onClick={() => {
+              setShadowOpen(true);
+              setMenu(null);
+            }}
+          >
+            <span className="pics-effect-icon"><SquareStack /></span>
+            <span className="pics-effect-label">{tr('Schatten')} …</span>
+          </button>
+          <button
+            className="pics-effect-item"
+            onClick={() => {
+              setOutlineOpen(true);
+              setMenu(null);
+            }}
+          >
+            <span className="pics-effect-icon"><SquareDashed /></span>
+            <span className="pics-effect-label">{tr('Kontur')} …</span>
+          </button>
+          </EffectScope>
+          {EFFECT_GROUPS.map((group) => (
+            <EffectScope
+              key={group.label}
+              label={group.label}
+              open={scopeOpen(group.label)}
+              onToggle={() => toggleScope(group.label)}
             >
-              <span className="pics-effect-icon">{EFFECT_ICONS[effect.id]}</span>
-              <span className="pics-effect-label">
-                {tr(effect.label)}
-                {EFFECT_PARAMS[effect.id]?.length ? ' …' : ''}
-              </span>
-            </button>
+              {group.effects.map((id) => {
+                const effect = EFFECTS.find((entry) => entry.id === id)!;
+                return (
+                  <button
+                    key={effect.id}
+                    className={`pics-effect-item ${hoverEffect === effect.id ? 'on' : ''}`}
+                    onClick={() => pickEffect(effect.id)}
+                    onMouseEnter={() => previewEffect(effect.id)}
+                    onMouseLeave={clearEffectPreview}
+                    onFocus={() => previewEffect(effect.id)}
+                    onBlur={clearEffectPreview}
+                  >
+                    <span className="pics-effect-icon">{EFFECT_ICONS[effect.id]}</span>
+                    <span className="pics-effect-label">
+                      {tr(effect.label)}
+                      {EFFECT_PARAMS[effect.id]?.length ? ' …' : ''}
+                    </span>
+                  </button>
+                );
+              })}
+            </EffectScope>
           ))}
         </div>
       )}

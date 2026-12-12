@@ -235,6 +235,18 @@ export function pointerRay(
   y: number,
 ): Ray {
   const cam = cameraBasis(camera, width, height);
+  if (cam.ortho) {
+    const dx = (x - cam.cx) / cam.scale;
+    const dy = -(y - cam.cy) / cam.scale;
+    return {
+      origin: v3(
+        cam.eye.x + cam.right.x * dx + cam.up.x * dy,
+        cam.eye.y + cam.right.y * dx + cam.up.y * dy,
+        cam.eye.z + cam.right.z * dx + cam.up.z * dy,
+      ),
+      direction: cam.forward,
+    };
+  }
   const dx = (x - cam.cx) / cam.focal;
   const dy = -(y - cam.cy) / cam.focal;
   const direction = v3(

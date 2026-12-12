@@ -1,6 +1,13 @@
 import { createFile, type WorkspaceFile } from '../lib/storage';
 import { tr } from '../lib/i18n';
-import type { FormDoc, FormObject, FormPrimitive } from './types';
+import { pointOnPlane } from './geometry';
+import type {
+  FormDoc,
+  FormObject,
+  FormPrimitive,
+  FormSketch,
+  SketchPoint,
+} from './types';
 
 export const PRIMITIVES: { kind: FormPrimitive; label: string }[] = [
   { kind: 'box', label: 'Quader' },
@@ -16,7 +23,10 @@ export const KIND_LABEL: Record<FormPrimitive, string> = {
   cone: 'Kegel',
   extrude: 'Extrusion',
   mesh: 'Formteil',
+  sketch: 'Skizze',
 };
+
+export const DEFAULT_FORM_NAME = '3D model';
 
 export const OBJECT_COLORS = [
   '#8B9DFF',
@@ -48,6 +58,70 @@ export function createObject(kind: FormPrimitive, index: number): FormObject {
   };
 }
 
+/** Drop repeated and duplicate closing points so a profile stays a clean ring. */
+export function cleanSketchPoints(points: SketchPoint[]): SketchPoint[] {
+  const out: SketchPoint[] = [];
+  for (const point of points) {
+    const last = out[out.length - 1];
+    if (last && Math.hypot(last.x - point.x, last.y - point.y) < 0.01) continue;
+    out.push({ x: point.x, y: point.y });
+  }
+  return out;
+}
+
+/** A contour counts as closed when its ends meet, within a size-dependent snap. */
+export function sketchIsClosed(points: SketchPoint[], explicit?: boolean): boolean {
+  if (explicit !== undefined) return explicit;
+  if (points.length < 3) return false;
+  const first = points[0];
+  const last = points[points.length - 1];
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+  const size = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  return Math.hypot(last.x - first.x, last.y - first.y) <= Math.max(6, size * 0.07);
+}
+
+/** Turn a drawn sketch into a scene object: one face when closed, lines when open. */
+export function createSketchObject(sketch: FormSketch, index: number): FormObject {
+  const cleaned = cleanSketchPoints(sketch.points);
+  const closed = sketchIsClosed(cleaned, sketch.closed);
+  const lastPoint = cleaned[cleaned.length - 1];
+  const points =
+    closed &&
+    cleaned.length > 3 &&
+    lastPoint &&
+    Math.hypot(lastPoint.x - cleaned[0].x, lastPoint.y - cleaned[0].y) < 0.01
+      ? cleaned.slice(0, -1)
+      : cleaned;
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  const base = pointOnPlane(sketch.plane ?? 'xy', sketch.offset ?? 0, { x: cx, y: cy }, sketch.frame);
+  return {
+    id: `obj-${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-4)}`,
+    kind: 'sketch',
+    name: `${tr('Skizze')} ${index}`,
+    x: Math.round(base.x * 100) / 100,
+    y: Math.round(base.y * 100) / 100,
+    z: Math.round(base.z * 100) / 100,
+    rx: 0,
+    ry: 0,
+    rz: 0,
+    w: Math.max(1, Math.round(Math.max(...xs) - Math.min(...xs))),
+    d: Math.max(1, Math.round(Math.max(...ys) - Math.min(...ys))),
+    h: 0,
+    color: '#8B9DFF',
+    profile: points.map((point) => ({
+      x: Math.round((point.x - cx) * 100) / 100,
+      y: Math.round((point.y - cy) * 100) / 100,
+    })),
+    plane: sketch.plane ?? 'xy',
+    frame: sketch.frame,
+    closed,
+  };
+}
+
 export function createFormDoc(): FormDoc {
   return {
     version: 1,
@@ -71,7 +145,9 @@ export function createFormDoc(): FormDoc {
   };
 }
 
-export async function createFormFile(name = 'Modell'): Promise<WorkspaceFile<FormDoc>> {
+export async function createFormFile(
+  name = DEFAULT_FORM_NAME,
+): Promise<WorkspaceFile<FormDoc>> {
   return createFile<FormDoc>({
     app: 'form',
     name,

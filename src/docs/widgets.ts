@@ -52,6 +52,7 @@ export const WIDGETS: WidgetMeta[] = [
   { kind: 'graph', label: 'Funktionsgraph', group: 'Rechnen', glyph: '📈', w: 340, h: 240 },
   { kind: 'graph3d', label: '3D-Graph', group: 'Rechnen', glyph: '🧊', w: 360, h: 300 },
   { kind: 'chart', label: 'Diagramm', group: 'Rechnen', glyph: '📊', w: 340, h: 240 },
+  { kind: 'mathtable', label: 'Mathe-Tabelle', group: 'Rechnen', glyph: '▦', w: 560, h: 360 },
   { kind: 'flashcard', label: 'Flashcard', group: 'Live', glyph: '🃏', w: 300, h: 180 },
   { kind: 'quiz', label: 'Quiz', group: 'Live', glyph: '❓', w: 340, h: 310 },
   { kind: 'poll', label: 'Umfrage', group: 'Live', glyph: '📊', w: 340, h: 320 },
@@ -99,7 +100,9 @@ export function widgetTitle(el: WidgetElement): string {
       return el.text?.trim() || 'Aufgabe';
     case 'emoji':
     case 'symbol':
-      return el.glyph || widgetMeta(el.widget).label;
+      return el.glyph && !el.glyph.startsWith('icon:')
+        ? el.glyph
+        : widgetMeta(el.widget).label;
     case 'calculator':
     case 'equation':
     case 'graph':
@@ -107,6 +110,8 @@ export function widgetTitle(el: WidgetElement): string {
       return el.expression || widgetMeta(el.widget).label;
     case 'chart':
       return el.title?.trim() || 'Diagramm';
+    case 'mathtable':
+      return el.title?.trim() || 'Mathe-Tabelle';
     case 'flashcard':
       return el.text?.trim() || 'Flashcard';
     case 'quiz':
@@ -206,6 +211,16 @@ export function createWidget(
     keypad: kind === 'calculator' || kind === 'equation',
     value: ['pinned', 'recent', 'tasks', 'mail'].includes(kind) ? 4 : 1,
     stockRange: '1mo',
+    cells:
+      kind === 'mathtable'
+        ? [
+            ['1', '2', '=A1+B1'],
+            ['3', '4', '=A2+B2'],
+            ['5', '6', '=SUM(A1:B3)'],
+            ['', '', ''],
+            ['', '', ''],
+          ]
+        : [],
     fromUnit: 'km',
     toUnit: 'mi',
     values: kind === 'chart' ? [3, 5, 2, 6, 4] : [],

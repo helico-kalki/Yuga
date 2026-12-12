@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { tr } from '../lib/i18n';
+import { normalizeRecordIcon, RECORD_ICON_MAP, RecordIcon } from '../lib/recordIcons';
 import { uid } from '../lib/utils';
 import { ContextMenu } from '../components/ContextMenu';
 import {
@@ -53,7 +54,21 @@ const CALENDAR_COLORS = [
   '#7b8794',
 ];
 
-const EVENT_ICONS = ['', '📌', '⭐', '🎂', '💼', '🏋️', '✈️', '🍽️', '📞', '🎵', '❤️', '🎓', '🩺'];
+const EVENT_ICONS = [
+  '',
+  'pin',
+  'star',
+  'cake',
+  'briefcase',
+  'dumbbell',
+  'plane',
+  'utensils',
+  'phone',
+  'music',
+  'heart',
+  'graduation',
+  'stethoscope',
+];
 
 const REPEATS: { value: RepeatRule; label: string }[] = [
   { value: 'none', label: 'Einmalig' },
@@ -209,7 +224,11 @@ function EventItem({
       <span className="yuga-event-time mono">{timeLabel(event)}</span>
       <span className="yuga-event-main">
         <span className="yuga-event-title truncate">
-          {event.icon ? `${event.icon} ` : ''}
+          {event.icon && (
+            <span className="yuga-event-icon">
+              <RecordIcon icon={event.icon} size={11} />
+            </span>
+          )}
           {event.title}
         </span>
         <span className="yuga-event-meta">
@@ -360,10 +379,10 @@ function EventEditor({
               <button
                 key={icon || 'none'}
                 className={`yuga-icon-btn ${(draft.icon ?? '') === icon ? 'on' : ''}`}
-                title={icon || tr('Ohne Symbol')}
+                title={icon ? tr(RECORD_ICON_MAP[icon]?.label ?? icon) : tr('Ohne Symbol')}
                 onClick={() => onChange({ icon })}
               >
-                {icon || '–'}
+                {icon ? <RecordIcon icon={icon} size={14} /> : '–'}
               </button>
             ))}
           </div>
@@ -508,7 +527,8 @@ export function CalendarApp() {
       icon: '',
     });
 
-  const openEvent = (event: YugaEvent) => setDraft({ ...event });
+  const openEvent = (event: YugaEvent) =>
+    setDraft({ ...event, icon: normalizeRecordIcon(event.icon) });
 
   const saveDraft = () => {
     if (!draft || !draft.title.trim()) return;
@@ -777,7 +797,7 @@ export function CalendarApp() {
                             style={{ borderColor: colorOf(event) }}
                           >
                             {event.start ? `${event.start} ` : ''}
-                            {event.icon ? `${event.icon} ` : ''}
+                            {event.icon && <RecordIcon icon={event.icon} size={10} />}{' '}
                             {event.title}
                           </span>
                         ))}
@@ -948,7 +968,7 @@ export function CalendarApp() {
                         style={{ background: colorOf(event) }}
                       />
                       <span className="truncate">
-                        {event.icon ? `${event.icon} ` : ''}
+                        {event.icon && <RecordIcon icon={event.icon} size={11} />}{' '}
                         {event.title}
                       </span>
                       <span className="yuga-event-row-time mono">{event.start ?? ''}</span>

@@ -1,6 +1,13 @@
 /** Model document of the Form app: a small CAD scene plus slicer settings. */
 
-export type FormPrimitive = 'box' | 'cylinder' | 'sphere' | 'cone' | 'extrude' | 'mesh';
+export type FormPrimitive =
+  | 'box'
+  | 'cylinder'
+  | 'sphere'
+  | 'cone'
+  | 'extrude'
+  | 'mesh'
+  | 'sketch';
 
 /** Triangle mesh of an arbitrary body, stored around the object pivot. */
 export interface FormMeshData {
@@ -43,6 +50,8 @@ export interface FormSketch {
   offset?: number;
   /** Face the sketch was drawn on; overrides plane and offset. */
   frame?: FormPlaneFrame;
+  /** Closed profiles become a single face; open ones stay as sketch lines. */
+  closed?: boolean;
 }
 
 export interface FormObject {
@@ -62,8 +71,10 @@ export interface FormObject {
   d: number;
   h: number;
   color: string;
-  /** Extrusion: closed 2D profile relative to the object origin. */
+  /** Extrusion or sketch: 2D profile relative to the object origin. */
   profile?: SketchPoint[];
+  /** Sketch profile: true when the points form one closed shape. */
+  closed?: boolean;
   /** Plane the extrusion grows out of; defaults to the build plate. */
   plane?: SketchPlane;
   /** Arbitrary face frame the extrusion grows out of. */
@@ -79,6 +90,8 @@ export interface FormObject {
   /** Edge treatment radius in millimetres (boxes and sketch profiles). */
   bevel?: number;
   bevelMode?: BevelMode;
+  /** Box edges (0–11) that receive the bevel; empty/undefined means all edges. */
+  bevelEdges?: number[];
 }
 
 export interface FormCamera {
@@ -89,6 +102,8 @@ export interface FormCamera {
   tx: number;
   ty: number;
   tz: number;
+  /** Flat projection, so cube-face views read as 2D drawings. */
+  ortho?: boolean;
 }
 
 export type FormMaterial = 'PLA' | 'PETG' | 'ABS';

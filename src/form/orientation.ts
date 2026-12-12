@@ -191,13 +191,40 @@ function fallbackFaces(camera: FormCamera, size: number, x: number, y: number) {
   return best?.face ?? null;
 }
 
+/** Rounded-corner polygon path, used for the cube faces. */
+function roundedPolygon(
+  ctx: CanvasRenderingContext2D,
+  points: { x: number; y: number }[],
+  radius: number,
+) {
+  const n = points.length;
+  const towards = (from: { x: number; y: number }, to: { x: number; y: number }) => {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const length = Math.hypot(dx, dy) || 1;
+    const r = Math.min(radius, length / 2.4);
+    return { x: from.x + (dx / length) * r, y: from.y + (dy / length) * r };
+  };
+  const before = points.map((point, i) => towards(point, points[(i - 1 + n) % n]));
+  const after = points.map((point, i) => towards(point, points[(i + 1) % n]));
+  ctx.beginPath();
+  ctx.moveTo(after[0].x, after[0].y);
+  for (let i = 1; i < n; i += 1) {
+    ctx.lineTo(before[i].x, before[i].y);
+    ctx.quadraticCurveTo(points[i].x, points[i].y, after[i].x, after[i].y);
+  }
+  ctx.lineTo(before[0].x, before[0].y);
+  ctx.quadraticCurveTo(points[0].x, points[0].y, after[0].x, after[0].y);
+  ctx.closePath();
+}
+
 /** Paint the widget; called from the viewport draw loop so it follows the orbit. */
 export function drawOrientationCube(
   canvas: HTMLCanvasElement,
   camera: FormCamera,
   label: (text: string) => string,
 ) {
-  const size = Math.round(canvas.clientWidth || 92);
+  const size = Math.round(canvas.clientWidth || 100);
   const dpr = window.devicePixelRatio || 1;
   if (canvas.width !== Math.round(size * dpr) || canvas.height !== Math.round(size * dpr)) {
     canvas.width = Math.round(size * dpr);
@@ -208,43 +235,89 @@ export function drawOrientationCube(
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, size, size);
 
-  const axes = cubeAxes(camera, size);
-  ctx.lineWidth = 1.6;
+  const center = size / 2;
+
+  /* Soft stage glow and ground shadow give the cube some depth. */
+  const glow = ctx.createRadialGradient(center, center, size * 0.1, center, center, size * 0.5);
+  glow.addColorStop(0, 'rgba(126, 156, 224, 0.18)');
+  glow.addColorStop(1, 'rgba(126, 156, 224, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(center, center, size * 0.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.translate(center, center + size * 0.267);
+  ctx.scale(1, 0.3);
+  const shadow = ctx.createRadialGradient(0, 0, 0, 0, 0, size * 0.28);
+  shadow.addColorStop(0, 'rgba(0, 0, 0, 0.36)');
+  shadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = shadow;
+  ctx.beginPath();
+  ctx.arc(0, 0, size * 0.28, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  /* Axes sit behind the cube, with a small node at each tip. */
+  ctx.lineWidth = 1.4;
   ctx.lineCap = 'round';
-  ctx.font = '600 8px var(--mono, monospace)';
+  ctx.font = `600 ${Math.max(7, size * 0.075)}px var(--mono, monospace)`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const axis of axes) {
+  for (const axis of cubeAxes(camera, size)) {
     ctx.strokeStyle = axis.color;
+    ctx.globalAlpha = 0.75;
     ctx.beginPath();
     ctx.moveTo(axis.from.x, axis.from.y);
     ctx.lineTo(axis.to.x, axis.to.y);
     ctx.stroke();
+    ctx.globalAlpha = 1;
     ctx.fillStyle = axis.color;
-    ctx.fillText(axis.label, axis.to.x, axis.to.y);
+    ctx.beginPath();
+    ctx.arc(axis.to.x, axis.to.y, 1.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillText(axis.label, axis.to.x, axis.to.y - size * 0.075);
   }
 
-  for (const face of cubeFaces(camera, size)) {
-    const value = 150 + Math.round(face.shade * 90);
-    ctx.fillStyle = `rgba(${value}, ${value + 2}, ${value + 10}, 0.94)`;
-    ctx.strokeStyle = 'rgba(20, 22, 30, 0.35)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(face.points[0].x, face.points[0].y);
-    for (let i = 1; i < face.points.length; i += 1)
-      ctx.lineTo(face.points[i].x, face.points[i].y);
-    ctx.closePath();
+  const faces = cubeFaces(camera, size);
+  for (const face of faces) {
+    const value = 138 + Math.round(face.shade * 104);
+    const xs = face.points.map((point) => point.x);
+    const ys = face.points.map((point) => point.y);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minY = Math.min(...ys);
+    const maxY = Math.max(...ys);
+
+    /* Lit side brightens towards the top-left light, shaded side stays deep. */
+    const gradient = ctx.createLinearGradient(minX, minY, maxX, maxY);
+    gradient.addColorStop(0, `rgba(${Math.min(255, value + 22)}, ${Math.min(255, value + 26)}, ${Math.min(255, value + 38)}, 0.98)`);
+    gradient.addColorStop(1, `rgba(${Math.max(0, value - 16)}, ${Math.max(0, value - 12)}, ${Math.max(0, value + 2)}, 0.97)`);
+
+    roundedPolygon(ctx, face.points, Math.max(1.6, size * 0.035));
+    ctx.fillStyle = gradient;
     ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.26)';
+    ctx.lineWidth = 1;
     ctx.stroke();
-    ctx.fillStyle = 'rgba(24, 26, 34, 0.82)';
-    ctx.font = '600 7px var(--mono, monospace)';
+
+    /* A hairline inner edge reads as a bevel. */
+    ctx.strokeStyle = 'rgba(16, 18, 26, 0.16)';
+    ctx.lineWidth = 0.6;
+    ctx.stroke();
+
+    const width = Math.hypot(face.points[1].x - face.points[0].x, face.points[1].y - face.points[0].y);
+    if (width < Math.max(13, size * 0.17)) continue;
     const text = label(face.label);
-    if (text.length <= 6) ctx.fillText(text, face.center.x, face.center.y);
-    else {
-      // Long labels would spill over the edge; wrap into two short lines.
+    const fontSize = Math.max(6.5, Math.min(8.5, size * 0.08));
+    ctx.font = `600 ${fontSize}px var(--mono, monospace)`;
+    ctx.fillStyle = value > 205 ? 'rgba(20, 22, 32, 0.72)' : 'rgba(18, 20, 28, 0.86)';
+    if (text.length <= 6) {
+      ctx.fillText(text, face.center.x, face.center.y);
+    } else {
       const half = Math.ceil(text.length / 2);
-      ctx.fillText(text.slice(0, half), face.center.x, face.center.y - 4);
-      ctx.fillText(text.slice(half), face.center.x, face.center.y + 4);
+      ctx.fillText(text.slice(0, half), face.center.x, face.center.y - fontSize * 0.58);
+      ctx.fillText(text.slice(half), face.center.x, face.center.y + fontSize * 0.58);
     }
   }
 }
@@ -255,8 +328,8 @@ export function viewForFace(normal: { x: number; y: number; z: number }): {
   pitch: number;
 } {
   const { x, y, z } = normal;
-  if (z > 0.5) return { yaw: 0, pitch: 1.44 };
-  if (z < -0.5) return { yaw: 0, pitch: -1.44 };
+  if (z > 0.5) return { yaw: 0, pitch: Math.PI / 2 };
+  if (z < -0.5) return { yaw: 0, pitch: -Math.PI / 2 };
   if (x > 0.5) return { yaw: Math.PI / 2, pitch: 0 };
   if (x < -0.5) return { yaw: -Math.PI / 2, pitch: 0 };
   if (y > 0.5) return { yaw: Math.PI, pitch: 0 };

@@ -390,11 +390,6 @@ export function ScenesPanel() {
         </div>
       )}
 
-      {scenes.length === 0 && (
-        <p className="insp-empty" style={{ padding: '4px 6px' }}>
-          {tx('Szenen sind frei skalierbare Rahmen über dem Canvas. „Aus Ansicht“ legt eine 16:9-Szene über den aktuellen Ausschnitt.')}
-        </p>
-      )}
     </div>
   );
 }

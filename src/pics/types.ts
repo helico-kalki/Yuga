@@ -1,3 +1,6 @@
+import type { ShadowOptions } from './shadow';
+import type { OutlineOptions } from './OutlineDialog';
+
 /** Canvas blend modes offered for each layer. */
 export type LayerBlendMode =
   | 'source-over'
@@ -21,12 +24,52 @@ export type LayerBlendMode =
 export interface PicsLayer {
   id: string;
   name: string;
-  /** Data URL of the layer image, drawn above the base picture. */
+  /** Data URL of the layer image; empty for the base layer and blank layers. */
   src: string;
   visible: boolean;
   opacity: number;
   /** How the layer blends with everything below it. */
   mode?: LayerBlendMode;
+}
+
+export interface PicsToolSettings {
+  tool?: 'select' | 'wand' | 'shape' | 'text' | 'brush' | 'eraser' | 'clone' | 'picker' | 'fill' | 'gradient';
+  selKind?: 'rect' | 'ellipse' | 'lasso' | 'mask';
+  selCombine?: 'replace' | 'add' | 'subtract' | 'cut' | 'xor';
+  selMove?: 'selection' | 'pixels';
+  wandTolerance?: number;
+  fillTolerance?: number;
+  color1?: string;
+  color2?: string;
+  size?: number;
+  opacity?: number;
+  lineStyle?: 'solid' | 'dashed' | 'dotted';
+  shapeKind?: 'rect' | 'ellipse' | 'triangle' | 'rightTriangle' | 'line';
+  shapeFill?: 'solid' | 'gradient';
+  capStyle?: 'round' | 'flat';
+  pressure?: boolean;
+  filled?: boolean;
+  corner?: number;
+  arrowEnd?: boolean;
+  brushStyle?: 'round' | 'soft';
+  toolSmooth?: boolean;
+  pixelGrid?: boolean;
+  rulers?: boolean;
+  textFont?: string;
+  textSize?: number;
+  textBold?: boolean;
+}
+
+/** Last-used values of effect dialogs, kept with the document. */
+export interface PicsEffectSettings {
+  filters?: Record<string, Record<string, number>>;
+  shadow?: ShadowOptions;
+  outline?: OutlineOptions;
+}
+
+export interface PicsSettings {
+  tool?: PicsToolSettings;
+  effects?: PicsEffectSettings;
 }
 
 export interface PicsDoc {
@@ -50,8 +93,12 @@ export interface PicsDoc {
   yellow: number;
   temp: number;
   tint: number;
-  /** Plain image layers above the base bitmap. */
+  /** Image layers, including the original picture as the `base` layer. */
   layers?: PicsLayer[];
+  /** Set when the original background layer was deleted. */
+  baseRemoved?: boolean;
+  /** Tool and effect options remembered per document. */
+  settings?: PicsSettings;
 }
 
 export const PICS_DEFAULTS = {

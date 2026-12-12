@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowUp,
@@ -70,6 +70,8 @@ interface ChatMessage {
   text: string;
   /** Slash commands are shown as commands, not as chat prompts. */
   command?: boolean;
+  /** `/inspect` can open the inspected file in its editor. */
+  openFileId?: string;
 }
 
 interface TerminalSession {
@@ -284,8 +286,14 @@ export function TerminalPage() {
   const updateSession = (id: string, patch: (session: TerminalSession) => TerminalSession) =>
     setSessions((prev) => prev.map((session) => (session.id === id ? patch(session) : session)));
 
-  const push = (id: string, role: Role, text: string, command = false) => {
-    const message: ChatMessage = { id: nextId(), role, text, command };
+  const push = (
+    id: string,
+    role: Role,
+    text: string,
+    command = false,
+    openFileId?: string,
+  ) => {
+    const message: ChatMessage = { id: nextId(), role, text, command, openFileId };
     updateSession(id, (session) => ({
       ...session,
       updatedAt: Date.now(),
@@ -548,6 +556,7 @@ export function TerminalPage() {
           t('terminal.helpLs'),
           t('terminal.helpOpen'),
           t('terminal.helpCat'),
+          t('terminal.helpInspect'),
           t('terminal.helpCd'),
           t('terminal.helpNew'),
           t('terminal.helpFiles'),
@@ -654,6 +663,27 @@ export function TerminalPage() {
           json.length > limit ? `\n… ${t('terminal.truncated', { count: json.length - limit })}` : ''
         }`,
         true,
+      );
+      return;
+    }
+    if (cmd === 'inspect' || cmd === 'i') {
+      const session = sessionsRef.current.find((row) => row.id === sessionId);
+      const file = arg
+        ? findFile(arg)
+        : session?.contextFileId
+          ? filesRef.current.find((row) => row.id === session.contextFileId)
+          : undefined;
+      if (!file) {
+        push(sessionId, 'error', t('terminal.fileNotFound', { arg: arg || '—' }));
+        return;
+      }
+      const json = JSON.stringify(file.data ?? null, null, 2);
+      push(
+        sessionId,
+        'system',
+        `${file.name} · ${appById(file.app)?.name ?? file.app}\n\n${json}`,
+        true,
+        file.id,
       );
       return;
     }
@@ -1099,10 +1129,27 @@ export function TerminalPage() {
             <div className="term-chat-stream">
               {messages.map((message) => {
                 if (message.role === 'system') {
+                  const openable = message.openFileId
+                    ? filesRef.current.find((file) => file.id === message.openFileId)
+                    : undefined;
                   return (
-                    <pre key={message.id} className="term-chat-output mono">
-                      {message.text}
-                    </pre>
+                    <Fragment key={message.id}>
+                      <pre className="term-chat-output mono">{message.text}</pre>
+                      {openable && (
+                        <div className="term-inspect-actions">
+                          <button
+                            className="term-apply"
+                            onClick={() => {
+                              const path = filePath(openable);
+                              if (path) openWorkspacePath(path, openable.name);
+                            }}
+                          >
+                            <FileCode2 size={11} />
+                            {t('terminal.openInEditor')}
+                          </button>
+                        </div>
+                      )}
+                    </Fragment>
                   );
                 }
                 if (message.role === 'error') {

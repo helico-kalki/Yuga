@@ -55,6 +55,7 @@ import { tr } from '../lib/i18n';
 import { TEXT_FONTS, FONT_SIZES, fontFamilyValue, fontStack } from '../lib/fonts';
 import { paletteById, usePalettes } from '../lib/palettes';
 import { getPref, setPref } from '../lib/storage';
+import { useBarDragScroll } from '../lib/useBarDragScroll';
 import { Pop } from '../components/Pop';
 import { setPageEditor } from './editorBridge';
 import { FontSize, LineHeight } from './pageExtensions';
@@ -561,6 +562,7 @@ export function PageWorkspace({
   const bodyRef = useRef<HTMLDivElement>(null);
   const pageInspect = useDocStore((s) => s.pageInspect);
   const vertical = dock === 'left' || dock === 'right';
+  const formatBarDrag = useBarDragScroll(vertical ? 'y' : 'x');
 
   useEffect(() => {
     let alive = true;
@@ -935,6 +937,23 @@ export function PageWorkspace({
       .run();
   };
 
+  /* Picked glyphs become real Symbol/Emoji widgets, matching the Canvas app
+     instead of leaving an `icon:` marker as editable text. */
+  const insertGlyphElement = (glyph: string) => {
+    if (!editor) return;
+    const p = paletteById(paletteId);
+    const { element, height } = createCanvasBlockElement('symbol', p);
+    if (element.type === 'widget') element.glyph = glyph;
+    editor
+      .chain()
+      .focus()
+      .insertContentAt(editor.state.selection.to, {
+        type: 'canvasBlock',
+        attrs: { elements: [element], height },
+      })
+      .run();
+  };
+
   const insertCanvasImage = (file: File) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -990,9 +1009,11 @@ export function PageWorkspace({
         <div
           className={`format-bar dock-${dock}${vertical ? ' is-vertical' : ''}${dragAt ? ' is-dragging' : ''}`}
           style={dragStyle}
+          {...formatBarDrag}
         >
           <button
             className="fb-grip"
+            data-no-drag-scroll
             title={tr('Leiste verschieben')}
             aria-label={tr('Leiste verschieben')}
             onPointerDown={gripDown}
@@ -1318,9 +1339,13 @@ export function PageWorkspace({
         </div>
         {symbolOpen && (
           <GlyphPicker
+            icons
             value=""
             title={tr('Symbol & Emoji')}
-            onPick={(glyph) => activeEditor?.chain().focus().insertContent(glyph).run()}
+            onPick={(glyph) => {
+              insertGlyphElement(glyph);
+              setSymbolOpen(false);
+            }}
             onClose={() => setSymbolOpen(false)}
           />
         )}

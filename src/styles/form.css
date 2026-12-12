@@ -58,7 +58,7 @@
   color: var(--fg);
   font-family: var(--display);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 .form-title:focus {
   outline: none;
@@ -132,19 +132,64 @@
 .form-canvas.sketch {
   cursor: crosshair;
 }
-.form-hint {
+.form-hint-wrap {
   position: absolute;
   left: 10px;
   top: 10px;
   z-index: 4;
-  padding: 3px 7px;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.form-hint-toggle {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
   border: 1px solid var(--line-strong);
-  border-radius: 5px;
+  border-radius: 50%;
   background: color-mix(in srgb, var(--panel) 88%, transparent);
   backdrop-filter: blur(12px);
   color: var(--dim);
+  cursor: pointer;
+}
+.form-hint-toggle:hover,
+.form-hint-toggle.on {
+  background: var(--hover);
+  color: var(--fg);
+}
+.form-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: min(520px, calc(100vw - 48px));
+  padding: 5px 6px 5px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  backdrop-filter: blur(12px);
+  color: var(--dim);
   font-size: 8.5px;
-  pointer-events: none;
+  line-height: 1.4;
+}
+.form-hint-close {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.form-hint-close:hover {
+  background: var(--hover);
+  color: var(--fg);
 }
 .form-cube {
   position: absolute;
@@ -173,11 +218,16 @@
   color: var(--fg);
 }
 .form-cube-canvas {
-  width: 92px;
-  height: 92px;
+  width: 100px;
+  height: 100px;
   display: block;
+  border-radius: 50%;
   cursor: pointer;
   touch-action: none;
+  transition: background 0.14s;
+}
+.form-cube-canvas:hover {
+  background: color-mix(in srgb, var(--panel) 55%, transparent);
 }
 .form-planes-menu .menu-item {
   gap: 7px;
@@ -223,13 +273,13 @@
 }
 .form-view-tools {
   position: absolute;
-  right: 12px;
+  left: 12px;
   bottom: 12px;
   z-index: 4;
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: 2px;
-  padding: 3px;
+  padding: 3px 5px;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   background: color-mix(in srgb, var(--panel) 90%, transparent);
@@ -249,6 +299,23 @@
 .form-view-btn:hover {
   background: var(--hover);
   color: var(--fg);
+}
+.form-view-btn.on {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+.form-zoom-level {
+  min-width: 38px;
+  color: var(--dim);
+  font-size: 8px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.form-zoom-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--line);
 }
 
 .form-side {
@@ -358,6 +425,28 @@
   font-size: 8.5px;
   font-style: normal;
 }
+.form-sketch-item {
+  cursor: default;
+}
+.form-sketch-item:hover {
+  background: transparent;
+}
+.form-object-del {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.form-object-del:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
 .form-add-row {
   display: flex;
   gap: 4px;
@@ -427,6 +516,16 @@
   color: var(--fg);
   font-family: var(--mono);
   font-size: 10px;
+}
+.form-field .form-picked {
+  flex: 1;
+  min-width: 0;
+  color: var(--fg);
+  font-size: 10px;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .form-field input:focus {
   outline: none;
@@ -522,6 +621,13 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+.form-sketch-del {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
 }
 .form-stash-row {
   display: flex;
@@ -679,7 +785,7 @@
   color: var(--fg);
   font-family: var(--mono);
   font-size: 11px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 .form-layer-head {
   display: flex;
@@ -703,6 +809,231 @@
   accent-color: var(--accent);
 }
 
+/* Top-bar buttons that carry a label ------------------------------- */
+.form-top-label {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.02em;
+}
+.form-top-label .form-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Marquee selection and tool dialogs --------------------------------- */
+.form-marquee {
+  position: absolute;
+  z-index: 12;
+  pointer-events: none;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-radius: 2px;
+}
+
+.form-tool-card {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 20;
+  width: min(290px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+.form-tool-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.form-tool-head strong {
+  font-size: 12px;
+  font-weight: 550;
+}
+.form-tool-close {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.form-tool-close:hover {
+  color: var(--fg);
+  border-color: var(--line-strong);
+}
+.form-tool-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+/* Floating action bar over the viewport ---------------------------- */
+.form-overlay-bar {
+  position: absolute;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: max-content;
+  max-width: calc(100% - 20px);
+  padding: 4px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42);
+}
+.form-overlay-bar.dock-top {
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  flex-wrap: nowrap;
+  justify-content: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.form-overlay-bar.dock-bottom {
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  flex-wrap: nowrap;
+  justify-content: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.form-overlay-bar.dock-left {
+  top: 50%;
+  left: 10px;
+  transform: translateY(-50%);
+  flex-direction: column;
+  max-height: calc(100% - 20px);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.form-overlay-bar.dock-right {
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  flex-direction: column;
+  max-height: calc(100% - 20px);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.form-overlay-bar.dock-top::-webkit-scrollbar,
+.form-overlay-bar.dock-bottom::-webkit-scrollbar,
+.form-overlay-bar.dock-left::-webkit-scrollbar,
+.form-overlay-bar.dock-right::-webkit-scrollbar {
+  display: none;
+}
+.form-overlay-bar:has(.popover) {
+  overflow: visible;
+  max-height: none;
+}
+.form-overlay-bar.dock-left .form-sep,
+.form-overlay-bar.dock-right .form-sep {
+  width: 16px;
+  height: 1px;
+  margin: 5px 0;
+}
+.form-overlay-bar.dock-left .form-add-menu,
+.form-overlay-bar.dock-right .form-add-menu {
+  top: 0;
+  right: auto;
+  left: calc(100% + 7px);
+}
+.form-overlay-bar.is-dragging {
+  position: fixed;
+  right: auto;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  opacity: 0.95;
+  cursor: grabbing;
+  z-index: 200;
+}
+.form-overlay-grip {
+  width: 18px;
+  height: 24px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+}
+.form-overlay-grip:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.form-overlay-grip:active {
+  cursor: grabbing;
+}
+
+/* Slicer panel floating over the viewport -------------------------- */
+.form-slicer {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 35;
+  width: 314px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 96%, transparent);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+.form-slicer-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 8px 7px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.form-slicer-head .mono {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.form-slicer-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px;
+  overflow-y: auto;
+}
+
 @media (max-width: 720px) {
   .form-side {
     position: absolute;
@@ -714,7 +1045,8 @@
     border-radius: 10px;
     box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
   }
-  .form-hint {
-    display: none;
+  .form-hint-wrap {
+    left: 8px;
+    top: 8px;
   }
 }

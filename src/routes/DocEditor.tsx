@@ -3,12 +3,9 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Download,
-  Palette as PaletteIcon,
   PanelRight,
   Settings2,
-  Redo2,
   Terminal as TerminalIcon,
-  Undo2,
   X,
 } from 'lucide-react';
 import { CanvasWorkspace } from '../docs/CanvasEditor';
@@ -40,12 +37,14 @@ import {
 } from '../docs/types';
 import { useDocStore } from '../docs/store';
 import { PaletteManager } from '../docs/PaletteManager';
+import { ElementDefaults } from '../docs/Inspector';
 import type { Doc, DocMode } from '../docs/types';
 import { getFile, putFile, type WorkspaceFile } from '../lib/storage';
 import { tr } from '../lib/i18n';
 import { download, slugify } from '../lib/utils';
 import { openTerminalForFile } from '../lib/openTerminal';
 import { useFileUpdated } from '../lib/aiActions';
+import { subscribeCollab, useCollabPeerCount } from '../lib/collab';
 import { toast } from '../lib/toast';
 
 type SaveState = 'saved' | 'saving' | 'dirty';
@@ -60,8 +59,6 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
   const dirty = useDocStore((s) => s.dirty);
   const loading = useDocStore((s) => s.loading);
   const notFound = useDocStore((s) => s.notFound);
-  const undo = useDocStore((s) => s.undo);
-  const redo = useDocStore((s) => s.redo);
   const setTitle = useDocStore((s) => s.setTitle);
   const setPageSetup = useDocStore((s) => s.setPageSetup);
   const setPages = useDocStore((s) => s.setPages);
@@ -86,9 +83,39 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
     if (data.palette && store.doc.palette !== data.palette) store.setPalette(data.palette);
   });
 
+  /* Another tab editing the same document wins only when this one has no
+     unsaved edits; local typing is never silently discarded. */
+  useEffect(() => {
+    if (!id) return;
+    const expected = variant === 'text' ? 'text' : 'canvas';
+    return subscribeCollab(id, (message) => {
+      if (message.type !== 'file') return;
+      const state = useDocStore.getState();
+      if (!state.doc || state.dirty) return;
+      if (message.file.app !== expected) return;
+      if (message.file.updatedAt <= (state.file?.updatedAt ?? 0)) return;
+      if (JSON.stringify(message.file.data) === JSON.stringify(state.doc)) {
+        useDocStore.setState({
+          file: { ...state.file!, ...(message.file as WorkspaceFile<Doc>) },
+        });
+        return;
+      }
+      state.replaceDoc(message.file.data as Doc, false);
+      useDocStore.setState({
+        file: message.file as WorkspaceFile<Doc>,
+        title: message.file.name,
+        dirty: false,
+        loading: false,
+        notFound: false,
+      });
+      setSaveState('saved');
+    });
+  }, [id, variant]);
+
+  const peers = useCollabPeerCount(file?.id);
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [exportOpen, setExportOpen] = useState(false);
-  const [themeOpen, setThemeOpen] = useState(false);
+
   const [setupOpen, setSetupOpen] = useState(false);
 
   const saveNow = async () => {
@@ -221,25 +248,16 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
             aria-label={tr(variant === 'text' ? 'Dokumenttitel' : 'Canvas-Name')}
           />
         </div>
-        <span className={`save-dot ${saveState === 'saving' ? 'saving' : ''}`}>
-          {saveState === 'saving'
-            ? tr('● speichert')
-            : saveState === 'dirty'
-              ? tr('○ ungespeichert')
-              : tr('✓ gespeichert')}
+        <span className={`save-dot ${saveState === 'saving' && peers === 0 ? 'saving' : ''}`}>
+          {peers > 0
+            ? tr('Live')
+            : saveState === 'saving'
+              ? tr('Speichert …')
+              : saveState === 'dirty'
+                ? tr('○ ungespeichert')
+                : tr('✓ gespeichert')}
         </span>
         <div className="spacer" />
-        {doc.mode === 'canvas' && (
-          <>
-            <button className="iconbtn" onClick={undo} title={tr('Rückgängig (⌘Z)')}>
-              <Undo2 />
-            </button>
-            <button className="iconbtn" onClick={redo} title={tr('Wiederholen (⇧⌘Z)')}>
-              <Redo2 />
-            </button>
-            <span className="sep-v" />
-          </>
-        )}
         {doc.mode === 'canvas' && (
           <button
             className={`iconbtn ${inspectorOpen ? 'on' : ''}`}
@@ -249,35 +267,32 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
             <PanelRight />
           </button>
         )}
-        {doc.mode === 'page' && (
+        <div className="form-tools">
           <button
-            className="btn sm"
+            className="form-top-btn"
             onClick={() => setSetupOpen(true)}
-            title={tr('Seiteneinrichtung')}
+            title={tr('Setup')}
           >
-            <Settings2 size={13} /> {tr('Seiteneinrichtung')}
+            <Settings2 size={14} />
           </button>
-        )}
-        <button
-          className="btn sm"
-          onClick={() => setThemeOpen(true)}
-          title={tr('Theme bearbeiten')}
-        >
-          <PaletteIcon size={13} /> Theme
-        </button>
-        <button
-          className="btn sm"
-          onClick={() => {
-            void saveNow().then(() => openTerminalForFile(navigate, file?.id));
-          }}
-          disabled={!file}
-          title={tr('Chat mit dieser Datei als Kontext')}
-        >
-          <TerminalIcon size={13} /> Terminal
-        </button>
-        <button className="btn sm" onClick={() => setExportOpen(true)}>
-          <Download size={13} /> Export
-        </button>
+          <button
+            className="form-top-btn"
+            onClick={() => {
+              void saveNow().then(() => openTerminalForFile(navigate, file?.id));
+            }}
+            disabled={!file}
+            title={tr('Chat mit dieser Datei als Kontext')}
+          >
+            <TerminalIcon size={14} />
+          </button>
+          <button
+            className="form-top-btn"
+            onClick={() => setExportOpen(true)}
+            title={tr('Exportieren')}
+          >
+            <Download size={14} />
+          </button>
+        </div>
       </div>
 
       {doc.mode === 'page' ? (
@@ -359,10 +374,12 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
           >
             <div className="modal-head">
               <div>
-                <div className="modal-title">{tr('Seiteneinrichtung')}</div>
-                <div className="dialog-note" style={{ marginTop: 4 }}>
-                  {setupMetrics.width} × {setupMetrics.height} px · {marginsCm.x} × {marginsCm.y} cm
-                </div>
+                <div className="modal-title">Setup</div>
+                {doc.mode === 'page' && (
+                  <div className="dialog-note" style={{ marginTop: 4 }}>
+                    {setupMetrics.width} × {setupMetrics.height} px · {marginsCm.x} × {marginsCm.y} cm
+                  </div>
+                )}
               </div>
               <button
                 className="iconbtn"
@@ -373,6 +390,14 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
               </button>
             </div>
             <div className="modal-body">
+              {doc.mode === 'canvas' && (
+                <div className="insp-sec setup-sec">
+                  <div className="insp-sec-title">{tr('Standard für neue Elemente')}</div>
+                  <ElementDefaults />
+                </div>
+              )}
+              {doc.mode === 'page' && (
+              <>
               <div className="insp-field">
                 <span>{tr('Format')}</span>
                 <select
@@ -461,18 +486,23 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
                   ))}
                 </select>
               </div>
+              </>
+              )}
+              <div className="insp-sec setup-sec">
+                <div className="insp-sec-title">Theme</div>
+                <PaletteManager
+                  embedded
+                  currentId={doc.palette}
+                  onSelect={(paletteId) => useDocStore.getState().setPalette(paletteId)}
+                  onEdited={(before, after) =>
+                    useDocStore.getState().recolorPalette(before, after)
+                  }
+                  onClose={() => setSetupOpen(false)}
+                />
+              </div>
             </div>
           </div>
         </div>
-      )}
-
-      {themeOpen && (
-        <PaletteManager
-          currentId={doc.palette}
-          onSelect={(paletteId) => useDocStore.getState().setPalette(paletteId)}
-          onEdited={(before, after) => useDocStore.getState().recolorPalette(before, after)}
-          onClose={() => setThemeOpen(false)}
-        />
       )}
     </div>
   );

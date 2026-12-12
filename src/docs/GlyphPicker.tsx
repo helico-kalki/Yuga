@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Search, X } from 'lucide-react';
 import { tr } from '../lib/i18n';
+import { RECORD_ICON_OPTIONS, RecordIcon } from '../lib/recordIcons';
 
 interface GlyphGroup {
   label: string;
@@ -12,7 +13,15 @@ interface GlyphGroup {
   dense?: boolean;
   /** Emoji sets render in the colour emoji font, never a symbol font. */
   emoji?: boolean;
+  /** Render the shared Yuga icon set instead of text glyphs. */
+  icons?: boolean;
 }
+
+/** Stored marker for an icon glyph inside a text-glyph widget. */
+export const ICON_GLYPH_PREFIX = 'icon:';
+export const isIconGlyph = (glyph?: string) => !!glyph?.startsWith(ICON_GLYPH_PREFIX);
+export const iconGlyphId = (glyph?: string) =>
+  isIconGlyph(glyph) ? glyph!.slice(ICON_GLYPH_PREFIX.length) : '';
 
 /**
  * Emoji should always be the colourful variant. A variation selector asks the
@@ -212,17 +221,42 @@ export function GlyphPicker({
   onPick,
   onClose,
   title,
+  icons = false,
 }: {
   value: string;
   onPick: (glyph: string) => void;
   onClose: () => void;
   title?: string;
+  /** Include the icon set used across Yuga next to the text glyphs. */
+  icons?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState('Alle');
   const [picked, setPicked] = useState(value);
   const searchRef = useRef<HTMLInputElement>(null);
-  const groups = SYMBOL_GROUPS;
+  const groups = useMemo<GlyphGroup[]>(() => {
+    if (!icons) return SYMBOL_GROUPS;
+    return [
+      ...SYMBOL_GROUPS,
+      {
+        label: 'Yuga',
+        keywords:
+          'yuga icons symbole icon database datenbank task aufgabe calendar kalender pin star heart mail',
+        glyphs: [],
+        icons: true,
+      },
+    ];
+  }, [icons]);
+  const iconMatches = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return RECORD_ICON_OPTIONS;
+    return RECORD_ICON_OPTIONS.filter(
+      (option) =>
+        option.id.includes(needle) ||
+        tr(option.label).toLowerCase().includes(needle) ||
+        option.label.toLowerCase().includes(needle),
+    );
+  }, [query]);
 
   useEffect(() => {
     searchRef.current?.focus();
@@ -243,6 +277,7 @@ export function GlyphPicker({
     }
     return groups
       .map((group) => {
+        if (group.icons) return iconMatches.length ? group : null;
         if (group.label.toLowerCase().includes(needle) || group.keywords.includes(needle)) {
           return group;
         }
@@ -250,7 +285,7 @@ export function GlyphPicker({
         return hits.length ? { ...group, glyphs: hits } : null;
       })
       .filter((group): group is GlyphGroup => Boolean(group));
-  }, [active, groups, query]);
+  }, [active, groups, iconMatches.length, query]);
 
   return createPortal(
     <div className="scrim" onMouseDown={onClose}>
@@ -309,20 +344,37 @@ export function GlyphPicker({
                     group.dense || group.glyphs.length > 60 ? ' dense' : ''
                   }`}
                 >
-                  {group.glyphs.map((glyph, index) => (
-                    <button
-                      key={`${glyph}-${index}`}
-                      className={glyph === picked ? 'on' : ''}
-                      title={glyph}
-                      onClick={() => {
-                        const next = emojiVariant(glyph);
-                        setPicked(glyph);
-                        onPick(next);
-                      }}
-                    >
-                      {glyph}
-                    </button>
-                  ))}
+                  {group.icons
+                    ? iconMatches.map((option) => {
+                        const marker = `${ICON_GLYPH_PREFIX}${option.id}`;
+                        return (
+                          <button
+                            key={option.id}
+                            className={`glyph-icon-btn ${marker === picked ? 'on' : ''}`}
+                            title={tr(option.label)}
+                            onClick={() => {
+                              setPicked(marker);
+                              onPick(marker);
+                            }}
+                          >
+                            <RecordIcon icon={option.id} size={18} />
+                          </button>
+                        );
+                      })
+                    : group.glyphs.map((glyph, index) => (
+                        <button
+                          key={`${glyph}-${index}`}
+                          className={glyph === picked ? 'on' : ''}
+                          title={glyph}
+                          onClick={() => {
+                            const next = emojiVariant(glyph);
+                            setPicked(glyph);
+                            onPick(next);
+                          }}
+                        >
+                          {glyph}
+                        </button>
+                      ))}
                 </div>
               </div>
             ))}

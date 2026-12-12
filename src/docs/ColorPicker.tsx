@@ -31,12 +31,19 @@ export function ColorPicker({
   onChange,
   allowTransparent = false,
   showVariables = true,
+  showRgb = false,
+  alpha,
+  onAlpha,
 }: {
   value: string;
   onChange: (color: string) => void;
   allowTransparent?: boolean;
   /** Document palette shortcuts; not useful outside a canvas document. */
   showVariables?: boolean;
+  /** Pen pickers also expose RGB channels and an opacity slider. */
+  showRgb?: boolean;
+  alpha?: number;
+  onAlpha?: (value: number) => void;
 }) {
   const chip = (color: string | null) => (
     <span
@@ -67,6 +74,9 @@ export function ColorPicker({
           onChange={onChange}
           allowTransparent={allowTransparent}
           showVariables={showVariables}
+          showRgb={showRgb}
+          alpha={alpha}
+          onAlpha={onAlpha}
         />
       )}
     </Pop>
@@ -79,13 +89,27 @@ export function ColorPanel({
   onChange,
   allowTransparent = false,
   showVariables = true,
+  showRgb = false,
+  swatches,
+  swatchAlpha,
+  alpha,
+  onAlpha,
 }: {
   value: string;
   onChange: (color: string) => void;
   allowTransparent?: boolean;
   showVariables?: boolean;
+  /** Pen pickers also expose RGB channels and an opacity slider. */
+  showRgb?: boolean;
+  /** Replace the shared standard swatches, e.g. for highlighter inks. */
+  swatches?: string[];
+  /** Opacity applied when a standard swatch is chosen. */
+  swatchAlpha?: number;
+  alpha?: number;
+  onAlpha?: (value: number) => void;
 }) {
   const tx = useUiText();
+  const standardSwatches = swatches ?? SWATCHES;
   usePalettes();
   const paletteId = useDocStore((s) => s.doc?.palette ?? 'paper');
   const palette = paletteById(paletteId);
@@ -111,6 +135,10 @@ export function ColorPanel({
 
   const setHsl = (patch: Partial<{ h: number; s: number; l: number }>) => {
     apply(rgbToHex(hslToRgb({ ...hsl, ...patch })));
+  };
+
+  const setRgb = (patch: Partial<{ r: number; g: number; b: number }>) => {
+    apply(rgbToHex({ ...rgb, ...patch }));
   };
 
   const type = (raw: string) => {
@@ -168,13 +196,16 @@ export function ColorPanel({
 
           <div className="color-pop-title mono">{tx('Farben')}</div>
           <div className="color-pop-swatches">
-            {SWATCHES.map((color) => (
+            {standardSwatches.map((color) => (
               <button
                 key={color}
                 className={`color-swatch ${same(color, value) ? 'on' : ''}`}
                 style={{ background: color }}
                 title={color.toUpperCase()}
-                onClick={() => apply(color.toLowerCase())}
+                onClick={() => {
+                  apply(color.toLowerCase());
+                  if (swatchAlpha !== undefined) onAlpha?.(swatchAlpha);
+                }}
               />
             ))}
           </div>
@@ -231,6 +262,57 @@ export function ColorPanel({
               />
             </label>
           </div>
+
+          {showRgb && (
+            <>
+              <div className="color-pop-title mono">RGB</div>
+              <div className="color-sliders">
+                {(['r', 'g', 'b'] as const).map((channel) => (
+                  <label key={channel} className="color-slider" title={channel.toUpperCase()}>
+                    <span className="mono">{channel.toUpperCase()}</span>
+                    <input
+                      className="color-range"
+                      type="range"
+                      min={0}
+                      max={255}
+                      value={rgb[channel]}
+                      aria-label={channel.toUpperCase()}
+                      style={track(
+                        `linear-gradient(to right, ${rgbToHex({ ...rgb, [channel]: 0 })}, ${rgbToHex({
+                          ...rgb,
+                          [channel]: 255,
+                        })})`,
+                      )}
+                      onChange={(event) => setRgb({ [channel]: Number(event.target.value) })}
+                    />
+                  </label>
+                ))}
+              </div>
+            </>
+          )}
+
+          {onAlpha && (
+            <>
+              <div className="color-pop-title mono">{tx('Deckkraft')}</div>
+              <div className="color-sliders">
+                <label className="color-slider" title={tx('Deckkraft')}>
+                  <span className="mono">A</span>
+                  <input
+                    className="color-range alpha"
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={Math.round((alpha ?? 1) * 100)}
+                    aria-label={tx('Deckkraft')}
+                    style={track(
+                      `linear-gradient(to right, transparent, ${base ?? '#000000'})`,
+                    )}
+                    onChange={(event) => onAlpha(Number(event.target.value) / 100)}
+                  />
+                </label>
+              </div>
+            </>
+          )}
 
           {allowTransparent && (
             <button

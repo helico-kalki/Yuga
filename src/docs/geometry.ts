@@ -41,6 +41,26 @@ export function roundedRectPath(w: number, h: number, r: number): string {
   ].join(' ');
 }
 
+/** Rectangle with independent top-left, top-right, bottom-right, bottom-left radii. */
+export function roundedRectCornersPath(w: number, h: number, radii: number[]): string {
+  const max = Math.max(0, Math.min(w, h) / 2);
+  const [tl, tr, br, bl] = [0, 1, 2, 3].map((index) =>
+    Math.max(0, Math.min(radii[index] ?? 0, max)),
+  );
+  return [
+    `M ${tl} 0`,
+    `H ${w - tr}`,
+    `Q ${w} 0 ${w} ${tr}`,
+    `V ${h - br}`,
+    `Q ${w} ${h} ${w - br} ${h}`,
+    `H ${bl}`,
+    `Q 0 ${h} 0 ${h - bl}`,
+    `V ${tl}`,
+    `Q 0 0 ${tl} 0`,
+    'Z',
+  ].join(' ');
+}
+
 export function polygonPoints(
   w: number,
   h: number,
@@ -108,10 +128,13 @@ export function shapePath(
   radius: number,
   sides: number,
   starRatio = 0.42,
+  cornerRadii?: number[],
 ): string {
   switch (kind) {
     case 'rect':
-      return roundedRectPath(w, h, radius);
+      return cornerRadii
+        ? roundedRectCornersPath(w, h, cornerRadii)
+        : roundedRectPath(w, h, radius);
     case 'ellipse': {
       const rx = w / 2;
       const ry = h / 2;
@@ -433,7 +456,50 @@ export function lineArrowDirections(el: LineElement) {
 }
 
 export function lineHeadSize(width: number) {
-  return Math.max(6, 5.5 + Math.max(0.5, width) * 1.45);
+  return Math.max(7, 6 + Math.max(0.5, width) * 1.55);
+}
+
+/** How far the stroke should stop before the tip so it sits inside the head. */
+export function lineHeadInset(width: number, kind: LineHeadKind = 'triangle') {
+  const size = lineHeadSize(width);
+  if (kind === 'round') return size * 0.18;
+  return size * 0.72;
+}
+
+/**
+ * The visible stroke path for a straight/curved line with arrowheads. Trimming
+ * the ends keeps round line caps from poking past the arrow tip and makes the
+ * head and shaft read as one shape. Node paths keep their full geometry.
+ */
+export function lineRenderPath(el: LineElement) {
+  const g = lineGeometry(el);
+  if (
+    el.closed ||
+    el.vectorPoint ||
+    (!el.startArrow && !el.endArrow) ||
+    (el.nodes?.length ?? 0) > 0
+  ) {
+    return g.path;
+  }
+  const dx = g.x2 - g.x1;
+  const dy = g.y2 - g.y1;
+  const length = Math.hypot(dx, dy);
+  if (length < 0.01) return g.path;
+  const maxInset = length * 0.42;
+  const startInset = el.startArrow
+    ? Math.min(maxInset, lineHeadInset(el.width, el.headKind))
+    : 0;
+  const endInset = el.endArrow
+    ? Math.min(maxInset, lineHeadInset(el.width, el.headKind))
+    : 0;
+  const sx = g.x1 + Math.cos(g.startAngle) * startInset;
+  const sy = g.y1 + Math.sin(g.startAngle) * startInset;
+  const ex = g.x2 - Math.cos(g.endAngle) * endInset;
+  const ey = g.y2 - Math.sin(g.endAngle) * endInset;
+  if (Math.abs(el.curve) > 1e-6) {
+    return `M ${sx} ${sy} Q ${g.bendX} ${g.bendY} ${ex} ${ey}`;
+  }
+  return `M ${sx} ${sy} L ${ex} ${ey}`;
 }
 
 export interface LineHeadGeometry {
@@ -477,7 +543,7 @@ export function lineHead(
     };
   }
   if (kind === 'chevron') {
-    const spread = 0.62;
+    const spread = 0.7;
     const x1 = x + Math.cos(back - spread) * size;
     const y1 = y + Math.sin(back - spread) * size;
     const x2 = x + Math.cos(back + spread) * size;
@@ -489,8 +555,8 @@ export function lineHead(
       linecap: 'round',
     };
   }
-  const spread = 0.44;
-  const base = size * 0.94;
+  const spread = 0.5;
+  const base = size * 1.02;
   const x1 = x + Math.cos(back - spread) * base;
   const y1 = y + Math.sin(back - spread) * base;
   const x2 = x + Math.cos(back + spread) * base;
@@ -503,11 +569,42 @@ export function lineHead(
   };
 }
 
-export function connectionGeometry(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) {
-  const ax = a.x + a.w / 2;
-  const ay = a.y + a.h / 2;
-  const bx = b.x + b.w / 2;
-  const by = b.y + b.h / 2;
+export type AnchorId = 'tl' | 't' | 'tr' | 'r' | 'br' | 'b' | 'bl' | 'l';
+
+export const ANCHOR_IDS: AnchorId[] = ['tl', 't', 'tr', 'r', 'br', 'b', 'bl', 'l'];
+
+/** Position of one of the eight anchors around an element's bounds. */
+export function anchorPoint(
+  bounds: { x: number; y: number; w: number; h: number },
+  anchor: AnchorId,
+) {
+  const x =
+    anchor === 'tl' || anchor === 'bl' || anchor === 'l'
+      ? bounds.x
+      : anchor === 'tr' || anchor === 'br' || anchor === 'r'
+        ? bounds.x + bounds.w
+        : bounds.x + bounds.w / 2;
+  const y =
+    anchor === 'tl' || anchor === 'tr' || anchor === 't'
+      ? bounds.y
+      : anchor === 'bl' || anchor === 'br' || anchor === 'b'
+        ? bounds.y + bounds.h
+        : bounds.y + bounds.h / 2;
+  return { x, y };
+}
+
+export function connectionGeometry(
+  a: { x: number; y: number; w: number; h: number },
+  b: { x: number; y: number; w: number; h: number },
+  fromAnchor?: AnchorId,
+  toAnchor?: AnchorId,
+) {
+  const start = fromAnchor ? anchorPoint(a, fromAnchor) : { x: a.x + a.w / 2, y: a.y + a.h / 2 };
+  const end = toAnchor ? anchorPoint(b, toAnchor) : { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+  const ax = start.x;
+  const ay = start.y;
+  const bx = end.x;
+  const by = end.y;
   const dx = bx - ax;
   const dy = by - ay;
   const dist = Math.hypot(dx, dy) || 1;

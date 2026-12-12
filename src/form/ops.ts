@@ -1,5 +1,6 @@
 import {
   basisFor,
+  cleanProfile,
   meshToPolygons,
   objectMesh,
   objectBounds,
@@ -293,6 +294,105 @@ function rotateAround(point: Vec3, origin: Vec3, axis: Vec3, angle: number): Vec
     ),
   );
   return add(origin, mixed);
+}
+
+/** A scene sketch object as a plane sketch, for lofting it with another one. */
+export function sketchFromObject(object: FormObject): FormSketch | null {
+  if (!object.profile || object.profile.length < 3) return null;
+  const basis = basisFor(object.plane, object.frame);
+  return {
+    points: object.profile,
+    plane: 'xy',
+    offset: 0,
+    closed: object.closed,
+    frame: {
+      origin: { x: object.x, y: object.y, z: object.z },
+      u: basis.u,
+      v: basis.v,
+      n: basis.n,
+    },
+  };
+}
+
+/** Loft between two closed sketch objects in the scene. */
+export function loftObjects(
+  first: FormObject,
+  second: FormObject,
+  options: { name: string; color: string },
+): FormObject | null {
+  if (first.kind !== 'sketch' || second.kind !== 'sketch') return null;
+  if (first.closed === false || second.closed === false) return null;
+  const a = sketchFromObject(first);
+  const b = sketchFromObject(second);
+  if (!a || !b) return null;
+  return loftSketches(a, b, options);
+}
+
+/** Revolve a scene sketch around a world axis through the origin. */
+export function revolveSketchObject(
+  object: FormObject,
+  axis: 'x' | 'y' | 'z',
+  angleDegrees: number,
+  options: { name: string; color: string },
+  segments = 64,
+): FormObject | null {
+  const profile = cleanProfile(object.profile ?? []);
+  if (profile.length < 2) return null;
+  const basis = basisFor(object.plane, object.frame);
+  const origin = v3(object.x, object.y, object.z);
+  const world = profile.map((point) =>
+    add(
+      origin,
+      v3(
+        basis.u.x * point.x + basis.v.x * point.y,
+        basis.u.y * point.x + basis.v.y * point.y,
+        basis.u.z * point.x + basis.v.z * point.y,
+      ),
+    ),
+  );
+  const closed = object.closed !== false && profile.length >= 3;
+  const direction = axis === 'x' ? v3(1, 0, 0) : axis === 'y' ? v3(0, 1, 0) : v3(0, 0, 1);
+  const pivot = v3(0, 0, 0);
+  const angle = (Math.max(-360, Math.min(360, angleDegrees)) * Math.PI) / 180;
+  const full = Math.abs(angle) >= Math.PI * 2 - 1e-3;
+  const steps = Math.max(6, Math.min(160, Math.round(segments)));
+  const rings: Vec3[][] = [];
+  for (let step = 0; step <= steps; step += 1) {
+    const turn = (angle * step) / steps;
+    rings.push(world.map((point) => rotateAround(point, pivot, direction, turn)));
+  }
+  const tris: Tri[] = [];
+  const push = (a: Vec3, b: Vec3, c: Vec3) =>
+    tris.push({ a, b, c, normal: v3(0, 0, 1), color: options.color, objectId: 'revolve' });
+  const sides = closed ? profile.length : profile.length - 1;
+  for (let step = 0; step < steps; step += 1) {
+    const ring = rings[step];
+    const nextRing = rings[step + 1];
+    for (let index = 0; index < sides; index += 1) {
+      const next = (index + 1) % profile.length;
+      push(ring[index], ring[next], nextRing[next]);
+      push(ring[index], nextRing[next], nextRing[index]);
+    }
+  }
+  if (!full && closed) {
+    for (const triangle of triangulateProfile(profile)) {
+      const local = triangle.map((point) =>
+        add(
+          origin,
+          v3(
+            basis.u.x * point.x + basis.v.x * point.y,
+            basis.u.y * point.x + basis.v.y * point.y,
+            basis.u.z * point.x + basis.v.z * point.y,
+          ),
+        ),
+      );
+      const start = local.map((point) => rotateAround(point, pivot, direction, 0));
+      const end = local.map((point) => rotateAround(point, pivot, direction, angle));
+      push(start[0], start[1], start[2]);
+      push(end[0], end[1], end[2]);
+    }
+  }
+  return meshObjectFromTris(closed ? orient(tris) : tris, options);
 }
 
 /** Revolve a profile around the u or v axis of its construction plane. */

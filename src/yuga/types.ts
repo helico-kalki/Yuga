@@ -8,6 +8,8 @@ export interface YugaTask {
   notes?: string;
   dueDate?: string;
   dueTime?: string;
+  /** Sorting-category entry per database table, tableId → entryId. */
+  cats?: Record<string, string>;
 }
 
 export type RepeatRule = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly';
@@ -27,6 +29,7 @@ export interface TaskData {
   notes?: string;
   dueDate?: string;
   dueTime?: string;
+  cats?: Record<string, string>;
 }
 
 export interface AppointmentData {

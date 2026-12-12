@@ -120,7 +120,7 @@ export function Dock() {
   useEffect(() => {
     const onPointerMove = (event: PointerEvent) => {
       const fromBottom = window.innerHeight - event.clientY;
-      if (fromBottom < 56) reveal();
+      if (fromBottom < 14) reveal();
       else if (fromBottom > 190) scheduleHide(260);
     };
     const onKey = (event: KeyboardEvent) => {

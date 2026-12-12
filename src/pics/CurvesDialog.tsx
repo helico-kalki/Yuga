@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { Spline, X } from 'lucide-react';
 import { tr } from '../lib/i18n';
+import { PicsWindow } from './PicsWindow';
 import {
   evaluateCurve,
   identityCurve,
@@ -188,13 +189,12 @@ export function CurvesDialog({
   };
 
   return (
-    <div className="pics-modal-scrim" onMouseDown={onCancel}>
-      <div
-        className="pics-modal pics-curves-modal"
-        role="dialog"
-        aria-label={tr('Kurven')}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
+    <PicsWindow
+      className="pics-curves-modal"
+      label={tr('Kurven')}
+      onClose={onCancel}
+      dismissOnOutside={false}
+    >
         <div className="pics-modal-head">
           <span className="pics-curves-title">
             <Spline size={16} /> {tr('Kurven')}
@@ -307,7 +307,6 @@ export function CurvesDialog({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </PicsWindow>
   );
 }

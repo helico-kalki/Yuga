@@ -12,6 +12,7 @@ import './styles/vid.css';
 import './styles/map.css';
 import './styles/form.css';
 import './styles/yuga.css';
+import './styles/database.css';
 import './styles/dock.css';
 import './styles/code.css';
 import './styles/terminal.css';

@@ -2,6 +2,7 @@ import { openDB, type IDBPDatabase } from 'idb';
 import type { AppId } from './apps';
 import { migrateLegacyFile } from './legacy';
 import { uid } from './utils';
+import { publishFile } from './collab';
 import {
   DATA_FILES_DIR,
   DATA_FOLDERS_FILE,
@@ -179,6 +180,7 @@ export async function putFile<T = unknown>(file: WorkspaceFile<T>): Promise<void
     else memory.set(next.id, next);
   }
   emit();
+  publishFile(next as WorkspaceFile);
 }
 
 export async function createFile<T = unknown>(

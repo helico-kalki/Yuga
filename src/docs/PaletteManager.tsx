@@ -41,11 +41,14 @@ export function PaletteManager({
   onSelect,
   onClose,
   onEdited,
+  embedded = false,
 }: {
   currentId: string;
   onSelect: (id: string) => void;
   onClose: () => void;
   onEdited?: (before: Palette, after: Palette) => void;
+  /** Renders only the list, for the combined Setup dialog. */
+  embedded?: boolean;
 }) {
   const tx = useUiText();
   const palettes = usePalettes();
@@ -95,21 +98,7 @@ export function PaletteManager({
     deleteCustomPalette(palette.id);
   };
 
-  return (
-    <div className="scrim" onMouseDown={onClose}>
-      <div className="modal palette-modal" onMouseDown={(event) => event.stopPropagation()}>
-        <div className="modal-head">
-          <div>
-            <div className="modal-title">{tx('Paletten')}</div>
-            <div className="dialog-note" style={{ marginTop: 4 }}>
-              {tx('Eigene Paletten anlegen und verwalten.')}
-            </div>
-          </div>
-          <button className="iconbtn" title={tx('Schließen')} onClick={onClose}>
-            <X size={15} />
-          </button>
-        </div>
-
+  const body = (
         <div className="modal-body palette-modal-body">
           {draft ? (
             <form
@@ -253,6 +242,25 @@ export function PaletteManager({
             </>
           )}
         </div>
+  );
+
+  if (embedded) return <div className="palette-embed">{body}</div>;
+
+  return (
+    <div className="scrim" onMouseDown={onClose}>
+      <div className="modal palette-modal" onMouseDown={(event) => event.stopPropagation()}>
+        <div className="modal-head">
+          <div>
+            <div className="modal-title">{tx('Paletten')}</div>
+            <div className="dialog-note" style={{ marginTop: 4 }}>
+              {tx('Eigene Paletten anlegen und verwalten.')}
+            </div>
+          </div>
+          <button className="iconbtn" title={tx('Schließen')} onClick={onClose}>
+            <X size={15} />
+          </button>
+        </div>
+        {body}
       </div>
     </div>
   );

@@ -17,6 +17,11 @@ import {
   taskFromFile,
 } from '../yuga/records';
 import { MAILBOX_KEY, type Mailbox } from '../mail/types';
+import {
+  loadDatabases,
+  onDatabasesChanged,
+  type YugaDatabase,
+} from '../yuga/databases';
 
 export interface WorkspaceData {
   files: WorkspaceFile[];
@@ -25,6 +30,7 @@ export interface WorkspaceData {
   tasks: YugaTask[];
   events: Record<string, YugaEvent[]>;
   mailbox: Mailbox | null;
+  databases: YugaDatabase[];
   loaded: boolean;
 }
 
@@ -35,6 +41,7 @@ const EMPTY: WorkspaceData = {
   tasks: [],
   events: {},
   mailbox: null,
+  databases: [],
   loaded: false,
 };
 
@@ -55,9 +62,10 @@ const load = () => {
         listFolders(),
         getPref<string[]>(PINS_KEY, []),
         getPref<Mailbox | null>(MAILBOX_KEY, null),
+        loadDatabases(),
       ]),
     )
-    .then(([files, folders, pins, mailbox]) => {
+    .then(([files, folders, pins, mailbox, databases]) => {
       const tasks: YugaTask[] = files.filter(isTaskFile).map(taskFromFile);
       const events: Record<string, YugaEvent[]> = {};
       for (const file of files.filter(isAppointmentFile)) {
@@ -71,6 +79,7 @@ const load = () => {
         tasks,
         events,
         mailbox: mailbox && Array.isArray(mailbox.messages) ? mailbox : null,
+        databases: Array.isArray(databases) ? databases : [],
         loaded: true,
       };
       emit();
@@ -107,6 +116,7 @@ export function useWorkspaceData(): WorkspaceData {
     };
     const offFiles = onFilesChanged(reload);
     const offFolders = onFoldersChanged(reload);
+    const offDatabases = onDatabasesChanged(reload);
     const onPrefs = () => reload();
     window.addEventListener('yuga:prefs-changed', onPrefs);
     window.addEventListener('yuga:mail-changed', onPrefs);
@@ -115,6 +125,7 @@ export function useWorkspaceData(): WorkspaceData {
       listeners.delete(setData);
       offFiles();
       offFolders();
+      offDatabases();
       window.removeEventListener('yuga:prefs-changed', onPrefs);
       window.removeEventListener('yuga:mail-changed', onPrefs);
       window.removeEventListener('focus', onPrefs);
