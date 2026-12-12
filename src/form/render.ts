@@ -314,6 +314,22 @@ export function drawSliceLayers(
       ctx.lineTo(pb.x, pb.y);
       ctx.stroke();
     }
+
+    /* Supports get their own warm colour so they stand out from the part. */
+    if (layer.supports?.length) {
+      ctx.strokeStyle = current ? '#f2a33c' : 'rgba(242, 163, 60, 0.5)';
+      ctx.lineWidth = current ? 0.9 : 0.5;
+      ctx.globalAlpha = current ? 0.95 : 0.18 + t * 0.3;
+      for (const [a, b] of layer.supports) {
+        const pa = project(a);
+        const pb = project(b);
+        if (!pa || !pb) continue;
+        ctx.beginPath();
+        ctx.moveTo(pa.x, pa.y);
+        ctx.lineTo(pb.x, pb.y);
+        ctx.stroke();
+      }
+    }
   }
   ctx.restore();
 }

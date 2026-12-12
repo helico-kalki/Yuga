@@ -91,6 +91,7 @@ import {
   type RouteStats,
 } from '../lib/routeStats';
 import { RouteDetails } from '../map/RouteDetails';
+import { WeatherIcon } from '../components/WeatherIcon';
 import { useLiveNav } from '../map/useLiveNav';
 import { getSettings, useSettings } from '../lib/settings';
 import { tr } from '../lib/i18n';
@@ -1907,7 +1908,7 @@ export function MapPage() {
                       className="map-weather-glyph"
                       title={`${weatherText(station.report.now.code)} · ${Math.round(station.report.now.feels)}° ${tr('gefühlt')}`}
                     >
-                      {weatherLook(station.report.now.code).glyph}
+                      <WeatherIcon kind={weatherLook(station.report.now.code).icon} size={24} />
                     </span>
                     <span className="map-weather-temp">
                       {Math.round(station.report.now.temp)}°
@@ -1933,7 +1934,11 @@ export function MapPage() {
                         title={`${clockOf(`${hour.time}Z`)} · ${weatherText(hour.code)} · ${Math.round(hour.temp)}° · ${tr('Regen')} ${Math.round(hour.rain)}% · ${Math.round(hour.wind)} km/h`}
                       >
                         <span className="mono">{clockOf(`${hour.time}Z`)}</span>
-                        <span>{weatherLook(hour.code).glyph}</span>
+                        <WeatherIcon
+                          className="map-weather-hour-glyph"
+                          kind={weatherLook(hour.code).icon}
+                          size={14}
+                        />
                         <span className="mono">{Math.round(hour.temp)}°</span>
                         <span className="mono dim">{Math.round(hour.rain)}%</span>
                       </div>
@@ -2222,7 +2227,7 @@ export function MapPage() {
                         >
                           <span className="mono">{clockOf(point.time)}</span>
                           <span className="map-weather-list-glyph">
-                            {weatherLook(point.code).glyph}
+                            <WeatherIcon kind={weatherLook(point.code).icon} size={14} />
                           </span>
                           <span className="mono">{Math.round(point.temp)}°</span>
                           <span className="map-weather-list-rain mono">

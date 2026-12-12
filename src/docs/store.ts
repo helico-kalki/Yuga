@@ -5,6 +5,7 @@ import type { LineStyle } from '../lib/lineStyle';
 import { paletteById, type Palette } from '../lib/palettes';
 import { getSettings } from '../lib/settings';
 import { clamp, uid } from '../lib/utils';
+import { normalizeFont } from '../lib/fonts';
 import {
   DEFAULT_PAGE_SETUP,
   type CanvasScene,
@@ -14,7 +15,9 @@ import {
   type DocElement,
   type DocMode,
   type LineElement,
+  type LineHeadKind,
   type PageSetup,
+  type PageTransform,
   type ShapeKind,
 } from './types';
 import { anchorPoint, elementBounds } from './geometry';
@@ -63,9 +66,28 @@ export interface CanvasStyle {
   dashed: boolean;
   shape: ShapeKind;
   textColor: string;
+  /** 0–1 opacity of the text colour. */
+  textColorAlpha: number;
   fontFamily: string;
   fontSize: number;
+  /** Colour behind new text; `transparent` means no highlight. */
+  textHighlight: string;
+  /** 0–1 opacity of the highlight colour. */
+  textHighlightAlpha: number;
+  textAlign: 'left' | 'center' | 'right' | 'justify';
+  textLineHeight: number;
+  /** Type style for new text: bold, italic, underline and strike. */
+  textBold: boolean;
+  textItalic: boolean;
+  textUnderline: boolean;
+  textStrike: boolean;
+  /** Superscript or subscript text. */
+  textScript: 'none' | 'sub' | 'super';
   arrowEnd: boolean;
+  /** Arrow at the start point of a new line. */
+  arrowStart: boolean;
+  /** Head shape for new lines; `none` draws a plain end. */
+  headKind: LineHeadKind;
   /** Pen pressure from graphic tablets controls stroke width. */
   pressure: boolean;
   /** How long the laser trail is kept while drawing. */
@@ -110,6 +132,7 @@ interface DocStore {
   setTitle: (title: string) => void;
   setPages: (pages: JSONContent[]) => void;
   setPageSetup: (setup: PageSetup) => void;
+  setPageTransforms: (transforms: PageTransform[]) => void;
   setPalette: (id: string) => void;
   /** Replace the loaded document after the chat changed it in another tab. */
   replaceDoc: (data: Doc, dirty?: boolean) => void;
@@ -173,9 +196,21 @@ const defaultStyle: CanvasStyle = {
   dashed: false,
   shape: 'rect',
   textColor: '#1B1712',
+  textColorAlpha: 1,
   fontFamily: 'Geist',
   fontSize: 18,
+  textHighlight: 'transparent',
+  textHighlightAlpha: 1,
+  textAlign: 'left',
+  textLineHeight: 1.32,
+  textBold: false,
+  textItalic: false,
+  textUnderline: false,
+  textStrike: false,
+  textScript: 'none',
   arrowEnd: true,
+  arrowStart: false,
+  headKind: 'triangle',
   pressure: true,
   laserMode: 'capped',
   eraserMode: 'partial',
@@ -330,10 +365,30 @@ export const useDocStore = create<DocStore>((set, get) => ({
           if (!data.pages || !data.pages.length) data.pages = [data.page];
           if (!data.pageSetup) data.pageSetup = { ...DEFAULT_PAGE_SETUP };
         }
-        /* Scene transitions from before 0.9.42: soft -> jump, keyframe -> move. */
+        /* Old documents stored "Inter"; every face now maps through
+           normalizeFont, so stored data is rewritten to the current face. */
+        data.defaultFont = normalizeFont(data.defaultFont);
+        for (const el of data.elements ?? []) {
+          if ('fontFamily' in el && typeof el.fontFamily === 'string') {
+            el.fontFamily = normalizeFont(el.fontFamily);
+          }
+        }
+        const fixMarks = (node: JSONContent) => {
+          for (const mark of node.marks ?? []) {
+            const family = mark.attrs?.fontFamily;
+            if (typeof family !== 'string') continue;
+            const face = normalizeFont(family.replace(/"/g, ''));
+            if (face !== family) mark.attrs = { ...mark.attrs, fontFamily: face };
+          }
+          for (const child of node.content ?? []) fixMarks(child);
+        };
+        for (const page of [data.page, ...(data.pages ?? [])]) {
+          if (page) fixMarks(page);
+        }
+        /* Scene transitions from before 0.9.42: soft -> fade, keyframe -> move. */
         for (const scene of data.scenes ?? []) {
           const legacy = scene.transition as string;
-          if (legacy === 'soft') scene.transition = 'jump';
+          if (legacy === 'soft') scene.transition = 'fade';
           else if (legacy === 'keyframe') scene.transition = 'move';
         }
         /* Line types are gone: paths that used to be angular keep their sharp
@@ -382,7 +437,7 @@ export const useDocStore = create<DocStore>((set, get) => ({
         stroke: paletteById(file.data.palette).ink,
         textColor: paletteById(file.data.palette).ink,
         penColor: paletteById(file.data.palette).accent,
-        fontFamily: file.data.defaultFont,
+        fontFamily: normalizeFont(file.data.defaultFont),
         fontSize: Math.max(14, file.data.defaultFontSize),
       },
     }),
@@ -426,6 +481,12 @@ export const useDocStore = create<DocStore>((set, get) => ({
     const { doc } = get();
     if (!doc) return;
     set({ doc: { ...doc, pageSetup }, dirty: true });
+  },
+
+  setPageTransforms: (pageTransforms) => {
+    const { doc } = get();
+    if (!doc) return;
+    set({ doc: { ...doc, pageTransforms }, dirty: true });
   },
 
   setPalette: (id) => {

@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { AiText } from '../components/AiText';
 import { applyCodeEdit, extractAnswerCode } from '../code/edit';
+import { normalizeCodeDoc } from '../code/model';
 import {
   applyAiAction,
   appActionHelp,
@@ -40,6 +41,7 @@ import { ContextMenu, type ContextMenuItem } from '../components/ContextMenu';
 import { copyText, readClipboard, selectedText } from '../lib/clipboard';
 import { toast } from '../lib/toast';
 import { appById } from '../lib/apps';
+import { fileTypeName } from '../lib/fileTypes';
 import { filePath } from '../lib/fileRoutes';
 import { listFiles, type WorkspaceFile } from '../lib/storage';
 import { formatDate } from '../lib/utils';
@@ -47,6 +49,19 @@ import { createDocFile } from '../docs/model';
 import { createPicsFile } from '../pics/model';
 import { createMapFile } from '../map/model';
 import { createCodeFile } from '../code/model';
+import { createVidFile } from '../vid/model';
+import { createFormFile } from '../form/model';
+import { createFolder } from '../lib/storage';
+import { createAppointment, createTask } from '../yuga/records';
+import {
+  addEntry,
+  createDatabase,
+  createTable,
+  loadDatabases,
+  saveDatabases,
+} from '../yuga/databases';
+import { dateKey } from '../yuga/types';
+import { tr } from '../lib/i18n';
 import { useI18n } from '../lib/i18n';
 import {
   AI_MODELS,
@@ -88,12 +103,90 @@ interface TerminalSession {
   noContext: boolean;
 }
 
-const CREATORS: Record<string, () => Promise<WorkspaceFile>> = {
-  text: () => createDocFile('page'),
-  canvas: () => createDocFile('canvas'),
-  pics: () => createPicsFile(),
-  map: () => createMapFile(),
-  code: () => createCodeFile(),
+type NewResult = { name: string; path?: string };
+
+/** A created file plus the route that opens it. */
+const asResult = (file: WorkspaceFile): NewResult => ({
+  name: file.name,
+  path: filePath(file) ?? undefined,
+});
+
+const createDoc = async () => asResult(await createDocFile('page'));
+const createCanvas = async () => asResult(await createDocFile('canvas'));
+const createPic = async () => asResult(await createPicsFile());
+const createMap = async () => asResult(await createMapFile());
+const createCode = async () => asResult(await createCodeFile());
+const createModel = async () => asResult(await createFormFile());
+const createTrack = async () => asResult(await createVidFile());
+const createDirectory = async () => ({
+  name: (await createFolder(tr('Neuer Ordner'))).name,
+  path: '/',
+});
+const createEvent = async () => {
+  const title = tr('Neuer Termin');
+  await createAppointment({
+    id: `appt_${Date.now()}`,
+    title,
+    date: dateKey(new Date()),
+  });
+  return { name: title, path: '/yuga/calendar' };
+};
+const createTaskEntry = async () => ({
+  name: (await createTask(tr('Neue Aufgabe'))).title,
+  path: '/yuga/tasks',
+});
+
+const createDbTable = async (): Promise<NewResult> => {
+  let databases = await loadDatabases();
+  if (!databases.length) {
+    await createDatabase(tr('Neue Datenbank'));
+    databases = await loadDatabases();
+  }
+  const { databases: next, table } = createTable(
+    databases,
+    databases[0].id,
+    tr('Neue Tabelle'),
+  );
+  await saveDatabases(next);
+  return { name: table.name, path: '/yuga/databases' };
+};
+
+const createDbEntry = async (): Promise<NewResult> => {
+  let databases = await loadDatabases();
+  let table = databases.flatMap((database) => database.tables)[0];
+  if (!table) {
+    await createDbTable();
+    databases = await loadDatabases();
+    table = databases.flatMap((database) => database.tables)[0];
+  }
+  if (!table) return { name: tr('Neue Datenbank'), path: '/yuga/databases' };
+  await saveDatabases(addEntry(databases, table.id, tr('Neuer Eintrag')));
+  return { name: tr('Neuer Eintrag'), path: '/yuga/databases' };
+};
+
+const CREATORS: Record<string, () => Promise<NewResult>> = {
+  doc: createDoc,
+  dox: createDoc,
+  text: createDoc,
+  canvas: createCanvas,
+  pic: createPic,
+  pix: createPic,
+  pics: createPic,
+  map: createMap,
+  code: createCode,
+  '3d': createModel,
+  model: createModel,
+  form: createModel,
+  track: createTrack,
+  trax: createTrack,
+  vid: createTrack,
+  dir: createDirectory,
+  folder: createDirectory,
+  appointment: createEvent,
+  event: createEvent,
+  task: createTaskEntry,
+  dbtable: createDbTable,
+  dbentry: createDbEntry,
 };
 
 /** Yuga sections that can be opened as a tab straight from the prompt. */
@@ -120,6 +213,16 @@ const MODEL_ALIASES: Record<string, AiModelKey> = {
 /** The workspace itself is the root. */
 const ROOT = '/';
 const SESSIONS_KEY = 'yuga:terminal:sessions';
+/** Auto actions are off until the user turns them on. */
+const AUTO_ACTIONS_KEY = 'yuga:terminal:auto-actions';
+
+function readAutoActions(): boolean {
+  try {
+    return localStorage.getItem(AUTO_ACTIONS_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 const nextId = (prefix = 'msg') =>
   `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
@@ -181,6 +284,9 @@ export function TerminalPage() {
   const currentModel = aiModel(ai.modelKey);
   const [sessions, setSessions] = useState<TerminalSession[]>(readSessions);
   const [activeId, setActiveId] = useState(() => sessions[0].id);
+  const [autoActions, setAutoActions] = useState(readAutoActions);
+  const autoActionsRef = useRef(autoActions);
+  autoActionsRef.current = autoActions;
   const [input, setInput] = useState('');
   const [files, setFiles] = useState<WorkspaceFile[]>([]);
   const [history, setHistory] = useState<string[]>([]);
@@ -392,6 +498,11 @@ export function TerminalPage() {
         'Supported actions:',
         ...actions.map((line) => `- ${line}`),
         'Only use the actions listed here. If the user only asks a question or chats, do not emit an action.',
+        ...(autoActionsRef.current
+          ? [
+              'Actions run automatically. Build complex results from several actions in one answer; they are applied from top to bottom, so later actions can use what earlier ones created.',
+            ]
+          : []),
         'Use only the exact element ids listed in the file state. Never invent an id.',
         'Do not describe or reason about position, size, color or other styling unless the user asks for it.',
       );
@@ -454,6 +565,24 @@ export function TerminalPage() {
         ],
       }));
       if (!answer.trim()) appendTo(sessionId, targetId, t('terminal.aiEmpty'));
+      /* Auto actions: run every action of this answer, in the order given. */
+      if (autoActionsRef.current) {
+        const queued = splitActions(finalAnswer).actions;
+        if (queued.length) {
+          let applied = 0;
+          for (const action of queued) {
+            const result = await applyAiAction(contextFile?.id ?? null, action);
+            if (result) applied += 1;
+          }
+          push(
+            sessionId,
+            'system',
+            applied
+              ? t('terminal.autoActionsDone', { count: String(applied) })
+              : t('terminal.autoActionsNone'),
+          );
+        }
+      }
     } catch (error) {
       dropMessage(sessionId, targetId);
       push(sessionId, 'error', error instanceof Error ? error.message : String(error));
@@ -509,26 +638,44 @@ export function TerminalPage() {
     navigate(path);
   };
 
-  /* The Code editor hands over a file: `/terminal?file=<id>` opens the chat
-     with that file as the only context. */
+  /** A handed-over file always starts a new chat session with its context. */
+  const applyFileHandover = (file: WorkspaceFile | undefined, requested: string) => {
+    if (!file) {
+      push(activeIdRef.current, 'error', t('terminal.fileNotFound', { arg: requested }));
+      return;
+    }
+    if (!filesRef.current.some((row) => row.id === file.id)) {
+      filesRef.current = [...filesRef.current, file];
+      setFiles(filesRef.current);
+    }
+    const session: TerminalSession = {
+      ...newSession(),
+      title: file.name,
+      contextFileId: file.id,
+    };
+    setSessions((prev) => [session, ...prev]);
+    setActiveId(session.id);
+    push(session.id, 'system', t('terminal.contextFile', { name: file.name }));
+  };
+
+  /* The Code editor hands over a file: `/terminal?file=<id>` opens a fresh
+     chat with that file as the only context. Each handover is its own
+     session, so the previous chat stays untouched in the session list. */
   useEffect(() => {
     const requested = searchParams.get('file');
-    if (!requested || appliedContext.current === requested) return;
+    const ticket = searchParams.get('session');
+    if (!requested || appliedContext.current === `${requested}|${ticket ?? ''}`) return;
     let cancelled = false;
     void listFiles().then((rows) => {
       /* StrictMode runs mount effects twice: mark the id only once the
          promise survived, otherwise the second pass would be skipped. */
       if (cancelled) return;
-      appliedContext.current = requested;
+      appliedContext.current = `${requested}|${ticket ?? ''}`;
       const file = rows.find((row) => row.id === requested);
-      const sessionId = activeIdRef.current;
-      if (!file) {
-        push(sessionId, 'error', t('terminal.fileNotFound', { arg: requested }));
-      } else {
-        useFile(sessionId, file);
-      }
+      applyFileHandover(file, requested);
       const next = new URLSearchParams(searchParams);
       next.delete('file');
+      next.delete('session');
       setSearchParams(next, { replace: true });
     });
     return () => {
@@ -556,6 +703,8 @@ export function TerminalPage() {
           t('terminal.helpLs'),
           t('terminal.helpOpen'),
           t('terminal.helpCat'),
+          t('terminal.helpGrep'),
+          t('terminal.helpReplace'),
           t('terminal.helpInspect'),
           t('terminal.helpCd'),
           t('terminal.helpNew'),
@@ -576,14 +725,6 @@ export function TerminalPage() {
     }
     if (cmd === 'clear') {
       updateSession(sessionId, (session) => ({ ...session, messages: [], conversation: [] }));
-      return;
-    }
-    if (cmd === 'pwd') {
-      const session = sessionsRef.current.find((row) => row.id === sessionId);
-      const file = session?.contextFileId
-        ? filesRef.current.find((row) => row.id === session.contextFileId)
-        : undefined;
-      push(sessionId, 'system', file ? `/${file.name}` : ROOT, true);
       return;
     }
     if (cmd === 'cd') {
@@ -617,19 +758,117 @@ export function TerminalPage() {
       return;
     }
     if (cmd === 'ls') {
+      /* /pwd output leads the listing, so /ls says where it looks. */
+      const session = sessionsRef.current.find((row) => row.id === sessionId);
+      const context = session?.contextFileId
+        ? filesRef.current.find((row) => row.id === session.contextFileId)
+        : undefined;
+      const head = context ? `/${context.name}` : ROOT;
       if (!filesRef.current.length) {
-        push(sessionId, 'system', t('terminal.noFiles'));
+        push(sessionId, 'system', `${head}\n${t('terminal.noFiles')}`, true);
         return;
       }
       push(
         sessionId,
         'system',
-        filesRef.current
+        `${head}\n${filesRef.current
           .map(
             (file, index) =>
-              `${String(index + 1).padStart(2, ' ')}  ${(appById(file.app)?.name ?? file.app).padEnd(7, ' ')}  ${file.name}  ${formatDate(file.updatedAt)}`,
+              `${String(index + 1).padStart(2, ' ')}  ${fileTypeName(file).padEnd(9, ' ')}  ${file.name}  ${formatDate(file.updatedAt)}`,
           )
-          .join('\n'),
+          .join('\n')}`,
+        true,
+      );
+      return;
+    }
+    if (cmd === 'grep') {
+      const needle = arg.trim();
+      const session = sessionsRef.current.find((row) => row.id === sessionId);
+      /* Inside a file, /grep only looks at that file. At the root it searches all. */
+      const scoped = session?.contextFileId
+        ? filesRef.current.find((row) => row.id === session.contextFileId)
+        : undefined;
+      const scope = scoped ? [scoped] : filesRef.current;
+      if (!needle) {
+        push(
+          sessionId,
+          'system',
+          scoped ? `Usage: /grep <text>  (in /${scoped.name})` : 'Usage: /grep <text>',
+          true,
+        );
+        return;
+      }
+      if (scoped && typeof (scoped.data as { content?: unknown } | null)?.content !== 'string') {
+        push(sessionId, 'system', `/${scoped.name} has no text to search.`, true);
+        return;
+      }
+      const lower = needle.toLowerCase();
+      const hits: string[] = [];
+      for (const file of scope) {
+        const data = file.data as { content?: unknown } | null;
+        const text =
+          typeof data?.content === 'string' ? data.content : JSON.stringify(file.data ?? '');
+        text.split('\n').forEach((line, index) => {
+          if (hits.length >= 300) return;
+          if (line.toLowerCase().includes(lower)) {
+            hits.push(`${file.name}:${index + 1}: ${line.trim().slice(0, 160)}`);
+          }
+        });
+      }
+      const where = scoped ? `/${scoped.name}` : `${scope.length} files`;
+      push(
+        sessionId,
+        'system',
+        hits.length
+          ? `${hits.join('\n')}\n— ${hits.length} matches in ${where}`
+          : `No matches for "${needle}" in ${where}.`,
+        true,
+      );
+      return;
+    }
+    if (cmd === 'replace') {
+      /* Accepts `/replace find => replace` or `/replace "find" "replace"`. */
+      let find = '';
+      let replacement = '';
+      const quoted = arg.match(/^"([\s\S]*)"\s+"([\s\S]*)"$/);
+      if (quoted) {
+        find = quoted[1];
+        replacement = quoted[2];
+      } else if (arg.includes('=>')) {
+        const index = arg.indexOf('=>');
+        find = arg.slice(0, index).trim();
+        replacement = arg.slice(index + 2).trim();
+      } else {
+        const index = arg.indexOf(' ');
+        find = index < 0 ? arg.trim() : arg.slice(0, index).trim();
+        replacement = index < 0 ? '' : arg.slice(index + 1).trim();
+      }
+      if (!find) {
+        push(sessionId, 'system', 'Usage: /replace find => replace', true);
+        return;
+      }
+      const changed: string[] = [];
+      let total = 0;
+      for (const file of filesRef.current) {
+        if (file.app !== 'code') continue;
+        const content = normalizeCodeDoc(file.data as Partial<import('../code/model').CodeDoc> | null).content;
+        if (!content.includes(find)) continue;
+        const count = content.split(find).length - 1;
+        const nextContent = content.split(find).join(replacement);
+        if (await applyCodeEdit(file.id, nextContent)) {
+          total += count;
+          changed.push(`${file.name} (${count})`);
+        }
+      }
+      const rows = await listFiles('code');
+      filesRef.current = rows;
+      setFiles(rows);
+      push(
+        sessionId,
+        'system',
+        total
+          ? `${total} replacement${total === 1 ? '' : 's'} in ${changed.join(', ')}`
+          : `No matches for "${find}".`,
         true,
       );
       return;
@@ -693,10 +932,9 @@ export function TerminalPage() {
         push(sessionId, 'error', t('terminal.chooseType'));
         return;
       }
-      const file = await creator();
-      push(sessionId, 'system', t('terminal.created', { name: file.name }));
-      const path = filePath(file);
-      if (path) openWorkspacePath(path, file.name);
+      const created = await creator();
+      push(sessionId, 'system', t('terminal.created', { name: created.name }));
+      if (created.path) openWorkspacePath(created.path, created.name);
       return;
     }
     if (cmd === 'model') {
@@ -895,6 +1133,17 @@ export function TerminalPage() {
       if (id === activeIdRef.current) setActiveId(rest[rest.length - 1].id);
       return rest;
     });
+  };
+
+  const toggleAutoActions = () => {
+    const next = !autoActionsRef.current;
+    autoActionsRef.current = next;
+    setAutoActions(next);
+    try {
+      localStorage.setItem(AUTO_ACTIONS_KEY, next ? '1' : '0');
+    } catch {
+      /* storage may be blocked; the toggle still works for this visit */
+    }
   };
 
   const toggleContext = (id: string) =>
@@ -1166,7 +1415,9 @@ export function TerminalPage() {
                   !isUser && done && contextFile?.app === 'code'
                     ? extractAnswerCode(parsed.text)
                     : null;
-                const actions = !isUser && done ? parsed.actions : [];
+                /* With auto actions the answer already changed the file, so no
+                   chips are shown and nothing can be applied twice. */
+                const actions = !isUser && done && !autoActions ? parsed.actions : [];
                 return (
                   <div key={message.id} className={`term-msg ${isUser ? 'user' : 'ai'}`}>
                     <span className="term-msg-avatar" aria-hidden>
@@ -1221,6 +1472,15 @@ export function TerminalPage() {
 
           <div className="term-composer-wrap">
             <div className="term-composer-top">
+              <button
+                className={`term-path-chip term-auto-chip ${autoActions ? 'on' : ''}`}
+                onClick={toggleAutoActions}
+                title={t(autoActions ? 'terminal.autoActionsOn' : 'terminal.autoActionsOff')}
+                aria-pressed={autoActions}
+              >
+                <Sparkles size={11} />
+                <span>{t('terminal.autoActions')}</span>
+              </button>
               <button
                 className={`term-path-chip ${activeSession.noContext ? 'off' : ''}`}
                 onClick={(event) => {

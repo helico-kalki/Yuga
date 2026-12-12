@@ -1,6 +1,6 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 6. Dezember 2026 · Version 0.9.67
+Stand: 12. Dezember 2026 · Version 0.11.0
 
 ## 1. Was gebaut wurde
 
@@ -99,8 +99,8 @@ zusammen. Im Präsentationsmodus führen Klick, Leertaste und Pfeiltasten durch
 Schritte und Szenen; Esc beendet.
 
 In 0.9.39 ist **Geist** die UI-Schrift und **Martian Mono** die Display-Schrift
-(ersetzt Inter und Space Grotesk; Inter bleibt für bestehende Dokumente
-gebündelt). Der Undo-Verlauf steigt von 60 auf standardmäßig **250 Schritte**
+(ersetzt Inter und Space Grotesk; alte Dokumente mit Inter werden beim
+Öffnen auf Geist abgebildet). Der Undo-Verlauf steigt von 60 auf standardmäßig **250 Schritte**
 und ist in den Einstellungen zwischen 20 und 1000 einstellbar. Bei Szenen ist
 **„Alle sofort“** standardmäßig aktiv; Schritte lassen sich über den
 Zusammenfassen-Knopf zu einem gemeinsamen Auftritt bündeln, sodass mehrere
@@ -197,6 +197,15 @@ Lasso nicht. Die Szene lässt sich weiterhin über ihr Label oder die
 Szenenliste auswählen; eine bereits ausgewählte Szene bleibt am Hintergrund
 verschiebbar. Das Einfüge-Menü fängt Pointer-Gesten jetzt selbst ab, damit
 Scrollbalken und Klicks im Menü keine Canvas-Auswahl starten.
+
+0.9.60 ergänzt das Live-Widget **Compromised Canvas**. Es zeigt eine lebende
+Miniatur der ganzen Canvas: Jedes Element erscheint als farbige Fläche in
+seiner Größe und Lage, die Szenen-Rahmen als gestrichelte Umrisse und der
+aktuelle Bildausschnitt als eigener Rahmen. Der Augenkopf in der Kopfzeile
+verbirgt oder zeigt das Bild („verborgen“/„sichtbar“), die Ebenen-Taste
+schaltet die Szenen-Rahmen, Plus und Minus skalieren die Miniatur (0,4–3),
+und ein Klick in die Miniatur springt mit der Canvas an diese Stelle. Titel,
+Bildsichtbarkeit, Rahmen und Zoom stehen auch im Inspector.
 
 0.9.60 gibt ausgewählten **Stift- und Markerstrichen** Resize-Griffe an den
 vier Ecken. Beim Ziehen werden Punkte und Strichstärke mit dem neuen Rahmen
@@ -337,6 +346,386 @@ jetzt ein **Plus** für einen neuen Chat. `/open`, `/new` und `/files`
 ersetzen den Terminal-Tab nicht mehr: Im Desk bittet der Chat den Elternframe
 per `postMessage` um einen neuen Tab (`yuga:open-tab`), sodass das Terminal
 offen bleibt und die Datei daneben aufklappt.
+
+0.11.0 bringt eine Änderung an der Dox-Leiste:
+
+- **Leiste wie das Canvas-Text-Overlay**: Die Aktionsleiste im Text hat alle
+  Bedienelemente des Overlays – Schrift, Größe, B I U S, Textfarbe,
+  Markierung, Ausrichtung, Zeilenhöhe und Listen – und dazu den Griff, Rückgängig,
+  Wiederholen, Einfügen und die Formatvorlage. Der Griff zeigt sechs Punkte
+  (`GripVertical`). Die Knöpfe sind 26 px groß, die Felder sind dunkle Kästen
+  wie im Overlay (`pen-look` in `src/styles/doc.css`).
+
+0.10.4 bringt eine Änderung am Text-Overlay:
+
+- **Farbfeld zeigt die Farbe**: Das Farbfeld schrieb die Farbe in
+  `background-image`, und ein reiner Farbwert ist dort ungültig. Jetzt steht
+  die Farbe in `background-color`, und das Feld im Overlay zeigt sofort die
+  gewählte Farbe (`FlyoutSwatch` in `CanvasEditor.tsx`).
+
+0.10.3 bringt zwei Änderungen am Text-Overlay:
+
+- **Symbole mittig**: Fett, Kursiv, Unterstrichen und Durchgestrichen sitzen
+  jetzt genau in der Mitte ihres Knopfes (`display: grid` an
+  `.object-marks button`).
+- **Einzug**: Das Listenmenü hat zwei weitere Befehle, „Einzug verkleinern“
+  und „Einzug vergrößern“ (lucide `IndentDecrease`, `IndentIncrease`). Sie
+  fügen zwei Leerzeichen am Zeilenanfang hinzu oder nehmen sie weg
+  (`applyIndent` in `CanvasEditor.tsx`).
+
+0.10.2 bringt eine Änderung am Text-Overlay:
+
+- **Immer nur ein Menü offen**: Das Overlay merkt sich in `popup` genau ein
+  offenes Menü oder Farbpanel. Ein anderes öffnen schließt das erste, und ein
+  Klick außerhalb oder Escape schließt es (`ObjectFlyout` in
+  `CanvasEditor.tsx`). Jeder Aufklapper trägt `data-popup`, auch die
+  Farbfelder und das Schriftmenü.
+
+0.10.1 bringt eine Änderung am Text-Overlay:
+
+- **Farbpanel am Farbfeld**: Jedes Farbfeld hat einen eigenen Rahmen
+  (`.pen-swatch-wrap`), und das Panel richtet sich an ihm aus statt am ganzen
+  Overlay. Es steht rechtsbündig unter dem Feld in Horizontal- und
+  Rechts-Docks, linksbündig im Links-Dock (`src/styles/doc.css`).
+
+0.10.0 bringt zwei Änderungen an den Farbwählern des Text-Overlays:
+
+- **Variablen und Deckkraft**: Beide Wähler zeigen die Variablen der
+  Dokumentpalette und einen Regler für die Deckkraft (`withAlpha` in
+  `src/lib/palettes.ts`). Die Deckkraft steht am Element als `colorAlpha` und
+  `fillAlpha` und wirkt in Canvas, Präsentation und Export.
+- **Markerfarben für die Markierung**: Der Markierungswähler zeigt die zehn
+  Markerfarben des Stifts (`HIGHLIGHTER_SWATCHES`), und eine Farbe setzt die
+  Deckkraft auf 50 %.
+
+0.9.99 bringt zwei Änderungen am Text-Overlay:
+
+- **Mehr Platz in den Zahlenfeldern**: Die Felder für Größe und Zeilenhöhe
+  sind 34 px breit und haben 6 px Innenabstand, damit die Zahl nicht am Rand
+  klebt (`.object-line input` in `src/styles/doc.css`).
+- **Kleinere Farbfelder**: Textfarbe und Markierung sind 20 px groß statt
+  26 px; die Felder des Stift-Overlays bleiben 26 px
+  (`.is-text .object-swatches .pen-swatch`).
+
+0.9.98 bringt zwei Änderungen am Text-Overlay:
+
+- **Mehr Platz um die Symbole**: Die Felder für Größe und Zeilenhöhe haben
+  jetzt 8 px Rand und 6 px Abstand zum Symbol statt 4 px und 3 px
+  (`.object-line` in `src/styles/doc.css`).
+- **Ausrichtung und Listen als kleines Menü**: Jede Gruppe hat einen eigenen
+  Knopf (Symbol Ausrichtung, Symbol Liste). Der Knopf öffnet ein kleines Menü
+  unter sich mit den Befehlen und schließt es nach der Wahl. Im Overlay selbst
+  stehen die Befehle nicht mehr, es bleibt 463 px breit
+  (`ObjectFlyout` in `CanvasEditor.tsx`).
+
+0.9.97 bringt zwei Änderungen am Text-Overlay:
+
+- **Schmaler Schriftknopf, Text links**: Der Schriftknopf ist 64 px breit
+  statt 86 px, und der Name steht links statt in der Mitte
+  (`.object-font-btn` in `src/styles/doc.css`).
+- **Farben nach B I U S**: Textfarbe und Markierung stehen jetzt direkt nach
+  Fett, Kursiv, Unterstrichen und Durchgestrichen. Reihenfolge: Schrift,
+  Größe, B I U S, Farben mit Menü, Ausrichtung, Listen, Zeilenhöhe
+  (`ObjectFlyout` in `src/docs/CanvasEditor.tsx`).
+
+0.9.96 bringt zwei Änderungen am Text-Overlay:
+
+- **Kein Überlauf**: Das waagerechte Overlay ist jetzt so breit wie seine
+  Reihe (`width: max-content`, begrenzt auf die Fensterbreite), sodass das
+  letzte Feld nicht mehr über den Rahmen läuft. Die senkrechte Form ist
+  ebenfalls breiter (`auto`, mindestens 150 px).
+- **B I U S mit Dox-Symbolen**: Fett, Kursiv, Unterstrichen und
+  Durchgestrichen benutzen jetzt die Symbole der Dox-Leiste (lucide `Bold`,
+  `Italic`, `Underline`, `Strikethrough`) statt der Buchstaben.
+
+0.9.95 bringt eine Änderung:
+
+- **Inter ist überall Geist**: Gespeicherte Schriften „Inter“ lesen und
+  rendern jetzt als Geist (`normalizeFont` in `src/lib/fonts.ts`). Das
+  Schriftmenü, der Schriftknopf im Text-Overlay, die Inspector-Auswahl, der
+  Dox-Standard und `fontStack` benutzen die Normalisierung. Inter steht in
+  keinem Menü und in keinem Quelltext mehr, außer in der Legacy-Tabelle.
+
+0.9.94 bringt eine Änderung:
+
+- **Geist überall**: Der Canvas-Text hat jetzt den Geist-Stack statt nur den
+  Namen „Geist“, der im Browser auf die Systemschrift fiel (`fontStack` in
+  `CanvasEditor.tsx`, `ScenePresenter.tsx`, `export.ts`). Die AI-Aktion legte
+  Text in „Inter“ an; jetzt ist es „Geist“ (`src/lib/aiActions.ts`). Inter
+  kommt im Code nicht mehr vor.
+
+0.9.93 bringt fünf Änderungen am Text-Overlay:
+
+- **Schriftmenü wie bei Dox**: Die Schriftwahl öffnet dasselbe Menü mit
+  Vorschau (`FontMenu`) statt einer Auswahlliste.
+- **Blocksatz**: Die Ausrichtung hat einen vierten Knopf (`AlignJustify`).
+- **Symbole im Menü**: Hochgestellt, Tiefgestellt, Groß- und Kleinbuchstaben
+  haben jetzt ein Symbol.
+- **Kein Rahmen um B I U S**: Die vier Knöpfe stehen frei, ohne eigenen Kasten.
+- **Neue Reihenfolge**: Schrift, Größe, B I U S mit Menü, Ausrichtung, Listen,
+  Zeilenhöhe. Die Farben bleiben am Anfang.
+
+0.9.92 bringt eine Änderung:
+
+- **Menü neben B I U S**: Ein Pfeil öffnet vier Befehle: Superscript,
+  Subscript, Uppercase und Lowercase. Die Schriftlage setzt Größe und Versatz
+  am Text (`script` am Element), die Schreibung ändert den Text selbst
+  (`applyCase` in `src/docs/CanvasEditor.tsx`).
+
+0.9.91 bringt eine Änderung:
+
+- **Fett, kursiv, unterstrichen, durchgestrichen**: Das Text-Overlay hat vier
+  Knöpfe dafür. Ein neuer Text übernimmt den Stand aus dem Overlay
+  (`TEXT_MARKS`, `textBold` bis `textStrike`).
+
+0.9.90 bringt vier Änderungen am Text-Overlay:
+
+- **Ein Doppelpfeil**: Die Zeilenhöhe zeigt einen Pfeil mit zwei Spitzen
+  (`MoveVertical`) statt zwei einzelner Pfeile.
+- **Größe ohne Regler**: Die Schriftgröße hat dasselbe Feld mit Symbol und Zahl
+  wie die Zeilenhöhe. Im Overlay ist kein Regler mehr.
+- **Schmalere Schriftauswahl**: Die Auswahl ist 74 px breit statt 104 px.
+- **Gleiche Schriften wie bei Dox**: Die Auswahl nutzt `TEXT_FONTS`, also die
+  elf Schriften des Dox-Schrift-Menüs.
+
+0.9.89 bringt drei Änderungen:
+
+- **Checkliste im Text-Overlay**: Ein dritter Knopf setzt oder entfernt ein
+  Kästchen (`☐`) vor jeder Zeile (`applyList` in `src/docs/CanvasEditor.tsx`).
+- **Text-Overlay in einer Zeile**: Die Kästen stehen wieder waagerecht
+  nebeneinander (`src/styles/doc.css`).
+- **Zeilenhöhe ohne Regler**: Ein Feld mit Pfeil-nach-oben-unten-Symbol und der
+  Zahl ersetzt den Regler (`.object-line`).
+
+0.9.88 bringt eine Änderung:
+
+- **Formen werden nicht mehr abgeschnitten**: Die dicke Kontur einer Form, etwa
+  an den Spitzen eines Sterns, reicht jetzt über das Rechteck hinaus
+  (`.el.shape` und `.el.shape > svg` in `src/styles/doc.css`).
+
+0.9.87 bringt vier Änderungen:
+
+- **Radierer ohne Beschriftung**: Das Overlay zeigt kein „Radius“ mehr, sondern
+  denselben Regler wie der Stift, mit der Zahl rechts (`FlyoutRange` in
+  `src/docs/CanvasEditor.tsx`).
+- **Mehr Text-Einstellungen**: Das Text-Overlay hat jetzt Schriftart,
+  Markierungsfarbe, Zeilenhöhe, Ausrichtung (links, zentriert, rechts) und zwei
+  Listen-Knöpfe. Die Liste setzt oder entfernt Marken an jeder Zeile
+  (`applyList`).
+- **Farbknopf im Text-Overlay**: Der Knopf zeigt die Farbe des gewählten Texts
+  und ändert sie direkt am Element (`objectStyle`, `applyObject`).
+- **Text ohne Innenabstand**: Neuer Text hat `padding: 0` und übernimmt
+  Zeilenhöhe und Ausrichtung aus dem Overlay (`createNote`, `NoteElement`).
+
+0.9.86 bringt eine Änderung:
+
+- **Overlay zeigt und ändert die Auswahl**: Ist eine Form, eine Linie oder ein
+  Text gewählt, erscheint das passende Overlay am Werkzeug-Knopf und zeigt die
+  Werte dieses Elements. Änderungen wirken dann auf die Auswahl, nicht auf das
+  nächste Element (`objectTargets`, `objectStyle` und `applyObject` in
+  `src/docs/CanvasEditor.tsx`). Ohne Auswahl gilt weiter der Werkzeug-Standard.
+
+0.9.85 bringt drei Änderungen:
+
+- **Linienstil auch für Formen**: Das Form-Overlay zeigt jetzt die drei
+  Linienstile. Eine neue Form bekommt den gewählten Stil, wie bei Linie und
+  Text (`ObjectFlyout` in `src/docs/CanvasEditor.tsx`).
+- **Radierer in einer Zeile**: Die Knöpfe für teilweises und ganzes Radieren
+  stehen neben dem Radius-Regler, nicht darüber (`src/styles/doc.css`).
+- **Breitere Pfeilknöpfe**: Die zwei Knöpfe für den Pfeil am Start und am Ende
+  sind 42 px breit statt nur so breit wie das Zeichen (`src/styles/doc.css`).
+
+0.9.84 bringt eine Änderung:
+
+- **Kürzere Regler in den Overlays**: Form, Linie und Text zeigen einen Regler
+  von 72 px statt 129 px. Die Zahl bleibt rechts daneben stehen
+  (`src/styles/doc.css`).
+
+0.9.83 bringt eine Änderung:
+
+- **Formen in einer Zeile**: Das Form-Overlay zeigt die sechs Formen jetzt
+  waagerecht nebeneinander statt in zwei Reihen. Das Feld wird breiter, wenn
+  es sein muss (`is-shape` in `CanvasEditor.tsx`, `.object-shapes` in
+  `src/styles/doc.css`).
+
+0.9.82 bringt drei Änderungen:
+
+- **Notiz lässt die Canvas-Werkzeuge in Ruhe**: Klicks und Tasten in der Notiz
+  ändern weder Werkzeug noch Auswahl der Canvas. Die Tastenkürzel greifen
+  nicht mehr, wenn die Notiz den Fokus hat (`isTyping` prüft `.w-note` in
+  `src/docs/CanvasEditor.tsx`).
+- **Overlays ohne Beschriftung**: Linie, Form und Text zeigen nur noch Farbe,
+  Regler und Knöpfe, im Aussehen der Stift-Leiste. Die Farbe öffnet das
+  Farbfeld über ein Farbkästchen, der Regler hat dieselbe Füllung wie die
+  Stiftbreite (`FlyoutSwatch` und `FlyoutRange` in `src/docs/CanvasEditor.tsx`).
+- **Radierer-Radius waagerecht**: Der Regler im Radierer-Overlay steht jetzt
+  in einer Zeile und hat eine Mindestbreite (`src/styles/doc.css`).
+
+0.9.81 bringt sieben Änderungen an Canvas und Notiz:
+
+- **Formen-Symbol wie in Pix**: Das Formen-Werkzeug der Canvas-Leiste nutzt
+  jetzt dasselbe Symbol wie Pix (`Shapes` in `src/docs/CanvasEditor.tsx`).
+- **Notiz als unendliche Fläche**: Die Notiz im Widget hat eine eigene
+  Ansicht. Das Mausrad zoomt (0,35 bis 6 fach, um den Zeiger herum), die
+  mittlere Maustaste verschiebt, ein Punktgitter zeigt die Bewegung
+  (`view`-Zustand in `src/docs/WidgetView.tsx`). Punkte liegen jetzt auch
+  außerhalb der Notiz; gezeichnet wird immer an der Zeigerposition.
+- **Vector-Overlay**: Das Vektor-Werkzeug öffnet eine schwebende Leiste mit
+  Farbe, Stärke, Pfeilen an Start und Ende, Pfeilspitzen-Form (mit „Keine“)
+  und Linienstil. Die Werte gelten für die nächste Linie
+  (`ObjectFlyout` in `src/docs/CanvasEditor.tsx`).
+- **Shape- und Text-Overlay**: Dieselbe Leiste zeigt für Formen Art,
+  Füllung, Kontur und Stärke, für Text Farbe und Größe.
+- **Laserpointer folgt dem Verschieben**: Laserpunkte liegen im Dokument,
+  nicht mehr auf dem Bildschirm, und werden mit der Ansicht verschoben. Die
+  Linienbreite bleibt auf dem Bildschirm gleich (`vector-effect`).
+- **Pfeilspitze „Keine“**: `LineHeadKind` kennt `none`; die Linie endet dann
+  ohne Spitze (`src/docs/geometry.ts`).
+- **Mathe-Tabelle**: Neue Tabellen starten leer, die Formel-Hilfe unten ist
+  weg, die Knöpfe heißen „Row“ und „Column“ und werden nicht mehr
+  abgeschnitten. Neue englische Texte stehen in `src/lib/i18n.ts`.
+
+0.9.80 bringt drei Änderungen an der minimierbaren Notiz
+(`src/docs/WidgetView.tsx`, `src/styles/doc.css`):
+
+- **Kleinere, glatte Minimierung**: Zugeklappt ist die Notiz nur noch 32 px
+  groß, das Eckendreieck ist weg, nur ein kleines Notiz-Symbol und ein Punkt
+  für vorhandene Striche bleiben (`NOTE_FOLDED`).
+- **Canvas-Werkzeuge in der Notiz**: Auf der Canvas hat die Notiz keine eigene
+  Leiste mehr; sie folgt der aktiven Canvas-Werkzeugleiste (Auswahl, Stift,
+  Marker, Radierer, Vektor, Text, Form) und zeichnet mit deren Farben und
+  Breiten. Ein kleiner Strich oben rechts klappt sie zu. Auswahl verschiebt
+  und löscht Striche, Text tippt man direkt in die Notiz.
+- **Dox mit eigener Leiste**: In Dox hat die Notiz ihre eigene Leiste mit
+  denselben sieben Werkzeugen (Auswahl, Stift, Marker, Radierer, Vektor, Text,
+  Form) plus Leeren und Minimieren. Die Notiz schreibt dort über den Handler
+  der Seite (`onPatch`), damit die Änderungen im Dokument landen.
+
+0.9.79 bringt vier Änderungen:
+
+- **Gezeichnete Wetter-Icons**: Sonne, Wolke, Regen, Schnee, Nebel und
+  Gewitter sind jetzt kleine SVGs mit eigenen Farben statt Emojis. Sie
+  erscheinen im Wetter-Widget und an drei Stellen der Karte
+  (`src/components/WeatherIcon.tsx`; `WeatherLook.icon` statt `glyph` in
+  `src/lib/weather.ts`). Der Sonnenuntergang `clear-night` ist schon
+  vorbereitet.
+- **Striche bündeln ist standardmäßig an**: Die Ebenenliste gruppiert
+  Stiftstriche beim Öffnen (`pileStrokes` in `src/docs/Inspector.tsx`).
+- **Minimizable steht ganz oben in Basics**: Das Widget liegt in der Gruppe
+  „Inhalt“ und der Einfügen-Dialog zeigt es als ersten Knopf
+  (`src/docs/InsertMenu.tsx`).
+- **Die Notiz hat keinen Titel mehr**: Die Kopfzeile mit „NOTE“ ist weg;
+  Stift, Marker, Formen, Radierer, Leeren und der Strich zum Minimieren
+  sitzen in einer einzigen Leiste (`src/docs/WidgetView.tsx`).
+
+0.9.78 bringt drei Änderungen:
+
+- **Files-Chips sortiert**: Der Mülleimer-Chip sitzt jetzt direkt neben „All“.
+  Danach folgen drei Gruppen, die sich per Klick auf ihren Namen zuklappen
+  lassen: **Apps** (Canvas, Dox, Pix, 3D, Trax, Code, Map), **System**
+  (Cal, Task, DB, Mail) und **DB** (Pinned und weitere Einträge von
+  Tabellen mit `sortInFiles`). Die zugeklappten Gruppen merkt sich
+  `yuga:files:chipgroups` (`src/routes/FilesPage.tsx`).
+- **Englisch zuerst**: Sichtbare Bezeichnungen und gespeicherte Daten sind
+  englisch. Die „File Collections“-Tabelle heißt jetzt so, die Datenbank
+  „Collections“, der Eintrag „Pinned“. `normalizeDatabase` benennt alte
+  deutsche Werte beim Laden um (`LEGACY_NAMES` in `src/yuga/databases.ts`).
+  Die Regel steht dauerhaft in `AGENTS.md`.
+- **Minimizable statt „Compromised Canvas“**: Das Widget ist keine Miniatur
+  der ganzen Canvas mehr, sondern eine **Notiz auf der unendlichen Canvas**.
+  Stift, Marker, Rechteck und Kreis zeichnen direkt in der Notiz, der
+  Radierer löscht Striche, Text gibt es dort nicht (Text gehört in Dox).
+  Ein Klick auf den Strich oben rechts klappt die Notiz zu einem kleinen
+  Zettel mit Ecke (46 × 46) zusammen; ein Klick darauf öffnet sie wieder in
+  ihrer alten Größe (`src/docs/WidgetView.tsx`, `.w-note*` in
+  `src/styles/doc.css`). Striche liegen als `noteStrokes` im Element, in
+  0..1-Koordinaten, damit sie eine Größenänderung überstehen. Alte Elemente
+  mit `widget: "compromised"` öffnen als dieselbe Notiz.
+
+0.9.77 bringt fünf Korrekturen am laufenden Fenster und am Quellen-Dialog:
+
+- Das **Video-Fenster zeigt das Bild**: Die Karte hat einen eigenen stummen
+  Player unter der Kopfzeile, der dem Zeitpunkt des Widgets folgt
+  (`VideoPreview` in `src/components/LivePip.tsx`, `.lw-video`). Die Quelle
+  reist über einen `BroadcastChannel` mit; im localStorage liegt nur eine
+  kurze Adresse, damit große Datensätze nicht das Kontingent sprengen.
+- **Keine Schrägstreifen mehr** auf der Karte (die `repeating-linear-gradient`
+  Fläche hinter `.lw::after` ist entfernt).
+- **Die Zeit sprang beim Schwenken zurück**, weil das Widget den Startpunkt
+  bei jeder Meldung aus dem letzten Zeitabgriff neu berechnete (der bis zu eine
+  Viertelsekunde alt war). Jetzt hält `startRef` den Startpunkt fest und
+  verschiebt ihn nur bei einem Sprung über 0,75 s, also bei Spulen oder einem
+  Hänger (`MediaWidget` in `src/docs/WidgetView.tsx`).
+- **»Datei oder Aufnahme« im Widget** schrieb die Quelle nicht: Der Canvas
+  rendert `WidgetView` ohne `onPatch`, der Rückruf lief ins Leere. Der Editor
+  gibt jetzt ein `onPatch` mit, das das Element über den Store speichert
+  (`src/docs/CanvasEditor.tsx`).
+- Der **Quellen-Dialog** des Widgets trübt den Hintergrund nicht mehr und lässt
+  sich am Kopf ziehen (`floating` an `MediaSourceDialog`). Er liegt außerhalb
+  des gezoomten Wurzelelements und rechnet Positionen daher in Fensterpixeln.
+
+0.9.76 bringt fünf Korrekturen und Ergänzungen:
+
+- Der **Audio-Widget** ist ein eigener Player statt der nativen Leiste:
+  runder Play/Pause-Knopf, Titel, anklickbare Spurachse, Zeit und Fortschritt
+  (`src/docs/WidgetView.tsx`, `.w-player` in `src/styles/doc.css`).
+- Der **Klick auf den Namen eines laufenden Fensters** sprang nicht, weil der
+  Ziehgriff den Zeiger festhielt und den Klick verschluckte. Buttons starten
+  keinen Zug mehr, und Positionen werden beim ersten Zeichnen festgeschrieben,
+  damit kein Fenster unter dem Zeiger wandert. Im Desk schickt das Fenster
+  `yuga:open-tab` an den Elternframe: der Desk aktiviert den vorhandenen Tab
+  und lädt ihn mit `?el=<id>`.
+- Die **Filter-Chips in Files** haben je einen Chip pro Tag einer
+  Datenbank-Tabelle (`?app=cat:<tabelle>:<eintrag>`). Ein Klick zeigt nur die
+  Dateien mit dieser Verbindung.
+- **Tabellen brauchen keine eigene Datenbank mehr**: auf der Startseite der
+  Datenbanken legt „Neue Tabelle“ die Tabelle direkt in der Sammlung an.
+- **Datei-Sammlungen** sind Vorlage und Standard-Tabelle zugleich: Beim ersten
+  Start entsteht die Datenbank „Sammlungen“ mit der Tabelle
+  „Datei-Sammlungen“ und dem Eintrag „Angepinnt“
+  (`src/yuga/databases.ts`). Angepinnte Dateien sind Verbindungen zu diesem
+  Eintrag: `syncPinnedEntry` hält `yuga:pins` und `entry.fileIds` gleich, in
+  Files wie im Desk.
+
+0.9.75 gab jedem **laufenden Live-Widget ein eigenes schwebendes Fenster**
+(`src/components/LivePip.tsx`). Timer, Intervall-Timer, Stoppuhr, Metronom,
+Audio und Video öffnen je eine Karte; sie sind einzeln verschiebbar (Position
+bleibt gespeichert, `yuga:live:pos`) und haben oben rechts ein × zum Ausblenden.
+Ein Wecker bekommt dieselbe Karte, sobald er klingelt – auch wenn er auf dem
+Canvas sichtbar ist. Ein Klick auf den Namen springt zum Widget: der Editor
+öffnet die Seite mit `?el=<id>` und zentriert das Element (`yuga:focus-widget`).
+Die Karten hängen nicht am Canvas, sondern an einem gemeinsamen Speicher
+(`src/docs/liveWidgets.ts`, localStorage `yuga:live:windows`); sie erscheinen
+daher auf **jeder anderen Seite und in jedem Desk-Frame**, solange das Widget
+läuft. Gespeichert werden Zeitpunkte (Ende, Start), nicht Werte: Jede Seite
+rechnet die Uhr selbst weiter, ohne das Widget oder einen zweiten Zeitgeber.
+Die Karte ist bewusst **nicht** das Widget, sondern eine reduzierte Anzeige im
+Compromised-Stil: Mono-Uhr, Akzentkante, Fortschrittslinie.
+
+0.9.74 zeigte **laufende Live-Widgets als Bild im Bild**: Timer, Intervall-Timer,
+Stoppuhr, Metronom, Audio und Video erscheinen in einer kleinen, frei
+verschiebbaren Karte, sobald das Widget nicht mehr zu sehen ist (weggescrollt,
+weggezoomt oder ein anderer Tab ist aktiv). Die Karte liest denselben
+Laufzeit-Zustand wie das Widget auf dem Canvas (`src/docs/liveWidgets.ts`): Die
+Uhr läuft weiter, und die Karte zeigt dieselbe Zeit; Audio und Video zeigen
+Titel, Fortschritt und Zeit. Ziehen am Griff verschiebt die Karte, × blendet ein
+Widget bis zum nächsten Start aus. Die Karte ist passiv (Prop `passive` an
+`WidgetView`), damit kein zweiter Zeitgeber läuft; ein erneutes Einhängen des
+Widgets setzt eine laufende Uhr nicht mehr zurück.
+
+0.9.73 startet bei jeder **Datei-Übergabe an das Terminal** eine eigene Sitzung:
+`/terminal?file=<id>` öffnet einen neuen Chat mit dieser Datei als Kontext, der
+vorherige Chat bleibt in der Sitzungsliste. Jede Übergabe trägt dafür ein
+eigenes `session`-Ticket, damit auch im Desk ein neuer Tab entsteht. Am Composer
+sitzt außerdem der Schalter **Auto-Aktionen** (Standard: aus, Wahl bleibt in
+`yuga:terminal:auto-actions`): Ist er an, führt das Modell alle Aktionszeilen
+einer Antwort sofort und in Reihenfolge aus, statt je Aktion einen Knopf zu
+zeigen; der Prompt lädt dann zu mehreren Aktionen in einer Antwort ein, sodass
+zusammengesetzte Ergebnisse in einem Schritt entstehen. Dafür gibt es im
+Form-Modell die Aktionen `[[add-sketch sides="5" radius="20"]]` (regelmäßiges
+Vieleck) und `[[extrude-sketch h="20" op="cut" target="Prism"]]`
+(Extrusion, optional als Vereinigung oder Subtraktion), mit denen etwa ein
+hohles Fünfkant-Prisma aus zwei Schritten entsteht.
 
 0.9.72 benennt die Text-App in **Dox** um (Route bleibt `/text/:id`, neue
 Dokumente heißen „Doc“). Dox, Canvas, Math, Trax, Map und Pix haben jetzt
@@ -530,7 +919,10 @@ Die Website besteht aus:
     Sekunden und gruppierter IANA-Zonen-Auswahl), Metronom (40–240 bpm,
     Viertelanzeige, hörbarer Klick), Flashcard (Klick dreht zwischen Vorder-
     und Rückseite), Glücksrad (Optionen, animierte Drehung, Ergebnis), Würfel
-    (animierter Wurf, 1–6) und Münzwurf (Kopf oder Zahl).
+    (animierter Wurf, 1–6), Münzwurf (Kopf oder Zahl) und **Compromised
+    Canvas** (Miniatur der ganzen Canvas mit Augenkopf zum Verbergen,
+    Ebenen-Taste für die Szenen-Rahmen, Plus/Minus für den Zoom und
+    Klick-Sprung an die gewählte Stelle).
   - **Rechnen:** Taschenrechner (Ausdruck der Math-Engine, Ergebnis live),
     Einheitenrechner (Länge, Masse, Temperatur, Zeit, Daten), Gleichungslöser
     für lineare und quadratische Gleichungen samt Lösungsmenge,
@@ -664,7 +1056,11 @@ Die Website besteht aus:
   auswählen, Run und „Open terminal with this file“.
 - **Tabs bleiben stehen:** `/open`, `/new` und `/files` öffnen im Desk einen
   neuen Tab statt den Chat zu ersetzen; `/terminal?file=<id>` setzt eine Datei
-  als Kontext und räumt den Parameter wieder aus der URL.
+  als Kontext, startet eine neue Sitzung und räumt `file` und `session` wieder
+  aus der URL.
+- **Auto-Aktionen:** Der Schalter am Composer (Standard aus) führt alle
+  Aktionszeilen einer Antwort sofort in Reihenfolge aus; ausgeschaltet zeigt
+  jede Aktion weiterhin einen Bestätigungs-Knopf.
 - **Datei-Bearbeitung:** Hat der Chat eine Code-Datei als Kontext, bekommt
   jede Antwort mit Codeblock einen „In datei.py anwenden“-Knopf, der die
   Datei schreibt und den offenen Editor sofort aktualisiert.
@@ -1833,7 +2229,7 @@ Nicht geprüft:
 - **Kollaboration/Cloud** ist nicht implementiert. Alles ist lokal; es gibt
   keine Konten, kein Sync, keine Server-API. Der statische Build ist aber
   Cloudflare-/Self-host-ready.
-- **Schriften** außerhalb der gebündelten (Geist, Martian Mono, Inter, Space
+- **Schriften** außerhalb der gebündelten (Geist, Martian Mono, Space
   Grotesk, JetBrains Mono) kommen über Google Fonts; offline greift der
   Fallback. Instrument Serif
   wurde vollständig entfernt (auch aus den Stage-Standardtexten und Exporten);

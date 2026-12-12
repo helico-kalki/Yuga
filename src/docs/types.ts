@@ -6,12 +6,19 @@ export type DocMode = 'page' | 'canvas';
 
 export type ShapeKind = 'rect' | 'ellipse' | 'triangle' | 'diamond' | 'star' | 'ngon';
 
+/** Optional entrance animation while a scene step reveals the element. */
+export type CanvasAnim = 'none' | 'fade' | 'slide-up' | 'slide-left' | 'zoom';
+
 export interface BaseElement {
   id: string;
   x: number;
   y: number;
   w: number;
   h: number;
+  /** Entrance animation; missing means no animation. */
+  anim?: CanvasAnim;
+  /** Animation length in milliseconds. */
+  animDuration?: number;
 }
 
 export interface NoteElement extends BaseElement {
@@ -20,12 +27,22 @@ export interface NoteElement extends BaseElement {
   fontSize: number;
   fontFamily: string;
   color: string;
+  /** 0–1 opacity of `color`; older notes are fully opaque. */
+  colorAlpha?: number;
   fill: string;
+  /** 0–1 opacity of `fill`; older notes are fully opaque. */
+  fillAlpha?: number;
   radius: number;
   padding: number;
-  align: 'left' | 'center' | 'right';
+  /** Line height of the text; older notes use 1.32. */
+  lineHeight?: number;
+  align: 'left' | 'center' | 'right' | 'justify';
   bold: boolean;
   italic: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  /** Superscript or subscript text. */
+  script?: 'sub' | 'super';
   border: boolean;
 }
 
@@ -60,7 +77,7 @@ export interface StrokeElement extends BaseElement {
   tip?: 'round' | 'rect';
 }
 
-export type LineHeadKind = 'round' | 'edge' | 'chevron' | 'triangle';
+export type LineHeadKind = 'none' | 'round' | 'edge' | 'chevron' | 'triangle';
 export type NodeMirroring = 'free' | 'smooth' | 'symmetric';
 
 export interface LineLink {
@@ -167,7 +184,10 @@ export type WidgetKind =
   | 'pinned'
   | 'recent'
   | 'tasks'
-  | 'mail';
+  | 'mail'
+  | 'minimizable'
+  /** Old name of `minimizable`; kept so saved documents still open. */
+  | 'compromised';
 
 /** Optional badge shape behind an emoji or symbol glyph. */
 export type GlyphShape = 'none' | 'circle' | 'square' | 'rounded' | 'diamond';
@@ -176,6 +196,39 @@ export type GlyphShape = 'none' | 'circle' | 'square' | 'rounded' | 'diamond';
 export interface WidgetInterval {
   label: string;
   seconds: number;
+}
+
+/** One point of a note stroke, relative to the note area (0..1). */
+export interface NotePoint {
+  x: number;
+  y: number;
+}
+
+/** One drawn item inside a minimizable note, in 0..1 of the note area. */
+export type NoteItemTool =
+  | 'pen'
+  | 'marker'
+  | 'vector'
+  | 'shape'
+  | 'text'
+  /* Old notes kept shapes under their own name. */
+  | 'rect'
+  | 'ellipse';
+
+export interface NoteStroke {
+  tool: NoteItemTool;
+  color: string;
+  width: number;
+  points: NotePoint[];
+  /** Kind of a `shape` item; old `rect`/`ellipse` items fall back to theirs. */
+  shape?: ShapeKind;
+  fill?: string;
+  /** 0–1, for the highlighter. */
+  opacity?: number;
+  dashed?: boolean;
+  text?: string;
+  /** Text size in pixels. */
+  size?: number;
 }
 
 /** One live card on the canvas; `widget` selects the renderer. */
@@ -241,6 +294,16 @@ export interface WidgetElement extends BaseElement {
   /** Poll widget: votes per option and the option this reader picked. */
   pollVotes?: number[];
   pollChoice?: number;
+  /** Old miniature fields of the former “compromised canvas” widget. */
+  previewScale?: number;
+  previewHidden?: boolean;
+  previewFrames?: boolean;
+  /** Minimizable note: ink and shapes, points are 0..1 of the note area. */
+  noteStrokes?: NoteStroke[];
+  /** A minimizable note that is folded to its small icon. */
+  collapsed?: boolean;
+  /** Size the note returns to when it opens again. */
+  openSize?: { w: number; h: number };
   fill: string;
   color: string;
   accent: string;
@@ -277,7 +340,7 @@ export interface CanvasView {
 }
 
 /** Presentation frames placed on the infinite canvas. */
-export type SceneTransition = 'move' | 'jump';
+export type SceneTransition = 'move' | 'fade' | 'jump';
 
 export type SceneStep = string | string[];
 
@@ -291,7 +354,10 @@ export interface CanvasScene {
   h: number;
   /** Background of the frame while presenting. */
   background: string;
-  /** `jump` is a cut with a silent fade; `move` drives in like a camera keyframe. */
+  /**
+   * `jump` is a hard cut; `fade` blends the scene in; `move` travels from the
+   * previous scene to this one. Going back plays the move in reverse.
+   */
   transition: SceneTransition;
   /**
    * Reveal groups in order. A group with several ids reveals them together.
@@ -314,6 +380,16 @@ export interface PageSetup {
   /** Custom page margins in centimetres. */
   marginX?: number;
   marginY?: number;
+  /** Custom page size in millimetres; overrides the format when both are set. */
+  customWidthMm?: number;
+  customHeightMm?: number;
+}
+
+/** Per-page view transform used by the page tools (PDF-style rotate/flip). */
+export interface PageTransform {
+  rotate?: 0 | 90 | 180 | 270;
+  flipX?: boolean;
+  flipY?: boolean;
 }
 
 /** Defaults for every text document; persisted with the doc. */
@@ -355,8 +431,17 @@ export function pageMetrics(setup?: PageSetup) {
   const size = PAGE_GEOMETRY[config.format] ?? PAGE_GEOMETRY.a4;
   const margins = pageMarginsCm(config);
   const landscape = config.orientation === 'landscape';
-  const width = landscape ? size.height : size.width;
-  const height = landscape ? size.width : size.height;
+  const custom = config.customWidthMm && config.customHeightMm;
+  const width = custom
+    ? (config.customWidthMm as number) * CM_PX
+    : landscape
+      ? size.height
+      : size.width;
+  const height = custom
+    ? (config.customHeightMm as number) * CM_PX
+    : landscape
+      ? size.width
+      : size.height;
   const padX = margins.x * CM_PX;
   const padY = margins.y * CM_PX;
   return {
@@ -378,6 +463,8 @@ export interface Doc {
   /** Text: one entry per sheet. `page` mirrors the first sheet for old code. */
   pages?: JSONContent[];
   pageSetup?: PageSetup;
+  /** Rotation and mirroring per page, parallel to `pages`. */
+  pageTransforms?: PageTransform[];
   elements: DocElement[];
   connections: Connection[];
   /** Ordered presentation scenes; empty or absent for plain canvases. */

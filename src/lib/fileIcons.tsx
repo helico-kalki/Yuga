@@ -11,8 +11,10 @@ import {
   Building2,
   Calculator,
   Calendar,
+  Cake,
   Camera,
   ChartColumn,
+  Check,
   Clipboard,
   Clock,
   Cloud,
@@ -23,6 +25,7 @@ import {
   Crown,
   Database,
   Diamond,
+  Dumbbell,
   Feather,
   File as FileIcon,
   FileText,
@@ -39,6 +42,7 @@ import {
   Image as ImageIcon,
   Key,
   Laptop,
+  Library,
   Leaf,
   Lightbulb,
   Link,
@@ -53,6 +57,7 @@ import {
   Palette,
   Paperclip,
   PenLine,
+  Pin,
   Phone,
   Plane,
   Play,
@@ -62,6 +67,8 @@ import {
   Shapes,
   Shield,
   ShoppingBag,
+  ShoppingCart,
+  Stethoscope,
   Smartphone,
   Sparkles,
   Star,
@@ -70,7 +77,9 @@ import {
   Terminal,
   Trophy,
   Umbrella,
+  User,
   Users,
+  Utensils,
   Wallet,
   Wrench,
   Zap,
@@ -161,6 +170,15 @@ export const FILE_ICON_OPTIONS: FileIconOption[] = [
   { id: 'wallet', label: 'Geldbeutel', Icon: Wallet },
   { id: 'wrench', label: 'Werkzeug', Icon: Wrench },
   { id: 'zap', label: 'Blitz', Icon: Zap },
+  { id: 'pin', label: 'Pin', Icon: Pin },
+  { id: 'user', label: 'Person', Icon: User },
+  { id: 'library', label: 'Sammlung', Icon: Library },
+  { id: 'cake', label: 'Geburtstag', Icon: Cake },
+  { id: 'utensils', label: 'Essen', Icon: Utensils },
+  { id: 'dumbbell', label: 'Sport', Icon: Dumbbell },
+  { id: 'stethoscope', label: 'Arzt', Icon: Stethoscope },
+  { id: 'shopping-cart', label: 'Einkaufswagen', Icon: ShoppingCart },
+  { id: 'check', label: 'Erledigt', Icon: Check },
 ];
 
 export const FILE_ICON_MAP: Record<string, FileIconOption> = Object.fromEntries(
@@ -176,23 +194,47 @@ const APP_ICON: Record<string, string> = {
   form: 'box',
   code: 'code',
   files: 'folder',
-  yuga: 'folder',
+  yuga: 'file',
 };
 
-type FileLook = Pick<WorkspaceFile, 'app' | 'meta'>;
+/* Records without their own icon still get a fitting one. */
+const YUGA_KIND_ICON: Record<string, string> = {
+  appointment: 'calendar',
+  task: 'clipboard',
+  dbtable: 'database',
+  dbentry: 'file-text',
+};
+
+type FileLook = {
+  app: WorkspaceFile['app'] | string;
+  meta?: Record<string, unknown>;
+  kind?: string;
+  data?: unknown;
+};
 
 const customIcon = (file: FileLook) =>
   typeof file.meta?.icon === 'string' ? file.meta.icon : undefined;
 
+/** An appointment or task keeps the icon the user picked in its editor. */
+const recordIcon = (file: FileLook) => {
+  const data = file.data as { icon?: unknown } | null;
+  const icon = typeof data?.icon === 'string' ? data.icon : undefined;
+  return icon && FILE_ICON_MAP[icon] ? icon : undefined;
+};
+
 export function fileIconKey(file: FileLook): string {
-  const key = customIcon(file);
+  const key = customIcon(file) ?? recordIcon(file);
   if (key && FILE_ICON_MAP[key]) return key;
+  const kindIcon = file.kind ? YUGA_KIND_ICON[file.kind] : undefined;
+  if (file.app === 'yuga' && kindIcon) return kindIcon;
   return APP_ICON[file.app] ?? 'file';
 }
 
 export function fileIconColor(file: FileLook, fallback: string): string {
   const color = file.meta?.iconColor;
-  return typeof color === 'string' && color ? color : fallback;
+  if (typeof color === 'string' && color) return color;
+  const data = file.data as { color?: unknown } | null;
+  return typeof data?.color === 'string' && data.color ? data.color : fallback;
 }
 
 export function FileGlyph({

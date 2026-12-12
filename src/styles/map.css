@@ -1615,9 +1615,13 @@
   gap: 9px;
 }
 .map-weather-glyph {
-  font-size: 20px;
-  line-height: 1;
-  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+  flex: none;
+  display: block;
+  line-height: 0;
+}
+.map-weather-hour-glyph {
+  display: block;
+  line-height: 0;
 }
 .map-weather-temp {
   font-family: var(--display);

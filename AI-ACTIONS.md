@@ -38,6 +38,13 @@ removal, tracks and clips, page setup, files, tasks, events,
 mail drafts and settings. See the `appActionHelp` / `workspaceActionHelp`
 catalogs in `src/lib/aiActions.ts`.
 
+Compound results are built from several actions, not from one giant action: a
+hollow pentagon prism is `[[add-sketch sides="5" radius="20"]]`, then
+`[[extrude-sketch h="20" name="Prism"]]`, then the inner polygon with
+`[[add-sketch sides="5" radius="14"]]` and `[[extrude-sketch h="20" op="cut"
+target="Prism"]]`. With **Auto-Aktionen** off the user confirms each chip; with
+it on all actions of one answer run in order.
+
 ## Adding a feature
 
 1. Persist its state in the file doc or workspace.

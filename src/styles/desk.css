@@ -117,6 +117,7 @@
 .desk-window-bar {
   position: relative;
   flex: none;
+  min-width: 0;
   height: 34px;
   cursor: grab;
   touch-action: none;
@@ -133,17 +134,25 @@
   display: flex;
   align-items: flex-end;
   gap: 2px;
+  flex: 1 1 auto;
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  scrollbar-width: none;
+  /* A thin scrollbar keeps extra tabs reachable instead of silently cut. */
+  scrollbar-width: thin;
 }
 .desk-tabs::-webkit-scrollbar {
-  display: none;
+  height: 4px;
+}
+.desk-tabs::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 4px;
 }
 
 .desk-tab {
-  flex: none;
+  /* Tabs shrink on narrow windows so the add button and actions stay visible. */
+  flex: 0 1 auto;
+  min-width: 58px;
   max-width: 190px;
   height: 28px;
   display: flex;
@@ -203,12 +212,16 @@
 }
 .desk-tab-add {
   flex: none;
+  position: sticky;
+  right: 0;
+  z-index: 1;
   width: 24px;
   height: 24px;
   margin-bottom: 2px;
   display: grid;
   place-items: center;
   border-radius: 5px;
+  background: var(--bg-soft);
   color: var(--muted);
 }
 .desk-tab-add svg {
@@ -472,6 +485,26 @@
   height: 12px;
   transform: translateY(-50%);
   cursor: row-resize;
+}
+
+/* Narrow windows: keep the window actions and the tab controls reachable. */
+@media (max-width: 700px) {
+  .desk-window-bar {
+    gap: 2px;
+    padding: 0 2px;
+  }
+  .desk-tab {
+    min-width: 38px;
+    max-width: 132px;
+    padding: 0 3px 0 6px;
+    gap: 5px;
+  }
+  .desk-tab-close {
+    width: 14px;
+  }
+  .desk-window-actions .iconbtn {
+    width: 21px;
+  }
 }
 .desk-splitter-y::after {
   left: 8px;

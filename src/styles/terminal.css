@@ -431,6 +431,11 @@ pre.term-chat-output {
   background: rgba(255, 107, 107, 0.07);
   color: var(--danger);
 }
+.term-auto-chip.on {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
 .term-composer {
   max-width: 800px;
   margin: 0 auto;

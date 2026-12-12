@@ -426,6 +426,80 @@
 .format-bar.dock-bottom::-webkit-scrollbar {
   display: none;
 }
+/* Narrow windows: hint that the bar scrolls sideways instead of being cut. */
+@media (max-width: 760px) {
+  .format-bar.dock-top,
+  .format-bar.dock-bottom {
+    scrollbar-width: thin;
+  }
+  .format-bar.dock-top::-webkit-scrollbar,
+  .format-bar.dock-bottom::-webkit-scrollbar {
+    display: block;
+    height: 4px;
+  }
+  .format-bar.dock-top::-webkit-scrollbar-thumb,
+  .format-bar.dock-bottom::-webkit-scrollbar-thumb {
+    background: var(--line-strong);
+    border-radius: 4px;
+  }
+}
+
+/* The Dox bar copies the canvas text overlay: compact 26 px chips. */
+.format-bar.pen-look {
+  gap: 5px;
+  padding: 4px 6px;
+}
+.format-bar.pen-look .fb-btn,
+.format-bar.pen-look .fb-grip {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.format-bar.pen-look .fb-grip {
+  width: 20px;
+}
+.format-bar.pen-look .fb-btn:hover,
+.format-bar.pen-look .fb-grip:hover {
+  background: var(--active);
+  color: var(--fg);
+}
+.format-bar.pen-look .fb-btn.on {
+  background: var(--active);
+  color: var(--fg);
+}
+.format-bar.pen-look .fb-btn svg,
+.format-bar.pen-look .fb-grip svg {
+  width: 14px;
+  height: 14px;
+}
+.format-bar.pen-look .fb-font-btn {
+  width: 64px;
+  height: 26px;
+  justify-content: flex-start;
+  text-align: left;
+  font-size: 9.5px;
+}
+.format-bar.pen-look .fb-color {
+  width: 26px;
+  height: 26px;
+}
+.format-bar.pen-look .fb-select {
+  height: 26px;
+  min-width: 46px;
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #060606;
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+.format-bar.pen-look .sep-v {
+  height: 15px;
+  margin: 0 2px;
+}
+
 /* A picker needs to escape the strip; scrolling is only for the closed bar. */
 .format-bar:has(.popover) {
   overflow: visible;
@@ -1393,6 +1467,192 @@
   width: 13px;
   height: 13px;
 }
+/* Optional element entrance animations in the presenter -------------- */
+.scene-anim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.scene-anim > * {
+  pointer-events: auto;
+}
+.scene-anim.anim-fade {
+  animation: scene-anim-fade both ease-out;
+}
+.scene-anim.anim-slide-up {
+  animation: scene-anim-up both cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+.scene-anim.anim-slide-left {
+  animation: scene-anim-left both cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+.scene-anim.anim-zoom {
+  animation: scene-anim-zoom both cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+@keyframes scene-anim-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes scene-anim-up {
+  from {
+    opacity: 0;
+    transform: translateY(26px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes scene-anim-left {
+  from {
+    opacity: 0;
+    transform: translateX(34px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes scene-anim-zoom {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Page tools dialog ------------------------------------------------ */
+.pages-modal {
+  width: min(720px, 94vw);
+}
+.pages-tools {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: 16px;
+  min-height: 320px;
+  max-height: 62vh;
+}
+@media (max-width: 700px) {
+  .pages-tools {
+    grid-template-columns: 1fr;
+    min-height: 0;
+  }
+  .pages-list {
+    max-height: 150px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+.pages-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow-y: auto;
+  padding-right: 4px;
+  border-right: 1px solid var(--line);
+}
+.pages-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--dim);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.pages-row:hover {
+  background: var(--hover);
+}
+.pages-row.on {
+  background: var(--raise);
+  border-color: var(--accent);
+  color: var(--fg);
+}
+.pages-no {
+  font-size: 9px;
+  color: var(--muted);
+  min-width: 16px;
+}
+.pages-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+}
+.pages-tag {
+  font-size: 8.5px;
+  color: var(--accent);
+}
+.pages-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.pages-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pages-merge,
+.pages-crop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.pages-merge select {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--field);
+  color: var(--fg);
+  font-size: 11px;
+}
+.pages-crop label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  color: var(--dim);
+}
+.pages-crop input {
+  width: 66px;
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--field);
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.pages-hint {
+  font-size: 9px;
+  color: var(--muted);
+}
+.pages-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .page-setup-modal {
   width: min(520px, calc(100vw - 40px));
 }
@@ -1597,6 +1857,11 @@
   fill: none;
   stroke-linecap: round;
   stroke-linejoin: round;
+  /* The trail lives in the document space; keep its width on screen. */
+  vector-effect: non-scaling-stroke;
+}
+.canvas-laser-dot {
+  vector-effect: non-scaling-stroke;
 }
 .canvas-laser-glow {
   stroke: #ff3b30;
@@ -1639,6 +1904,11 @@
 }
 .el.shape {
   pointer-events: auto;
+  /* A thick outline reaches past the box; keep it whole. */
+  overflow: visible;
+}
+.el.shape > svg {
+  overflow: visible;
 }
 .el.image.underlay {
   /* PDF printouts sit below the ink layer, so drawings stay on top. */
@@ -2076,6 +2346,309 @@
   width: 17px;
   height: 17px;
 }
+/* Line, shape and text settings use the pen flyout shell, without labels. */
+.pen-flyout.object-flyout {
+  gap: 4px;
+  padding: 5px 6px;
+}
+.pen-flyout.object-flyout.vertical {
+  width: 150px;
+}
+.object-flyout .object-swatches {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.object-flyout .pen-swatch.is-ring {
+  background-color: transparent;
+}
+/* The two text colours are smaller than the pen chip. */
+.pen-flyout.object-flyout.is-text .object-swatches .pen-swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+}
+/* A colour chip opens its panel under itself, not under the whole flyout. */
+.object-flyout .pen-swatch-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.pen-flyout.object-flyout.horizontal .pen-color-panel,
+.pen-flyout.object-flyout.dock-right .pen-color-panel {
+  left: auto;
+  right: 0;
+}
+.pen-flyout.object-flyout {
+  /* Keep the panel inside a short window. */
+  --object-panel-max: calc(100vh / var(--ui) - 40px);
+}
+.pen-flyout.object-flyout .pen-color-panel {
+  max-height: var(--object-panel-max);
+  overflow-y: auto;
+}
+/* The slider in the shape, line and text overlays is shorter than the pen slider. */
+.pen-flyout.object-flyout .pen-range {
+  width: auto;
+  align-self: center;
+  padding: 4px 2px;
+  border-left: 1px solid var(--line);
+  border-top: 0;
+}
+.pen-flyout.object-flyout .pen-range input[type='range'] {
+  flex: 0 0 72px;
+  width: 72px;
+  max-width: 72px;
+}
+.pen-flyout.object-flyout.vertical .pen-range {
+  width: auto;
+  padding: 6px 2px 2px;
+  border-left: 0;
+  border-top: 1px solid var(--line);
+}
+.object-flyout .object-arrows {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 90px;
+}
+.object-flyout .object-arrows button {
+  flex: 1;
+  min-width: 42px;
+}
+.object-flyout .object-head {
+  width: 100%;
+  height: 24px;
+  font-size: 10px;
+}
+.object-flyout .pen-lines {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 84px;
+  padding: 0;
+}
+/* Text overlay: typeface, highlight, size, line height, alignment and lists. */
+.pen-flyout.object-flyout.is-text.horizontal {
+  flex-wrap: nowrap;
+  gap: 5px;
+  /* Size the box to its row, so no control sits outside the border. */
+  width: max-content;
+  max-width: calc(100vw - 16px);
+}
+.pen-flyout.object-flyout.is-text.vertical {
+  width: auto;
+  min-width: 150px;
+}
+.object-flyout .object-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  height: 26px;
+  /* Room around the icon and the number. */
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #060606;
+  color: var(--muted);
+}
+.object-flyout .object-line svg {
+  width: 12px;
+  height: 12px;
+}
+.object-flyout .object-line input {
+  width: 34px;
+  height: 22px;
+  /* Room for the number inside the field. */
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+.object-flyout .object-line input::-webkit-outer-spin-button,
+.object-flyout .object-line input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+/* Same look as the font button of the text app. */
+.object-flyout .object-font-btn {
+  width: 64px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 0 4px;
+  border-radius: 5px;
+  color: var(--dim);
+  font-size: 9.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: none;
+}
+.object-flyout .object-font-btn:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.pen-flyout.object-flyout .popover {
+  z-index: 80;
+}
+.object-flyout .object-align,
+.object-flyout .object-lists {
+  flex: 0 0 auto;
+  width: auto;
+}
+.object-flyout .object-align button,
+.object-flyout .object-lists button,
+.object-flyout .object-marks button {
+  flex: 0 0 auto;
+  min-width: 26px;
+  height: 24px;
+}
+.object-flyout .object-align svg,
+.object-flyout .object-lists svg {
+  width: 13px;
+  height: 13px;
+}
+.object-flyout .object-marks {
+  flex: 0 0 auto;
+  width: auto;
+  display: flex;
+  gap: 1px;
+}
+.object-flyout .object-marks button {
+  min-width: 23px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--muted);
+}
+.object-flyout .object-marks button:hover {
+  background: var(--active);
+  color: var(--fg);
+}
+.object-flyout .object-marks button.on {
+  background: var(--active);
+  color: var(--fg);
+}
+/* The marks use the same icons as the Dox toolbar. */
+.object-flyout .object-marks svg {
+  width: 13px;
+  height: 13px;
+}
+/* Chevron with superscript, subscript and letter case. */
+.object-flyout .object-more-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+}
+.object-flyout .object-groups {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.object-flyout .object-groups:hover,
+.object-flyout .object-groups.on {
+  background: var(--active);
+  color: var(--fg);
+}
+.object-flyout .object-groups svg {
+  width: 13px;
+  height: 13px;
+}
+.object-flyout .object-more {
+  width: 22px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.object-flyout .object-more:hover,
+.object-flyout .object-more.on {
+  background: var(--active);
+  color: var(--fg);
+}
+.object-flyout .object-more svg {
+  width: 13px;
+  height: 13px;
+}
+.object-flyout .object-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 70;
+  min-width: 132px;
+  display: flex;
+  flex-direction: column;
+  padding: 3px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+}
+.object-flyout .object-menu button {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-align: left;
+  font-size: 11px;
+  color: var(--fg);
+}
+.object-flyout .object-menu button.on {
+  background: var(--active);
+}
+.object-flyout .object-menu button svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: var(--muted);
+}
+.object-flyout .object-menu button:hover,
+.object-flyout .object-menu button.on {
+  background: var(--active);
+}
+.object-flyout .object-shapes {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 3px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+/* The shape row is wide, so its panel grows to fit it in one line. */
+.pen-flyout.object-flyout.is-shape.vertical {
+  width: max-content;
+  min-width: 150px;
+}
+.object-flyout .object-shapes button {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  color: var(--dim);
+}
+.object-flyout .object-shapes button:hover,
+.object-flyout .object-shapes button.on {
+  background: var(--active);
+  color: var(--fg);
+}
+.object-flyout .object-shapes svg {
+  width: 16px;
+  height: 16px;
+}
 .pen-flyout.laser-flyout.horizontal,
 .pen-flyout.laser-flyout.vertical {
   flex-direction: row;
@@ -2105,9 +2678,9 @@
   height: 17px;
 }
 .pen-flyout.eraser-flyout {
-  flex-direction: column;
-  align-items: stretch;
-  width: 176px;
+  flex-direction: row;
+  align-items: center;
+  width: auto;
   gap: 6px;
   padding: 6px;
 }
@@ -2115,29 +2688,9 @@
   display: flex;
   gap: 2px;
 }
-.eraser-radius {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 3px 1px;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 8px;
-}
-.eraser-radius input {
-  flex: 1;
-  min-width: 0;
-  height: 14px;
-  margin: 0;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-.eraser-radius .mono {
-  min-width: 18px;
-  color: var(--fg);
-  font-size: 9px;
-  text-align: right;
+.pen-flyout.eraser-flyout .pen-range {
+  border-top: 0;
+  padding-left: 6px;
 }
 .pen-flyout {
   position: absolute;
@@ -3718,6 +4271,9 @@
   flex: none;
 }
 .scene-transition.jump { background: var(--doc-muted); }
+.scene-transition.fade {
+  background: linear-gradient(90deg, var(--doc-muted), var(--doc-ink));
+}
 .scene-transition.move {
   background: var(--doc-accent);
   box-shadow: 0 0 4px color-mix(in srgb, var(--doc-accent) 53%, transparent);
@@ -3776,8 +4332,7 @@
 .scene-present-stage {
   flex: 1;
   min-height: 0;
-  display: grid;
-  place-items: center;
+  position: relative;
   overflow: hidden;
 }
 .scene-present-frame {
@@ -3785,13 +4340,41 @@
   overflow: hidden;
   box-shadow: 0 28px 90px #000000a8;
 }
-.scene-shell {
+/* The canvas world holds the scenes at their real canvas positions. */
+.scene-world {
   position: absolute;
   left: 0;
   top: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.scene-shell {
+  position: absolute;
   overflow: hidden;
-  transform-origin: top left;
+  box-shadow: 0 28px 90px #000000a8;
   flex: none;
+}
+.scene-shell.is-past {
+  pointer-events: none;
+}
+/* Canvas elements between the two scenes, shown while travelling. */
+.scene-world-canvas {
+  position: absolute;
+  pointer-events: none;
+}
+.scene-world-canvas .scene-anim,
+.scene-world-canvas .scene-note,
+.scene-world-canvas .scene-el,
+.scene-world-canvas .scene-table,
+.scene-world-canvas .scene-code {
+  animation: none;
+}
+.scene-shell.is-past .scene-anim,
+.scene-shell.is-past .scene-note,
+.scene-shell.is-past .scene-el,
+.scene-shell.is-past .scene-table,
+.scene-shell.is-past .scene-code {
+  animation: none;
 }
 .scene-present-chrome {
   position: absolute;
@@ -3829,26 +4412,22 @@
   cursor: pointer;
 }
 .scene-present-btn:hover { background: #ffffff1f; color: #fff; }
-/* A cut with a silent fade: nothing moves. */
-.scene-shell.transition-jump { animation: scene-jump 0.32s ease both; }
-@keyframes scene-jump {
+/* A real fade: the scene blends in without moving. */
+.scene-world.transition-fade { animation: scene-fade 0.7s ease both; }
+@keyframes scene-fade {
   from { opacity: 0; }
   to { opacity: 1; }
 }
-/* Camera move from video editing: the frame drives in and settles. */
-.scene-shell.transition-move { animation: scene-move 0.85s cubic-bezier(0.16, 1, 0.3, 1) both; }
-@keyframes scene-move {
-  0% {
-    opacity: 0;
-    transform: translate(2.4%, 1.4%) scale(calc(var(--scene-scale, 1) * 1.14));
-    filter: blur(3px);
-  }
-  30% { opacity: 1; }
-  100% {
-    opacity: 1;
-    transform: translate(0, 0) scale(var(--scene-scale, 1));
-    filter: blur(0);
-  }
+/*
+ * Travel: the camera keeps its zoom and slides over the canvas from the
+ * previous scene to the next scene.
+ */
+.scene-world.transition-move {
+  animation: scene-world-move 0.9s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+@keyframes scene-world-move {
+  0% { transform: var(--move-from); }
+  100% { transform: var(--move-to); }
 }
 .scene-note,
 .scene-el,
@@ -5321,10 +5900,81 @@
   border: 1px dashed color-mix(in srgb, currentColor 25%, transparent);
   border-radius: inherit;
 }
-.w-audio {
-  width: calc(100% - 20px);
-  margin: 0 10px;
-  align-self: center;
+/* Audio player: a compact card with one round play button, a title and a
+   seek bar. The native controls were too wide and looked out of place. */
+.w-player {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  height: 100%;
+  padding: 10px 13px;
+  box-sizing: border-box;
+  background: color-mix(in srgb, var(--w-ink, #1b1712) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--w-ink, #1b1712) 12%, transparent);
+  border-radius: inherit;
+}
+.w-player-src {
+  display: none;
+}
+.w-player-play {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--w-accent, #e0a13c) 14%, transparent);
+  cursor: pointer;
+  transition: background 0.15s, transform 0.15s;
+}
+.w-player-play:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--w-accent, #e0a13c) 26%, transparent);
+  transform: scale(1.04);
+}
+.w-player-play:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.w-player-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.w-player-title {
+  font-size: 0.78em;
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
+}
+.w-player-seek {
+  padding: 4px 0;
+  cursor: pointer;
+  outline: none;
+}
+.w-player-bar {
+  display: block;
+  overflow: hidden;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--w-ink, #1b1712) 14%, transparent);
+}
+.w-player-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.2s linear;
+}
+.w-player-seek:hover .w-player-bar {
+  height: 6px;
+}
+.w-player-time {
+  font-size: 0.62em;
+  letter-spacing: 0.04em;
+  opacity: 0.6;
 }
 .w-video {
   width: 100%;
@@ -5688,6 +6338,28 @@
 .media-modal {
   width: min(400px, 100%);
 }
+
+/* A widget dialog floats without a blurred backdrop, like the Pix effect
+   dialogs: the widget stays visible, and the head drags it away. */
+.scrim.is-plain {
+  background: transparent;
+  backdrop-filter: none;
+  animation: none;
+}
+
+.modal.is-floating {
+  box-shadow: 0 24px 70px rgb(0 0 0 / 55%);
+}
+
+.modal.is-floating .modal-head {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.modal.is-floating .modal-head:active {
+  cursor: grabbing;
+}
 .media-options {
   display: grid;
   gap: 6px;
@@ -5817,9 +6489,9 @@
   white-space: nowrap;
 }
 .w-weather-glyph {
-  font-size: 1.3em;
-  line-height: 1;
-  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+  flex: none;
+  display: block;
+  line-height: 0;
 }
 .w-weather-main {
   display: flex;
@@ -5858,8 +6530,9 @@
   opacity: 0.8;
 }
 .w-weather-hour-glyph {
-  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
-  font-size: 1.2em;
+  flex: none;
+  display: block;
+  line-height: 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -6036,14 +6709,19 @@
 .w-sheet-foot {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 5px;
   flex: none;
+  padding-bottom: 2px;
   font-size: 0.68em;
 }
 .w-sheet-foot button {
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  min-height: 20px;
+  line-height: 1;
+  white-space: nowrap;
   padding: 3px 6px;
   border: 1px solid color-mix(in srgb, currentColor 14%, transparent);
   border-radius: 5px;
@@ -6427,4 +7105,429 @@
   background: transparent;
   color: inherit;
   cursor: pointer;
+}
+
+/* Minimizable note ----------------------------------------------------- */
+/* Pen, marker and shapes on the infinite canvas. */
+.w-note {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.w-note-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: currentColor;
+  cursor: pointer;
+  opacity: 0.55;
+}
+
+.w-note-btn:hover {
+  background: color-mix(in srgb, var(--w-accent) 16%, transparent);
+  color: var(--w-accent);
+  opacity: 1;
+}
+
+.w-note-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  padding: 3px 6px;
+  border-bottom: 1px dashed color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.w-note-tools .w-note-btn {
+  margin-left: 2px;
+}
+
+.w-note-tool {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: currentColor;
+  cursor: pointer;
+  opacity: 0.5;
+}
+
+.w-note-tool:hover {
+  opacity: 1;
+}
+
+.w-note-tool.on {
+  background: color-mix(in srgb, var(--w-accent) 18%, transparent);
+  color: var(--w-accent);
+  opacity: 1;
+}
+
+.w-note-tool:disabled {
+  cursor: default;
+  opacity: 0.18;
+}
+
+.w-note-clear {
+  margin-left: auto;
+}
+
+.w-note-pad-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  outline: none;
+}
+
+.w-note-pad {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.w-note-pad.note-select {
+  cursor: default;
+}
+
+.w-note-pad.note-text {
+  cursor: text;
+}
+
+.w-note-pad.note-eraser {
+  cursor: cell;
+}
+
+.w-note-pad.is-panning {
+  cursor: grabbing;
+}
+
+.w-note-grid {
+  color: var(--w-ink, currentColor);
+  pointer-events: none;
+}
+
+/* On the canvas the note has no bar, so the dash floats in its corner. */
+.w-note-mini {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: currentColor;
+  cursor: pointer;
+  opacity: 0.35;
+}
+
+.w-note-mini:hover {
+  background: color-mix(in srgb, var(--w-accent) 16%, transparent);
+  color: var(--w-accent);
+  opacity: 1;
+}
+
+.w-note-selected {
+  fill: none;
+  stroke: var(--w-accent);
+  stroke-dasharray: 3 2;
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Typed text sits over the ink, so it stays sharp and keeps its shape. */
+.w-note-text {
+  position: absolute;
+  max-width: 96%;
+  overflow: hidden;
+  color: var(--w-ink, #111);
+  font-family: var(--display, system-ui, sans-serif);
+  line-height: 1.15;
+  white-space: pre-wrap;
+  pointer-events: none;
+  transform: translateY(-2px);
+}
+
+.w-note-text.is-selected {
+  outline: 1px dashed var(--w-accent);
+  outline-offset: 2px;
+}
+
+.w-note-input {
+  position: absolute;
+  z-index: 2;
+  min-width: 60px;
+  padding: 1px 3px;
+  border: 1px dashed var(--w-accent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--w-fill, #fff) 92%, transparent);
+  color: var(--w-ink, #111);
+  font-family: var(--display, system-ui, sans-serif);
+  line-height: 1.15;
+  outline: none;
+  resize: none;
+  field-sizing: content;
+}
+
+/* The folded note: a small page. */
+.w-note-fold {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--w-accent);
+  cursor: pointer;
+}
+
+.w-note-fold:hover {
+  background: color-mix(in srgb, var(--w-accent) 12%, transparent);
+}
+
+.w-note-dot {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--w-accent);
+}
+
+/* Running windows for live widgets                                   */
+/* ------------------------------------------------------------------ */
+
+/* One small window per running widget. The look is on purpose not the
+   widget: a cut down card with a mono clock, an accent edge and a slanted
+   cut corner. It floats above every page. */
+.lw-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 78;
+  pointer-events: none;
+}
+
+.lw {
+  position: fixed;
+  pointer-events: auto;
+  width: 186px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--lw-accent, #f5b23d) 34%, #2a2a2a);
+  border-left: 2px solid var(--lw-accent, #f5b23d);
+  border-radius: 3px 12px 3px 12px;
+  background:
+    linear-gradient(
+      158deg,
+      color-mix(in srgb, #0b0b0d 88%, var(--lw-accent, #f5b23d)) 0%,
+      #08080a 58%
+    );
+  box-shadow:
+    0 16px 44px rgb(0 0 0 / 55%),
+    0 0 0 1px rgb(255 255 255 / 4%) inset;
+  color: #ececec;
+  backdrop-filter: blur(10px);
+  font-family: var(--mono, ui-monospace, monospace);
+  animation: lw-in 0.16s ease-out;
+}
+
+.lw.is-ringing {
+  border-color: color-mix(in srgb, #e05a4e 70%, #2a2a2a);
+  animation: lw-ring 0.7s ease-in-out infinite;
+}
+
+@keyframes lw-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+@keyframes lw-ring {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-2px);
+  }
+  75% {
+    transform: translateX(2px);
+  }
+}
+
+.lw-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px 5px 8px;
+  border-bottom: 1px solid rgb(255 255 255 / 7%);
+  background: rgb(255 255 255 / 3%);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.lw-head:active {
+  cursor: grabbing;
+}
+
+.lw-tag {
+  flex: none;
+  padding: 1px 4px;
+  border-radius: 2px;
+  border: 1px solid color-mix(in srgb, var(--lw-accent, #f5b23d) 45%, transparent);
+  color: var(--lw-accent, #f5b23d);
+  font-size: 7px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+
+.lw-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 9.5px;
+  letter-spacing: 0.02em;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0.78;
+}
+
+.lw-name:hover {
+  opacity: 1;
+  color: var(--lw-accent, #f5b23d);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.lw-hide {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0.5;
+  cursor: pointer;
+}
+
+.lw-hide:hover {
+  background: rgb(255 255 255 / 12%);
+  opacity: 1;
+}
+
+.lw-body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 10px 10px;
+}
+
+.lw-clock {
+  font-size: 27px;
+  font-weight: var(--fw-medium, 500);
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.lw-video {
+  display: block;
+  width: 100%;
+  height: 96px;
+  margin-bottom: 4px;
+  border-radius: 2px;
+  background: #000;
+  object-fit: cover;
+}
+
+.lw-clock.is-small {
+  font-size: 21px;
+  letter-spacing: -0.04em;
+}
+
+.lw-extra {
+  margin-left: 3px;
+  font-size: 10px;
+  letter-spacing: 0;
+  opacity: 0.45;
+}
+
+.lw-sub {
+  font-family: inherit;
+  font-size: 8.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgb(255 255 255 / 48%);
+}
+
+.lw-beats {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+
+.lw-beats > span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 16%);
+  transition: background 0.08s, transform 0.08s;
+}
+
+.lw-beats > span.on {
+  background: var(--lw-accent, #f5b23d);
+  transform: scale(1.35);
+}
+
+.lw-track {
+  position: relative;
+  z-index: 1;
+  display: block;
+  height: 2px;
+  background: rgb(255 255 255 / 9%);
+}
+
+.lw-track > span {
+  display: block;
+  height: 100%;
+  transition: width 0.25s linear;
 }

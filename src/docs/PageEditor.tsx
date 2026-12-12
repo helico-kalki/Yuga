@@ -29,7 +29,7 @@ import {
   ClipboardPaste,
   Copy,
   Diamond,
-  GripHorizontal,
+  GripVertical,
   Hexagon,
   Italic,
   List,
@@ -52,7 +52,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { tr } from '../lib/i18n';
-import { TEXT_FONTS, FONT_SIZES, fontFamilyValue, fontStack } from '../lib/fonts';
+import { TEXT_FONTS, FONT_SIZES, fontFamilyValue, fontStack, normalizeFont } from '../lib/fonts';
 import { paletteById, usePalettes } from '../lib/palettes';
 import { getPref, setPref } from '../lib/storage';
 import { useBarDragScroll } from '../lib/useBarDragScroll';
@@ -76,6 +76,7 @@ import {
   DEFAULT_PAGE_SETUP,
   pageMetrics,
   type PageSetup,
+  type PageTransform,
 } from './types';
 
 /** Base type size of a page (11 pt), see `.tiptap` in doc.css. */
@@ -283,20 +284,24 @@ function PageSheet({
   index,
   content,
   pageSetup,
+  transform,
   paletteId,
   defaultFont,
   registerEditor,
   onUpdate,
   onFocus,
+  onPageAction,
 }: {
   index: number;
   content: JSONContent;
   pageSetup: PageSetup;
+  transform?: PageTransform;
   paletteId: string;
   defaultFont: string;
   registerEditor: (index: number, editor: Editor | null) => void;
   onUpdate: (index: number, page: JSONContent) => void;
   onFocus: (index: number, editor: Editor) => void;
+  onPageAction?: (index: number, action: 'duplicate' | 'up' | 'down' | 'delete') => void;
 }) {
   const p = paletteById(paletteId);
   usePalettes();
@@ -431,6 +436,12 @@ function PageSheet({
         ['--doc-muted' as string]: p.muted,
         ['--doc-accent' as string]: p.accent,
         fontFamily: fontStack(defaultFont),
+        ...(transform && (transform.rotate || transform.flipX || transform.flipY)
+          ? {
+              transform: `rotate(${transform.rotate ?? 0}deg) scaleX(${transform.flipX ? -1 : 1}) scaleY(${transform.flipY ? -1 : 1})`,
+              transformOrigin: 'center center',
+            }
+          : {}),
       }}
     >
       <EditorContent editor={editor} />
@@ -517,12 +528,43 @@ function PageSheet({
           >
             <TextSelect /> {tr('Alles auswählen')}
           </button>
+          <div className="menu-sep" />
           <button
             className="menu-item"
             onClick={() => {
-              window.dispatchEvent(
-                new CustomEvent('yuga:doc-remove-page', { detail: { index } }),
-              );
+              onPageAction?.(index, 'duplicate');
+              setContextMenu(null);
+            }}
+            role="menuitem"
+          >
+            <Copy /> {tr('Seite duplizieren')}
+          </button>
+          <button
+            className="menu-item"
+            disabled={index === 0}
+            onClick={() => {
+              onPageAction?.(index, 'up');
+              setContextMenu(null);
+            }}
+            role="menuitem"
+          >
+            ↑ {tr('Seite nach oben')}
+          </button>
+          <button
+            className="menu-item"
+            onClick={() => {
+              onPageAction?.(index, 'down');
+              setContextMenu(null);
+            }}
+            role="menuitem"
+          >
+            ↓ {tr('Seite nach unten')}
+          </button>
+          <button
+            className="menu-item"
+            onClick={() => {
+              if (onPageAction) onPageAction(index, 'delete');
+              else window.dispatchEvent(new CustomEvent('yuga:doc-remove-page', { detail: { index } }));
               setContextMenu(null);
             }}
             role="menuitem"
@@ -538,15 +580,23 @@ function PageSheet({
 export function PageWorkspace({
   pages,
   pageSetup = DEFAULT_PAGE_SETUP,
+  pageTransforms,
   paletteId,
   defaultFont,
   onPagesChange,
+  onPageAction,
 }: {
   pages: JSONContent[];
   pageSetup?: PageSetup;
+  pageTransforms?: PageTransform[];
   paletteId: string;
   defaultFont: string;
   onPagesChange: (pages: JSONContent[]) => void;
+  /** Page-level actions; each one is undoable as a single step. */
+  onPageAction?: (
+    index: number,
+    action: 'duplicate' | 'up' | 'down' | 'delete' | 'add',
+  ) => void;
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const editorsRef = useRef(new Map<number, Editor>());
@@ -561,6 +611,9 @@ export function PageWorkspace({
   const [pendingPageDelete, setPendingPageDelete] = useState<number | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const pageInspect = useDocStore((s) => s.pageInspect);
+  /* Page actions are document-level undo steps; text typing keeps the editor history. */
+  const pagePast = useDocStore((s) => s.past);
+  const pageFuture = useDocStore((s) => s.future);
   const vertical = dock === 'left' || dock === 'right';
   const formatBarDrag = useBarDragScroll(vertical ? 'y' : 'x');
 
@@ -996,7 +1049,7 @@ export function PageWorkspace({
   }, [sizeValue]);
   /* Unmarked text renders in the document's default face, so the control
      always names the face that is actually in effect. */
-  const currentFont = String(textStyle.fontFamily ?? defaultFont).replace(/"/g, '');
+  const currentFont = normalizeFont(String(textStyle.fontFamily ?? defaultFont).replace(/"/g, ''));
   const lineHeight = editor
     ? (editor.getAttributes('paragraph').lineHeight ??
       editor.getAttributes('heading').lineHeight ??
@@ -1007,7 +1060,9 @@ export function PageWorkspace({
     <>
       <div className={`doc-body dock-${dock}`} ref={bodyRef}>
         <div
-          className={`format-bar dock-${dock}${vertical ? ' is-vertical' : ''}${dragAt ? ' is-dragging' : ''}`}
+          className={`format-bar pen-look dock-${dock}${vertical ? ' is-vertical' : ''}${
+            dragAt ? ' is-dragging' : ''
+          }`}
           style={dragStyle}
           {...formatBarDrag}
         >
@@ -1021,8 +1076,31 @@ export function PageWorkspace({
             onPointerUp={gripUp}
             onPointerCancel={gripUp}
           >
-            <GripHorizontal />
+            <GripVertical />
           </button>
+          <button
+            className="fb-btn"
+            title={tr('Rückgängig (⌘Z)')}
+            onClick={() => {
+              if (pagePast.length) useDocStore.getState().undo();
+              else editor?.chain().focus().undo().run();
+            }}
+            disabled={!editor && !pagePast.length}
+          >
+            <Undo2 />
+          </button>
+          <button
+            className="fb-btn"
+            title={tr('Wiederholen (⇧⌘Z)')}
+            onClick={() => {
+              if (pageFuture.length) useDocStore.getState().redo();
+              else editor?.chain().focus().redo().run();
+            }}
+            disabled={!editor && !pageFuture.length}
+          >
+            <Redo2 />
+          </button>
+          <span className="sep-v" />
           <button
             className={`fb-btn ${insertOpen ? 'on' : ''}`}
             title={tr('Einfügen')}
@@ -1032,26 +1110,8 @@ export function PageWorkspace({
             <Plus />
           </button>
           <span className="sep-v" />
-          <button
-            className="fb-btn"
-            title={tr('Rückgängig (⌘Z)')}
-            onClick={() => editor?.chain().focus().undo().run()}
-            disabled={!editor}
-          >
-            <Undo2 />
-          </button>
-          <button
-            className="fb-btn"
-            title={tr('Wiederholen (⇧⌘Z)')}
-            onClick={() => editor?.chain().focus().redo().run()}
-            disabled={!editor}
-          >
-            <Redo2 />
-          </button>
-          <span className="sep-v" />
           <select
             className="fb-select"
-            style={{ width: 32 }}
             title={tr('Formatvorlage')}
             value={BLOCK_STYLES.includes(activeBlock) ? activeBlock : 'p'}
             disabled={!editor}
@@ -1070,6 +1130,7 @@ export function PageWorkspace({
             <option value="h2">H2</option>
             <option value="h3">H3</option>
           </select>
+          <span className="sep-v" />
           <FontMenu
             value={currentFont}
             align={dock === 'right' ? 'right' : 'left'}
@@ -1146,7 +1207,6 @@ export function PageWorkspace({
           >
             <Strikethrough />
           </button>
-
           <Pop
             align={dock === 'right' ? 'right' : 'left'}
             trigger={() => (
@@ -1175,7 +1235,6 @@ export function PageWorkspace({
               </>
             )}
           </Pop>
-
           <Pop
             align={dock === 'right' ? 'right' : 'left'}
             trigger={() => (
@@ -1196,9 +1255,7 @@ export function PageWorkspace({
                 <ColorPanel
                   value={editor?.getAttributes('highlight').color ?? '#FFE58A'}
                   showVariables={false}
-                  onChange={(color) =>
-                    editor?.chain().focus().toggleHighlight({ color }).run()
-                  }
+                  onChange={(color) => editor?.chain().focus().toggleHighlight({ color }).run()}
                 />
                 <button
                   className="menu-item"
@@ -1212,7 +1269,6 @@ export function PageWorkspace({
               </>
             )}
           </Pop>
-
           <span className="sep-v" />
           <Pop
             align={dock === 'right' ? 'right' : 'left'}
@@ -1314,6 +1370,8 @@ export function PageWorkspace({
                 index={index}
                 content={content}
                 pageSetup={pageSetup}
+                transform={pageTransforms?.[index]}
+                onPageAction={onPageAction}
                 paletteId={paletteId}
                 defaultFont={defaultFont}
                 registerEditor={registerEditor}
@@ -1326,12 +1384,17 @@ export function PageWorkspace({
             </div>
           ))}
           <button
-            className="page-add"
-            onClick={() => {
-              const next = [...pages, { type: 'doc', content: [{ type: 'paragraph' }] }];
-              pendingFocus.current = { page: next.length - 1, pos: 1 };
-              onPagesChange(next);
-            }}
+                          className="page-add"
+              onClick={() => {
+                if (onPageAction) {
+                  pendingFocus.current = { page: pages.length, pos: 1 };
+                  onPageAction(pages.length, 'add');
+                  return;
+                }
+                const next = [...pages, { type: 'doc', content: [{ type: 'paragraph' }] }];
+                pendingFocus.current = { page: next.length - 1, pos: 1 };
+                onPagesChange(next);
+              }}
             title={tr('Seite anhängen')}
           >
             <Plus /> {tr('Seite hinzufügen')}
@@ -1431,7 +1494,8 @@ export function PageWorkspace({
             if (index === null) return;
             const list = pagesRef.current;
             if (list.length <= 1) return;
-            onPagesChange(list.filter((_, i) => i !== index));
+            if (onPageAction) onPageAction(index, 'delete');
+            else onPagesChange(list.filter((_, i) => i !== index));
           }}
         />
       </div>

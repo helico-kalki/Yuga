@@ -72,15 +72,29 @@ export const TEXT_FONTS: FontDef[] = [
 ];
 
 /**
+ * Faces that older documents still store. They now map to the current face,
+ * so a stored "Inter" renders and reads as Geist.
+ */
+const LEGACY_FAMILIES: Record<string, string> = { Inter: 'Geist' };
+
+export const normalizeFont = (family: string) => LEGACY_FAMILIES[family] ?? family;
+
+/**
  * A CSS-safe font-family value. Unquoted family names must be identifiers,
  * so a name like "Goudy Bookletter 1911" is dropped by the browser unless it
  * is quoted.
  */
-export const fontFamilyValue = (family: string) =>
-  /^[A-Za-z_][\w-]*(?: [A-Za-z_][\w-]*)*$/.test(family) ? family : `"${family}"`;
+export const fontFamilyValue = (family: string) => {
+  const face = normalizeFont(family);
+  return /^[A-Za-z_][\w-]*(?: [A-Za-z_][\w-]*)*$/.test(face) ? face : `"${face}"`;
+};
 
-export const fontStack = (family: string) =>
-  [...TEXT_FONTS, ...FONTS].find((f) => f.family === family)?.stack ??
-  `"${family}", ui-sans-serif, system-ui, sans-serif`;
+export const fontStack = (family: string) => {
+  const face = normalizeFont(family);
+  return (
+    [...TEXT_FONTS, ...FONTS].find((f) => f.family === face)?.stack ??
+    `"${face}", ui-sans-serif, system-ui, sans-serif`
+  );
+};
 
 export const FONT_SIZES = [11, 12, 13, 14, 15, 16, 18, 20, 24, 30, 36, 48, 64, 96];

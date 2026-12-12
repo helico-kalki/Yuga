@@ -1,9 +1,10 @@
 import { tr } from '../lib/i18n';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { Maximize, Minimize, X } from 'lucide-react';
+import { fontStack } from '../lib/fonts';
 import { dashArray, lineStyleOf } from '../lib/lineStyle';
-import { paletteById } from '../lib/palettes';
+import { paletteById, withAlpha } from '../lib/palettes';
 import {
   connectionGeometry,
   elementBounds,
@@ -41,9 +42,9 @@ function NoteSceneView({ el, scene }: { el: Extract<DocElement, { type: 'note' }
         height: el.h,
         padding: el.padding,
         borderRadius: el.radius,
-        background: el.fill === 'transparent' ? 'transparent' : el.fill,
-        color: el.color,
-        fontFamily: `"${el.fontFamily}", system-ui, sans-serif`,
+        background: el.fill === 'transparent' ? 'transparent' : withAlpha(el.fill, el.fillAlpha),
+        color: withAlpha(el.color, el.colorAlpha),
+        fontFamily: fontStack(el.fontFamily),
         fontSize: el.fontSize,
         lineHeight: 1.32,
         fontWeight: el.bold ? 700 : 400,
@@ -170,185 +171,20 @@ function SceneElement({ el, scene }: { el: DocElement; scene: CanvasScene }) {
   return null;
 }
 
-export function ScenePresenter({
+function SceneShellContent({
   doc,
-  startScene,
-  onClose,
+  scene,
+  visible,
+  p,
 }: {
   doc: Doc;
-  startScene?: string | null;
-  onClose: () => void;
+  scene: CanvasScene;
+  visible: Set<string>;
+  p: ReturnType<typeof paletteById>;
 }) {
-  const scenes = (doc.scenes ?? []).filter((item) => !item.excluded);
-  const initial = Math.max(
-    0,
-    scenes.findIndex((scene) => scene.id === startScene),
-  );
-  const [index, setIndex] = useState(initial);
-  const [revealed, setRevealed] = useState(0);
-  const [scale, setScale] = useState(0);
-  const [fullscreen, setFullscreen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
-  const p = paletteById(doc.palette);
-  const scene = scenes[index];
-
-  const steps = useMemo(
-    () => (scene ? sceneSteps(doc, scene) : []),
-    [doc, scene],
-  );
-  const elements = useMemo(
-    () => (scene ? sceneElements(doc, scene) : []),
-    [doc, scene],
-  );
-  const sequence = useMemo(() => steps.flat(), [steps]);
-  const visible = useMemo(() => {
-    if (!scene) return new Set<string>();
-    const sequenced = new Set(sequence);
-    const shown = new Set(elements.filter((el) => !sequenced.has(el.id)).map((el) => el.id));
-    steps.slice(0, revealed).flat().forEach((id) => shown.add(id));
-    return shown;
-  }, [elements, scene, sequence, steps, revealed]);
-
-  /* The presenter lives outside the zoomed app root, so these are real screen
-     pixels: fit any scene aspect entirely inside the stage. */
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!stage || !scene) return;
-    const fit = () => {
-      const rect = stage.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      setScale(Math.min(rect.width / scene.w, rect.height / scene.h));
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(stage);
-    window.addEventListener('resize', fit);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', fit);
-    };
-  }, [scene]);
-
-  const enterFullscreen = () => {
-    try {
-      void rootRef.current?.requestFullscreen?.()?.catch(() => {});
-    } catch {
-      /* fullscreen is not available here, the stage still works */
-    }
-  };
-
-  /* Fullscreen belongs to the presentation and ends with it. */
-  useEffect(() => {
-    const root = rootRef.current;
-    const onChange = () => setFullscreen(document.fullscreenElement === root);
-    document.addEventListener('fullscreenchange', onChange);
-    enterFullscreen();
-    return () => {
-      document.removeEventListener('fullscreenchange', onChange);
-      if (document.fullscreenElement === root) void document.exitFullscreen().catch(() => {});
-    };
-  }, []);
-
-  const toggleFullscreen = () => {
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-    else enterFullscreen();
-  };
-
-  const next = () => {
-    if (revealed < steps.length) {
-      setRevealed((value) => value + 1);
-      return;
-    }
-    if (index < scenes.length - 1) {
-      setIndex(index + 1);
-      setRevealed(0);
-    }
-  };
-
-  const previous = () => {
-    if (revealed > 0) {
-      setRevealed((value) => value - 1);
-      return;
-    }
-    if (index > 0) {
-      setIndex(index - 1);
-      setRevealed(sceneSteps(doc, scenes[index - 1]).length);
-    }
-  };
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-      const target = event.target instanceof Element ? event.target : null;
-      const typing = !!target?.closest('input, select, textarea, [contenteditable="true"]');
-      if (typing) return;
-      const control = !!target?.closest('button, a');
-      if (control && (event.key === ' ' || event.key === 'Enter')) return;
-      if (event.key === 'f' || event.key === 'F') {
-        event.preventDefault();
-        toggleFullscreen();
-      } else if (
-        event.key === 'ArrowRight' ||
-        event.key === 'ArrowDown' ||
-        event.key === ' ' ||
-        event.key === 'PageDown' ||
-        event.key === 'Enter'
-      ) {
-        event.preventDefault();
-        next();
-      } else if (
-        event.key === 'ArrowLeft' ||
-        event.key === 'ArrowUp' ||
-        event.key === 'PageUp'
-      ) {
-        event.preventDefault();
-        previous();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  });
-
-  if (!scene) return null;
-
-  return createPortal(
-    <div
-      className="scene-present"
-      ref={rootRef}
-      onClick={(event) => {
-        if (!interactiveTarget(event.target)) next();
-      }}
-    >
-      <div className="scene-present-stage" ref={stageRef}>
-        <div
-          className="scene-present-frame"
-          style={
-            scale > 0
-              ? { width: scene.w * scale, height: scene.h * scale }
-              : { visibility: 'hidden' }
-          }
-        >
-          <div
-            key={scene.id}
-            className={`scene-shell transition-${scene.transition}`}
-            style={{
-              width: scene.w,
-              height: scene.h,
-              background: scene.background,
-              transform: `scale(${scale})`,
-              ['--scene-scale' as string]: scale,
-              ['--doc-bg' as string]: p.background,
-              ['--doc-surface' as string]: p.surface,
-              ['--doc-ink' as string]: p.ink,
-              ['--doc-muted' as string]: p.muted,
-              ['--doc-accent' as string]: p.accent,
-            }}
-          >
+  const elements = sceneElements(doc, scene);
+  return (
+    <>
             <svg className="scene-ink" width={scene.w} height={scene.h}>
               {doc.connections.map((connection) => {
                 if (!visible.has(connection.from) || !visible.has(connection.to)) return null;
@@ -458,10 +294,305 @@ export function ScenePresenter({
             {elements.map((el) => {
               if (!visible.has(el.id)) return null;
               if (el.type === 'stroke' || el.type === 'line') return null;
-              return <SceneElement key={el.id} el={el} scene={scene} />;
+              const anim = el.anim ?? 'none';
+              return (
+                <div
+                  key={el.id}
+                  className={`scene-anim anim-${anim}`}
+                  style={
+                    anim === 'none'
+                      ? undefined
+                      : { animationDuration: `${el.animDuration ?? 450}ms` }
+                  }
+                >
+                  <SceneElement el={el} scene={scene} />
+                </div>
+              );
             })}
+    </>
+  );
+}
+
+export function ScenePresenter({
+  doc,
+  startScene,
+  onClose,
+}: {
+  doc: Doc;
+  startScene?: string | null;
+  onClose: () => void;
+}) {
+  const scenes = (doc.scenes ?? []).filter((item) => !item.excluded);
+  const initial = Math.max(
+    0,
+    scenes.findIndex((scene) => scene.id === startScene),
+  );
+  const [index, setIndex] = useState(initial);
+  /* Forward and backward travel play the transition in the matching direction. */
+  const [direction, setDirection] = useState<1 | -1>(1);
+  const [revealed, setRevealed] = useState(0);
+  const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
+  const [fullscreen, setFullscreen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const p = paletteById(doc.palette);
+  const scene = scenes[index];
+
+  const steps = useMemo(
+    () => (scene ? sceneSteps(doc, scene) : []),
+    [doc, scene],
+  );
+  const elements = useMemo(
+    () => (scene ? sceneElements(doc, scene) : []),
+    [doc, scene],
+  );
+  const sequence = useMemo(() => steps.flat(), [steps]);
+  const visible = useMemo(() => {
+    if (!scene) return new Set<string>();
+    const sequenced = new Set(sequence);
+    const shown = new Set(elements.filter((el) => !sequenced.has(el.id)).map((el) => el.id));
+    steps.slice(0, revealed).flat().forEach((id) => shown.add(id));
+    return shown;
+  }, [elements, scene, sequence, steps, revealed]);
+
+  /* The presenter lives outside the zoomed app root, so these are real screen
+     pixels: fit any scene aspect entirely inside the stage. */
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || !scene) return;
+    const fit = () => {
+      const rect = stage.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      setStageSize({ w: rect.width, h: rect.height });
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(stage);
+    window.addEventListener('resize', fit);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', fit);
+    };
+  }, [scene]);
+
+  const enterFullscreen = () => {
+    try {
+      void rootRef.current?.requestFullscreen?.()?.catch(() => {});
+    } catch {
+      /* fullscreen is not available here, the stage still works */
+    }
+  };
+
+  /* Fullscreen belongs to the presentation and ends with it. */
+  useEffect(() => {
+    const root = rootRef.current;
+    const onChange = () => setFullscreen(document.fullscreenElement === root);
+    document.addEventListener('fullscreenchange', onChange);
+    enterFullscreen();
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange);
+      if (document.fullscreenElement === root) void document.exitFullscreen().catch(() => {});
+    };
+  }, []);
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    else enterFullscreen();
+  };
+
+  const next = () => {
+    if (revealed < steps.length) {
+      setRevealed((value) => value + 1);
+      return;
+    }
+    if (index < scenes.length - 1) {
+      setDirection(1);
+      setIndex(index + 1);
+      setRevealed(0);
+    }
+  };
+
+  const previous = () => {
+    if (revealed > 0) {
+      setRevealed((value) => value - 1);
+      return;
+    }
+    if (index > 0) {
+      setDirection(-1);
+      setIndex(index - 1);
+      setRevealed(sceneSteps(doc, scenes[index - 1]).length);
+    }
+  };
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      const target = event.target instanceof Element ? event.target : null;
+      const typing = !!target?.closest('input, select, textarea, [contenteditable="true"]');
+      if (typing) return;
+      const control = !!target?.closest('button, a');
+      if (control && (event.key === ' ' || event.key === 'Enter')) return;
+      if (event.key === 'f' || event.key === 'F') {
+        event.preventDefault();
+        toggleFullscreen();
+      } else if (
+        event.key === 'ArrowRight' ||
+        event.key === 'ArrowDown' ||
+        event.key === ' ' ||
+        event.key === 'PageDown' ||
+        event.key === 'Enter'
+      ) {
+        event.preventDefault();
+        next();
+      } else if (
+        event.key === 'ArrowLeft' ||
+        event.key === 'ArrowUp' ||
+        event.key === 'PageUp'
+      ) {
+        event.preventDefault();
+        previous();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  if (!scene) return null;
+
+  /*
+   * The scenes sit in one canvas world. The camera view of a scene maps its
+   * centre to the stage centre, so the Travel transition can pan from the
+   * previous scene to this one over the canvas.
+   */
+  const centreX = stageSize.w / 2;
+  const centreY = stageSize.h / 2;
+  const viewOf = (target: CanvasScene) => {
+    const k = Math.min(stageSize.w / target.w, stageSize.h / target.h) || 0;
+    return {
+      k,
+      x: centreX - (target.x + target.w / 2) * k,
+      y: centreY - (target.y + target.h / 2) * k,
+      transform: `translate(${centreX - (target.x + target.w / 2) * k}px, ${
+        centreY - (target.y + target.h / 2) * k
+      }px) scale(${k})`,
+    };
+  };
+  const targetView = viewOf(scene);
+  /*
+   * Going back reverses the transition: the scene we leave owns the move and
+   * the camera travels from it to the scene we enter.
+   */
+  const leaving = direction < 0 ? scenes[index + 1] : index > 0 ? scenes[index - 1] : null;
+  const transition = direction < 0 ? (leaving?.transition ?? scene.transition) : scene.transition;
+  const travel = transition === 'move' && !!leaving;
+  const other = travel ? leaving : null;
+  const otherVisible = useMemo(
+    () => new Set(other ? sceneElements(doc, other).map((el) => el.id) : []),
+    [doc, other],
+  );
+  const worldClass = travel ? 'transition-move' : transition === 'fade' ? 'transition-fade' : '';
+  /* Canvas elements between the two scenes stay visible during the travel. */
+  const between = useMemo(() => {
+    if (!travel || !leaving) return null;
+    const x = Math.min(leaving.x, scene.x);
+    const y = Math.min(leaving.y, scene.y);
+    return {
+      x,
+      y,
+      w: Math.max(leaving.x + leaving.w, scene.x + scene.w) - x,
+      h: Math.max(leaving.y + leaving.h, scene.y + scene.h) - y,
+    };
+  }, [travel, leaving, scene]);
+  const betweenScene = useMemo<CanvasScene | null>(
+    () =>
+      between
+        ? {
+            id: 'between',
+            x: between.x,
+            y: between.y,
+            w: between.w,
+            h: between.h,
+            background: 'transparent',
+            transition: 'jump',
+            sequence: [],
+          }
+        : null,
+    [between],
+  );
+  const betweenVisible = useMemo(
+    () => new Set(betweenScene ? sceneElements(doc, betweenScene).map((el) => el.id) : []),
+    [doc, betweenScene],
+  );
+  let worldStyle: CSSProperties = { transform: targetView.transform };
+  if (travel && leaving) {
+    /* Pure travel: the camera keeps its zoom and only slides to the other scene. */
+    const fromView = viewOf(leaving);
+    worldStyle = {
+      ['--move-from' as string]: fromView.transform,
+      ['--move-to' as string]: targetView.transform,
+    };
+  }
+  const shellBox = (target: CanvasScene) => ({
+    left: target.x,
+    top: target.y,
+    width: target.w,
+    height: target.h,
+    background: target.background,
+    ['--doc-bg' as string]: p.background,
+    ['--doc-surface' as string]: p.surface,
+    ['--doc-ink' as string]: p.ink,
+    ['--doc-muted' as string]: p.muted,
+    ['--doc-accent' as string]: p.accent,
+  });
+
+  return createPortal(
+    <div
+      className="scene-present"
+      ref={rootRef}
+      onClick={(event) => {
+        if (!interactiveTarget(event.target)) next();
+      }}
+    >
+      <div className="scene-present-stage" ref={stageRef}>
+        {stageSize.w > 0 && (
+          <div key={scene.id} className={`scene-world ${worldClass}`} style={worldStyle}>
+            {betweenScene && (
+              <div
+                className="scene-world-canvas"
+                style={{
+                  left: betweenScene.x,
+                  top: betweenScene.y,
+                  width: betweenScene.w,
+                  height: betweenScene.h,
+                }}
+              >
+                <SceneShellContent
+                  doc={doc}
+                  scene={betweenScene}
+                  visible={betweenVisible}
+                  p={p}
+                />
+              </div>
+            )}
+            {other && direction > 0 && (
+              <div className="scene-shell is-past" style={shellBox(other)}>
+                <SceneShellContent doc={doc} scene={other} visible={otherVisible} p={p} />
+              </div>
+            )}
+            <div className="scene-shell" style={shellBox(scene)}>
+              <SceneShellContent doc={doc} scene={scene} visible={visible} p={p} />
+            </div>
+            {other && direction < 0 && (
+              <div className="scene-shell is-past" style={shellBox(other)}>
+                <SceneShellContent doc={doc} scene={other} visible={otherVisible} p={p} />
+              </div>
+            )}
           </div>
-        </div>
+        )}
       </div>
 
       <div className="scene-present-chrome" onClick={(event) => event.stopPropagation()}>

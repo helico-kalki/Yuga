@@ -116,16 +116,20 @@ body,
 }
 
 /* Global UI scale: everything inside the app grows together, while the page
-   itself still occupies exactly one viewport. */
+   itself still occupies exactly one viewport. Inside a zoomed element a
+   percentage already resolves against the zoomed viewport, so 100% fills the
+   window exactly; do not divide by --ui again. */
 #root {
   width: 100%;
   height: 100%;
   zoom: var(--ui);
+  overflow-x: hidden;
 }
 
 html {
   background: var(--bg);
   color-scheme: dark;
+  overflow-x: hidden;
 }
 
 body {
@@ -548,12 +552,60 @@ textarea.field {
   align-items: center;
   gap: 8px;
 }
+/* A named chip group: the head folds the chips away when it is clicked. */
+.files-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 5px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.012);
+}
+.files-group.is-closed {
+  padding: 2px 5px;
+}
+.files-group-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 19px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.files-group-head:hover {
+  color: var(--fg);
+  background: rgba(255, 255, 255, 0.04);
+}
+.files-group-body {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-right: 3px;
+}
+
 .files-import {
   margin-left: auto;
   height: 23px;
   padding: 0 10px;
   font-size: 10px;
   flex: none;
+}
+/* Git sits right beside Import and shares its shape. */
+.files-import.files-git {
+  margin-left: auto;
+}
+.files-git + .files-import {
+  margin-left: 8px;
 }
 .files-folders {
   display: flex;

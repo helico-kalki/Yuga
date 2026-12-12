@@ -340,6 +340,7 @@ export function WidgetControls({
             {mediaOpen && (
               <MediaSourceDialog
                 kind={el.widget}
+                floating
                 onClose={() => setMediaOpen(false)}
                 onPick={(src, name) => {
                   patch({ src, title: name }, true);
@@ -521,6 +522,52 @@ export function WidgetControls({
                 </button>
               </Row>
             )}
+          </>
+        )}
+
+        {(el.widget === 'minimizable' || el.widget === 'compromised') && (
+          <>
+            <Row label={tr('Titel')}>
+              <Text value={el.title ?? ''} onChange={(value) => patch({ title: value })} />
+            </Row>
+            <Row label={tr('Notiz')}>
+              <button
+                className={`btn sm ${el.collapsed ? '' : 'primary'}`}
+                style={{ height: 25 }}
+                onClick={() =>
+                  patch(
+                    el.collapsed
+                      ? {
+                          collapsed: false,
+                          w: el.openSize?.w ?? 320,
+                          h: el.openSize?.h ?? 240,
+                        }
+                      : {
+                          collapsed: true,
+                          openSize: { w: el.w, h: el.h },
+                          w: 46,
+                          h: 46,
+                        },
+                    true,
+                  )
+                }
+              >
+                {el.collapsed ? tr('Öffnen') : tr('Minimieren')}
+              </button>
+            </Row>
+            <Row label={tr('Zeichnung')}>
+              <button
+                className="btn sm danger"
+                style={{ height: 25 }}
+                disabled={!el.noteStrokes?.length}
+                onClick={() => patch({ noteStrokes: [] }, true)}
+              >
+                <Trash2 size={12} /> {tr('Leeren')}
+              </button>
+            </Row>
+            <div className="insp-field" style={{ color: 'var(--muted)', fontSize: 10 }}>
+              {tr('Auf der Canvas zeichnet die aktive Canvas-Werkzeugleiste in der Notiz. In Dox hat die Notiz ihre eigene Leiste.')}
+            </div>
           </>
         )}
 

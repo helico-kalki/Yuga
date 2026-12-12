@@ -1,8 +1,35 @@
 import { tr } from '../lib/i18n';
 import { getSettings } from '../lib/settings';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Clock, Mail, Pin, RotateCw, SquareCheckBig } from 'lucide-react';
+import {
+  Clock,
+  Eraser,
+  Highlighter,
+  Mail,
+  Minus,
+  MousePointer2,
+  Pause,
+  PenTool,
+  Pin,
+  Play,
+  Plus,
+  RotateCw,
+  Spline,
+  Square,
+  SquareCheckBig,
+  StickyNote,
+  Trash2,
+  Type,
+} from 'lucide-react';
 import { appById } from '../lib/apps';
 import { isIconGlyph, iconGlyphId } from './GlyphPicker';
 import { RecordIcon } from '../lib/recordIcons';
@@ -11,6 +38,7 @@ import { TileMap } from '../components/TileMap';
 import { centerFromEmbed, geocode, type GeoPoint } from '../lib/geo';
 import { evaluateQuiet, formatNumber } from '../math/engine';
 import { Graph3DView } from './Graph3DView';
+import { elementBounds, shapePath } from './geometry';
 import { applyPadKey, MathKeypad } from './MathPad';
 import { fromLatex, toLatex } from './latex';
 import { useDocStore } from './store';
@@ -23,6 +51,14 @@ import { MediaSourceDialog } from './MediaSourceDialog';
 import { PollView, QuizView } from './ChoiceWidgets';
 import { useWorkspaceData } from './widgetData';
 import {
+  registerLiveNode,
+  setLiveState,
+  useLiveEntry,
+  useLiveState,
+  useLiveWindow,
+  type LiveEntry,
+} from './liveWidgets';
+import {
   DEFAULT_INTERVAL_PLAN,
   convertUnit,
   formatSolution,
@@ -32,8 +68,9 @@ import {
   unitByKey,
   unitsOfGroup,
   widgetMeta,
+  widgetTitle,
 } from './widgets';
-import type { WidgetElement } from './types';
+import type { NotePoint, NoteStroke, ShapeKind, WidgetElement } from './types';
 
 /* ------------------------------------------------------------------ */
 /* tiny helpers                                                       */
@@ -62,7 +99,7 @@ const hostOf = (url: string) => {
   }
 };
 
-const patchWidget = (id: string, patch: Partial<WidgetElement>, record = false) =>
+const writeWidget = (id: string, patch: Partial<WidgetElement>, record = false) =>
   useDocStore.getState().updateElement(id, patch, record);
 
 /**
@@ -187,7 +224,7 @@ function PlaceView({ el }: { el: WidgetElement }) {
 
   const commit = () => {
     const next = draft.trim();
-    if (next !== committed) patchWidget(el.id, { text: next });
+    if (next !== committed) writeWidget(el.id, { text: next });
   };
 
   const centre = point ?? fromUrl?.center ?? null;
@@ -270,31 +307,52 @@ function PlaceView({ el }: { el: WidgetElement }) {
 /* Live widgets                                                       */
 /* ------------------------------------------------------------------ */
 
-function TimerView({ el }: { el: WidgetElement }) {
-  const [left, setLeft] = useState(el.seconds);
-  const [running, setRunning] = useState(false);
+function TimerView({ el, passive = false }: { el: WidgetElement; passive?: boolean }) {
+  const [left, setLeft] = useLiveState(`timer:${el.id}:left`, () => el.seconds);
+  const [running, setRunning] = useLiveState(`timer:${el.id}:running`, () => false);
   const [flash, setFlash] = useState(false);
+  useLiveEntry(el, running);
+  useLiveWindow(
+    el.id,
+    running
+      ? {
+          kind: 'timer',
+          label: widgetTitle(el),
+          accent: el.accent,
+          status: 'running',
+          endsAt: Date.now() + left * 1000,
+          totalMs: Math.max(1, el.seconds) * 1000,
+        }
+      : null,
+  );
+  /* The canvas may remount a widget; a running clock must survive that. */
+  const seeded = useRef(el.seconds);
 
   useEffect(() => {
+    if (seeded.current === el.seconds) return;
+    seeded.current = el.seconds;
     setLeft(el.seconds);
     setRunning(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [el.seconds]);
 
   useEffect(() => {
-    if (!running) return;
+    if (!running || passive) return;
     const timer = window.setInterval(() => {
       setLeft((value) => Math.max(0, value - 1));
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [running]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running, passive]);
 
   useEffect(() => {
-    if (left !== 0 || !running) return;
+    if (left !== 0 || !running || passive) return;
     setRunning(false);
     setFlash(true);
     beep(880, 300);
     window.setTimeout(() => setFlash(false), 1200);
-  }, [left, running]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [left, running, passive]);
 
   const total = Math.max(1, el.seconds);
   const percent = ((total - left) / total) * 100;
@@ -325,7 +383,7 @@ function TimerView({ el }: { el: WidgetElement }) {
 
 type IntervalPhase = { label: string; seconds: number; round: number; rest: boolean };
 
-function IntervalTimerView({ el }: { el: WidgetElement }) {
+function IntervalTimerView({ el, passive = false }: { el: WidgetElement; passive?: boolean }) {
   const source = (el.intervals?.length ? el.intervals : DEFAULT_INTERVAL_PLAN).filter(
     (step) => step && step.seconds > 0,
   );
@@ -346,27 +404,50 @@ function IntervalTimerView({ el }: { el: WidgetElement }) {
     return next;
   }, [signature]);
 
-  const [phaseIndex, setPhaseIndex] = useState(0);
-  const [left, setLeft] = useState(phases[0]?.seconds ?? 0);
-  const [running, setRunning] = useState(false);
+  const [phaseIndex, setPhaseIndex] = useLiveState(`interval:${el.id}:phase`, () => 0);
+  const [left, setLeft] = useLiveState(`interval:${el.id}:left`, () => phases[0]?.seconds ?? 0);
+  const [running, setRunning] = useLiveState(`interval:${el.id}:running`, () => false);
   const [flash, setFlash] = useState(false);
+  useLiveEntry(el, running);
+  const nowPhase = phases[phaseIndex] ?? phases[0];
+  useLiveWindow(
+    el.id,
+    running
+      ? {
+          kind: 'interval',
+          label: widgetTitle(el),
+          accent: el.accent,
+          status: 'running',
+          endsAt: Date.now() + left * 1000,
+          totalMs: Math.max(1, nowPhase?.seconds ?? 1) * 1000,
+          sub: `${nowPhase?.rest ? tr('Pause') : nowPhase?.label ?? ''} · ${
+            nowPhase?.round ?? 1
+          }/${rounds}`,
+        }
+      : null,
+  );
+  const seeded = useRef(signature);
 
   useEffect(() => {
+    if (seeded.current === signature) return;
+    seeded.current = signature;
     setRunning(false);
     setPhaseIndex(0);
     setLeft(phases[0]?.seconds ?? 0);
-  }, [phases]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature]);
 
   useEffect(() => {
-    if (!running) return;
+    if (!running || passive) return;
     const timer = window.setInterval(() => {
       setLeft((value) => Math.max(0, value - 1));
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [running]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running, passive]);
 
   useEffect(() => {
-    if (!running || left > 0) return;
+    if (!running || passive || left > 0) return;
     const next = phaseIndex + 1;
     if (next >= phases.length) {
       setRunning(false);
@@ -378,7 +459,8 @@ function IntervalTimerView({ el }: { el: WidgetElement }) {
     setPhaseIndex(next);
     setLeft(phases[next].seconds);
     beep(phases[next].rest ? 620 : 900, 70);
-  }, [left, running, phaseIndex, phases]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [left, running, phaseIndex, phases, passive]);
 
   const phase = phases[phaseIndex] ?? phases[0];
   const total = Math.max(1, phase?.seconds ?? 1);
@@ -442,13 +524,27 @@ function IntervalTimerView({ el }: { el: WidgetElement }) {
   );
 }
 
-function StopwatchView({ el }: { el: WidgetElement }) {
-  const [elapsed, setElapsed] = useState(0);
-  const [running, setRunning] = useState(false);
+function StopwatchView({ el, passive = false }: { el: WidgetElement; passive?: boolean }) {
+  const [elapsed, setElapsed] = useLiveState(`stopwatch:${el.id}:elapsed`, () => 0);
+  const [running, setRunning] = useLiveState(`stopwatch:${el.id}:running`, () => false);
   const startedAt = useRef(0);
+  useLiveEntry(el, running);
+  useLiveWindow(
+    el.id,
+    running
+      ? {
+          kind: 'stopwatch',
+          label: widgetTitle(el),
+          accent: el.accent,
+          status: 'running',
+          /* Whole seconds keep the card steady; it counts on its own. */
+          startedAt: Math.floor((Date.now() - elapsed) / 1000) * 1000,
+        }
+      : null,
+  );
 
   useEffect(() => {
-    if (!running) return;
+    if (!running || passive) return;
     startedAt.current = performance.now() - elapsed;
     const timer = window.setInterval(() => {
       setElapsed(performance.now() - startedAt.current);
@@ -456,7 +552,7 @@ function StopwatchView({ el }: { el: WidgetElement }) {
     return () => window.clearInterval(timer);
     // `elapsed` only seeds the start; it must not restart the interval.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running]);
+  }, [running, passive]);
 
   return (
     <div className="w-live" data-widget-hit>
@@ -486,6 +582,19 @@ function AlarmView({ el }: { el: WidgetElement }) {
   const [now, setNow] = useState(() => new Date());
   const [armed, setArmed] = useState(false);
   const [ringing, setRinging] = useState(false);
+  useLiveWindow(
+    el.id,
+    ringing
+      ? {
+          kind: 'alarm',
+          label: widgetTitle(el),
+          accent: el.accent,
+          status: 'ringing',
+          text: el.time,
+          sub: tr('Wecker klingelt'),
+        }
+      : null,
+  );
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -554,17 +663,36 @@ function WorldClockView({ el }: { el: WidgetElement }) {
   );
 }
 
-function MetronomeView({ el }: { el: WidgetElement }) {
-  const [on, setOn] = useState(false);
-  const [beat, setBeat] = useState(0);
+function MetronomeView({ el, passive = false }: { el: WidgetElement; passive?: boolean }) {
+  const [on, setOn] = useLiveState(`metronome:${el.id}:on`, () => false);
+  const [beat, setBeat] = useLiveState(`metronome:${el.id}:beat`, () => 0);
+  useLiveEntry(el, on);
   const beats = Math.max(1, Math.min(16, el.beatsPerBar ?? 4));
   const unit = el.beatUnit ?? 4;
+  const beatMs = 60000 / Math.max(20, Math.min(300, el.bpm));
   /* Compound meters (6/8, 9/8, 12/8) pulse in groups of three. */
   const compound = unit === 8 && beats > 3 && beats % 3 === 0;
   const dot = beats > 8 ? 9 : 11;
+  useLiveWindow(
+    el.id,
+    on
+      ? {
+          kind: 'metronome',
+          label: widgetTitle(el),
+          accent: el.accent,
+          status: 'running',
+          /* The card keeps the pulse from these numbers, not from a timer. */
+          startedAt: Date.now() - Math.max(0, beat - 1) * beatMs,
+          bpm: el.bpm,
+          beats,
+          beat,
+          meter: `${beats}/${unit}`,
+        }
+      : null,
+  );
 
   useEffect(() => {
-    if (!on) return;
+    if (!on || passive) return;
     const interval = 60000 / Math.max(20, Math.min(300, el.bpm));
     let count = 0;
     const tick = () => {
@@ -578,7 +706,8 @@ function MetronomeView({ el }: { el: WidgetElement }) {
     tick();
     const timer = window.setInterval(tick, interval);
     return () => window.clearInterval(timer);
-  }, [on, el.bpm, beats, compound]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, el.bpm, beats, compound, passive]);
 
   return (
     <div className="w-live w-metro" data-widget-hit>
@@ -611,7 +740,7 @@ function MetronomeView({ el }: { el: WidgetElement }) {
         min={40}
         max={240}
         value={el.bpm}
-        onChange={(event) => patchWidget(el.id, { bpm: Number(event.target.value) })}
+        onChange={(event) => writeWidget(el.id, { bpm: Number(event.target.value) })}
         aria-label={tr('Tempo')}
       />
       <button className="w-btn" onClick={() => setOn((v) => !v)}>
@@ -642,7 +771,7 @@ function MathTools({
         type="button"
         className={`w-math-tool ${keypad ? 'on' : ''}`}
         onMouseDown={(event) => event.preventDefault()}
-        onClick={() => patchWidget(el.id, { keypad: !keypad })}
+        onClick={() => writeWidget(el.id, { keypad: !keypad })}
         title={tr('Zahlentasten')}
       >
         123
@@ -691,7 +820,7 @@ function CalculatorView({ el }: { el: WidgetElement }) {
   const keypad = el.keypad ?? true;
   const result = evaluateQuiet(fromLatex(draft), { vars: {} });
   const commit = () => {
-    if (draft !== el.expression) patchWidget(el.id, { expression: draft }, true);
+    if (draft !== el.expression) writeWidget(el.id, { expression: draft }, true);
   };
 
   return (
@@ -739,7 +868,7 @@ function UnitView({ el }: { el: WidgetElement }) {
           className="w-input mono"
           type="number"
           value={el.value}
-          onChange={(event) => patchWidget(el.id, { value: Number(event.target.value) })}
+          onChange={(event) => writeWidget(el.id, { value: Number(event.target.value) })}
           aria-label={tr('Wert')}
         />
         <select
@@ -748,7 +877,7 @@ function UnitView({ el }: { el: WidgetElement }) {
           onChange={(event) => {
             const next = event.target.value;
             const sameGroup = unitsOfGroup(next).some((u) => u.key === el.toUnit);
-            patchWidget(el.id, {
+            writeWidget(el.id, {
               fromUnit: next,
               toUnit: sameGroup ? el.toUnit : unitsOfGroup(next)[0].key,
             });
@@ -775,7 +904,7 @@ function UnitView({ el }: { el: WidgetElement }) {
         <select
           className="w-input"
           value={el.toUnit}
-          onChange={(event) => patchWidget(el.id, { toUnit: event.target.value })}
+          onChange={(event) => writeWidget(el.id, { toUnit: event.target.value })}
         >
           {options.map((u) => (
             <option key={u.key} value={u.key}>
@@ -795,7 +924,7 @@ function EquationView({ el }: { el: WidgetElement }) {
   const keypad = el.keypad ?? true;
   const solved = solveEquation(fromLatex(draft));
   const commit = () => {
-    if (draft !== el.expression) patchWidget(el.id, { expression: draft }, true);
+    if (draft !== el.expression) writeWidget(el.id, { expression: draft }, true);
   };
 
   return (
@@ -883,7 +1012,7 @@ function GraphView({ el }: { el: WidgetElement }) {
         spellCheck={false}
         onChange={(event) => setDraft(event.target.value)}
         onBlur={() => {
-          if (draft !== el.expression) patchWidget(el.id, { expression: draft }, true);
+          if (draft !== el.expression) writeWidget(el.id, { expression: draft }, true);
         }}
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
@@ -972,7 +1101,7 @@ function FlashcardView({ el }: { el: WidgetElement }) {
           value={flipped ? el.back ?? '' : el.text}
           placeholder={flipped ? tr('Antwort') : tr('Frage')}
           onCommit={(next) =>
-            patchWidget(el.id, flipped ? { back: next } : { text: next }, true)
+            writeWidget(el.id, flipped ? { back: next } : { text: next }, true)
           }
         />
       </span>
@@ -1092,7 +1221,7 @@ function WheelView({ el }: { el: WidgetElement }) {
                   transform={flip ? `rotate(180 ${center} ${labelY})` : undefined}
                   fill="rgba(255,255,255,.95)"
                   fontSize={labelSize}
-                  fontFamily="var(--font, system-ui, sans-serif)"
+                  fontFamily="var(--sans, system-ui, sans-serif)"
                   fontWeight="600"
                   style={{ pointerEvents: 'none' }}
                 >
@@ -1231,6 +1360,7 @@ function MediaPlaceholder({
       {open && (
         <MediaSourceDialog
           kind={kind}
+          floating
           onClose={() => setOpen(false)}
           onPick={(src, name) => {
             onPick(src, name);
@@ -1422,12 +1552,900 @@ function MailWidget({ el }: { el: WidgetElement }) {
   );
 }
 
-function WidgetBody({
+/* ------------------------------------------------------------------ */
+/* Minimizable note                                                   */
+/* ------------------------------------------------------------------ */
+
+/**
+ * `Minimizable`: a note that lives on the infinite canvas.
+ *
+ * On the canvas the note draws with the canvas tools: the tool in the toolbar
+ * of the editor decides what a pointer inside the note does. In Dox the note
+ * brings the same tools itself, because the page has no drawing toolbar.
+ *
+ * The pen, marker, vector, text and shape tools all work in the note; typed
+ * text is a normal item, just like a stroke.
+ */
+type NoteTool = 'select' | 'pen' | 'marker' | 'eraser' | 'vector' | 'text' | 'shape';
+
+const NOTE_TOOLS: { id: NoteTool; label: string; icon: ReactNode }[] = [
+  { id: 'select', label: 'Auswahl', icon: <MousePointer2 size={12} /> },
+  { id: 'pen', label: 'Stift', icon: <PenTool size={12} /> },
+  { id: 'marker', label: 'Marker', icon: <Highlighter size={12} /> },
+  { id: 'eraser', label: 'Radierer', icon: <Eraser size={12} /> },
+  { id: 'vector', label: 'Vektor / Linie', icon: <Spline size={12} /> },
+  { id: 'text', label: 'Text', icon: <Type size={12} /> },
+  { id: 'shape', label: 'Form', icon: <Square size={12} /> },
+];
+
+/** Edge of the small icon a folded note keeps on the canvas. */
+const NOTE_FOLDED = 32;
+
+/** The box a shape item covers. */
+function noteShapeBox(stroke: NoteStroke) {
+  const xs = stroke.points.map((point) => point.x);
+  const ys = stroke.points.map((point) => point.y);
+  return {
+    x: Math.min(...xs),
+    y: Math.min(...ys),
+    w: Math.abs(Math.max(...xs) - Math.min(...xs)),
+    h: Math.abs(Math.max(...ys) - Math.min(...ys)),
+  };
+}
+
+const noteShapeKind = (stroke: NoteStroke): ShapeKind =>
+  stroke.shape ??
+  (stroke.tool === 'ellipse' ? 'ellipse' : stroke.tool === 'rect' ? 'rect' : 'rect');
+
+function NoteStrokeView({ stroke }: { stroke: NoteStroke }) {
+  const shape = stroke.tool === 'shape' || stroke.tool === 'rect' || stroke.tool === 'ellipse';
+  const common = {
+    fill: 'none',
+    stroke: stroke.color,
+    strokeWidth: stroke.width,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    vectorEffect: 'non-scaling-stroke' as const,
+  };
+  if (shape) {
+    const box = noteShapeBox(stroke);
+    const filled = stroke.fill && stroke.fill !== 'transparent' ? stroke.fill : 'none';
+    return (
+      <path
+        d={shapePath(noteShapeKind(stroke), box.w * 100, box.h * 100, 0, 5)}
+        transform={`translate(${box.x * 100} ${box.y * 100})`}
+        {...common}
+        fill={filled}
+        strokeDasharray={stroke.dashed ? '5 3' : undefined}
+      />
+    );
+  }
+  const points = stroke.points.map((point) => `${point.x * 100},${point.y * 100}`).join(' ');
+  return (
+    <polyline
+      points={points}
+      {...common}
+      strokeOpacity={stroke.opacity ?? 1}
+      strokeWidth={stroke.tool === 'marker' ? stroke.width * 3 : stroke.width}
+    />
+  );
+}
+
+/** Pointer distance that still counts as a hit, in 0..1 of the note. */
+const NOTE_HIT = 0.035;
+
+function MinimizableNote({
   el,
+  passive,
   onPatch,
 }: {
   el: WidgetElement;
+  passive?: boolean;
   onPatch?: (patch: Partial<WidgetElement>) => void;
+}) {
+  /* In Dox the page owns the element, so its patch handler writes the note. */
+  const patchNote = (id: string, patch: Partial<WidgetElement>, record = false) => {
+    if (onPatch) onPatch(patch);
+    else writeWidget(id, patch, record);
+  };
+  const mode = useDocStore((state) => state.doc?.mode ?? 'page');
+  const canvasTool = useDocStore((state) => state.tool);
+  const style = useDocStore((state) => state.style);
+  const [pickedTool, setPickedTool] = useState<NoteTool>('pen');
+  const [draft, setDraft] = useState<NoteStroke | null>(null);
+  const [removed, setRemoved] = useState<number[]>([]);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [vector, setVector] = useState<NotePoint[] | null>(null);
+  const [textAt, setTextAt] = useState<{ x: number; y: number; value: string } | null>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const padRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  /* The note is a pane of its own: middle button pans, the wheel zooms. */
+  const [view, setView] = useState({ zoom: 1, tx: 0, ty: 0 });
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const panRef = useRef<{ sx: number; sy: number; tx: number; ty: number } | null>(null);
+  const [panning, setPanning] = useState(false);
+  /* A move of a selected item, in 0..1 of the note. */
+  const moveRef = useRef<{ index: number; last: NotePoint; points: NotePoint[] } | null>(null);
+  const erasing = useRef(false);
+  /* Item under the pointer while the select tool drags it. */
+  const [moving, setMoving] = useState<number | null>(null);
+  const strokes = el.noteStrokes ?? [];
+  /* The browser moves the focus when the click ends; take it back for typing. */
+  useEffect(() => {
+    if (!textAt) return;
+    const frame = requestAnimationFrame(() => {
+      const node = textRef.current;
+      if (!node || document.activeElement === node) return;
+      node.focus();
+      node.setSelectionRange(node.value.length, node.value.length);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [textAt]);
+  /* A click outside the field closes it: the browser's blur is not reliable here. */
+  useEffect(() => {
+    if (!textAt) return;
+    const away = (event: PointerEvent) => {
+      const node = textRef.current;
+      if (node && event.target instanceof Node && node.contains(event.target)) return;
+      commitText(textAt.value);
+    };
+    document.addEventListener('pointerdown', away, true);
+    return () => document.removeEventListener('pointerdown', away, true);
+  });
+  const folded = el.collapsed === true;
+  const openSize = el.openSize ?? { w: 320, h: 240 };
+
+  /* On the canvas the tool of the editor rules; Dox uses the note's own bar. */
+  const tool: NoteTool =
+    mode === 'canvas'
+      ? NOTE_TOOLS.some((item) => item.id === canvasTool)
+        ? (canvasTool as NoteTool)
+        : 'select'
+      : pickedTool;
+
+  /** Where the pointer sits in the note space (0..1 per side before zoom). */
+  const spotOf = (event: { clientX: number; clientY: number }): NotePoint => {
+    const box = svgRef.current?.getBoundingClientRect();
+    if (!box || !box.width || !box.height) return { x: 0, y: 0 };
+    const sx = (event.clientX - box.left) / box.width;
+    const sy = (event.clientY - box.top) / box.height;
+    const current = viewRef.current;
+    return { x: (sx - current.tx) / current.zoom, y: (sy - current.ty) / current.zoom };
+  };
+
+  /* Wheel zoom keeps the point under the pointer in place. */
+  useEffect(() => {
+    const node = padRef.current;
+    if (!node || passive) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.deltaY) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const box = node.getBoundingClientRect();
+      const sx = (event.clientX - box.left) / Math.max(1, box.width);
+      const sy = (event.clientY - box.top) / Math.max(1, box.height);
+      setView((current) => {
+        const zoom = Math.min(6, Math.max(0.35, current.zoom * Math.exp(-event.deltaY * 0.0016)));
+        return {
+          zoom,
+          tx: sx - ((sx - current.tx) / current.zoom) * zoom,
+          ty: sy - ((sy - current.ty) / current.zoom) * zoom,
+        };
+      });
+    };
+    node.addEventListener('wheel', onWheel, { passive: false });
+    return () => node.removeEventListener('wheel', onWheel);
+  }, [passive]);
+
+  const textWidth = (item: NoteStroke) => {
+    const width = (item.text?.length ?? 0) * (item.size ?? 16) * 0.55;
+    return width / Math.max(1, el.w);
+  };
+
+  const hitItem = (spot: NotePoint): number | null => {
+    for (let index = strokes.length - 1; index >= 0; index -= 1) {
+      const item = strokes[index];
+      if (item.tool === 'text') {
+        const height = (item.size ?? 16) / Math.max(1, el.h);
+        const x = item.points[0]?.x ?? 0;
+        const y = item.points[0]?.y ?? 0;
+        if (
+          spot.x >= x - 0.01 &&
+          spot.x <= x + textWidth(item) + 0.02 &&
+          spot.y >= y - 0.01 &&
+          spot.y <= y + height + 0.02
+        ) {
+          return index;
+        }
+        continue;
+      }
+      if (item.tool === 'shape' || item.tool === 'rect' || item.tool === 'ellipse') {
+        const box = noteShapeBox(item);
+        if (
+          spot.x >= box.x - 0.02 &&
+          spot.x <= box.x + box.w + 0.02 &&
+          spot.y >= box.y - 0.02 &&
+          spot.y <= box.y + box.h + 0.02
+        ) {
+          return index;
+        }
+        continue;
+      }
+      const reach = NOTE_HIT / Math.max(0.35, viewRef.current.zoom);
+      if (item.points.some((point) => Math.hypot(point.x - spot.x, point.y - spot.y) < reach)) {
+        return index;
+      }
+    }
+    return null;
+  };
+
+  const eraseAt = (spot: NotePoint) => {
+    const hit: number[] = [];
+    strokes.forEach((_item, index) => {
+      if (removed.includes(index) || hit.includes(index)) return;
+      if (hitItem(spot) === index) hit.push(index);
+    });
+    if (hit.length) setRemoved((current) => [...current, ...hit]);
+  };
+
+  /** A fresh item for the active tool, with the colours of the editor. */
+  const newItem = (tool: NoteTool, spot: NotePoint): NoteStroke => {
+    if (tool === 'marker') {
+      return {
+        tool: 'marker',
+        color: style.markerColor,
+        width: Math.max(1, style.markerSize * 1.6),
+        opacity: style.markerAlpha,
+        points: [spot],
+      };
+    }
+    if (tool === 'shape') {
+      return {
+        tool: 'shape',
+        shape: style.shape,
+        color: style.stroke,
+        width: Math.max(1, style.strokeWidth),
+        fill: style.fill,
+        dashed: style.dashed,
+        points: [spot, spot],
+      };
+    }
+    if (tool === 'vector') {
+      return { tool: 'vector', color: style.penColor, width: Math.max(1, style.penSize), points: [spot] };
+    }
+    return {
+      tool: 'pen',
+      color: style.penColor,
+      width: Math.max(1, style.penSize),
+      opacity: style.penAlpha,
+      points: [spot],
+    };
+  };
+
+  const finishVector = () => {
+    if (!vector) return;
+    if (vector.length > 1) {
+      patchNote(
+        el.id,
+        {
+          noteStrokes: [
+            ...strokes,
+            { tool: 'vector', color: style.penColor, width: Math.max(1, style.penSize), points: vector },
+          ],
+        },
+        true,
+      );
+    }
+    setVector(null);
+  };
+
+  const down = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (passive) return;
+    event.stopPropagation();
+    /* Middle button pans the note; nothing else starts. */
+    if (event.button === 1) {
+      event.preventDefault();
+      const box = svgRef.current?.getBoundingClientRect();
+      if (!box) return;
+      panRef.current = {
+        sx: (event.clientX - box.left) / box.width,
+        sy: (event.clientY - box.top) / box.height,
+        tx: viewRef.current.tx,
+        ty: viewRef.current.ty,
+      };
+      setPanning(true);
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        /* a stale pointer cannot be captured */
+      }
+      return;
+    }
+    /* The text editor must keep the focus: the pad would steal it on mousedown. */
+    if (tool !== 'text') padRef.current?.focus();
+    const spot = spotOf(event);
+
+    if (tool === 'text') {
+      setTextAt({ x: spot.x, y: spot.y, value: '' });
+      return;
+    }
+
+    if (tool === 'vector') {
+      if (event.detail > 1) {
+        finishVector();
+        return;
+      }
+      setVector((points) => (points ? [...points, spot] : [spot]));
+      return;
+    }
+
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      /* a stale pointer cannot be captured */
+    }
+
+    if (tool === 'select') {
+      const hit = hitItem(spot);
+      setSelected(hit);
+      moveRef.current =
+        hit === null
+          ? null
+          : { index: hit, last: spot, points: strokes[hit].points.map((point) => ({ ...point })) };
+      setMoving(hit);
+      return;
+    }
+
+    if (tool === 'eraser') {
+      erasing.current = true;
+      setSelected(null);
+      eraseAt(spot);
+      return;
+    }
+
+    setSelected(null);
+    setDraft(newItem(tool, spot));
+  };
+
+  const move = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (passive) return;
+    const grip = panRef.current;
+    if (grip) {
+      const box = svgRef.current?.getBoundingClientRect();
+      if (!box) return;
+      const sx = (event.clientX - box.left) / box.width;
+      const sy = (event.clientY - box.top) / box.height;
+      setView((current) => ({
+        ...current,
+        tx: grip.tx + (sx - grip.sx),
+        ty: grip.ty + (sy - grip.sy),
+      }));
+      return;
+    }
+    const spot = spotOf(event);
+
+    if (moveRef.current) {
+      const grip = moveRef.current;
+      const dx = spot.x - grip.last.x;
+      const dy = spot.y - grip.last.y;
+      const moved = grip.points.map((point) => ({
+        x: Math.min(1, Math.max(0, point.x + dx)),
+        y: Math.min(1, Math.max(0, point.y + dy)),
+      }));
+      grip.last = spot;
+      grip.points = moved;
+      setDraft({ ...strokes[grip.index], points: moved });
+      return;
+    }
+
+    if (erasing.current) {
+      eraseAt(spot);
+      return;
+    }
+
+    if (!draft) return;
+    setDraft((current) => {
+      if (!current) return current;
+      if (current.tool === 'shape' || current.tool === 'rect' || current.tool === 'ellipse') {
+        return { ...current, points: [current.points[0], spot] };
+      }
+      return { ...current, points: [...current.points, spot] };
+    });
+  };
+
+  const up = () => {
+    if (panRef.current) {
+      panRef.current = null;
+      setPanning(false);
+      return;
+    }
+    if (moveRef.current) {
+      const grip = moveRef.current;
+      const item = strokes[grip.index];
+      moveRef.current = null;
+      setDraft(null);
+      setMoving(null);
+      if (JSON.stringify(item.points) !== JSON.stringify(grip.points)) {
+        patchNote(
+          el.id,
+          {
+            noteStrokes: strokes.map((entry, index) =>
+              index === grip.index ? { ...entry, points: grip.points } : entry,
+            ),
+          },
+          true,
+        );
+      }
+      return;
+    }
+
+    if (erasing.current) {
+      erasing.current = false;
+      if (removed.length) {
+        patchNote(
+          el.id,
+          { noteStrokes: strokes.filter((_stroke, index) => !removed.includes(index)) },
+          true,
+        );
+        setRemoved([]);
+        setSelected(null);
+      }
+      return;
+    }
+
+    if (draft) {
+      const tooSmall =
+        draft.tool === 'shape' &&
+        Math.abs(draft.points[1].x - draft.points[0].x) < 0.02 &&
+        Math.abs(draft.points[1].y - draft.points[0].y) < 0.02;
+      if (!tooSmall) patchNote(el.id, { noteStrokes: [...strokes, draft] }, true);
+      setDraft(null);
+    }
+  };
+
+  const commitText = (value: string) => {
+    const clean = value.trim();
+    if (clean && textAt) {
+      patchNote(
+        el.id,
+        {
+          noteStrokes: [
+            ...strokes,
+            {
+              tool: 'text',
+              color: style.textColor,
+              width: 1,
+              points: [{ x: textAt.x, y: textAt.y }],
+              text: clean,
+              size: Math.max(10, Math.round(style.fontSize * 0.85)),
+            },
+          ],
+        },
+        true,
+      );
+    }
+    setTextAt(null);
+  };
+
+  const removeSelected = () => {
+    if (selected === null) return;
+    patchNote(
+      el.id,
+      { noteStrokes: strokes.filter((_stroke, index) => index !== selected) },
+      true,
+    );
+    setSelected(null);
+  };
+
+  if (folded) {
+    return (
+      <button
+        type="button"
+        className="w-note-fold"
+        data-widget-hit
+        title={tr('Notiz öffnen')}
+        aria-label={tr('Notiz öffnen')}
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={() =>
+          patchNote(el.id, { collapsed: false, w: openSize.w, h: openSize.h }, true)
+        }
+      >
+        <StickyNote size={13} />
+        {strokes.length > 0 && <span className="w-note-dot" aria-hidden="true" />}
+      </button>
+    );
+  }
+
+  return (
+    <div className="w-note" data-widget-hit onPointerDown={(event) => event.stopPropagation()}>
+      {mode === 'canvas' ? null : (
+        <div className="w-note-tools">
+          {NOTE_TOOLS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`w-note-tool${pickedTool === item.id ? ' on' : ''}`}
+              title={tr(item.label)}
+              aria-label={tr(item.label)}
+              aria-pressed={pickedTool === item.id}
+              onClick={() => {
+                setPickedTool(item.id);
+                setVector(null);
+                setTextAt(null);
+              }}
+            >
+              {item.icon}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="w-note-tool w-note-clear"
+            title={tr('Notiz leeren')}
+            aria-label={tr('Notiz leeren')}
+            disabled={!strokes.length}
+            onClick={() => patchNote(el.id, { noteStrokes: [] }, true)}
+          >
+            <Trash2 size={12} />
+          </button>
+          <button
+            type="button"
+            className="w-note-btn"
+            title={tr('Minimieren')}
+            aria-label={tr('Minimieren')}
+            onClick={() =>
+              patchNote(
+                el.id,
+                {
+                  collapsed: true,
+                  openSize: { w: el.w, h: el.h },
+                  w: NOTE_FOLDED,
+                  h: NOTE_FOLDED,
+                },
+                true,
+              )
+            }
+          >
+            <Minus size={12} />
+          </button>
+        </div>
+      )}
+      <div
+        ref={padRef}
+        className="w-note-pad-wrap"
+        tabIndex={-1}
+        onKeyDown={(event) => {
+          /* Keys typed in the note belong to the note, not to the canvas. */
+          event.stopPropagation();
+          if (event.key === 'Delete' || event.key === 'Backspace') {
+            event.preventDefault();
+            removeSelected();
+          }
+          if (event.key === 'Enter' && vector) {
+            event.preventDefault();
+            finishVector();
+          }
+          if (event.key === 'Escape') setVector(null);
+        }}
+      >
+        <svg
+          ref={svgRef}
+          className={`w-note-pad note-${tool}${panning ? ' is-panning' : ''}`}
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
+          onPointerCancel={up}
+        >
+          <defs>
+            <pattern
+              id={`w-note-grid-${el.id}`}
+              width="10"
+              height="10"
+              patternUnits="userSpaceOnUse"
+            >
+              <circle cx="0.02" cy="0.02" r="0.55" fill="currentColor" opacity="0.18" />
+            </pattern>
+          </defs>
+          <g transform={`translate(${view.tx * 100} ${view.ty * 100}) scale(${view.zoom})`}>
+            <rect
+              className="w-note-grid"
+              x={-2000}
+              y={-2000}
+              width={4000}
+              height={4000}
+              fill={`url(#w-note-grid-${el.id})`}
+            />
+            {strokes.map((stroke, index) =>
+              removed.includes(index) || index === moving || stroke.tool === 'text' ? null : (
+                <NoteStrokeView key={index} stroke={stroke} />
+              ),
+            )}
+            {selected !== null && strokes[selected] && strokes[selected].tool !== 'text' ? (
+              <rect
+                className="w-note-selected"
+                {...(() => {
+                  const box = noteShapeBox(strokes[selected]);
+                  const pad = 0.01;
+                  return {
+                    x: (box.x - pad) * 100,
+                    y: (box.y - pad) * 100,
+                    width: (box.w + pad * 2) * 100,
+                    height: (box.h + pad * 2) * 100,
+                  };
+                })()}
+              />
+            ) : null}
+            {draft && <NoteStrokeView stroke={draft} />}
+            {vector && vector.length > 0 && (
+              <polyline
+                points={vector.map((point) => `${point.x * 100},${point.y * 100}`).join(' ')}
+                fill="none"
+                stroke={style.penColor}
+                strokeWidth={Math.max(1, style.penSize)}
+                strokeDasharray="4 3"
+                vectorEffect="non-scaling-stroke"
+              />
+            )}
+          </g>
+        </svg>
+        {strokes.map((stroke, index) =>
+          stroke.tool === 'text' && !removed.includes(index) ? (
+            <span
+              key={`text-${index}`}
+              className={`w-note-text${selected === index ? ' is-selected' : ''}`}
+              style={{
+                left: `${((stroke.points[0]?.x ?? 0) * view.zoom + view.tx) * 100}%`,
+                top: `${((stroke.points[0]?.y ?? 0) * view.zoom + view.ty) * 100}%`,
+                color: stroke.color,
+                fontSize: (stroke.size ?? 16) * view.zoom,
+              }}
+            >
+              {stroke.text}
+            </span>
+          ) : null,
+        )}
+        {textAt && (
+          <textarea
+            className="w-note-input"
+            style={{
+              left: `${(textAt.x * view.zoom + view.tx) * 100}%`,
+              top: `${(textAt.y * view.zoom + view.ty) * 100}%`,
+              fontSize: Math.max(10, Math.round(style.fontSize * 0.85 * view.zoom)),
+            }}
+            autoFocus
+            value={textAt.value}
+            ref={textRef}
+            onChange={(event) => setTextAt({ ...textAt, value: event.target.value })}
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                commitText(textAt.value);
+              }
+              if (event.key === 'Escape') setTextAt(null);
+            }}
+          />
+        )}
+        {mode === 'canvas' ? (
+          <button
+            type="button"
+            className="w-note-mini"
+            title={tr('Minimieren')}
+            aria-label={tr('Minimieren')}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() =>
+              patchNote(
+                el.id,
+                {
+                  collapsed: true,
+                  openSize: { w: el.w, h: el.h },
+                  w: NOTE_FOLDED,
+                  h: NOTE_FOLDED,
+                },
+                true,
+              )
+            }
+          >
+            <Minus size={11} />
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+/* ------------------------------------------------------------------ */
+/* Audio and video                                                    */
+/* ------------------------------------------------------------------ */
+
+export type MediaInfo = {
+  playing: boolean;
+  time: number;
+  duration: number;
+  title: string;
+  kind: 'audio' | 'video';
+};
+
+const MEDIA_DEFAULT: MediaInfo = { playing: false, time: 0, duration: 0, title: '', kind: 'audio' };
+export { MEDIA_DEFAULT };
+
+function MediaWidget({ el, kind }: { el: WidgetElement; kind: 'audio' | 'video' }) {
+  const media = useRef<HTMLMediaElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [info] = useLiveState<MediaInfo>(`media:${el.id}`, () => MEDIA_DEFAULT);
+  const [progress, setProgress] = useState({ time: 0, duration: 0 });
+  const [broken, setBroken] = useState(false);
+  /* Epoch ms when the medium was at 0. It only moves on a real seek or a
+     stall, never on a small clock sample. A card that counts from a value
+     that new samples keep changing would step backwards. */
+  const startRef = useRef<number | null>(null);
+  useLiveEntry(el, playing);
+  useLiveWindow(
+    el.id,
+    playing
+      ? {
+          kind,
+          label: el.title?.trim() || widgetMeta(el.widget).label,
+          accent: el.accent,
+          status: 'running',
+          startedAt: Math.round(
+            startRef.current ?? Date.now() - info.time * 1000,
+          ),
+          duration: info.duration,
+          media: kind,
+          sub: el.title?.trim() || '',
+        }
+      : null,
+    kind === 'video' ? el.src : undefined,
+  );
+
+  useEffect(() => {
+    const node = media.current;
+    if (!node) return;
+    let last = 0;
+    const sync = () => {
+      const dur = Number.isFinite(node.duration) ? node.duration : 0;
+      const now = Date.now();
+      if (node.paused || node.ended) {
+        startRef.current = null;
+      } else {
+        const playTime = node.currentTime * 1000;
+        const anchor = startRef.current;
+        /* A jump of more than 3/4 second is a seek, a stall or a new track. */
+        if (anchor === null || Math.abs(now - anchor - playTime) > 750) {
+          startRef.current = now - playTime;
+        }
+      }
+      setProgress({ time: node.currentTime, duration: dur });
+      setLiveState<MediaInfo>(`media:${el.id}`, {
+        playing: !node.paused && !node.ended,
+        time: node.currentTime,
+        duration: dur,
+        title: el.title ?? '',
+        kind,
+      });
+    };
+    const onPlay = () => {
+      setPlaying(true);
+      sync();
+    };
+    const onStop = () => {
+      setPlaying(false);
+      sync();
+    };
+    const onTime = () => {
+      const now = performance.now();
+      if (now - last < 250) return;
+      last = now;
+      sync();
+    };
+    node.addEventListener('play', onPlay);
+    node.addEventListener('pause', onStop);
+    node.addEventListener('ended', onStop);
+    node.addEventListener('timeupdate', onTime);
+    node.addEventListener('seeked', sync);
+    node.addEventListener('durationchange', sync);
+    sync();
+    return () => {
+      node.removeEventListener('play', onPlay);
+      node.removeEventListener('pause', onStop);
+      node.removeEventListener('ended', onStop);
+      node.removeEventListener('timeupdate', onTime);
+      node.removeEventListener('seeked', sync);
+      node.removeEventListener('durationchange', sync);
+    };
+  }, [el.id, el.title, kind]);
+
+  if (kind === 'audio') {
+    const total = progress.duration;
+    const percent = total > 0 ? Math.min(100, (progress.time / total) * 100) : 0;
+    const toggle = () => {
+      const node = media.current;
+      if (!node) return;
+      if (node.paused) void node.play().catch(() => setBroken(true));
+      else node.pause();
+    };
+    const seek = (event: MouseEvent<HTMLDivElement>) => {
+      const node = media.current;
+      if (!node || !Number.isFinite(node.duration) || node.duration <= 0) return;
+      const box = event.currentTarget.getBoundingClientRect();
+      if (!box.width) return;
+      const ratio = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
+      node.currentTime = ratio * node.duration;
+      setProgress({ time: node.currentTime, duration: node.duration });
+    };
+    return (
+      <div className="w-player" data-widget-hit>
+        <audio
+          className="w-player-src"
+          src={el.src}
+          preload="metadata"
+          onError={() => setBroken(true)}
+          onLoadedMetadata={() => setBroken(false)}
+          ref={(node) => {
+            media.current = node;
+          }}
+        />
+        <button
+          type="button"
+          className="w-player-play"
+          onClick={toggle}
+          disabled={broken || !el.src}
+          aria-label={playing ? tr('Pause') : tr('Abspielen')}
+          style={{ color: el.accent, borderColor: `color-mix(in srgb, ${el.accent} 55%, transparent)` }}
+        >
+          {playing ? <Pause size={15} /> : <Play size={15} />}
+        </button>
+        <div className="w-player-main">
+          <span className="w-player-title truncate">
+            {el.title?.trim() || tr('Audio')}
+          </span>
+          <div
+            className="w-player-seek"
+            onClick={seek}
+            role="slider"
+            aria-label={tr('Spulen')}
+            aria-valuemin={0}
+            aria-valuemax={Math.round(total)}
+            aria-valuenow={Math.round(progress.time)}
+            tabIndex={0}
+          >
+            <span className="w-player-bar">
+              <span style={{ width: `${percent}%`, background: el.accent }} />
+            </span>
+          </div>
+          <span className="w-player-time mono">
+            {broken || !el.src
+              ? tr('Keine Quelle')
+              : `${clock(progress.time)} / ${total ? clock(total) : '--:--'}`}
+          </span>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <video
+      className="w-video"
+      src={el.src}
+      controls
+      data-widget-hit
+      ref={(node) => {
+        media.current = node;
+      }}
+    />
+  );
+}
+
+function WidgetBody({
+  el,
+  onPatch,
+  passive = false,
+}: {
+  el: WidgetElement;
+  onPatch?: (patch: Partial<WidgetElement>) => void;
+  passive?: boolean;
 }) {
   const meta = widgetMeta(el.widget);
 
@@ -1441,7 +2459,7 @@ function WidgetBody({
             <EditableText
               value={el.title}
               placeholder={hostOf(el.url) || 'Link'}
-              onCommit={(next) => patchWidget(el.id, { title: next }, true)}
+              onCommit={(next) => writeWidget(el.id, { title: next }, true)}
             />
           </span>
             <span className="w-muted truncate">{hostOf(el.url) || tr('ohne Adresse')}</span>
@@ -1458,7 +2476,7 @@ function WidgetBody({
             <EditableText
               value={el.title}
               placeholder={tr('Datei wählen')}
-              onCommit={(next) => patchWidget(el.id, { title: next }, true)}
+              onCommit={(next) => writeWidget(el.id, { title: next }, true)}
             />
           </span>
             <span className="w-muted truncate">{el.url ? tr('im Workspace öffnen') : tr('noch nicht verknüpft')}</span>
@@ -1485,7 +2503,7 @@ function WidgetBody({
               <EditableText
                 value={el.title}
                 placeholder={tr('Termin')}
-                onCommit={(next) => patchWidget(el.id, { title: next }, true)}
+                onCommit={(next) => writeWidget(el.id, { title: next }, true)}
               />
             </span>
             <span className="w-muted">
@@ -1525,14 +2543,14 @@ function WidgetBody({
               <EditableText
                 value={el.title}
                 placeholder={tr('Name')}
-                onCommit={(next) => patchWidget(el.id, { title: next }, true)}
+                onCommit={(next) => writeWidget(el.id, { title: next }, true)}
               />
             </span>
             <span className="w-muted">
               <EditableText
                 value={el.role ?? ''}
                 placeholder={tr('Rolle')}
-                onCommit={(next) => patchWidget(el.id, { role: next }, true)}
+                onCommit={(next) => writeWidget(el.id, { role: next }, true)}
               />
             </span>
             <span className="w-contact-links">
@@ -1553,7 +2571,7 @@ function WidgetBody({
             <EditableText
               value={el.text}
               placeholder={tr('Zitat')}
-              onCommit={(next) => patchWidget(el.id, { text: next }, true)}
+              onCommit={(next) => writeWidget(el.id, { text: next }, true)}
             />
           </span>
           <span className="w-quote-author">
@@ -1561,7 +2579,7 @@ function WidgetBody({
             <EditableText
               value={el.author ?? ''}
               placeholder={tr('Autor')}
-              onCommit={(next) => patchWidget(el.id, { author: next }, true)}
+              onCommit={(next) => writeWidget(el.id, { author: next }, true)}
             />
           </span>
         </div>
@@ -1572,7 +2590,7 @@ function WidgetBody({
           <button
             className={`w-check ${el.done ? 'on' : ''}`}
             style={{ borderColor: el.accent, background: el.done ? el.accent : 'transparent' }}
-            onClick={() => patchWidget(el.id, { done: !el.done }, true)}
+            onClick={() => writeWidget(el.id, { done: !el.done }, true)}
             aria-label={el.done ? 'Als offen markieren' : 'Als erledigt markieren'}
           >
             {el.done ? '✓' : ''}
@@ -1581,7 +2599,7 @@ function WidgetBody({
             <EditableText
               value={el.text}
               placeholder={tr('Aufgabe')}
-              onCommit={(next) => patchWidget(el.id, { text: next }, true)}
+              onCommit={(next) => writeWidget(el.id, { text: next }, true)}
             />
           </span>
         </div>
@@ -1616,17 +2634,17 @@ function WidgetBody({
         </div>
       );
     case 'timer':
-      return <TimerView el={el} />;
+      return <TimerView el={el} passive={passive} />;
     case 'interval':
-      return <IntervalTimerView el={el} />;
+      return <IntervalTimerView el={el} passive={passive} />;
     case 'stopwatch':
-      return <StopwatchView el={el} />;
+      return <StopwatchView el={el} passive={passive} />;
     case 'alarm':
       return <AlarmView el={el} />;
     case 'worldclock':
       return <WorldClockView el={el} />;
     case 'metronome':
-      return <MetronomeView el={el} />;
+      return <MetronomeView el={el} passive={passive} />;
     case 'calculator':
       return <CalculatorView el={el} />;
     case 'unit':
@@ -1663,7 +2681,7 @@ function WidgetBody({
       return <TunerView />;
     case 'audio':
       return el.src ? (
-        <audio className="w-audio" src={el.src} controls data-widget-hit />
+        <MediaWidget el={el} kind="audio" />
       ) : (
         <MediaPlaceholder
           label={tr('Audio-Datei wählen oder aufnehmen')}
@@ -1673,7 +2691,7 @@ function WidgetBody({
       );
     case 'video':
       return el.src ? (
-        <video className="w-video" src={el.src} controls data-widget-hit />
+        <MediaWidget el={el} kind="video" />
       ) : (
         <MediaPlaceholder
           label={tr('Video-Datei wählen oder aufnehmen')}
@@ -1708,6 +2726,9 @@ function WidgetBody({
       return <TasksWidget el={el} />;
     case 'mail':
       return <MailWidget el={el} />;
+    case 'minimizable':
+    case 'compromised':
+      return <MinimizableNote el={el} passive={passive} onPatch={onPatch} />;
     default:
       return <MediaPlaceholder label={meta.label} />;
   }
@@ -1717,19 +2738,30 @@ export function WidgetView({
   el,
   offset,
   interactive = true,
+  passive = false,
   onPatch,
 }: {
   el: WidgetElement;
   offset?: { x: number; y: number };
   interactive?: boolean;
+  passive?: boolean;
   onPatch?: (patch: Partial<WidgetElement>) => void;
 }) {
   const ox = offset?.x ?? 0;
   const oy = offset?.y ?? 0;
+  const hostRef = useRef<HTMLDivElement>(null);
   /* Emoji and symbols are bare glyphs, not cards. */
   const plain = el.widget === 'emoji' || el.widget === 'symbol';
+
+  useEffect(() => {
+    if (passive) return;
+    registerLiveNode(el.id, hostRef.current);
+    return () => registerLiveNode(el.id, null);
+  }, [el.id, passive]);
+
   return (
     <div
+      ref={hostRef}
       className={`el widget widget-${el.widget}${plain ? ' widget-plain' : ''}`}
       data-el-id={el.id}
       data-widget-static={interactive ? undefined : true}
@@ -1753,7 +2785,7 @@ export function WidgetView({
         ['--w-ink' as string]: el.color,
       }}
     >
-      <WidgetBody el={el} onPatch={onPatch} />
+      <WidgetBody el={el} onPatch={onPatch} passive={passive} />
     </div>
   );
 }

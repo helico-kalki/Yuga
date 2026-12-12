@@ -14,6 +14,7 @@ import {
   weatherText,
   type WeatherReport,
 } from '../lib/weather';
+import { WeatherIcon } from '../components/WeatherIcon';
 import type { WidgetElement } from './types';
 
 export function WeatherView({ el }: { el: WidgetElement }) {
@@ -79,7 +80,7 @@ export function WeatherView({ el }: { el: WidgetElement }) {
     <div className={`w-weather tone-${look.tone}`} data-widget-hit>
       <div className="w-weather-head">
         <span className="w-weather-place">{place || el.text || tr('Ort')}</span>
-        <span className="w-weather-glyph">{look.glyph}</span>
+        <WeatherIcon className="w-weather-glyph" kind={look.icon} size={26} />
       </div>
       <div className="w-weather-main">
         <span className="w-weather-temp">{Math.round(report.now.temp)}°</span>
@@ -96,7 +97,11 @@ export function WeatherView({ el }: { el: WidgetElement }) {
         {report.hours.slice(0, 6).map((hour) => (
           <div className="w-weather-hour" key={hour.time}>
             <span className="mono">{clockOf(`${hour.time}Z`)}</span>
-            <span className="w-weather-hour-glyph">{weatherLook(hour.code).glyph}</span>
+            <WeatherIcon
+              className="w-weather-hour-glyph"
+              kind={weatherLook(hour.code).icon}
+              size={17}
+            />
             <span className="mono">{Math.round(hour.temp)}°</span>
           </div>
         ))}

@@ -108,10 +108,33 @@ export interface FormCamera {
 
 export type FormMaterial = 'PLA' | 'PETG' | 'ABS';
 
+/** Infill shapes offered by the slicer. */
+export type FormInfillPattern =
+  | 'lines'
+  | 'grid'
+  | 'cross'
+  | 'triangles'
+  | 'concentric'
+  | 'gyroid'
+  | 'lightning'
+  | 'none';
+
 export interface FormSliceSettings {
+  /** Nozzle height: the thickness of one printed layer. */
   layerHeight: number;
-  nozzle: number;
+  /** Nozzle width: the line width of one printed path. */
+  nozzleWidth: number;
   infill: number;
+  infillPattern: FormInfillPattern;
+  /** Solid outlines around every layer. */
+  wallLoops: number;
+  /** Solid layers on top and bottom of the part. */
+  topLayers: number;
+  bottomLayers: number;
+  /** Overhang support structures. */
+  supports: boolean;
+  /** Overhang angle in degrees that still prints without support. */
+  supportAngle: number;
   material: FormMaterial;
   pricePerKg: number;
 }

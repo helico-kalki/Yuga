@@ -1,6 +1,7 @@
 import type { JSONContent } from '@tiptap/react';
+import { fontFamilyValue, fontStack } from '../lib/fonts';
 import { dashArray, lineStyleOf } from '../lib/lineStyle';
-import { paletteById } from '../lib/palettes';
+import { paletteById, withAlpha } from '../lib/palettes';
 import { escapeHtml } from '../lib/utils';
 import { docPages } from './model';
 import { sceneElements } from './scenes';
@@ -61,7 +62,11 @@ function inlineHtml(node: JSONContent): string {
           const styles: string[] = [];
           if (mark.attrs?.color) styles.push(`color:${escapeHtml(String(mark.attrs.color))}`);
           if (mark.attrs?.fontFamily)
-            styles.push(`font-family:${escapeHtml(String(mark.attrs.fontFamily))}`);
+            styles.push(
+              `font-family:${escapeHtml(
+                fontFamilyValue(String(mark.attrs.fontFamily).replace(/"/g, '')),
+              )}`,
+            );
           if (mark.attrs?.fontSize) styles.push(`font-size:${mark.attrs.fontSize}px`);
           if (styles.length) t = `<span style="${styles.join(';')}">${t}</span>`;
           break;
@@ -231,7 +236,7 @@ function noteSvg(el: NoteElement): string {
   const r = el.radius;
   if (el.fill !== 'transparent')
     parts.push(
-      `<rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${r}" fill="${el.fill}" />`,
+      `<rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${r}" fill="${withAlpha(el.fill, el.fillAlpha)}" />`,
     );
   if (el.border)
     parts.push(
@@ -259,7 +264,7 @@ function noteSvg(el: NoteElement): string {
     )
     .join('');
   parts.push(
-    `<text x="${tx}" y="${el.y + el.padding + el.fontSize * 0.95}" fill="${el.color}" font-family="'${el.fontFamily}', system-ui, sans-serif" font-size="${el.fontSize}" font-weight="${weight}" font-style="${style}" text-anchor="${anchor}">${tspans}</text>`,
+    `<text x="${tx}" y="${el.y + el.padding + el.fontSize * 0.95}" fill="${withAlpha(el.color, el.colorAlpha)}" font-family="${fontStack(el.fontFamily).replace(/"/g, "'")}" font-size="${el.fontSize}" font-weight="${weight}" font-style="${style}" text-anchor="${anchor}">${tspans}</text>`,
   );
   return parts.join('');
 }

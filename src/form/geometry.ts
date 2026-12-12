@@ -864,8 +864,16 @@ export function triangulateProfile(
       const current = ring[i];
       const next = ring[(i + 1) % ring.length];
       if (cross2(prev, current, next) <= 1e-9) continue;
+      /* Holes are bridged with repeated points; compare by position so the
+         duplicate never blocks the ear. */
+      const same = (a: SketchPoint, b: SketchPoint) =>
+        Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6;
       const contains = ring.some(
-        (point) => point !== prev && point !== current && point !== next && pointInTriangle(point, prev, current, next),
+        (point) =>
+          !same(point, prev) &&
+          !same(point, current) &&
+          !same(point, next) &&
+          pointInTriangle(point, prev, current, next),
       );
       if (contains) continue;
       triangles.push([prev, current, next]);

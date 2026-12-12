@@ -8,6 +8,8 @@ import {
   CalendarDays,
   CheckSquare,
   Check,
+  ChevronDown,
+  ChevronRight,
   ClipboardPaste,
   Code2,
   Copy,
@@ -41,6 +43,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { appById } from '../lib/apps';
+import { fileTypeName, folderTypeName } from '../lib/fileTypes';
 import {
   createFile,
   createFolder,
@@ -80,7 +83,16 @@ import { createDocFile, docExcerpt } from '../docs/model';
 import { stageDeckToCanvas } from '../docs/stageMigration';
 import { vectorDocToCanvas } from '../docs/vectorMigration';
 import { createPicsFile, picsExcerpt } from '../pics/model';
-import { createVidFile } from '../vid/model';
+import { createVidFile, vidExcerpt } from '../vid/model';
+import type { VidDoc } from '../vid/types';
+import {
+  docxToDoc,
+  imageToPics,
+  importKindOf,
+  odtToDoc,
+  pdfToDoc,
+  videoToVid,
+} from '../lib/importFiles';
 import { createMapDoc, createMapFile, mapExcerpt } from '../map/model';
 import { createFormFile } from '../form/model';
 import { createCodeFile, codeExcerpt, normalizeCodeDoc } from '../code/model';
@@ -90,6 +102,8 @@ import type { PicsDoc } from '../pics/types';
 import type { MapDoc } from '../map/model';
 import { MAILBOX_KEY, type Mailbox } from '../mail/types';
 import { LibrarySkeleton } from '../components/PageFallback';
+import { GitPanel } from '../components/GitPanel';
+import { Github } from 'lucide-react';
 import { preloadRoute } from '../lib/lazyRoutes';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { tr, useI18n } from '../lib/i18n';
@@ -97,10 +111,13 @@ import { DbChip } from '../yuga/DatabasesApp';
 import {
   categoryTables,
   connectFilesToEntry,
+  ensureCollectionsDatabase,
+  ensureDatabaseFolders,
   fileCategory,
   loadDatabases,
   onDatabasesChanged,
   setEntryConnections,
+  syncPinnedEntry,
   type DbTable,
   type YugaDatabase,
 } from '../yuga/databases';
@@ -182,7 +199,7 @@ const uiZoom = () => {
 
 const fileBytes = (file: WorkspaceFile) => JSON.stringify(file.data).length;
 const formatBytes = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
-const fileTypeLabel = (file: WorkspaceFile) => appById(file.app)?.name ?? file.app;
+const fileTypeLabel = (file: WorkspaceFile) => fileTypeName(file);
 const compareNames = (a: string, b: string) =>
   a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
 
@@ -222,6 +239,7 @@ export function FilesPage() {
   const [draggingFile, setDraggingFile] = useState<string | null>(null);
   const [dropFolder, setDropFolder] = useState<string | null>(null);
   const [fileDragActive, setFileDragActive] = useState(false);
+  const [gitOpen, setGitOpen] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [marquee, setMarquee] = useState<Marquee | null>(null);
   const [pendingBulkDelete, setPendingBulkDelete] = useState(false);
@@ -230,6 +248,28 @@ export function FilesPage() {
   const [databases, setDatabases] = useState<YugaDatabase[]>([]);
   const [mailAttachments, setMailAttachments] = useState<string[]>([]);
   const [connectFiles, setConnectFiles] = useState<string[] | null>(null);
+  /* Chip groups the user folded away; the choice survives a reload. */
+  const [closedGroups, setClosedGroups] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('yuga:files:chipgroups') ?? '[]');
+      return Array.isArray(saved) ? saved.map(String) : [];
+    } catch {
+      return [];
+    }
+  });
+  const toggleGroup = (id: string) => {
+    setClosedGroups((current) => {
+      const next = current.includes(id)
+        ? current.filter((item) => item !== id)
+        : [...current, id];
+      try {
+        localStorage.setItem('yuga:files:chipgroups', JSON.stringify(next));
+      } catch {
+        /* private mode keeps the choice for this page only */
+      }
+      return next;
+    });
+  };
   const fileInput = useRef<HTMLInputElement>(null);
   const marqueeEl = useRef<HTMLDivElement | null>(null);
   const marqueeOrigin = useRef<MarqueeOrigin | null>(null);
@@ -242,10 +282,14 @@ export function FilesPage() {
   const filter =
     requested === 'trash'
       ? 'trash'
-      : requestedApp?.id ??
-        (requested && yugaFilters.includes(requested as YugaFilter)
-          ? (requested as YugaFilter)
-          : 'all');
+      : requested?.startsWith('cat:')
+        ? requested
+        : requestedApp?.id ??
+          (requested && yugaFilters.includes(requested as YugaFilter)
+            ? (requested as YugaFilter)
+            : 'all');
+  /* `cat:<table>:<entry>` sorts by one tag of a database table. */
+  const tagFilter = filter.startsWith('cat:') ? filter.slice(4) : null;
   const folderFilter = params.get('folder');
   const currentFolder = folderFilter ? folders.find((folder) => folder.id === folderFilter) : undefined;
   const setFilter = (next: string) => {
@@ -275,15 +319,25 @@ export function FilesPage() {
   useEffect(() => {
     reload();
     reloadFolders();
-    void getPref<string[]>('yuga:pins', []).then(setPins);
+    /* The collections table holds the pins, so it has to exist first. */
+    void ensureCollectionsDatabase().then(() =>
+      getPref<string[]>('yuga:pins', []).then((saved) => {
+        setPins(saved);
+        void syncPinnedEntry(saved);
+      }),
+    );
     const onChange = () => {
       reload();
       void listTrash().then(setTrash);
     };
     void listTrash().then(setTrash);
     const onFolders = () => reloadFolders();
-    const onDatabases = () => void loadDatabases().then(setDatabases);
-    void loadDatabases().then(setDatabases);
+    const syncDatabases = (next: YugaDatabase[]) => {
+      setDatabases(next);
+      void ensureDatabaseFolders(next);
+    };
+    const onDatabases = () => void loadDatabases().then(syncDatabases);
+    void loadDatabases().then(syncDatabases);
     void getPref<Mailbox | null>(MAILBOX_KEY, null).then((mailbox) =>
       setMailAttachments(
         (mailbox?.messages ?? []).flatMap((message) =>
@@ -309,6 +363,8 @@ export function FilesPage() {
 
   const writePins = (next: string[]) => {
     setPins(next);
+    /* A pin is a connection to the “Angepinnt” entry of the collections. */
+    void syncPinnedEntry(next);
     void setPref('yuga:pins', next).then(() => {
       window.dispatchEvent(new CustomEvent('yuga:pins-changed'));
       try {
@@ -703,7 +759,16 @@ export function FilesPage() {
     const mailNames = new Set(mailAttachments);
     return (files ?? []).filter((file) => {
       if ((file.folderId ?? null) !== activeFolderId) return false;
-      if (filter !== 'all') {
+      if (tagFilter) {
+        const separator = tagFilter.indexOf(':');
+        const tableId = tagFilter.slice(0, separator);
+        const entryId = tagFilter.slice(separator + 1);
+        const entry = databases
+          .flatMap((database) => database.tables)
+          .find((table) => table.id === tableId)
+          ?.entries.find((item) => item.id === entryId);
+        if (!entry || !entry.fileIds.includes(file.id)) return false;
+      } else if (filter !== 'all') {
         if (filter === 'cal') {
           if (file.app !== 'yuga' || file.kind !== 'appointment') return false;
         } else if (filter === 'task') {
@@ -725,7 +790,7 @@ export function FilesPage() {
         !q || file.name.toLowerCase().includes(q) || file.kind.toLowerCase().includes(q)
       );
     });
-  }, [files, query, filter, activeFolderId, databases, mailAttachments]);
+  }, [files, query, filter, tagFilter, activeFolderId, databases, mailAttachments]);
 
   const shownFolders = useMemo(() => {
     if (filter !== 'all') return [];
@@ -1076,7 +1141,67 @@ export function FilesPage() {
     toast(t('files.deletedForever'));
   };
 
+  /** Non-JSON imports: image → Pix, video → Trax, DOCX/ODT/PDF → Dox. */
+  const importOther = async (f: File) => {
+    const kind = importKindOf(f);
+    try {
+      if (kind === 'image') {
+        const { name, data } = await imageToPics(f);
+        const created = await createFile<PicsDoc>({
+          app: 'pics',
+          name,
+          kind: 'pics.image',
+          data,
+          meta: { imported: true, hasImage: true, excerpt: picsExcerpt(data) },
+        });
+        toast(tr(`Bild importiert: ${f.name}`));
+        navigate(`/pics/${created.id}`);
+        return;
+      }
+      if (kind === 'video') {
+        const { name, data } = await videoToVid(f);
+        const created = await createFile<VidDoc>({
+          app: 'vid',
+          name,
+          kind: 'vid.project',
+          data,
+          meta: { imported: true, clips: data.clips.length, excerpt: vidExcerpt(data) },
+        });
+        toast(tr(`Video importiert: ${f.name}`));
+        navigate(`/vid/${created.id}`);
+        return;
+      }
+      const parsed =
+        kind === 'docx'
+          ? await docxToDoc(f)
+          : kind === 'odt'
+            ? await odtToDoc(f)
+            : kind === 'pdf'
+              ? await pdfToDoc(f)
+              : null;
+      if (!parsed) {
+        toast(t('files.importFailed'), 'error');
+        return;
+      }
+      const created = await createFile<Doc>({
+        app: 'text',
+        name: parsed.name,
+        kind: 'text.page',
+        data: parsed.data,
+        meta: { imported: true, mode: 'page', excerpt: docExcerpt(parsed.data) },
+      });
+      toast(tr(`Dokument importiert: ${f.name}`));
+      navigate(`/text/${created.id}`);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : t('files.importFailed'), 'error');
+    }
+  };
+
   const importFile = (f: File) => {
+    if (importKindOf(f) !== 'json') {
+      void importOther(f);
+      return;
+    }
     const reader = new FileReader();
     reader.onload = async () => {
       try {
@@ -1302,7 +1427,17 @@ export function FilesPage() {
   /** Folder glyphs reuse the file icon set, defaulting to the folder symbol. */
   const folderLook = (folder: WorkspaceFolder) => ({
     app: 'files' as const,
-    meta: { icon: folder.icon, iconColor: folder.iconColor } as Record<string, unknown>,
+    kind: folder.kind,
+    meta: {
+      icon:
+        folder.icon ??
+        (folder.kind === 'calendar'
+          ? 'calendar'
+          : folder.kind === 'database'
+            ? 'database'
+            : undefined),
+      iconColor: folder.iconColor,
+    } as Record<string, unknown>,
   });
   const folderTint = (folder: WorkspaceFolder) => folder.iconColor ?? folderAccent;
 
@@ -1418,7 +1553,11 @@ export function FilesPage() {
         }}
         onDrop={(event) => dropOnFolder(event, folder.id)}
         onClick={(event) => selectItem(event, folderKey(folder.id))}
-        onDoubleClick={() => setFolderFilter(folder.id)}
+        onDoubleClick={() => {
+          /* A database folder opens its app; other folders open their files. */
+          if (folder.kind === 'database') navigate('/yuga/databases');
+          else setFolderFilter(folder.id);
+        }}
         onContextMenu={(event) => openContextMenu(event, null, folder)}
       >
         <span className="files-folder-glyph" data-file-icon-editor>
@@ -1467,7 +1606,7 @@ export function FilesPage() {
             <div className="truncate files-name-text">{folder.name}</div>
           )}
         </div>
-        <span className="mono truncate files-type">{t('files.folder')}</span>
+        <span className="mono truncate files-type">{folderTypeName(folder)}</span>
         <span className="mono files-size">{formatBytes(folderSizes.get(folder.id) ?? 0)}</span>
         <span className="mono files-date">{formatDate(folder.updatedAt)}</span>
         <span />
@@ -1499,7 +1638,11 @@ export function FilesPage() {
         }}
         onDrop={(event) => dropOnFolder(event, folder.id)}
         onClick={(event) => selectItem(event, folderKey(folder.id))}
-        onDoubleClick={() => setFolderFilter(folder.id)}
+        onDoubleClick={() => {
+          /* A database folder opens its app; other folders open their files. */
+          if (folder.kind === 'database') navigate('/yuga/databases');
+          else setFolderFilter(folder.id);
+        }}
         onContextMenu={(event) => openContextMenu(event, null, folder)}
       >
         <span className="files-card-art files-card-folder-art" data-file-icon-editor>
@@ -1772,55 +1915,7 @@ export function FilesPage() {
               <Plus size={11} />
             </button>
           </div>
-          {['canvas', 'text', 'pics', 'form', 'vid', 'code', 'map'].map((id) => {
-            const app = appById(id);
-            if (!app) return null;
-            const count = rows.filter((f) => f.app === app.id).length;
-            const kind = CREATE_KINDS[app.id];
-            const active = filter === app.id;
-            const Icon = APP_CHIP_ICONS[app.id] ?? FolderOpen;
-            const chip = (
-              <button
-                className={`chip chip-filter ${active ? 'active' : ''}`}
-                style={active ? { color: 'var(--fg)', borderColor: app.accent } : undefined}
-                onClick={() => setFilter(app.slug)}
-              >
-                <Icon size={11} style={{ color: app.accent }} />
-                {app.name} {count > 0 && <span style={{ opacity: 0.6 }}>{count}</span>}
-              </button>
-            );
-            if (!kind) return <div className="chip-split solo" key={app.id}>{chip}</div>;
-            return (
-              <div className="chip-split" key={app.id}>
-                {chip}
-                <button
-                  className="chip chip-add"
-                  onClick={() => void create(kind)}
-                  title={t('files.newFor', { name: app.name })}
-                  aria-label={t('files.newFor', { name: app.name })}
-                >
-                  <Plus size={11} />
-                </button>
-              </div>
-            );
-          })}
-          {yugaChips.map((chip) => {
-            const Icon = chip.icon;
-            return (
-              <div className="chip-split solo" key={chip.id}>
-                <button
-                  className={`chip chip-filter ${filter === chip.id ? 'active' : ''}`}
-                  onClick={() => setFilter(chip.id)}
-                  title={chip.title}
-                  aria-pressed={filter === chip.id}
-                >
-                  <Icon size={11} style={{ color: 'var(--muted)' }} />
-                  {chip.label}{' '}
-                  {chip.count > 0 && <span style={{ opacity: 0.6 }}>{chip.count}</span>}
-                </button>
-              </div>
-            );
-          })}
+          {/* Trash sits right next to All, where the eye looks first. */}
           <div className="chip-split solo" key="trash">
             <button
               className={`chip chip-filter ${filter === 'trash' ? 'active' : ''}`}
@@ -1833,6 +1928,138 @@ export function FilesPage() {
               {trash.length > 0 && <span style={{ opacity: 0.6 }}>{trash.length}</span>}
             </button>
           </div>
+          <div className="sep-v" />
+
+          {/* Three chip groups. A click on the group name folds it away. */}
+          <div className={`files-group${closedGroups.includes('apps') ? ' is-closed' : ''}`}>
+            <button
+              className="files-group-head"
+              onClick={() => toggleGroup('apps')}
+              aria-expanded={!closedGroups.includes('apps')}
+              title={t('files.groupApps')}
+            >
+              {closedGroups.includes('apps') ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
+              {t('files.groupApps')}
+            </button>
+            {!closedGroups.includes('apps') && (
+              <div className="files-group-body">
+                {['canvas', 'text', 'pics', 'form', 'vid', 'code', 'map'].map((id) => {
+                  const app = appById(id);
+                  if (!app) return null;
+                  const count = rows.filter((f) => f.app === app.id).length;
+                  const kind = CREATE_KINDS[app.id];
+                  const active = filter === app.id;
+                  const Icon = APP_CHIP_ICONS[app.id] ?? FolderOpen;
+                  const chip = (
+                    <button
+                      className={`chip chip-filter ${active ? 'active' : ''}`}
+                      style={active ? { color: 'var(--fg)', borderColor: app.accent } : undefined}
+                      onClick={() => setFilter(app.slug)}
+                    >
+                      <Icon size={11} style={{ color: app.accent }} />
+                      {app.name} {count > 0 && <span style={{ opacity: 0.6 }}>{count}</span>}
+                    </button>
+                  );
+                  if (!kind) return <div className="chip-split solo" key={app.id}>{chip}</div>;
+                  return (
+                    <div className="chip-split" key={app.id}>
+                      {chip}
+                      <button
+                        className="chip chip-add"
+                        onClick={() => void create(kind)}
+                        title={t('files.newFor', { name: app.name })}
+                        aria-label={t('files.newFor', { name: app.name })}
+                      >
+                        <Plus size={11} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className={`files-group${closedGroups.includes('system') ? ' is-closed' : ''}`}>
+            <button
+              className="files-group-head"
+              onClick={() => toggleGroup('system')}
+              aria-expanded={!closedGroups.includes('system')}
+              title={t('files.groupSystem')}
+            >
+              {closedGroups.includes('system') ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
+              {t('files.groupSystem')}
+            </button>
+            {!closedGroups.includes('system') && (
+              <div className="files-group-body">
+                {yugaChips.map((chip) => {
+                  const Icon = chip.icon;
+                  return (
+                    <div className="chip-split solo" key={chip.id}>
+                      <button
+                        className={`chip chip-filter ${filter === chip.id ? 'active' : ''}`}
+                        onClick={() => setFilter(chip.id)}
+                        title={chip.title}
+                        aria-pressed={filter === chip.id}
+                      >
+                        <Icon size={11} style={{ color: 'var(--muted)' }} />
+                        {chip.label}{' '}
+                        {chip.count > 0 && <span style={{ opacity: 0.6 }}>{chip.count}</span>}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className={`files-group${closedGroups.includes('db') ? ' is-closed' : ''}`}>
+            <button
+              className="files-group-head"
+              onClick={() => toggleGroup('db')}
+              aria-expanded={!closedGroups.includes('db')}
+              title={t('files.groupDb')}
+            >
+              {closedGroups.includes('db') ? <ChevronRight size={10} /> : <ChevronDown size={10} />}
+              {t('files.groupDb')}
+            </button>
+            {!closedGroups.includes('db') && (
+              <div className="files-group-body">
+                {/* One chip per tag of a database table that sorts files. */}
+                {fileCategoryTables.flatMap(({ table: categoryTable }) =>
+                  categoryTable.entries.map((entry) => {
+                    const key = `cat:${categoryTable.id}:${entry.id}`;
+                    const count = rows.filter((file) => entry.fileIds.includes(file.id)).length;
+                    return (
+                      <div className="chip-split solo" key={key}>
+                        <button
+                          className={`chip chip-filter ${filter === key ? 'active' : ''}`}
+                          onClick={() => setFilter(key)}
+                          title={`${categoryTable.name} · ${entry.name}`}
+                          aria-pressed={filter === key}
+                        >
+                          <RecordIcon
+                            icon={entry.icon}
+                            fallback="tag"
+                            size={11}
+                            color={entry.color ?? undefined}
+                          />
+                          {entry.name}{' '}
+                          {count > 0 && <span style={{ opacity: 0.6 }}>{count}</span>}
+                        </button>
+                      </div>
+                    );
+                  }),
+                )}
+              </div>
+            )}
+          </div>
+          <button
+            className={`btn files-import files-git ${gitOpen ? 'on' : ''}`}
+            onClick={() => setGitOpen((open) => !open)}
+            title="Git and GitHub"
+          >
+            <Github size={13} /> Git
+          </button>
           <button className="btn files-import" onClick={() => fileInput.current?.click()}>
             <Upload size={13} /> {t('files.import')}
           </button>
@@ -2349,6 +2576,10 @@ export function FilesPage() {
         onConfirm={() => void deleteSelection()}
       />
 
+      {gitOpen && (
+        <GitPanel files={files ?? []} onClose={() => setGitOpen(false)} />
+      )}
+
       {connectFiles && (
         <FilesConnectionPicker
           databases={databases}
@@ -2368,7 +2599,7 @@ export function FilesPage() {
       <input
         ref={fileInput}
         type="file"
-        accept="application/json,.json"
+        accept="application/json,.json,image/*,video/*,.docx,.odt,.pdf"
         style={{ display: 'none' }}
         onChange={(e) => {
           const f = e.target.files?.[0];

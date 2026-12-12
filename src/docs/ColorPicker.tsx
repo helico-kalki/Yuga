@@ -111,7 +111,7 @@ export function ColorPanel({
   const tx = useUiText();
   const standardSwatches = swatches ?? SWATCHES;
   usePalettes();
-  const paletteId = useDocStore((s) => s.doc?.palette ?? 'paper');
+  const paletteId = useDocStore((s) => s.doc?.palette ?? 'mono');
   const palette = paletteById(paletteId);
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);

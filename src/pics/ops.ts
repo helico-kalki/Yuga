@@ -5,14 +5,28 @@
 
 export type Point = { x: number; y: number };
 
+/** How a path node connects to its neighbours. */
+export type NodeMode = 'straight' | 'spline' | 'bezier';
+
+export type PathNode = {
+  x: number;
+  y: number;
+  mode: NodeMode;
+  /** Absolute bezier control points; only used by `bezier` nodes. */
+  hIn?: Point;
+  hOut?: Point;
+};
+
 export type Selection = {
-  kind: 'rect' | 'ellipse' | 'lasso' | 'mask';
+  kind: 'rect' | 'ellipse' | 'lasso' | 'mask' | 'path';
   x: number;
   y: number;
   w: number;
   h: number;
   /** Outline in image pixels (rect corners or lasso points). */
   points: Point[];
+  /** Editable nodes of a `path` selection. */
+  nodes?: PathNode[];
   /** Magic wand pixels: one byte per image pixel, 1 = selected. */
   mask?: Uint8Array;
   maskW?: number;
@@ -120,6 +134,54 @@ export const selectionFromPoints = (
   };
 };
 
+/** Bounding box of editable path nodes, as a `path` selection. */
+export function selectionFromNodes(nodes: PathNode[]): Selection {
+  const base = selectionFromPoints('path', nodes.map((n) => ({ x: n.x, y: n.y })));
+  return { ...base, nodes };
+}
+
+/**
+ * Builds the path through editable nodes. `straight` joins with lines,
+ * `spline` uses Catmull-Rom tangents, and `bezier` uses explicit handles when
+ * they exist (falling back to the same smooth tangents).
+ */
+export function pathFromNodes(nodes: PathNode[]) {
+  const path = new Path2D();
+  if (nodes.length < 2) return path;
+  const closed = nodes.length > 2;
+  const at = (index: number) => nodes[(index + nodes.length) % nodes.length];
+  const tangent = (index: number) => {
+    const prev = at(index - 1);
+    const next = at(index + 1);
+    return { x: (next.x - prev.x) / 6, y: (next.y - prev.y) / 6 };
+  };
+  path.moveTo(nodes[0].x, nodes[0].y);
+  const last = closed ? nodes.length : nodes.length - 1;
+  for (let i = 0; i < last; i += 1) {
+    const a = nodes[i];
+    const b = nodes[(i + 1) % nodes.length];
+    if (a.mode === 'straight' && b.mode === 'straight') {
+      path.lineTo(b.x, b.y);
+      continue;
+    }
+    let c1: Point;
+    let c2: Point;
+    if (a.mode === 'bezier' && a.hOut) c1 = a.hOut;
+    else {
+      const t = tangent(i);
+      c1 = { x: a.x + t.x, y: a.y + t.y };
+    }
+    if (b.mode === 'bezier' && b.hIn) c2 = b.hIn;
+    else {
+      const t = tangent((i + 1) % nodes.length);
+      c2 = { x: b.x - t.x, y: b.y - t.y };
+    }
+    path.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, b.x, b.y);
+  }
+  if (closed) path.closePath();
+  return path;
+}
+
 export function pointInSelection(sel: Selection, point: Point) {
   if (point.x < sel.x || point.y < sel.y) return false;
   if (point.x > sel.x + sel.w || point.y > sel.y + sel.h) return false;
@@ -164,6 +226,13 @@ export function translateSelection(sel: Selection, dx: number, dy: number): Sele
     x: Math.round(sel.x + dx),
     y: Math.round(sel.y + dy),
     points: sel.points.map((p) => ({ x: p.x + dx, y: p.y + dy })),
+    nodes: sel.nodes?.map((n) => ({
+      ...n,
+      x: n.x + dx,
+      y: n.y + dy,
+      hIn: n.hIn ? { x: n.hIn.x + dx, y: n.hIn.y + dy } : undefined,
+      hOut: n.hOut ? { x: n.hOut.x + dx, y: n.hOut.y + dy } : undefined,
+    })),
   };
 }
 
@@ -367,14 +436,53 @@ export function scaleSelection(
   }
   const sx = next.w / Math.max(1, origin.w);
   const sy = next.h / Math.max(1, origin.h);
+  const map = (p: Point) => ({
+    x: next.x + (p.x - origin.x) * sx,
+    y: next.y + (p.y - origin.y) * sy,
+  });
   return {
     ...sel,
     ...next,
-    points: sel.points.map((p) => ({
-      x: next.x + (p.x - origin.x) * sx,
-      y: next.y + (p.y - origin.y) * sy,
+    points: sel.points.map(map),
+    nodes: sel.nodes?.map((n) => ({
+      ...n,
+      ...map(n),
+      hIn: n.hIn ? map(n.hIn) : undefined,
+      hOut: n.hOut ? map(n.hOut) : undefined,
     })),
   };
+}
+
+/**
+ * Inverse of the selection over the whole image, as a mask selection.
+ * The result is null when the whole image was already selected.
+ */
+export function invertSelectionToMask(
+  sel: Selection,
+  width: number,
+  height: number,
+): Selection | null {
+  const mask = new Uint8Array(width * height);
+  if (sel.kind === 'mask' && sel.mask) {
+    const sw = sel.maskW ?? 0;
+    const sh = sel.maskH ?? 0;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const inside = x < sw && y < sh && sel.mask[y * sw + x];
+        mask[y * width + x] = inside ? 0 : 1;
+      }
+    }
+  } else {
+    const canvas = createCanvas(width, height);
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#ffffff';
+    ctx.fill(selectionPath(sel));
+    const data = ctx.getImageData(0, 0, width, height).data;
+    for (let i = 0; i < mask.length; i++) mask[i] = data[i * 4 + 3] > 8 ? 0 : 1;
+  }
+  const bounds = boundsOf(mask, width, height);
+  if (bounds.x === width) return null;
+  return { kind: 'mask', ...bounds, points: [], mask, maskW: width, maskH: height };
 }
 
 /**
@@ -457,6 +565,10 @@ export function selectionPath(sel: Selection): Path2D {
       }
       if (run >= 0) path.rect(run, y, sel.x + sel.w - run, 1);
     }
+    return path;
+  }
+  if (sel.kind === 'path' && sel.nodes?.length) {
+    path.addPath(pathFromNodes(sel.nodes));
     return path;
   }
   if (sel.kind === 'rect') {

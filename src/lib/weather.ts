@@ -84,46 +84,60 @@ const getJson = async (url: string) => {
 /* Weather codes                                                      */
 /* ------------------------------------------------------------------ */
 
+/** The drawn icon of a weather condition; see `WeatherIcon`. */
+export type WeatherIconKind =
+  | 'clear'
+  | 'clear-night'
+  | 'mostly'
+  | 'cloudy'
+  | 'fog'
+  | 'drizzle'
+  | 'rain'
+  | 'heavy-rain'
+  | 'snow'
+  | 'shower'
+  | 'storm';
+
 export interface WeatherLook {
   label: string;
-  glyph: string;
+  icon: WeatherIconKind;
   /** 0 = clear … 3 = storm, used for the tint. */
   tone: number;
 }
 
 const CODES: Record<number, WeatherLook> = {
-  0: { label: 'Klar', glyph: '☀️', tone: 0 },
-  1: { label: 'Überwiegend klar', glyph: '🌤️', tone: 0 },
-  2: { label: 'Teils bewölkt', glyph: '⛅', tone: 1 },
-  3: { label: 'Bewölkt', glyph: '☁️', tone: 1 },
-  45: { label: 'Nebel', glyph: '🌫️', tone: 1 },
-  48: { label: 'Reifnebel', glyph: '🌫️', tone: 1 },
-  51: { label: 'Leichter Niesel', glyph: '🌦️', tone: 2 },
-  53: { label: 'Niesel', glyph: '🌦️', tone: 2 },
-  55: { label: 'Starker Niesel', glyph: '🌧️', tone: 2 },
-  56: { label: 'Gefrierender Niesel', glyph: '🌧️', tone: 2 },
-  57: { label: 'Gefrierender Niesel', glyph: '🌧️', tone: 2 },
-  61: { label: 'Leichter Regen', glyph: '🌦️', tone: 2 },
-  63: { label: 'Regen', glyph: '🌧️', tone: 2 },
-  65: { label: 'Starker Regen', glyph: '🌧️', tone: 3 },
-  66: { label: 'Gefrierender Regen', glyph: '🌧️', tone: 3 },
-  67: { label: 'Gefrierender Regen', glyph: '🌧️', tone: 3 },
-  71: { label: 'Leichter Schnee', glyph: '🌨️', tone: 2 },
-  73: { label: 'Schnee', glyph: '❄️', tone: 2 },
-  75: { label: 'Starker Schnee', glyph: '❄️', tone: 3 },
-  77: { label: 'Schneegriesel', glyph: '🌨️', tone: 2 },
-  80: { label: 'Regenschauer', glyph: '🌦️', tone: 2 },
-  81: { label: 'Schauer', glyph: '🌧️', tone: 2 },
-  82: { label: 'Heftige Schauer', glyph: '⛈️', tone: 3 },
-  85: { label: 'Schneeschauer', glyph: '🌨️', tone: 2 },
-  86: { label: 'Starke Schneeschauer', glyph: '❄️', tone: 3 },
-  95: { label: 'Gewitter', glyph: '⛈️', tone: 3 },
-  96: { label: 'Gewitter mit Hagel', glyph: '⛈️', tone: 3 },
-  99: { label: 'Schweres Hagelgewitter', glyph: '⛈️', tone: 3 },
+  0: { label: 'Klar', icon: 'clear', tone: 0 },
+  1: { label: 'Überwiegend klar', icon: 'mostly', tone: 0 },
+  2: { label: 'Teils bewölkt', icon: 'mostly', tone: 1 },
+  3: { label: 'Bewölkt', icon: 'cloudy', tone: 1 },
+  45: { label: 'Nebel', icon: 'fog', tone: 1 },
+  48: { label: 'Reifnebel', icon: 'fog', tone: 1 },
+  51: { label: 'Leichter Niesel', icon: 'drizzle', tone: 2 },
+  53: { label: 'Niesel', icon: 'drizzle', tone: 2 },
+  55: { label: 'Starker Niesel', icon: 'rain', tone: 2 },
+  56: { label: 'Gefrierender Niesel', icon: 'rain', tone: 2 },
+  57: { label: 'Gefrierender Niesel', icon: 'rain', tone: 2 },
+  61: { label: 'Leichter Regen', icon: 'drizzle', tone: 2 },
+  63: { label: 'Regen', icon: 'rain', tone: 2 },
+  65: { label: 'Starker Regen', icon: 'heavy-rain', tone: 3 },
+  66: { label: 'Gefrierender Regen', icon: 'rain', tone: 3 },
+  67: { label: 'Gefrierender Regen', icon: 'rain', tone: 3 },
+  71: { label: 'Leichter Schnee', icon: 'snow', tone: 2 },
+  73: { label: 'Schnee', icon: 'snow', tone: 2 },
+  75: { label: 'Starker Schnee', icon: 'snow', tone: 3 },
+  77: { label: 'Schneegriesel', icon: 'snow', tone: 2 },
+  80: { label: 'Regenschauer', icon: 'shower', tone: 2 },
+  81: { label: 'Schauer', icon: 'rain', tone: 2 },
+  82: { label: 'Heftige Schauer', icon: 'storm', tone: 3 },
+  85: { label: 'Schneeschauer', icon: 'snow', tone: 2 },
+  86: { label: 'Starke Schneeschauer', icon: 'snow', tone: 3 },
+  95: { label: 'Gewitter', icon: 'storm', tone: 3 },
+  96: { label: 'Gewitter mit Hagel', icon: 'storm', tone: 3 },
+  99: { label: 'Schweres Hagelgewitter', icon: 'storm', tone: 3 },
 };
 
 export const weatherLook = (code: number): WeatherLook =>
-  CODES[code] ?? { label: 'Unbekannt', glyph: '🌡️', tone: 1 };
+  CODES[code] ?? { label: 'Unbekannt', icon: 'cloudy', tone: 1 };
 
 /** Translated condition text for a WMO code, e.g. "Teils bewölkt". */
 export const weatherText = (code: number) => tr(weatherLook(code).label);

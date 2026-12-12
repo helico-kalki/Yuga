@@ -52,7 +52,7 @@ export const WIDGETS: WidgetMeta[] = [
   { kind: 'graph', label: 'Funktionsgraph', group: 'Rechnen', glyph: '📈', w: 340, h: 240 },
   { kind: 'graph3d', label: '3D-Graph', group: 'Rechnen', glyph: '🧊', w: 360, h: 300 },
   { kind: 'chart', label: 'Diagramm', group: 'Rechnen', glyph: '📊', w: 340, h: 240 },
-  { kind: 'mathtable', label: 'Mathe-Tabelle', group: 'Rechnen', glyph: '▦', w: 560, h: 360 },
+  { kind: 'mathtable', label: 'Math table', group: 'Rechnen', glyph: '▦', w: 560, h: 360 },
   { kind: 'flashcard', label: 'Flashcard', group: 'Live', glyph: '🃏', w: 300, h: 180 },
   { kind: 'quiz', label: 'Quiz', group: 'Live', glyph: '❓', w: 340, h: 310 },
   { kind: 'poll', label: 'Umfrage', group: 'Live', glyph: '📊', w: 340, h: 320 },
@@ -62,10 +62,11 @@ export const WIDGETS: WidgetMeta[] = [
   { kind: 'chess', label: 'Schach', group: 'Live', glyph: '♞', w: 380, h: 448 },
   { kind: 'audio', label: 'Audio', group: 'Inhalt', glyph: '▶', w: 360, h: 96 },
   { kind: 'video', label: 'Video', group: 'Inhalt', glyph: '🎬', w: 420, h: 250 },
-  { kind: 'pinned', label: 'Angepinnt', group: 'Yuga', glyph: '📌', w: 340, h: 260 },
+  { kind: 'pinned', label: 'Pinned', group: 'Yuga', glyph: '📌', w: 340, h: 260 },
   { kind: 'recent', label: 'Zuletzt geöffnet', group: 'Yuga', glyph: '🕘', w: 340, h: 260 },
   { kind: 'tasks', label: 'Offene Tasks', group: 'Yuga', glyph: '☑', w: 340, h: 250 },
   { kind: 'mail', label: 'E-Mail', group: 'Yuga', glyph: '✉', w: 340, h: 240 },
+  { kind: 'minimizable', label: 'Minimizable', group: 'Inhalt', glyph: '🗒', w: 320, h: 240 },
 ];
 
 export const widgetMeta = (kind: WidgetKind) =>
@@ -111,7 +112,7 @@ export function widgetTitle(el: WidgetElement): string {
     case 'chart':
       return el.title?.trim() || 'Diagramm';
     case 'mathtable':
-      return el.title?.trim() || 'Mathe-Tabelle';
+      return el.title?.trim() || 'Math table';
     case 'flashcard':
       return el.text?.trim() || 'Flashcard';
     case 'quiz':
@@ -120,13 +121,16 @@ export function widgetTitle(el: WidgetElement): string {
     case 'wheel':
       return el.title?.trim() || 'Glücksrad';
     case 'pinned':
-      return el.title?.trim() || 'Angepinnt';
+      return el.title?.trim() || 'Pinned';
     case 'recent':
       return el.title?.trim() || 'Zuletzt geöffnet';
     case 'tasks':
       return el.title?.trim() || 'Offene Tasks';
     case 'mail':
       return el.title?.trim() || 'E-Mail';
+    case 'minimizable':
+    case 'compromised':
+      return el.title?.trim() || 'Note';
     default:
       return widgetMeta(el.widget).label;
   }
@@ -211,16 +215,7 @@ export function createWidget(
     keypad: kind === 'calculator' || kind === 'equation',
     value: ['pinned', 'recent', 'tasks', 'mail'].includes(kind) ? 4 : 1,
     stockRange: '1mo',
-    cells:
-      kind === 'mathtable'
-        ? [
-            ['1', '2', '=A1+B1'],
-            ['3', '4', '=A2+B2'],
-            ['5', '6', '=SUM(A1:B3)'],
-            ['', '', ''],
-            ['', '', ''],
-          ]
-        : [],
+    cells: [],
     fromUnit: 'km',
     toUnit: 'mi',
     values: kind === 'chart' ? [3, 5, 2, 6, 4] : [],
@@ -241,6 +236,8 @@ export function createWidget(
     chessBlackTime: 300,
     chessClockAt: 0,
     chessRunning: false,
+    noteStrokes: [],
+    collapsed: false,
     quizCorrect: 0,
     quizChoice: -1,
     pollVotes: kind === 'poll' ? [0, 0, 0, 0] : [],

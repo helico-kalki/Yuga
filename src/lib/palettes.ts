@@ -255,6 +255,16 @@ export function usePalettes(): Palette[] {
   return palettes;
 }
 
+/** A `#rrggbb` colour at 0–1 opacity, as `rgba()`. Other values pass through. */
+export function withAlpha(color: string, alpha = 1): string {
+  if (alpha >= 1 || color === 'transparent') return color;
+  const match = /^#([0-9a-f]{6})$/i.exec(color.trim());
+  if (!match) return color;
+  const value = parseInt(match[1], 16);
+  const round = Math.round(Math.min(1, Math.max(0, alpha)) * 1000) / 1000;
+  return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${round})`;
+}
+
 export const SWATCHES = [
   '#000000',
   '#171717',

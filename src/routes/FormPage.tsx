@@ -46,6 +46,7 @@ import {
   Square,
   Terminal as TerminalIcon,
   Trash2,
+  Type,
   Undo2,
   X,
 } from 'lucide-react';
@@ -69,7 +70,8 @@ import {
   sceneBounds,
   type Tri,
 } from '../form/geometry';
-import { circleProfile, splineProfile } from '../form/sketch';
+import { circleProfile, offsetSketch, splineProfile, trimSketch } from '../form/sketch';
+import { textTris } from '../form/text';
 import { meshTo3mf } from '../form/threemf';
 import {
   cameraBasis,
@@ -91,7 +93,6 @@ import {
   drawSlicePreview,
   formatMass,
   formatTime,
-  MATERIALS,
   sliceGcode,
   sliceModel,
   sliceStats,
@@ -105,6 +106,7 @@ import {
   createSketchObject,
   formExcerpt,
   KIND_LABEL,
+  normalizeSlice,
   OBJECT_COLORS,
   PRIMITIVES,
 } from '../form/model';
@@ -117,6 +119,11 @@ import {
   revolveSketchObject,
   splitObject,
 } from '../form/ops';
+import {
+  circularPattern,
+  rectangularPattern,
+  type PatternAxis,
+} from '../form/patterns';
 import {
   axisParameter,
   drawGizmo,
@@ -208,11 +215,13 @@ const OPERATIONS: { op: FormOp; label: string }[] = [
 
 /** Older documents kept sketches in a stash; they are scene objects now. */
 function migrateSketches(data: FormDoc): FormDoc {
+  const slice = normalizeSlice(data.slice);
   const legacy = data.sketches ?? [];
-  if (!legacy.length) return { ...data, sketches: [] };
+  if (!legacy.length) return { ...data, slice, sketches: [] };
   const sketchCount = data.objects.filter((object) => object.kind === 'sketch').length;
   return {
     ...data,
+    slice,
     sketches: [],
     objects: [
       ...data.objects,
@@ -320,7 +329,11 @@ export function FormPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [planesOpen, setPlanesOpen] = useState(false);
   const [tool, setTool] = useState<'select' | 'sketch' | 'face'>('sketch');
-  const [sketchShape, setSketchShape] = useState<'poly' | 'circle' | 'spline'>('poly');
+  const [sketchShape, setSketchShape] = useState<'poly' | 'circle' | 'spline' | 'trim'>('poly');
+  const [sketchOffsetAmount, setSketchOffsetAmount] = useState(2);
+  const [sketchText, setSketchText] = useState('');
+  const [sketchTextSize, setSketchTextSize] = useState(10);
+  const [sketchTextHeight, setSketchTextHeight] = useState(2);
   const [circleDraft, setCircleDraft] = useState<SketchPoint | null>(null);
   const [splineDraft, setSplineDraft] = useState<SketchPoint[]>([]);
   const [sketchRound, setSketchRound] = useState(5);
@@ -333,8 +346,12 @@ export function FormPage() {
   const [revolveAxis, setRevolveAxis] = useState<'x' | 'y' | 'z'>('y');
   const [revolveAngle, setRevolveAngle] = useState(360);
   const [formTool, setFormTool] = useState<
-    'extrude' | 'revolve' | 'loft' | 'mirror' | 'split' | null
+    'extrude' | 'revolve' | 'loft' | 'mirror' | 'split' | 'patternRect' | 'patternCircle' | null
   >(null);
+  const [patternAxis, setPatternAxis] = useState<PatternAxis>('z');
+  const [patternCount, setPatternCount] = useState(4);
+  const [patternSpacing, setPatternSpacing] = useState(20);
+  const [patternAngle, setPatternAngle] = useState(360);
   const [extrudeProfileId, setExtrudeProfileId] = useState<string | null>(null);
   const [extrudeTargetId, setExtrudeTargetId] = useState<string | null>(null);
   const [revolveProfileId, setRevolveProfileId] = useState<string | null>(null);
@@ -880,7 +897,9 @@ export function FormPage() {
   };
 
   /** Open one of the Fusion-style tools; targets are then picked in the viewport. */
-  const openFormTool = (kind: 'extrude' | 'revolve' | 'loft' | 'mirror' | 'split') => {
+  const openFormTool = (
+    kind: 'extrude' | 'revolve' | 'loft' | 'mirror' | 'split' | 'patternRect' | 'patternCircle',
+  ) => {
     const current = docRef.current;
     const sketches = current?.objects.filter((object) => object.kind === 'sketch') ?? [];
     const closed = sketches.filter(
@@ -907,6 +926,18 @@ export function FormPage() {
       setMirrorOffset(current?.sketchOffset ?? 0);
       setMirrorKeep(true);
     }
+    if (kind === 'patternRect') {
+      setPatternAxis('x');
+      setPatternCount(3);
+      setPatternSpacing(20);
+      setSelection(selected && selected.kind !== 'sketch' ? [selected.id] : selection);
+    }
+    if (kind === 'patternCircle') {
+      setPatternAxis('z');
+      setPatternCount(6);
+      setPatternAngle(360);
+      setSelection(selected && selected.kind !== 'sketch' ? [selected.id] : selection);
+    }
     if (kind === 'split') {
       const target =
         selected && selected.kind !== 'sketch' ? selected.id : null;
@@ -916,6 +947,26 @@ export function FormPage() {
     setTool('select');
     setContextMenu(null);
     setFormTool(kind);
+  };
+
+  /** Repeat the selected bodies in a rectangle or a circle, like Fusion 360. */
+  const applyPattern = (kind: 'patternRect' | 'patternCircle') => {
+    const current = docRef.current;
+    const originals = current?.objects.filter((object) => selection.includes(object.id)) ?? [];
+    if (!current || !originals.length) return;
+    const suffix = tr('Muster');
+    const copies =
+      kind === 'patternRect'
+        ? rectangularPattern(originals, patternAxis, patternCount, patternSpacing, suffix)
+        : circularPattern(originals, patternAxis, patternCount, patternAngle, suffix);
+    if (!copies.length) {
+      toast(tr('Ein Muster braucht mindestens zwei Körper.'));
+      return;
+    }
+    patch({ objects: [...current.objects, ...copies] });
+    setSelection(copies.map((copy) => copy.id));
+    setFormTool(null);
+    setSliceStale(true);
   };
 
   /** Mirror the selected bodies across a construction plane. */
@@ -997,6 +1048,17 @@ export function FormPage() {
       setTool('sketch');
       return;
     }
+    if (sketchShape === 'trim') {
+      const points = current.sketch?.points ?? [];
+      const trimmed = trimSketch(points, point);
+      if (!trimmed || !current.sketch) {
+        toast(tr('Stutzen braucht eine Kreuzung in der Skizze'));
+        return;
+      }
+      patch({ sketch: { ...current.sketch, points: trimmed } });
+      setTool('sketch');
+      return;
+    }
     if (sketchShape === 'spline') {
       const next = [...splineDraft, point];
       setSplineDraft(next);
@@ -1008,7 +1070,7 @@ export function FormPage() {
     addSketchPoint(raw);
   };
 
-  const chooseSketchShape = (shape: 'poly' | 'circle' | 'spline') => {
+  const chooseSketchShape = (shape: 'poly' | 'circle' | 'spline' | 'trim') => {
     setSketchShape(shape);
     setCircleDraft(null);
     setSplineDraft([]);
@@ -1019,6 +1081,52 @@ export function FormPage() {
   const finishSpline = () => {
     setSplineDraft([]);
     setSketchCursor(null);
+  };
+
+  /** Versatz: a parallel copy of the drawn line, kept as a new sketch. */
+  const applySketchOffset = () => {
+    const current = docRef.current;
+    const sketch = current?.sketch;
+    if (!current || !sketch || sketch.points.length < 2) return;
+    const points = offsetSketch(sketch.points, !!sketch.closed, sketchOffsetAmount);
+    if (points.length < 2) return;
+    const object = createSketchObject(
+      { ...sketch, points, closed: sketch.closed },
+      current.objects.filter((item) => item.kind === 'sketch').length + 1,
+    );
+    patch({ objects: [...current.objects, object] });
+    setSelectedId(object.id);
+    setSliceStale(true);
+    toast(tr('Versatz-Kontur erstellt'));
+  };
+
+  /** Text as real outlines on the active sketch plane. */
+  const insertSketchText = () => {
+    const current = docRef.current;
+    const text = sketchText.trim();
+    if (!current || !text) return;
+    const tris = textTris(
+      text,
+      sketchTextSize,
+      sketchTextHeight,
+      current.sketchPlane,
+      current.sketchOffset,
+      current.workFrame ?? current.sketch?.frame,
+    );
+    const object = tris.length
+      ? meshObjectFromTris(tris, {
+          name: `${tr('Text')} ${text}`,
+          color: OBJECT_COLORS[current.objects.length % OBJECT_COLORS.length],
+        })
+      : null;
+    if (!object) {
+      toast(tr('Text konnte nicht erstellt werden'));
+      return;
+    }
+    patch({ objects: [...current.objects, object] });
+    setSelectedId(object.id);
+    setTool('select');
+    setSliceStale(true);
   };
 
   const roundSketchCorners = (mode: 'round' | 'bevel') => {
@@ -1573,7 +1681,7 @@ export function FormPage() {
       return;
     }
 
-    if (formTool === 'mirror') {
+    if (formTool === 'mirror' || formTool === 'patternRect' || formTool === 'patternCircle') {
       if (!bodyId) {
         toast(tr('Klicke ein Formteil im 3D-Fenster an.'));
         return;
@@ -1601,6 +1709,8 @@ export function FormPage() {
   const finishDrag = (event: ReactPointerEvent<HTMLCanvasElement>) => {
     if (gizmoDrag.current) {
       gizmoDrag.current = null;
+      /* Moving, rotating or scaling changes the mesh: the old slices are stale. */
+      setSliceStale(true);
       drawRef.current();
       return;
     }
@@ -1784,7 +1894,13 @@ export function FormPage() {
 
   const export3mf = () => {
     if (!solidTrisRef.current.length) return;
-    download(`${slugify(title || 'modell')}.3mf`, meshTo3mf(solidTrisRef.current, title));
+    const names = Object.fromEntries(
+      (docRef.current?.objects ?? []).map((object) => [object.id, object.name]),
+    );
+    download(
+      `${slugify(title || 'modell')}.3mf`,
+      meshTo3mf(solidTrisRef.current, title, names, docRef.current?.slice),
+    );
     toast(tr('3MF exportiert.'));
   };
 
@@ -2401,7 +2517,11 @@ export function FormPage() {
                         ? tr('Loft')
                         : formTool === 'split'
                           ? tr('Teilen')
-                          : tr('Spiegeln')}
+                          : formTool === 'patternRect'
+                            ? tr('Rechteckmuster')
+                            : formTool === 'patternCircle'
+                              ? tr('Kreismuster')
+                              : tr('Spiegeln')}
                 </strong>
                 <button
                   className="form-tool-close"
@@ -2601,6 +2721,97 @@ export function FormPage() {
                 </>
               )}
 
+              {formTool === 'patternRect' && (
+                <>
+                  <p className="form-empty mono">
+                    {selection.length === 1
+                      ? `${tr('Objekt')}: ${selected?.name ?? ''}`
+                      : `${selection.length} ${tr('Objekte gewählt')}`}
+                  </p>
+                  <div className="form-chips">
+                    {(['x', 'y', 'z'] as PatternAxis[]).map((item) => (
+                      <button
+                        key={item}
+                        className={`form-chip ${patternAxis === item ? 'on' : ''}`}
+                        onClick={() => setPatternAxis(item)}
+                        aria-pressed={patternAxis === item}
+                      >
+                        {item.toUpperCase()}
+                      </button>
+                    ))}
+                  </div>
+                  <NumberField
+                    label={tr('Anzahl')}
+                    value={patternCount}
+                    min={2}
+                    step={1}
+                    onChange={(value) => setPatternCount(Math.max(2, Math.round(value)))}
+                  />
+                  <NumberField
+                    label={tr('Abstand')}
+                    value={patternSpacing}
+                    step={5}
+                    onChange={setPatternSpacing}
+                  />
+                  <p className="form-empty mono">
+                    {tr('Kopien liegen gleichmäßig entlang der Achse. Das Original bleibt erhalten.')}
+                  </p>
+                  <button
+                    className="form-slice-btn"
+                    onClick={() => applyPattern('patternRect')}
+                    disabled={!selection.length}
+                  >
+                    <Grid3x3 size={14} /> {tr('Rechteckmuster')}
+                  </button>
+                </>
+              )}
+
+              {formTool === 'patternCircle' && (
+                <>
+                  <p className="form-empty mono">
+                    {selection.length === 1
+                      ? `${tr('Objekt')}: ${selected?.name ?? ''}`
+                      : `${selection.length} ${tr('Objekte gewählt')}`}
+                  </p>
+                  <div className="form-chips">
+                    {(['x', 'y', 'z'] as PatternAxis[]).map((item) => (
+                      <button
+                        key={item}
+                        className={`form-chip ${patternAxis === item ? 'on' : ''}`}
+                        onClick={() => setPatternAxis(item)}
+                        aria-pressed={patternAxis === item}
+                      >
+                        {item.toUpperCase()}
+                      </button>
+                    ))}
+                  </div>
+                  <NumberField
+                    label={tr('Anzahl')}
+                    value={patternCount}
+                    min={2}
+                    step={1}
+                    onChange={(value) => setPatternCount(Math.max(2, Math.round(value)))}
+                  />
+                  <NumberField
+                    label={tr('Winkel')}
+                    value={patternAngle}
+                    step={15}
+                    suffix="°"
+                    onChange={setPatternAngle}
+                  />
+                  <p className="form-empty mono">
+                    {tr('Die Achse läuft durch den Ursprung. 360° verteilt die Kopien im Kreis.')}
+                  </p>
+                  <button
+                    className="form-slice-btn"
+                    onClick={() => applyPattern('patternCircle')}
+                    disabled={!selection.length}
+                  >
+                    <Rotate3D size={14} /> {tr('Kreismuster')}
+                  </button>
+                </>
+              )}
+
               {formTool === 'split' && (
                 <>
                   <div className="form-field wide">
@@ -2783,6 +2994,14 @@ export function FormPage() {
                   <Spline size={14} />
                 </button>
                 <button
+                  className={`form-top-btn ${sketchShape === 'trim' ? 'on' : ''}`}
+                  onClick={() => chooseSketchShape('trim')}
+                  title={tr('Stutzen')}
+                  aria-pressed={sketchShape === 'trim'}
+                >
+                  <Scissors size={14} />
+                </button>
+                <button
                   className="form-top-btn"
                   onClick={() => roundSketchCorners('round')}
                   disabled={(doc.sketch?.points.length ?? 0) < 3}
@@ -2796,7 +3015,7 @@ export function FormPage() {
                   disabled={(doc.sketch?.points.length ?? 0) < 3}
                   title={tr('Ecken fasen')}
                 >
-                  <Scissors size={14} />
+                  <Split size={14} />
                 </button>
               </>
             ) : (
@@ -2955,8 +3174,9 @@ export function FormPage() {
               <Square size={12} />
             </button>
           </div>
-          {slicerOpen && (
-            <aside className="form-slicer" aria-label={tr('Slicer')}>
+        </div>
+        {slicerOpen && (
+          <aside className="form-slicer" aria-label={tr('Slicer')}>
               <div className="form-slicer-head">
                 <span className="mono">
                   <Layers size={12} /> {tr('Slicer')}
@@ -2995,14 +3215,26 @@ export function FormPage() {
                   </div>
                   <div className="form-triple">
                     <NumberField
-                      label={tr('Düse')}
-                      value={slice.nozzle}
+                      label={tr('Düsenbreite')}
+                      value={slice.nozzleWidth ?? 0.4}
                       suffix="mm"
-                      step={0.1}
+                      step={0.05}
                       min={0.1}
                       max={2}
                       onChange={(value) => {
-                        patch({ slice: { ...slice, nozzle: clamp(value, 0.1, 2) } });
+                        patch({ slice: { ...slice, nozzleWidth: clamp(value, 0.1, 2) } });
+                        setSliceStale(true);
+                      }}
+                    />
+                    <NumberField
+                      label={tr('Schichthöhe')}
+                      value={slice.layerHeight}
+                      suffix="mm"
+                      step={0.02}
+                      min={0.05}
+                      max={1.2}
+                      onChange={(value) => {
+                        patch({ slice: { ...slice, layerHeight: clamp(value, 0.05, 1.2) } });
                         setSliceStale(true);
                       }}
                     />
@@ -3018,6 +3250,90 @@ export function FormPage() {
                         setSliceStale(true);
                       }}
                     />
+                  </div>
+                  <label className="form-field wide">
+                    <span>{tr('Infill-Muster')}</span>
+                    <select
+                      value={slice.infillPattern ?? 'grid'}
+                      onChange={(event) => {
+                        patch({
+                          slice: { ...slice, infillPattern: event.target.value as typeof slice.infillPattern },
+                        });
+                        setSliceStale(true);
+                      }}
+                    >
+                      <option value="grid">Grid</option>
+                      <option value="lines">Lines</option>
+                      <option value="cross">Cross</option>
+                      <option value="triangles">Triangles</option>
+                      <option value="concentric">Concentric</option>
+                      <option value="gyroid">Gyroid</option>
+                      <option value="lightning">Lightning</option>
+                      <option value="none">None</option>
+                    </select>
+                  </label>
+                  <div className="form-triple">
+                    <NumberField
+                      label={tr('Wandstärke')}
+                      value={slice.wallLoops ?? 2}
+                      suffix={tr('Linien')}
+                      step={1}
+                      min={1}
+                      max={8}
+                      onChange={(value) => {
+                        patch({ slice: { ...slice, wallLoops: Math.round(clamp(value, 1, 8)) } });
+                        setSliceStale(true);
+                      }}
+                    />
+                    <NumberField
+                      label={tr('Oben')}
+                      value={slice.topLayers ?? 4}
+                      suffix={tr('Schichten')}
+                      step={1}
+                      min={0}
+                      max={40}
+                      onChange={(value) => {
+                        patch({ slice: { ...slice, topLayers: Math.round(clamp(value, 0, 40)) } });
+                        setSliceStale(true);
+                      }}
+                    />
+                    <NumberField
+                      label={tr('Unten')}
+                      value={slice.bottomLayers ?? 3}
+                      suffix={tr('Schichten')}
+                      step={1}
+                      min={0}
+                      max={40}
+                      onChange={(value) => {
+                        patch({ slice: { ...slice, bottomLayers: Math.round(clamp(value, 0, 40)) } });
+                        setSliceStale(true);
+                      }}
+                    />
+                  </div>
+                  <div className="form-triple">
+                    <label className="form-check wide">
+                      <input
+                        type="checkbox"
+                        checked={slice.supports ?? false}
+                        onChange={(event) => {
+                          patch({ slice: { ...slice, supports: event.target.checked } });
+                          setSliceStale(true);
+                        }}
+                      />
+                      <span>{tr('Stützen')}</span>
+                    </label>
+                    <NumberField
+                      label={tr('Stützwinkel')}
+                      value={slice.supportAngle ?? 45}
+                      suffix="°"
+                      step={5}
+                      min={0}
+                      max={90}
+                      onChange={(value) => {
+                        patch({ slice: { ...slice, supportAngle: clamp(value, 0, 90) } });
+                        setSliceStale(true);
+                      }}
+                    />
                     <NumberField
                       label={tr('Preis')}
                       value={slice.pricePerKg}
@@ -3027,24 +3343,6 @@ export function FormPage() {
                       onChange={(value) => patch({ slice: { ...slice, pricePerKg: Math.max(0, value) } }, false)}
                     />
                   </div>
-                  <label className="form-field wide">
-                    <span>{tr('Material')}</span>
-                    <select
-                      value={slice.material}
-                      onChange={(event) => {
-                        patch({
-                          slice: { ...slice, material: event.target.value as typeof slice.material },
-                        });
-                        setSliceStale(true);
-                      }}
-                    >
-                      {(Object.keys(MATERIALS) as (keyof typeof MATERIALS)[]).map((name) => (
-                        <option key={name} value={name}>
-                          {MATERIALS[name].label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
                 </section>
 
                 <button className="form-slice-btn" onClick={runSlice} disabled={slicing || !doc.objects.length}>
@@ -3126,9 +3424,8 @@ export function FormPage() {
               </div>
             </aside>
           )}
-        </div>
 
-        {panelOpen && (
+        {panelOpen && !slicerOpen && (
           <aside className="form-side">
                 <section className="form-section form-sketch-section">
                   <span className="form-section-title mono">{tr('Skizze')}</span>
@@ -3207,6 +3504,59 @@ export function FormPage() {
                           onChange={(value) => setSketchRound(Math.max(1, value))}
                         />
                       </div>
+                      <div className="form-inline-field">
+                        <NumberField
+                          label={tr('Versatz')}
+                          value={sketchOffsetAmount}
+                          suffix="mm"
+                          step={1}
+                          onChange={setSketchOffsetAmount}
+                        />
+                      </div>
+                      <button
+                        className="form-action"
+                        onClick={applySketchOffset}
+                        disabled={(doc.sketch?.points.length ?? 0) < 2}
+                        title={tr('Parallele Kontur der Skizze erstellen')}
+                      >
+                        <Boxes size={13} /> {tr('Versatz erstellen')}
+                      </button>
+                      <div className="form-field wide">
+                        <span>{tr('Text')}</span>
+                        <input
+                          value={sketchText}
+                          placeholder={tr('Schriftzug')}
+                          onChange={(event) => setSketchText(event.target.value)}
+                        />
+                      </div>
+                      <div className="form-inline-field">
+                        <NumberField
+                          label={tr('Schriftgröße')}
+                          value={sketchTextSize}
+                          suffix="mm"
+                          min={1}
+                          step={1}
+                          onChange={(value) => setSketchTextSize(Math.max(1, value))}
+                        />
+                      </div>
+                      <div className="form-inline-field">
+                        <NumberField
+                          label={tr('Texthöhe')}
+                          value={sketchTextHeight}
+                          suffix="mm"
+                          min={0.1}
+                          step={0.5}
+                          onChange={(value) => setSketchTextHeight(Math.max(0.1, value))}
+                        />
+                      </div>
+                      <button
+                        className="form-action"
+                        onClick={insertSketchText}
+                        disabled={!sketchText.trim()}
+                        title={tr('Text als Körper auf der Skizzenebene erstellen')}
+                      >
+                        <Type size={13} /> {tr('Text einfügen')}
+                      </button>
                       <div className="form-sketch-row mono">
                         <span>{doc.sketch?.points.length ?? 0} {tr('Punkte')}</span>
                         <button
@@ -3518,6 +3868,22 @@ export function FormPage() {
                           disabled={selected.kind === 'sketch'}
                         >
                           <Split size={13} /> {tr('Teilen')}
+                        </button>
+                      </div>
+                      <div className="form-actions">
+                        <button
+                          className="form-action"
+                          onClick={() => openFormTool('patternRect')}
+                          disabled={selected.kind === 'sketch'}
+                        >
+                          <Grid3x3 size={13} /> {tr('Rechteckmuster')}
+                        </button>
+                        <button
+                          className="form-action"
+                          onClick={() => openFormTool('patternCircle')}
+                          disabled={selected.kind === 'sketch'}
+                        >
+                          <Rotate3D size={13} /> {tr('Kreismuster')}
                         </button>
                       </div>
                     </section>

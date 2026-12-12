@@ -7,6 +7,7 @@ import { CommandPalette } from './CommandPalette';
 import { Dock } from './Dock';
 import { ToastHost } from './Toast';
 import { CollabCursors } from './CollabCursors';
+import { LivePip } from './LivePip';
 import { recordUsage } from '../lib/usageStats';
 
 const FILE_APPS = new Set(['text', 'canvas', 'vid', 'pics', 'map', 'form', 'code']);
@@ -33,6 +34,9 @@ export function Shell() {
   const [cmdkOpen, setCmdkOpen] = useState(false);
   const { shortcuts } = useSettings();
   const embedded = search.get('embed') === '1' || window.self !== window.top;
+  /* The desk has tabs over the whole screen, so the cards live in the tab
+     frames; the desk itself would only paint a second copy of them. */
+  const onDesk = location.pathname === '/desk';
 
   const appId = location.pathname.split('/')[1] || 'files';
   const app = appById(appId);
@@ -196,6 +200,7 @@ export function Shell() {
       {!embedded && cmdkOpen && <CommandPalette onClose={() => setCmdkOpen(false)} />}
       <ToastHost />
       <CollabCursors />
+      {!onDesk && <LivePip />}
     </div>
   );
 }

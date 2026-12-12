@@ -45,7 +45,7 @@ import { seedMailbox } from '../mail/model';
 import { uid } from './utils';
 import { createDocFile } from '../docs/model';
 import { createMapFile } from '../map/model';
-import { createFormFile, createFormDoc, createObject } from '../form/model';
+import { createFormFile, createFormDoc, createObject, createSketchObject } from '../form/model';
 import {
   combineObjects,
   loftSketches,
@@ -138,6 +138,7 @@ const KNOWN = new Set([
   'bevel-object',
   'loft-sketches',
   'revolve-sketch',
+  'extrude-sketch',
   'add-sketch',
 ]);
 
@@ -500,6 +501,11 @@ export function describeAiAction(action: AiAction): string {
       return 'Loft sketches';
     case 'revolve-sketch':
       return `Revolve: ${attrOf(action, 'angle') || '360'}°`;
+    case 'extrude-sketch': {
+      const op = (attrOf(action, 'op', 'mode', 'operation') ?? 'new').toLowerCase();
+      const size = attrOf(action, 'h', 'height') || '20';
+      return `Extrude: ${size} mm${op === 'cut' ? ' (cut)' : op === 'join' ? ' (join)' : ''}`;
+    }
     case 'add-sketch':
       return 'Add sketch';
     default:
@@ -521,7 +527,7 @@ export function appActionHelp(app: AppId): string[] | null {
         '[[set-page-setup format="letter" orientation="landscape" margin="wide"]] — page format, orientation or margins.',
         '[[add-page]] — append an empty page. [[remove-page index="2"]] — remove a page (1-based).',
         '[[set-font value="Georgia"]] — default font of the document.',
-        '[[remove-element id="..."]] / [[set-element id="..." property="fill" value="#ff0000"]] — delete or change one canvas element on a page. Use match="some text" instead of id. Properties: text, fill, color, stroke, strokeWidth, fontSize, x, y, w, h, radius, align, bold, italic.',
+        '[[remove-element id="..."]] / [[set-element id="..." property="fill" value="#ff0000"]] — delete or change one canvas element on a page. Use match="some text" instead of id. Properties: text, fill, color, stroke, strokeWidth, fontSize, x, y, w, h, radius, align, bold, italic, anim (none|fade|slide-up|slide-left|zoom), animDuration.',
         '[[add-note text="..."]] — add a note block below the page content.',
         field,
         title,
@@ -586,6 +592,9 @@ export function appActionHelp(app: AppId): string[] | null {
         '[[round-object match="Box 1" radius="3"]] / [[bevel-object match="Box 1" radius="2"]] — round or chamfer the edges.',
         '[[loft-sketches]] — loft between the last two saved sketches.',
         '[[revolve-sketch axis="v" angle="360"]] — revolve the current sketch around its u or v axis.',
+        '[[add-sketch sides="5" radius="20"]] — put a regular polygon in the current sketch (sides 3–64, radius in millimetres). points="x,y; x,y; …" works too.',
+        '[[extrude-sketch h="20"]] — extrude the current (or last saved) sketch into a body. Optional: name, centered="true", color, op="new|join|cut" and target="name or id" for join/cut.',
+        'A hollow part is two steps: an outer polygon with [[extrude-sketch h="20" name="Prism"]], then an inner polygon with [[extrude-sketch h="20" op="cut" target="Prism"]].',
         field,
         title,
       ];
@@ -919,6 +928,7 @@ const TEXT_PROPS = new Set([
   'language',
   'title',
   'code',
+  'anim',
 ]);
 const NUMBER_PROPS = new Set([
   'x',
@@ -932,6 +942,7 @@ const NUMBER_PROPS = new Set([
   'sides',
   'alpha',
   'size',
+  'animDuration',
 ]);
 const BOOL_PROPS = new Set([
   'bold',
@@ -1320,6 +1331,19 @@ function formTarget(objects: FormObject[], action: AiAction): FormObject | null 
   );
 }
 
+/** Regular polygon profile, e.g. a pentagon for a prism. */
+function polygonPoints(sides: number, radius: number): FormSketch['points'] {
+  const count = Math.max(3, Math.min(64, Math.round(sides)));
+  const r = Math.max(1, radius);
+  return Array.from({ length: count }, (_, index) => {
+    const angle = -Math.PI / 2 + (index * Math.PI * 2) / count;
+    return {
+      x: Math.round(Math.cos(angle) * r * 100) / 100,
+      y: Math.round(Math.sin(angle) * r * 100) / 100,
+    };
+  });
+}
+
 function parseSketchPoints(raw: string): FormSketch['points'] {
   const points: FormSketch['points'] = [];
   for (const pair of raw.split(/[;|]/)) {
@@ -1347,6 +1371,7 @@ async function applyFormAction(
     'bevel-object',
     'loft-sketches',
     'revolve-sketch',
+    'extrude-sketch',
     'add-sketch',
   ];
   if (!handled.includes(action.type)) return undefined;
@@ -1382,7 +1407,14 @@ async function applyFormAction(
 
     if (action.type === 'add-sketch') {
       const raw = attrOf(action, 'points', 'profile', 'value');
-      const points = raw ? parseSketchPoints(raw) : [];
+      let points = raw ? parseSketchPoints(raw) : [];
+      /* `sides` draws a regular polygon, so a pentagon needs no coordinates. */
+      if (points.length < 3) {
+        const sides = formNumber(action, 'sides', 'edges', 'count');
+        if (sides && sides >= 3) {
+          points = polygonPoints(sides, formNumber(action, 'radius', 'r', 'size') ?? 20);
+        }
+      }
       if (points.length < 3) return data;
       const sketch: FormSketch = { points, plane, offset };
       note = `${points.length}`;
@@ -1414,6 +1446,46 @@ async function applyFormAction(
       if (!body) return data;
       note = body.name;
       return { ...doc, objects: [...doc.objects, body], sketch: null };
+    }
+
+    if (action.type === 'extrude-sketch') {
+      /* Extrude the current sketch, or the last saved one, like the
+         "Extrudieren" tool in the Form app. */
+      const saved = doc.sketches ?? [];
+      const sketch = doc.sketch ?? saved[saved.length - 1] ?? null;
+      if (!sketch || sketch.points.length < 3) return data;
+      const source = createSketchObject(sketch, doc.objects.length + 1);
+      const object: FormObject = {
+        ...source,
+        kind: 'extrude',
+        closed: true,
+        h: Math.max(0.5, formNumber(action, 'h', 'height', 'höhe', 'hoehe') ?? 20),
+        centered:
+          (attrOf(action, 'centered', 'symmetric') ?? '').toLowerCase() === 'true',
+        name: attrOf(action, 'name') ?? `Extrusion ${doc.objects.length + 1}`,
+      };
+      const color = attrOf(action, 'color', 'colour', 'fill');
+      if (color) object.color = color;
+      const op = (attrOf(action, 'op', 'mode', 'operation') ?? 'new').toLowerCase();
+      if (op === 'cut' || op === 'join') {
+        /* A hole needs a target body; the newest body is the default. */
+        const needle = (
+          attrOf(action, 'target', 'into', 'on') ?? ''
+        ).toLowerCase();
+        const bodies = doc.objects.filter((item) => item.kind !== 'sketch');
+        const target =
+          (needle
+            ? bodies.find((item) => item.id.toLowerCase() === needle) ??
+              bodies.find((item) => item.name.toLowerCase() === needle) ??
+              bodies.find((item) => item.name.toLowerCase().includes(needle))
+            : undefined) ?? bodies[bodies.length - 1];
+        if (target) {
+          object.op = op;
+          object.target = target.id;
+        }
+      }
+      note = object.name;
+      return { ...doc, objects: [...doc.objects, object], sketch: null };
     }
 
     const target = formTarget(doc.objects, action);
@@ -2056,7 +2128,7 @@ export async function applyAiAction(
       w: Number(attrOf(action, 'w')) || 280,
       h: Number(attrOf(action, 'h')) || 140,
       fontSize: 18,
-      fontFamily: 'Inter',
+      fontFamily: 'Geist',
       color: '#1A1A1A',
       fill: '#FFF4B8',
       radius: 10,

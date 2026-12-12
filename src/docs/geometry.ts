@@ -461,6 +461,7 @@ export function lineHeadSize(width: number) {
 
 /** How far the stroke should stop before the tip so it sits inside the head. */
 export function lineHeadInset(width: number, kind: LineHeadKind = 'triangle') {
+  if (kind === 'none') return 0;
   const size = lineHeadSize(width);
   if (kind === 'round') return size * 0.18;
   return size * 0.72;
@@ -519,6 +520,10 @@ export function lineHead(
   lineWidth = 1.5,
 ): LineHeadGeometry {
   const back = angle + Math.PI;
+  /* No arrowhead: the line keeps its plain end. */
+  if (kind === 'none') {
+    return { d: '', fill: false, strokeWidth: 0, linecap: 'butt' };
+  }
   if (kind === 'round') {
     const r = Math.max(2.2, size * 0.34);
     return {

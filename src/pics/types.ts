@@ -33,8 +33,9 @@ export interface PicsLayer {
 }
 
 export interface PicsToolSettings {
-  tool?: 'select' | 'wand' | 'shape' | 'text' | 'brush' | 'eraser' | 'clone' | 'picker' | 'fill' | 'gradient';
-  selKind?: 'rect' | 'ellipse' | 'lasso' | 'mask';
+  tool?: 'select' | 'wand' | 'node' | 'shape' | 'text' | 'brush' | 'eraser' | 'clone' | 'picker' | 'fill' | 'gradient';
+  selKind?: 'rect' | 'ellipse' | 'lasso' | 'mask' | 'path';
+  nodeMode?: 'straight' | 'spline' | 'bezier';
   selCombine?: 'replace' | 'add' | 'subtract' | 'cut' | 'xor';
   selMove?: 'selection' | 'pixels';
   wandTolerance?: number;

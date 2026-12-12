@@ -37,6 +37,11 @@
   text-transform: uppercase;
   white-space: nowrap;
 }
+@media (max-width: 640px) {
+  .pics-status {
+    display: none;
+  }
+}
 
 .pics-top-actions {
   margin-left: auto;
@@ -49,6 +54,20 @@
 }
 .pics-top-actions::-webkit-scrollbar {
   display: none;
+}
+/* Narrow windows: show that the action row scrolls instead of looking cut. */
+@media (max-width: 760px) {
+  .pics-top-actions {
+    scrollbar-width: thin;
+  }
+  .pics-top-actions::-webkit-scrollbar {
+    display: block;
+    height: 4px;
+  }
+  .pics-top-actions::-webkit-scrollbar-thumb {
+    background: var(--line-strong);
+    border-radius: 4px;
+  }
 }
 .pics-group {
   display: flex;
@@ -726,6 +745,48 @@
   top: 50%;
   transform: translateY(-50%);
 }
+/* Vertical rail: the selection bar follows it and stacks its buttons. */
+.pics-selection-overlay.dock-left,
+.pics-selection-overlay.dock-right {
+  flex-direction: column;
+  max-width: none;
+  max-height: calc(100% - 20px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.pics-selection-overlay.dock-left::-webkit-scrollbar,
+.pics-selection-overlay.dock-right::-webkit-scrollbar {
+  display: block;
+  width: 4px;
+}
+.pics-selection-overlay.dock-left::-webkit-scrollbar-thumb,
+.pics-selection-overlay.dock-right::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 4px;
+}
+.pics-selection-overlay.dock-left .pics-overlay-group,
+.pics-selection-overlay.dock-right .pics-overlay-group {
+  flex-direction: column;
+}
+.pics-selection-overlay.dock-left .pics-overlay-sep,
+.pics-selection-overlay.dock-right .pics-overlay-sep {
+  width: 16px;
+  height: 1px;
+  margin: 2px 0;
+}
+.pics-selection-overlay.dock-left .pics-overlay-range,
+.pics-selection-overlay.dock-right .pics-overlay-range {
+  flex-direction: column;
+  padding: 4px 0;
+}
+.pics-selection-overlay.dock-left .pics-overlay-range input,
+.pics-selection-overlay.dock-right .pics-overlay-range input {
+  width: 62px;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  rotate: 180deg;
+}
 .pics-overlay-group {
   display: flex;
   align-items: center;
@@ -844,7 +905,11 @@
 .pics-panel {
   flex: none;
   width: 300px;
+  max-width: 100%;
+  min-width: 0;
   min-height: 0;
+  /* Never clip a control silently: a wide row stays scrollable. */
+  overflow-x: auto;
   overflow-y: auto;
   border-left: 1px solid var(--line);
   background: var(--bg-soft);
@@ -1153,11 +1218,15 @@
 
 .pics-swatches {
   display: grid;
-  grid-template-columns: repeat(10, 1fr);
+  grid-template-columns: repeat(10, minmax(0, 1fr));
   gap: 4px;
+  width: 100%;
+  max-width: 656px;
 }
 .pics-swatch {
   aspect-ratio: 1;
+  width: 100%;
+  min-width: 0;
   border-radius: 4px;
   border: 1px solid rgba(255, 255, 255, 0.14);
   padding: 0;

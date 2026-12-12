@@ -9,7 +9,7 @@
  * `getUserMedia` + `MediaRecorder`, the scan is a local contrast/grayscale
  * pass over the captured photo.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Camera, FileUp, Image as ImageIcon, Mic, ScanLine, Square, Video, X } from 'lucide-react';
 import { tr } from '../lib/i18n';
@@ -165,14 +165,57 @@ export function MediaSourceDialog({
   title,
   onClose,
   onPick,
+  floating = false,
 }: {
   kind: MediaKind;
   title?: string;
   onClose: () => void;
   onPick: (src: string, name: string) => void;
+  /** A widget dialog: no blurred backdrop, and it moves by its head. */
+  floating?: boolean;
 }) {
   const [mode, setMode] = useState<'menu' | 'record'>('menu');
   const [busy, setBusy] = useState(false);
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const drag = useRef<{ dx: number; dy: number } | null>(null);
+  const boxRef = useRef<HTMLDivElement | null>(null);
+
+  const startMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!floating || event.button !== 0) return;
+    const target = event.target as HTMLElement;
+    if (target.closest('button, input, select, textarea, a')) return;
+    if (!target.closest('.modal-head')) return;
+    const box = boxRef.current?.getBoundingClientRect();
+    if (!box) return;
+    /* The portal sits outside the zoomed root, so these are screen pixels. */
+    drag.current = { dx: event.clientX - box.left, dy: event.clientY - box.top };
+    setPos({ x: box.left, y: box.top });
+    event.currentTarget.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  };
+
+  const moveDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const grab = drag.current;
+    const box = boxRef.current;
+    if (!grab || !box) return;
+    setPos({
+      x: Math.min(
+        Math.max(8, event.clientX - grab.dx),
+        Math.max(8, window.innerWidth - box.offsetWidth - 8),
+      ),
+      y: Math.min(
+        Math.max(8, event.clientY - grab.dy),
+        Math.max(8, window.innerHeight - 48),
+      ),
+    });
+  };
+
+  const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    drag.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
   const filesRef = useRef<HTMLInputElement | null>(null);
   const photosRef = useRef<HTMLInputElement | null>(null);
   const cameraRef = useRef<HTMLInputElement | null>(null);
@@ -256,13 +299,22 @@ export function MediaSourceDialog({
         ];
 
   return createPortal(
-    <div className="scrim" onMouseDown={onClose}>
+    <div
+      className={`scrim${floating ? ' is-plain' : ''}`}
+      onMouseDown={onClose}
+    >
       <div
-        className="modal media-modal"
+        ref={boxRef}
+        className={`modal media-modal${floating ? ' is-floating' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={title ?? tr('Quelle wählen')}
         onMouseDown={(event) => event.stopPropagation()}
+        onPointerDown={startMove}
+        onPointerMove={moveDrag}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        style={pos ? { position: 'fixed', left: pos.x, top: pos.y, transform: 'none' } : undefined}
       >
         <div className="modal-head">
           <span className="modal-title">

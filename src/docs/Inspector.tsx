@@ -17,7 +17,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { FONTS, FONT_SIZES } from '../lib/fonts';
+import { FONTS, FONT_SIZES, normalizeFont } from '../lib/fonts';
 import { useUiText } from '../lib/i18n';
 import { paletteById, usePalettes } from '../lib/palettes';
 import { useDocStore } from './store';
@@ -198,7 +198,7 @@ export function ElementDefaults() {
         <span>{tx('Schrift')}</span>
         <select
           className="field"
-          value={style.fontFamily}
+          value={normalizeFont(style.fontFamily)}
           onChange={(e) => setStyle({ fontFamily: e.target.value })}
         >
           {FONTS.map((f) => (
@@ -341,7 +341,8 @@ export function Inspector({
   const [overLayer, setOverLayer] = useState<string | null>(null);
   /* Collapse runs of ink strokes into one layer row so the drawing does not
      bury the elements it sits between. */
-  const [pileStrokes, setPileStrokes] = useState(false);
+  /* A pen leaves many small strokes; the layer list groups them by default. */
+  const [pileStrokes, setPileStrokes] = useState(true);
   /* Keep every hook above this guard: the inspector mounts and unmounts with
      `inspectorOpen`, and late hooks would change the hook order. A page
      widget always shows, even if the canvas sidebar was toggled off. */
@@ -458,6 +459,39 @@ export function Inspector({
             <SizeFields el={el} onChange={(patch) => patchEl(patch, true)} />
           </div>
           <ElementControls el={el} patchEl={patchEl} />
+          <div className="insp-sec">
+            <div className="insp-sec-title">{tx('Animation')}</div>
+            <div className="row">
+              <select
+                className="field"
+                value={el.anim ?? 'none'}
+                onChange={(event) =>
+                  patchEl({ anim: event.target.value as DocElement['anim'] }, true)
+                }
+                aria-label={tx('Animation')}
+              >
+                <option value="none">{tx('Keine')}</option>
+                <option value="fade">Fade</option>
+                <option value="slide-up">{tx('Von unten')}</option>
+                <option value="slide-left">{tx('Von rechts')}</option>
+                <option value="zoom">Zoom</option>
+              </select>
+              <input
+                className="field"
+                type="number"
+                min={100}
+                max={4000}
+                step={50}
+                value={el.animDuration ?? 450}
+                onChange={(event) =>
+                  patchEl({ animDuration: Math.max(100, Math.min(4000, Number(event.target.value) || 450)) })
+                }
+                title={tx('Dauer in ms')}
+                aria-label={tx('Dauer in ms')}
+                style={{ width: 76 }}
+              />
+            </div>
+          </div>
           <div className="insp-sec">
             <div className="insp-sec-title">{tx('Anordnung')}</div>
             <div className="row">
@@ -760,7 +794,7 @@ export function ElementControls({
           <div className="row" style={{ marginTop: 6 }}>
             <select
               className="field"
-              value={note.fontFamily}
+              value={normalizeFont(note.fontFamily)}
               onChange={(e) => patchEl({ fontFamily: e.target.value } as Partial<DocElement>, true)}
             >
               {FONTS.map((f) => (
@@ -1222,6 +1256,7 @@ export function ElementControls({
                 patchEl({ headKind: e.target.value as LineHeadKind } as Partial<DocElement>, true)
               }
             >
+              <option value="none">{tx('Keine')}</option>
               <option value="triangle">{tx('Dreieck')}</option>
               <option value="chevron">{tx('Chevron')}</option>
               <option value="round">{tx('Rund')}</option>

@@ -1,8 +1,15 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  AlignCenter,
+  AlignJustify,
+  AlignLeft,
+  AlignRight,
   ArrowDown,
   ArrowUp,
+  Bold,
   Check,
+  CaseLower,
+  CaseUpper,
   Circle,
   Clapperboard,
   Copy,
@@ -11,28 +18,42 @@ import {
   Minus,
   GripHorizontal,
   GripVertical,
+  ChevronDown,
   Highlighter,
+  IndentDecrease,
+  IndentIncrease,
+  Italic,
+  List,
+  ListChecks,
+  ListOrdered,
   Maximize,
   MousePointer2,
   MoveHorizontal,
+  MoveVertical,
   PenTool,
   Play,
   Plus,
   Redo2,
   Ruler,
+  Shapes,
   Spline,
-  Square,
+  Strikethrough,
+  Subscript,
+  Superscript,
   Table2,
   Trash2,
   Type,
+  Underline,
   Undo2,
   X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { dashArray, lineStyleOf, LINE_STYLES } from '../lib/lineStyle';
+import { TEXT_FONTS, fontStack, normalizeFont } from '../lib/fonts';
+import { FontMenu } from './FontMenu';
 import { useUiText } from '../lib/i18n';
-import { paletteById } from '../lib/palettes';
+import { paletteById, withAlpha } from '../lib/palettes';
 import { clamp, copyText, uid } from '../lib/utils';
 import { getPref, setPref } from '../lib/storage';
 import { useBarDragScroll } from '../lib/useBarDragScroll';
@@ -42,7 +63,7 @@ import {
   publishLaserClear,
   publishLaserEnd,
 } from '../lib/collab';
-import { ColorPanel } from './ColorPicker';
+import { ColorPanel, ColorPicker } from './ColorPicker';
 import { Inspector } from './Inspector';
 import { InsertMenu } from './InsertMenu';
 import { ScenePresenter } from './ScenePresenter';
@@ -59,6 +80,7 @@ import type {
   DocElement,
   ImageElement,
   LineElement,
+  LineHeadKind,
   NoteElement,
   ShapeElement,
   ShapeKind,
@@ -667,6 +689,603 @@ function PenFlyout({
   );
 }
 
+const LINE_HEAD_OPTIONS: { id: LineHeadKind; label: string }[] = [
+  { id: 'none', label: 'Keine' },
+  { id: 'triangle', label: 'Dreieck' },
+  { id: 'chevron', label: 'Chevron' },
+  { id: 'round', label: 'Rund' },
+  { id: 'edge', label: 'Kante' },
+];
+
+/** A colour chip that opens the palette panel, like the pen overlay. */
+function FlyoutSwatch({
+  value,
+  onChange,
+  title,
+  ring = false,
+  allowTransparent = false,
+  showVariables = false,
+  alpha,
+  onAlpha,
+  swatches,
+  swatchAlpha,
+  popup,
+  open,
+  onToggle,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  title: string;
+  /** Draw a ring instead of a solid chip, for outline colours. */
+  ring?: boolean;
+  allowTransparent?: boolean;
+  /** The panel lists the document palette's variables. */
+  showVariables?: boolean;
+  alpha?: number;
+  onAlpha?: (value: number) => void;
+  /** Other standard colours, e.g. the highlighter inks. */
+  swatches?: string[];
+  /** Opacity used when a standard swatch is picked. */
+  swatchAlpha?: number;
+  /** Name shared with the overlay, so only one panel is open at a time. */
+  popup?: string;
+  open?: boolean;
+  onToggle?: () => void;
+}) {
+  /* Also works alone, with its own open state. */
+  const [own, setOwn] = useState(false);
+  const isOpen = open ?? own;
+  const toggle = () => (onToggle ? onToggle() : setOwn((current) => !current));
+  const solid = value !== 'transparent';
+  return (
+    <span className="pen-swatch-wrap" data-popup={popup}>
+      <button
+        type="button"
+        className={`pen-swatch${isOpen ? ' on' : ''}${ring ? ' is-ring' : ''}`}
+        style={{
+          /* A plain colour is a background colour; only the ring is an image. */
+          backgroundColor: solid && !ring ? value : undefined,
+          backgroundImage: solid
+            ? ring
+              ? `radial-gradient(circle, transparent 52%, ${value} 54%)`
+              : undefined
+            : 'repeating-conic-gradient(#2a2a2a 0% 25%, #1c1c1c 0% 50%)',
+          backgroundSize: solid ? '100% 100%' : '8px 8px',
+        }}
+        title={title}
+        aria-label={title}
+        aria-expanded={isOpen}
+        onClick={toggle}
+      />
+      {isOpen && (
+        <div className="popover pen-color-panel" onPointerDown={(e) => e.stopPropagation()}>
+          <ColorPanel
+            value={value}
+            onChange={onChange}
+            allowTransparent={allowTransparent}
+            showVariables={showVariables}
+            alpha={alpha}
+            onAlpha={onAlpha}
+            swatches={swatches}
+            swatchAlpha={swatchAlpha}
+          />
+        </div>
+      )}
+    </span>
+  );
+}
+
+/** Compact slider with the accent fill of the pen width control. */
+function FlyoutRange({
+  value,
+  min,
+  max,
+  step,
+  label,
+  onChange,
+}: {
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  label: string;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <div className="pen-range">
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        aria-label={label}
+        style={{
+          ['--pen-fill' as string]: `${((value - min) / Math.max(0.001, max - min)) * 100}%`,
+        }}
+        onChange={(event) => onChange(Number(event.target.value))}
+      />
+      <span className="val mono">{value}</span>
+    </div>
+  );
+}
+
+/**
+ * Settings for the vector, shape and text tools, floating next to the tool
+ * button like the pen settings. Values apply to the next element.
+ */
+const TEXT_ALIGN: {
+  id: 'left' | 'center' | 'right' | 'justify';
+  label: string;
+  icon: ReactNode;
+}[] = [
+  { id: 'left', label: 'Linksbündig', icon: <AlignLeft /> },
+  { id: 'center', label: 'Zentriert', icon: <AlignCenter /> },
+  { id: 'right', label: 'Rechtsbündig', icon: <AlignRight /> },
+  { id: 'justify', label: 'Blocksatz', icon: <AlignJustify /> },
+];
+
+/** Menu behind the chevron: vertical position and letter case. */
+const TEXT_MORE: {
+  id: 'super' | 'sub' | 'upper' | 'lower';
+  label: string;
+  icon: ReactNode;
+  run: (
+    style: CanvasStyle,
+    onChange: (patch: Partial<CanvasStyle>) => void,
+    onCase?: (kind: 'lower' | 'upper') => void,
+  ) => void;
+}[] = [
+  {
+    id: 'super',
+    label: 'Hochgestellt',
+    icon: <Superscript />,
+    run: (style, onChange) =>
+      onChange({ textScript: style.textScript === 'super' ? 'none' : 'super' }),
+  },
+  {
+    id: 'sub',
+    label: 'Tiefgestellt',
+    icon: <Subscript />,
+    run: (style, onChange) =>
+      onChange({ textScript: style.textScript === 'sub' ? 'none' : 'sub' }),
+  },
+  { id: 'upper', label: 'Großbuchstaben', icon: <CaseUpper />, run: (_s, _c, onCase) => onCase?.('upper') },
+  { id: 'lower', label: 'Kleinbuchstaben', icon: <CaseLower />, run: (_s, _c, onCase) => onCase?.('lower') },
+];
+
+const TEXT_MARKS: {
+  id: string;
+  label: string;
+  glyph: ReactNode;
+  className: string;
+  on: (style: CanvasStyle) => boolean;
+  patch: (value: boolean) => Partial<CanvasStyle>;
+}[] = [
+  {
+    id: 'bold',
+    label: 'Fett',
+    glyph: <Bold />,
+    className: 'is-bold',
+    on: (style) => style.textBold,
+    patch: (value) => ({ textBold: value }),
+  },
+  {
+    id: 'italic',
+    label: 'Kursiv',
+    glyph: <Italic />,
+    className: 'is-italic',
+    on: (style) => style.textItalic,
+    patch: (value) => ({ textItalic: value }),
+  },
+  {
+    id: 'underline',
+    label: 'Unterstrichen',
+    glyph: <Underline />,
+    className: 'is-underline',
+    on: (style) => style.textUnderline,
+    patch: (value) => ({ textUnderline: value }),
+  },
+  {
+    id: 'strike',
+    label: 'Durchgestrichen',
+    glyph: <Strikethrough />,
+    className: 'is-strike',
+    on: (style) => style.textStrike,
+    patch: (value) => ({ textStrike: value }),
+  },
+];
+
+const TEXT_LISTS: { id: 'bullet' | 'ordered' | 'check'; label: string; icon: ReactNode }[] = [
+  { id: 'bullet', label: 'Aufzählung', icon: <List /> },
+  { id: 'ordered', label: 'Nummerierte Liste', icon: <ListOrdered /> },
+  { id: 'check', label: 'Checkliste', icon: <ListChecks /> },
+];
+
+function ObjectFlyout({
+  kind,
+  style,
+  dock,
+  onChange,
+  onList,
+  onCase,
+  onIndent,
+}: {
+  kind: 'vector' | 'shape' | 'text';
+  style: CanvasStyle;
+  dock: 'left' | 'right' | 'top' | 'bottom';
+  onChange: (patch: Partial<CanvasStyle>) => void;
+  /** Adds or removes list markers on the selected text. */
+  onList?: (kind: 'bullet' | 'ordered' | 'check') => void;
+  /** Rewrites the selected text in lower or upper case. */
+  onCase?: (kind: 'lower' | 'upper') => void;
+  /** Adds or removes two spaces at the start of each line. */
+  onIndent?: (direction: 'in' | 'out') => void;
+}) {
+  const tx = useUiText();
+  /* One popup at a time: a colour panel, a menu or the font preview. */
+  const [popup, setPopup] = useState<string | null>(null);
+  const togglePopup = (id: string) => setPopup((current) => (current === id ? null : id));
+  const more = popup === 'more';
+  const alignOpen = popup === 'align';
+  const listsOpen = popup === 'lists';
+  /* A click outside the open popup, or Escape, closes it. */
+  useEffect(() => {
+    if (!popup) return;
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      const owner = target?.closest?.('[data-popup]')?.getAttribute('data-popup') ?? null;
+      if (owner !== popup) setPopup(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPopup(null);
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [popup]);
+  const horizontal = dock === 'top' || dock === 'bottom';
+  return (
+    <div
+      className={`pen-flyout object-flyout dock-${dock} is-${kind} ${
+        horizontal ? 'horizontal' : 'vertical'
+      }`}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      {kind === 'shape' && (
+        <div className="object-shapes">
+          {SHAPE_OPTIONS.map((option) => (
+            <button
+              key={option.id}
+              className={style.shape === option.id ? 'on' : ''}
+              title={tx(option.label)}
+              aria-label={tx(option.label)}
+              onClick={() => onChange({ shape: option.id })}
+            >
+              <svg viewBox="0 0 20 20">
+                <path d={option.path} fill="none" stroke="currentColor" strokeWidth="1.3" />
+              </svg>
+            </button>
+          ))}
+        </div>
+      )}
+      {/* Text colours live in the text block, right after the marks. */}
+      {kind !== 'text' && (
+        <div className="object-swatches">
+          {kind === 'vector' && (
+            <FlyoutSwatch
+              value={style.penColor}
+              onChange={(v) => onChange({ penColor: v })}
+              title={tx('Farbe')}
+              popup="pen-color"
+              open={popup === 'pen-color'}
+              onToggle={() => togglePopup('pen-color')}
+            />
+          )}
+          {kind === 'shape' && (
+            <>
+              <FlyoutSwatch
+                value={style.fill}
+                allowTransparent
+                onChange={(v) => onChange({ fill: v })}
+                title={tx('Füllung')}
+                popup="fill"
+                open={popup === 'fill'}
+                onToggle={() => togglePopup('fill')}
+              />
+              <FlyoutSwatch
+                value={style.stroke}
+                ring
+                onChange={(v) => onChange({ stroke: v })}
+                title={tx('Kontur')}
+                popup="stroke"
+                open={popup === 'stroke'}
+                onToggle={() => togglePopup('stroke')}
+              />
+            </>
+          )}
+        </div>
+      )}
+      {kind !== 'text' && (
+        <FlyoutRange
+          label={tx('Stärke')}
+          min={0}
+          max={10}
+          step={0.5}
+          value={style.strokeWidth}
+          onChange={(value) => onChange({ strokeWidth: value })}
+        />
+      )}
+      {kind === 'text' && (
+        <>
+          {/* Same font menu as the text app. */}
+          <FontMenu
+            value={normalizeFont(style.fontFamily)}
+            onPick={(family) => onChange({ fontFamily: family })}
+            trigger={() => (
+              <button
+                className="object-font-btn"
+                title={tx('Schriftart')}
+                style={{ fontFamily: fontStack(style.fontFamily) }}
+              >
+                {normalizeFont(style.fontFamily)}
+              </button>
+            )}
+          />
+          <label className="object-line" title={tx('Größe')}>
+            <Type aria-hidden="true" />
+            <input
+              type="number"
+              min={10}
+              max={96}
+              step={1}
+              aria-label={tx('Größe')}
+              value={Math.round(style.fontSize)}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                if (!Number.isFinite(next)) return;
+                onChange({ fontSize: Math.min(96, Math.max(10, next)) });
+              }}
+            />
+          </label>
+          <div className="object-marks">
+            {TEXT_MARKS.map((option) => (
+              <button
+                key={option.id}
+                className={`${option.className}${option.on(style) ? ' on' : ''}`}
+                title={tx(option.label)}
+                aria-label={tx(option.label)}
+                onClick={() => onChange(option.patch(!option.on(style)))}
+              >
+                {option.glyph}
+              </button>
+            ))}
+          </div>
+          {/* The two colours sit right after the marks. */}
+          <div className="object-swatches">
+            <FlyoutSwatch
+              value={style.textColor}
+              onChange={(v) => onChange({ textColor: v })}
+              title={tx('Farbe')}
+              showVariables
+              alpha={style.textColorAlpha}
+              onAlpha={(v) => onChange({ textColorAlpha: v })}
+              popup="text-color"
+              open={popup === 'text-color'}
+              onToggle={() => togglePopup('text-color')}
+            />
+            <FlyoutSwatch
+              value={style.textHighlight}
+              allowTransparent
+              onChange={(v) => onChange({ textHighlight: v })}
+              title={tx('Markierung')}
+              showVariables
+              alpha={style.textHighlightAlpha}
+              onAlpha={(v) => onChange({ textHighlightAlpha: v })}
+              swatches={HIGHLIGHTER_SWATCHES}
+              swatchAlpha={0.5}
+              popup="highlight"
+              open={popup === 'highlight'}
+              onToggle={() => togglePopup('highlight')}
+            />
+          </div>
+          <div className="object-more-wrap" data-popup="more">
+            <button
+              className={`object-more${more ? ' on' : ''}`}
+              title={tx('Weitere Textformate')}
+              aria-label={tx('Weitere Textformate')}
+              aria-expanded={more}
+              onClick={() => togglePopup('more')}
+            >
+              <ChevronDown />
+            </button>
+            {more && (
+              <div className="object-menu">
+                {TEXT_MORE.map((option) => (
+                  <button
+                    key={option.id}
+                    className={
+                      option.id === 'upper' || option.id === 'lower'
+                        ? ''
+                        : style.textScript === option.id
+                          ? 'on'
+                          : ''
+                    }
+                    onClick={() => {
+                      option.run(style, onChange, onCase);
+                      setPopup(null);
+                    }}
+                  >
+                    {option.icon}
+                    <span>{tx(option.label)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="object-more-wrap" data-popup="align">
+            <button
+              className={`object-groups${alignOpen ? ' on' : ''}`}
+              title={tx('Ausrichtung')}
+              aria-label={tx('Ausrichtung')}
+              aria-expanded={alignOpen}
+              onClick={() => togglePopup('align')}
+            >
+              <AlignLeft />
+            </button>
+            {alignOpen && (
+              <div className="object-menu">
+                {TEXT_ALIGN.map((option) => (
+                  <button
+                    key={option.id}
+                    className={style.textAlign === option.id ? 'on' : ''}
+                    onClick={() => {
+                      onChange({ textAlign: option.id });
+                      setPopup(null);
+                    }}
+                  >
+                    {option.icon}
+                    <span>{tx(option.label)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="object-more-wrap" data-popup="lists">
+            <button
+              className={`object-groups${listsOpen ? ' on' : ''}`}
+              title={tx('Listen')}
+              aria-label={tx('Listen')}
+              aria-expanded={listsOpen}
+              onClick={() => togglePopup('lists')}
+            >
+              <List />
+            </button>
+            {listsOpen && (
+              <div className="object-menu">
+                {TEXT_LISTS.map((option) => (
+                  <button
+                    key={option.id}
+                    onClick={() => {
+                      onList?.(option.id);
+                      setPopup(null);
+                    }}
+                  >
+                    {option.icon}
+                    <span>{tx(option.label)}</span>
+                  </button>
+                ))}
+                {/* Indent moves the whole line, not just its marker. */}
+                <button
+                  onClick={() => {
+                    onIndent?.('out');
+                    setPopup(null);
+                  }}
+                >
+                  <IndentDecrease />
+                  <span>{tx('Einzug verkleinern')}</span>
+                </button>
+                <button
+                  onClick={() => {
+                    onIndent?.('in');
+                    setPopup(null);
+                  }}
+                >
+                  <IndentIncrease />
+                  <span>{tx('Einzug vergrößern')}</span>
+                </button>
+              </div>
+            )}
+          </div>
+          <label className="object-line" title={tx('Zeilenhöhe')}>
+            <MoveVertical aria-hidden="true" />
+            <input
+              type="number"
+              min={0.8}
+              max={3}
+              step={0.02}
+              aria-label={tx('Zeilenhöhe')}
+              value={Math.round(style.textLineHeight * 100) / 100}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                if (!Number.isFinite(next)) return;
+                onChange({ textLineHeight: Math.min(3, Math.max(0.8, next)) });
+              }}
+            />
+          </label>
+        </>
+      )}
+      {kind === 'vector' && (
+        <>
+          <div className="mini-seg object-arrows">
+            <button
+              className={style.arrowStart ? 'on' : ''}
+              title={tx('Pfeil am Start')}
+              aria-label={tx('Pfeil am Start')}
+              onClick={() => onChange({ arrowStart: !style.arrowStart })}
+            >
+              ←
+            </button>
+            <button
+              className={style.arrowEnd ? 'on' : ''}
+              title={tx('Pfeil am Ende')}
+              aria-label={tx('Pfeil am Ende')}
+              onClick={() => onChange({ arrowEnd: !style.arrowEnd })}
+            >
+              →
+            </button>
+          </div>
+          <select
+            className="field object-head"
+            value={style.headKind}
+            aria-label={tx('Pfeilspitze')}
+            title={tx('Pfeilspitze')}
+            onChange={(event) => onChange({ headKind: event.target.value as LineHeadKind })}
+          >
+            {LINE_HEAD_OPTIONS.map((option) => (
+              <option key={option.id} value={option.id}>
+                {tx(option.label)}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
+      {kind !== 'text' && (
+        <div className="mini-seg pen-lines">
+          {LINE_STYLES.map((option) => (
+            <button
+              key={option.value}
+              className={style.lineStyle === option.value ? 'on' : ''}
+              title={tx(option.label)}
+              aria-label={tx(option.label)}
+              onClick={() => onChange({ lineStyle: option.value })}
+            >
+              <svg width="18" height="6" aria-hidden="true">
+                <path
+                  d="M0 3h18"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap={option.value === 'dotted' ? 'round' : 'butt'}
+                  strokeDasharray={
+                    option.value === 'dashed'
+                      ? '4 3'
+                      : option.value === 'dotted'
+                        ? '0.6 3.4'
+                        : undefined
+                  }
+                />
+              </svg>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const RULER_STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
 
 /** Ticks of a canvas ruler in stage pixels, with document values. */
@@ -927,7 +1546,7 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode; key: string }[] =
   { id: 'eraser', label: 'Radierer', icon: <Eraser />, key: 'E' },
   { id: 'vector', label: 'Vektor / Linie', icon: <Spline />, key: 'G / L' },
   { id: 'text', label: 'Text', icon: <Type />, key: 'T' },
-  { id: 'shape', label: 'Form', icon: <Square />, key: 'R' },
+  { id: 'shape', label: 'Form', icon: <Shapes />, key: 'R' },
   { id: 'laser', label: 'Laserpointer', icon: <Flashlight />, key: 'K' },
 ];
 
@@ -1000,7 +1619,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   /* Image element whose source is being replaced. */
   const [mediaFor, setMediaFor] = useState<string | null>(null);
   const [flyout, setFlyout] = useState<
-    'shape' | 'insert' | 'pen' | 'marker' | 'laser' | 'eraser' | null
+    'shape' | 'insert' | 'pen' | 'marker' | 'laser' | 'eraser' | 'vector' | 'text' | null
   >(null);
   const [connectCursor, setConnectCursor] = useState<Point | null>(null);
   const [connectingAnchor, setConnectingAnchor] = useState<AnchorId | null>(null);
@@ -1188,6 +1807,200 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     }
   };
 
+  /* A tool overlay also edits a matching selection, so a selected shape, line
+     or text can be changed where it was drawn. */
+  const objectTargets = (kind: 'vector' | 'shape' | 'text'): DocElement[] => {
+    if (!selected.length) return [];
+    const wanted: DocElement['type'] =
+      kind === 'vector' ? 'line' : kind === 'text' ? 'note' : 'shape';
+    const ids = new Set(selected);
+    return doc.elements.filter((el) => ids.has(el.id) && el.type === wanted);
+  };
+
+  /* Values of the first selected element feed the overlay controls. */
+  const objectStyle = (kind: 'vector' | 'shape' | 'text'): CanvasStyle => {
+    const el = objectTargets(kind)[0];
+    if (!el) return style;
+    if (kind === 'vector' && el.type === 'line') {
+      return {
+        ...style,
+        penColor: el.color,
+        strokeWidth: el.width,
+        arrowStart: el.startArrow,
+        arrowEnd: el.endArrow,
+        headKind: el.headKind ?? 'triangle',
+        lineStyle: el.lineStyle ?? (el.dashed ? 'dashed' : 'solid'),
+      };
+    }
+    if (kind === 'shape' && el.type === 'shape') {
+      return {
+        ...style,
+        shape: el.shape,
+        fill: el.fill,
+        stroke: el.stroke,
+        strokeWidth: el.strokeWidth,
+        lineStyle: el.lineStyle ?? (el.dashed ? 'dashed' : 'solid'),
+      };
+    }
+    if (kind === 'text' && el.type === 'note') {
+      return {
+        ...style,
+        textColor: el.color,
+        textColorAlpha: el.colorAlpha ?? 1,
+        fontSize: el.fontSize,
+        fontFamily: normalizeFont(el.fontFamily),
+        textHighlight: el.fill,
+        textHighlightAlpha: el.fillAlpha ?? 1,
+        textAlign: el.align,
+        textLineHeight: el.lineHeight ?? 1.32,
+        textBold: el.bold,
+        textItalic: el.italic,
+        textUnderline: !!el.underline,
+        textStrike: !!el.strike,
+        textScript: el.script ?? 'none',
+      };
+    }
+    return style;
+  };
+
+  /* Rapid changes, such as a slider drag, share one undo step. */
+  const lastObjectEdit = useRef(0);
+
+  const applyObject = (
+    kind: 'vector' | 'shape' | 'text',
+    patch: Partial<CanvasStyle>,
+  ) => {
+    const targets = objectTargets(kind);
+    if (!targets.length) {
+      setStyle(patch);
+      return;
+    }
+    const store = useDocStore.getState();
+    const now = Date.now();
+    if (now - lastObjectEdit.current > 1200) {
+      store.pushHistory();
+      lastObjectEdit.current = now;
+    }
+    for (const el of targets) {
+      if (el.type === 'line') {
+        const next: Partial<LineElement> = {};
+        if (patch.penColor !== undefined) next.color = patch.penColor;
+        if (patch.strokeWidth !== undefined) next.width = Math.max(1, patch.strokeWidth);
+        if (patch.arrowStart !== undefined) next.startArrow = patch.arrowStart;
+        if (patch.arrowEnd !== undefined) next.endArrow = patch.arrowEnd;
+        if (patch.headKind !== undefined) next.headKind = patch.headKind;
+        if (patch.lineStyle !== undefined) {
+          next.lineStyle = patch.lineStyle;
+          next.dashed = patch.lineStyle !== 'solid';
+        }
+        store.updateElement(el.id, next);
+      } else if (el.type === 'shape') {
+        const next: Partial<ShapeElement> = {};
+        if (patch.shape !== undefined) next.shape = patch.shape;
+        if (patch.fill !== undefined) next.fill = patch.fill;
+        if (patch.stroke !== undefined) next.stroke = patch.stroke;
+        if (patch.strokeWidth !== undefined) next.strokeWidth = patch.strokeWidth;
+        if (patch.lineStyle !== undefined) {
+          next.lineStyle = patch.lineStyle;
+          next.dashed = patch.lineStyle !== 'solid';
+        }
+        store.updateElement(el.id, next);
+      } else if (el.type === 'note') {
+        const next: Partial<NoteElement> = {};
+        if (patch.textColor !== undefined) next.color = patch.textColor;
+        if (patch.textColorAlpha !== undefined) next.colorAlpha = patch.textColorAlpha;
+        if (patch.fontSize !== undefined) next.fontSize = patch.fontSize;
+        if (patch.fontFamily !== undefined) next.fontFamily = patch.fontFamily;
+        if (patch.textHighlight !== undefined) next.fill = patch.textHighlight;
+        if (patch.textHighlightAlpha !== undefined) next.fillAlpha = patch.textHighlightAlpha;
+        if (patch.textAlign !== undefined) next.align = patch.textAlign;
+        if (patch.textLineHeight !== undefined) next.lineHeight = patch.textLineHeight;
+        if (patch.textBold !== undefined) next.bold = patch.textBold;
+        if (patch.textItalic !== undefined) next.italic = patch.textItalic;
+        if (patch.textUnderline !== undefined) next.underline = patch.textUnderline;
+        if (patch.textStrike !== undefined) next.strike = patch.textStrike;
+        if (patch.textScript !== undefined) {
+          next.script = patch.textScript === 'none' ? undefined : patch.textScript;
+        }
+        store.updateElement(el.id, next);
+      }
+    }
+  };
+
+  /* Lists stay plain text: the button adds or removes a marker on each line. */
+  const applyList = (kind: 'bullet' | 'ordered' | 'check') => {
+    const targets = objectTargets('text').filter((el) => el.type === 'note');
+    if (!targets.length) return;
+    const store = useDocStore.getState();
+    store.pushHistory();
+    const markers: Record<string, RegExp> = {
+      bullet: /^\s*[•·-]\s+/,
+      ordered: /^\s*\d{1,3}[.)]\s+/,
+      check: /^\s*[☐☑]\s+/,
+    };
+    const first = kind === 'bullet' ? '• ' : kind === 'ordered' ? '1. ' : '☐ ';
+    const all = /^\s*(?:[•·-]|\d{1,3}[.)]|[☐☑])\s+/;
+    for (const el of targets) {
+      if (el.type !== 'note') continue;
+      if (!el.text.trim()) {
+        store.updateElement(el.id, { text: first } as Partial<DocElement>);
+        continue;
+      }
+      const lines = el.text.split('\n');
+      const filled = lines.filter((line) => line.trim());
+      const on = filled.length > 0 && filled.every((line) => markers[kind].test(line));
+      let index = 0;
+      const text = lines
+        .map((line) => {
+          const bare = line.replace(all, '');
+          if (!bare.trim() || on) return bare;
+          index += 1;
+          if (kind === 'bullet') return `• ${bare}`;
+          if (kind === 'ordered') return `${index}. ${bare}`;
+          return `☐ ${bare}`;
+        })
+        .join('\n');
+      store.updateElement(el.id, { text } as Partial<DocElement>);
+    }
+  };
+
+  /* Indent adds two spaces to every line, outdent takes them back. */
+  const applyIndent = (direction: 'in' | 'out') => {
+    const targets = objectTargets('text').filter((el) => el.type === 'note');
+    if (!targets.length) return;
+    const store = useDocStore.getState();
+    store.pushHistory();
+    for (const el of targets) {
+      if (el.type !== 'note' || !el.text) continue;
+      const text = el.text
+        .split('\n')
+        .map((line) =>
+          direction === 'in'
+            ? `  ${line}`
+            : line.startsWith('\t')
+              ? line.slice(1)
+              : line.replace(/^ {1,2}/, ''),
+        )
+        .join('\n');
+      if (text === el.text) continue;
+      store.updateElement(el.id, { text } as Partial<DocElement>);
+    }
+  };
+
+  /* Lower and upper case rewrite the selected text itself. */
+  const applyCase = (kind: 'lower' | 'upper') => {
+    const targets = objectTargets('text').filter((el) => el.type === 'note');
+    if (!targets.length) return;
+    const store = useDocStore.getState();
+    store.pushHistory();
+    for (const el of targets) {
+      if (el.type !== 'note') continue;
+      const text = kind === 'lower' ? el.text.toLowerCase() : el.text.toUpperCase();
+      if (text === el.text) continue;
+      store.updateElement(el.id, { text } as Partial<DocElement>);
+    }
+  };
+
   const updateDraft = (show: boolean) => {
     const path = draftPathRef.current;
     if (!path) return;
@@ -1268,6 +2081,47 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     state.addScene(scene);
   };
 
+  /* A running window jumps back here with `?el=` or an event: centre the
+     widget, so the jump really lands on it. */
+  const focusElement = (id: string) => {
+    const state = useDocStore.getState();
+    const d = state.doc;
+    const stage = stageRef.current;
+    const target = d?.elements.find((item) => item.id === id);
+    if (!d || !stage || !target) return;
+    const rect = stage.getBoundingClientRect();
+    const box = elementBounds(target);
+    state.setView({
+      x: rect.width / 2 - (box.x + box.w / 2) * d.view.zoom,
+      y: rect.height / 2 - (box.y + box.h / 2) * d.view.zoom,
+    });
+    state.select([target.id]);
+  };
+
+  const focusRequest = useRef(
+    typeof window === 'undefined'
+      ? null
+      : new URLSearchParams(window.location.search).get('el'),
+  );
+
+  useEffect(() => {
+    const id = focusRequest.current;
+    if (!id || !doc?.elements.some((item) => item.id === id)) return;
+    focusRequest.current = null;
+    focusElement(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+
+  useEffect(() => {
+    const onFocus = (event: Event) => {
+      const id = (event as CustomEvent<{ id?: string }>).detail?.id;
+      if (id) focusElement(id);
+    };
+    window.addEventListener('yuga:focus-widget', onFocus);
+    return () => window.removeEventListener('yuga:focus-widget', onFocus);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     const onAdd = () => addSceneFromView();
     const onPresent = () => {
@@ -1322,6 +2176,8 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         el &&
         (el.closest('input, textarea, select') ||
           el.closest('[contenteditable="true"]') ||
+          /* A note draws its own lines; its keys must not switch canvas tools. */
+          el.closest('.w-note') ||
           el.closest('.cmdk'))
       );
     };
@@ -1514,7 +2370,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
 
   /* creation helpers --------------------------------------- */
   const createNote = (point: Point) => {
-    const height = Math.max(42, Math.ceil(style.fontSize * 1.32 + 32));
+    const height = Math.max(32, Math.ceil(style.fontSize * style.textLineHeight + 12));
     const el: NoteElement = {
       id: uid('n_'),
       type: 'note',
@@ -1526,14 +2382,21 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       fontSize: style.fontSize,
       fontFamily: style.fontFamily,
       color: style.textColor,
+      colorAlpha: style.textColorAlpha,
       /* Text elements start as plain text on the canvas — no card fill and no
          border. Fill and frame stay available in the inspector. */
-      fill: 'transparent',
+      fill: style.textHighlight,
+      fillAlpha: style.textHighlightAlpha,
       radius: 12,
-      padding: 16,
-      align: 'left',
-      bold: false,
-      italic: false,
+      /* New text sits tight on the canvas, with no padding. */
+      padding: 0,
+      lineHeight: style.textLineHeight,
+      align: style.textAlign,
+      bold: style.textBold,
+      italic: style.textItalic,
+      underline: style.textUnderline,
+      strike: style.textStrike,
+      script: style.textScript === 'none' ? undefined : style.textScript,
       border: false,
     };
     useDocStore.getState().addElement(el);
@@ -1579,8 +2442,9 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       width: Math.max(1, style.strokeWidth),
       dashed: style.lineStyle !== 'solid',
       lineStyle: style.lineStyle,
-      startArrow: false,
+      startArrow: style.arrowStart,
       endArrow: style.arrowEnd,
+      headKind: style.headKind,
       curve: 0,
       bendAt: 0.5,
       ...(links?.startLink ? { startLink: links.startLink } : {}),
@@ -1654,9 +2518,10 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       width: Math.max(1, style.strokeWidth),
       dashed: style.lineStyle !== 'solid',
       lineStyle: style.lineStyle,
-      startArrow: false,
+      startArrow: isClosed ? false : style.arrowStart,
       /* Open vector paths inherit the line tool's arrow-head setting. */
       endArrow: isClosed ? false : style.arrowEnd,
+      headKind: style.headKind,
       curve: 0,
       bendAt: 0.5,
       nodes: points.slice(1, -1).map((point) => [
@@ -2024,7 +2889,8 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
 
     if (currentTool === 'laser') {
       const rect = stage.getBoundingClientRect();
-      const point = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      /* Laser points live in the document, so they move with a pan. */
+      const point = toWorld(e.clientX, e.clientY);
       window.clearTimeout(laserTimer.current);
       try {
         stage.setPointerCapture(e.pointerId);
@@ -2038,10 +2904,12 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       setLaserFading(false);
       setLaser(style.laserMode === 'point' ? [stroke] : [...laser, stroke]);
       if (collabFile) {
+        const clientX = rect.left + point.x * d.view.zoom + d.view.x;
+        const clientY = rect.top + point.y * d.view.zoom + d.view.y;
         publishLaser(
           collabFile,
-          (rect.left + point.x) / Math.max(1, window.innerWidth),
-          (rect.top + point.y) / Math.max(1, window.innerHeight),
+          clientX / Math.max(1, window.innerWidth),
+          clientY / Math.max(1, window.innerHeight),
           style.laserMode,
           strokeId,
         );
@@ -2340,7 +3208,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         const samples = coalesced.length ? coalesced : [native];
         let changed = false;
         for (const sample of samples) {
-          const point = { x: sample.clientX - rect.left, y: sample.clientY - rect.top };
+          const point = toWorld(sample.clientX, sample.clientY);
           const last = g.points[g.points.length - 1];
           if (Math.hypot(point.x - last.x, point.y - last.y) <= 0.6) continue;
           if (style.laserMode === 'point') {
@@ -2364,10 +3232,11 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           if (collabFile && now - laserSentAt.current > 35) {
             laserSentAt.current = now;
             const last = g.points[g.points.length - 1];
+            const view = useDocStore.getState().doc?.view ?? { x: 0, y: 0, zoom: 1 };
             publishLaser(
               collabFile,
-              (rect.left + last.x) / Math.max(1, window.innerWidth),
-              (rect.top + last.y) / Math.max(1, window.innerHeight),
+              (rect.left + last.x * view.zoom + view.x) / Math.max(1, window.innerWidth),
+              (rect.top + last.y * view.zoom + view.y) / Math.max(1, window.innerHeight),
               style.laserMode,
               g.strokeId,
             );
@@ -3088,21 +3957,24 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
             height="100%"
             aria-hidden
           >
-            {style.laserMode !== 'point' &&
-              laser.map((stroke) =>
-                stroke.points.length > 1 ? (
-                  <g key={stroke.id}>
-                    <path className="canvas-laser-glow" d={laserTrail(stroke.points)} />
-                    <path className="canvas-laser-core" d={laserTrail(stroke.points)} />
-                  </g>
-                ) : null,
-              )}
-            <circle
-              className="canvas-laser-dot"
-              cx={laserTip.x}
-              cy={laserTip.y}
-              r={4}
-            />
+            {/* SVG transform attributes take bare numbers, not px units. */}
+            <g transform={`translate(${view.x} ${view.y}) scale(${view.zoom})`}>
+              {style.laserMode !== 'point' &&
+                laser.map((stroke) =>
+                  stroke.points.length > 1 ? (
+                    <g key={stroke.id}>
+                      <path className="canvas-laser-glow" d={laserTrail(stroke.points)} />
+                      <path className="canvas-laser-core" d={laserTrail(stroke.points)} />
+                    </g>
+                  ) : null,
+                )}
+              <circle
+                className="canvas-laser-dot"
+                cx={laserTip.x}
+                cy={laserTip.y}
+                r={4 / Math.max(0.2, view.zoom)}
+              />
+            </g>
           </svg>
         )}
         <div
@@ -3335,7 +4207,17 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               );
             }
             if (el.type === 'widget') {
-              return <WidgetView key={el.id} el={el} />;
+              /* A widget can change itself, too: the source picker in the
+                 widget needs a way to write the file back. */
+              return (
+                <WidgetView
+                  key={el.id}
+                  el={el}
+                  onPatch={(patch) =>
+                    useDocStore.getState().updateElement(el.id, patch, true)
+                  }
+                />
+              );
             }
             return null;
           })}
@@ -4121,7 +5003,9 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                     t.id === 'pen' ||
                     t.id === 'marker' ||
                     t.id === 'laser' ||
-                    t.id === 'eraser'
+                    t.id === 'eraser' ||
+                    t.id === 'vector' ||
+                    t.id === 'text'
                   ) {
                     setTool(t.id);
                     setFlyout(flyout === t.id ? null : t.id);
@@ -4143,26 +5027,45 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                   onChange={setStyle}
                 />
               )}
-              {t.id === 'shape' && flyout === 'shape' && (
-                <div className="shape-flyout">
-                  {SHAPE_OPTIONS.map((s) => (
-                    <button
-                      key={s.id}
-                      className={style.shape === s.id ? 'on' : ''}
-                      title={tx(s.label)}
-                      onClick={() => {
-                        setStyle({ shape: s.id });
-                        setTool('shape');
-                        setFlyout(null);
-                      }}
-                    >
-                      <svg viewBox="0 0 20 20">
-                        <path d={s.path} fill="none" stroke="currentColor" strokeWidth="1.3" />
-                      </svg>
-                    </button>
-                  ))}
-                </div>
-              )}
+              {t.id === 'vector' &&
+                (flyout === 'vector' ||
+                  (flyout === null &&
+                    (tool === 'select' || tool === 'vector') &&
+                    objectTargets('vector').length > 0)) && (
+                  <ObjectFlyout
+                    kind="vector"
+                    style={objectStyle('vector')}
+                    dock={railDock}
+                    onChange={(patch) => applyObject('vector', patch)}
+                  />
+                )}
+              {t.id === 'shape' &&
+                (flyout === 'shape' ||
+                  (flyout === null &&
+                    (tool === 'select' || tool === 'shape') &&
+                    objectTargets('shape').length > 0)) && (
+                  <ObjectFlyout
+                    kind="shape"
+                    style={objectStyle('shape')}
+                    dock={railDock}
+                    onChange={(patch) => applyObject('shape', patch)}
+                  />
+                )}
+              {t.id === 'text' &&
+                (flyout === 'text' ||
+                  (flyout === null &&
+                    (tool === 'select' || tool === 'text') &&
+                    objectTargets('text').length > 0)) && (
+                  <ObjectFlyout
+                    kind="text"
+                    style={objectStyle('text')}
+                    dock={railDock}
+                    onChange={(patch) => applyObject('text', patch)}
+                    onList={applyList}
+                    onCase={applyCase}
+                    onIndent={applyIndent}
+                  />
+                )}
               {t.id === 'laser' && flyout === 'laser' && (
                 <div
                   className={`pen-flyout dock-${railDock} ${
@@ -4190,6 +5093,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               {t.id === 'eraser' && flyout === 'eraser' && (
                 <div className={`pen-flyout dock-${railDock} eraser-flyout`}>
                   <div className="eraser-mode-row">
+                    {/* Mode buttons and radius share one line. */}
                     {ERASER_OPTIONS.map((option) => (
                       <button
                         key={option.id}
@@ -4205,20 +5109,15 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                       </button>
                     ))}
                   </div>
-                  <label className="eraser-radius">
-                    <span>{tx('Radius')}</span>
-                    <input
-                      type="range"
-                      min={2}
-                      max={80}
-                      step={1}
-                      value={style.eraserSize}
-                      onChange={(event) =>
-                        setStyle({ eraserSize: Number(event.target.value) })
-                      }
-                    />
-                    <span className="mono">{Math.round(style.eraserSize)}</span>
-                  </label>
+                  {/* No label: the slider looks like the pen width control. */}
+                  <FlyoutRange
+                    label={tx('Radius')}
+                    min={2}
+                    max={80}
+                    step={1}
+                    value={Math.round(style.eraserSize)}
+                    onChange={(value) => setStyle({ eraserSize: value })}
+                  />
                 </div>
               )}
             </div>
@@ -4519,13 +5418,24 @@ function NoteView({
         height: editing ? 'auto' : el.h,
         padding: el.padding,
         borderRadius: el.radius,
-        background: el.fill === 'transparent' ? 'transparent' : el.fill,
-        color: el.color,
-        fontFamily: `"${el.fontFamily}", system-ui, sans-serif`,
-        fontSize: el.fontSize,
-        lineHeight: 1.32,
+        background: el.fill === 'transparent' ? 'transparent' : withAlpha(el.fill, el.fillAlpha),
+        color: withAlpha(el.color, el.colorAlpha),
+        fontFamily: fontStack(el.fontFamily),
+        /* Superscript and subscript shrink the text and shift the whole box. */
+        fontSize: el.script ? el.fontSize * 0.72 : el.fontSize,
+        transform:
+          el.script === 'sub'
+            ? 'translateY(0.28em)'
+            : el.script === 'super'
+              ? 'translateY(-0.45em)'
+              : undefined,
+        lineHeight: el.lineHeight ?? 1.32,
         fontWeight: el.bold ? 700 : 400,
         fontStyle: el.italic ? 'italic' : 'normal',
+        textDecoration:
+          [el.underline ? 'underline' : '', el.strike ? 'line-through' : '']
+            .filter(Boolean)
+            .join(' ') || 'none',
         textAlign: el.align,
         border: el.border ? `1px solid ${el.color}2e` : 'none',
         overflow: editing ? 'visible' : 'hidden',

@@ -12,6 +12,7 @@ import {
   Network,
   PanelLeft,
   PanelRight,
+  Pin,
   PinOff,
   Plus,
   Settings,
@@ -33,6 +34,7 @@ import {
   rememberClosedTab,
 } from '../lib/tabHistory';
 import { tr, useI18n, type MessageKey } from '../lib/i18n';
+import { syncPinnedEntry } from '../yuga/databases';
 import { ContextMenu } from '../components/ContextMenu';
 
 interface Rect {
@@ -266,13 +268,30 @@ export function DeskPage() {
 
   const openPath = useCallback((path: string, title?: string) => {
     setWindows((current) => {
+      /* A jump from a running window arrives as `?el=<id>`; it belongs to
+         the tab that already shows this page, so reload that tab instead of
+         opening a second copy of the same document. */
+      const samePage = (tabPath: string, next: string) =>
+        tabPath === next ||
+        (next.includes('el=') && tabPath.split('?')[0] === next.split('?')[0]);
       for (const win of current) {
-        const existing = win.tabs.find((tab) => (tab.displayPath ?? tab.path) === path);
+        const existing = win.tabs.find((tab) => samePage(tab.displayPath ?? tab.path, path));
         if (existing) {
           zRef.current += 1;
           const z = zRef.current;
           return current.map((item) =>
-            item.id === win.id ? { ...item, active: existing.id, z } : item,
+            item.id === win.id
+              ? {
+                  ...item,
+                  active: existing.id,
+                  z,
+                  tabs: item.tabs.map((tab) =>
+                    tab.id === existing.id && tab.path !== path
+                      ? { ...tab, path, displayPath: path, title }
+                      : tab,
+                  ),
+                }
+              : item,
           );
         }
       }
@@ -533,12 +552,21 @@ export function DeskPage() {
     .map((id) => files.find((file) => file.id === id))
     .filter((file): file is WorkspaceFile => Boolean(file && filePath(file)));
 
-  const unpinFile = (id: string) => {
-    const next = pins.filter((pin) => pin !== id);
+  const savePins = (next: string[]) => {
     setPins(next);
+    void syncPinnedEntry(next);
     void setPref('yuga:pins', next).then(() =>
       window.dispatchEvent(new CustomEvent('yuga:pins-changed')),
     );
+  };
+
+  const pinFile = (id: string) => {
+    if (pins.includes(id)) return;
+    savePins([...pins, id]);
+  };
+
+  const unpinFile = (id: string) => {
+    savePins(pins.filter((pin) => pin !== id));
   };
 
   const focusWindow = (id: string) => {
@@ -1096,6 +1124,7 @@ export function DeskPage() {
     ? windows.find((win) => win.id === tabMenu.windowId) ?? null
     : null;
   const menuTab = menuWindow?.tabs.find((tab) => tab.id === tabMenu?.tabId) ?? null;
+  const menuTabFile = menuTab ? fileForPath(menuTab.path) : null;
   const menuTabIndex = menuWindow && menuTab ? menuWindow.tabs.indexOf(menuTab) : -1;
 
   return (
@@ -1369,8 +1398,8 @@ export function DeskPage() {
                     }`}
                     src={withEmbed(tab.path)}
                     title={labelFor(tab.displayPath ?? tab.path, tab.title)}
-                    /* Scenes present fullscreen from inside the frame. */
-                    allow="fullscreen"
+                    /* Fullscreen for scenes, clipboard for the code editor. */
+                    allow="fullscreen; clipboard-read; clipboard-write"
                     allowFullScreen
                     tabIndex={tab.id === win.active ? 0 : -1}
                     aria-hidden={tab.id === win.active ? undefined : true}
@@ -1527,6 +1556,25 @@ export function DeskPage() {
           y={tabMenu.y}
           onClose={() => setTabMenu(null)}
           items={[
+            ...(menuTabFile
+              ? [
+                  {
+                    id: 'pin',
+                    label: pins.includes(menuTabFile.id)
+                      ? tr('Anheftung lösen')
+                      : tr('Anheften'),
+                    icon: pins.includes(menuTabFile.id) ? (
+                      <PinOff size={12} />
+                    ) : (
+                      <Pin size={12} />
+                    ),
+                    onSelect: () =>
+                      pins.includes(menuTabFile.id)
+                        ? unpinFile(menuTabFile.id)
+                        : pinFile(menuTabFile.id),
+                  },
+                ]
+              : []),
             {
               id: 'place-full',
               label: tr('Ganzes Fenster'),

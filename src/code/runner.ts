@@ -122,19 +122,36 @@ interface PyodideLike {
   runPythonAsync: (code: string) => Promise<unknown>;
   setStdout: (options: { batched: (text: string) => void }) => void;
   setStderr: (options: { batched: (text: string) => void }) => void;
+  setStdin: (options: {
+    stdin: () => string | null;
+    autoEOF?: boolean;
+    isatty?: boolean;
+  }) => void;
 }
 
 export interface PythonHooks {
   push: (log: RunLog) => void;
   onStatus?: (status: string) => void;
+  /** Answers input(); null ends the input stream. */
+  readLine?: () => string | null;
 }
 
-export async function runPython(code: string, { push, onStatus }: PythonHooks) {
+/** One line from the system input: a browser dialog, or the supplied reader. */
+const askLine = (readLine?: () => string | null) => {
+  if (readLine) return readLine;
+  return () => {
+    const value = window.prompt('Eingabe für das Programm:');
+    return value === null ? null : value;
+  };
+};
+
+export async function runPython(code: string, { push, onStatus, readLine }: PythonHooks) {
   onStatus?.('Loading Python runtime …');
   const pyodide = await loadPyodide();
   onStatus?.('Running …');
   pyodide.setStdout({ batched: (text) => push({ level: 'log', text }) });
   pyodide.setStderr({ batched: (text) => push({ level: 'error', text }) });
+  pyodide.setStdin({ stdin: askLine(readLine), autoEOF: true });
   await pyodide.runPythonAsync(code);
   onStatus?.('Done');
 }

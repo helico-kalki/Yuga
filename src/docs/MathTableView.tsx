@@ -623,7 +623,6 @@ export function MathTableView({
         <button type="button" onClick={addColumn} data-widget-hit>
           <Plus size={10} /> {tr('Spalte')}
         </button>
-        <span className="w-sheet-hint">{tr('=A1+B1 · SUM(A1:A5) · Strg+C/V')}</span>
       </div>
     </div>
   );

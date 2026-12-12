@@ -1,14 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { openTerminalForFile } from '../lib/openTerminal';
 import {
   ArrowLeft,
+  ClipboardList,
   ClipboardPaste,
   Copy,
+  Hash,
+  Search,
   Eye,
   EyeOff,
   FileCode2,
   FilePlus2,
   FolderOpen,
+  Github,
+  GripHorizontal,
   PanelLeft,
   Pencil,
   Play,
@@ -21,30 +34,64 @@ import {
 } from 'lucide-react';
 import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
-import { indentWithTab, redo, undo } from '@codemirror/commands';
+import { indentWithTab, redo, toggleComment, undo } from '@codemirror/commands';
+import { openSearchPanel, search } from '@codemirror/search';
 import { syntaxHighlighting, HighlightStyle } from '@codemirror/language';
 import { tags as hlTags } from '@lezer/highlight';
 import { basicSetup } from 'codemirror';
 import {
   getFile,
+  getPref,
   listFiles,
   onFilesChanged,
   putFile,
   renameFile,
+  setPref,
   trashFile,
   type WorkspaceFile,
 } from '../lib/storage';
 import { debounce, formatDate } from '../lib/utils';
+import { useBarDragScroll } from '../lib/useBarDragScroll';
 import { toast } from '../lib/toast';
 import { copyText, readClipboard } from '../lib/clipboard';
 import { ContextMenu, type ContextMenuItem } from '../components/ContextMenu';
+import { GitPanel } from '../components/GitPanel';
 import { CODE_LANGUAGES, languageById, languageForFile } from '../code/languages';
 import { createCodeFile, normalizeCodeDoc, type CodeDoc } from '../code/model';
 import { FILE_EDITED_EVENT } from '../code/edit';
 import { RunnerPanel } from '../code/RunnerPanel';
 import { MarkdownPreview } from '../code/MarkdownPreview';
+import { Minimap } from '../code/Minimap';
 
 type SaveState = 'saved' | 'saving' | 'dirty';
+
+/** Clipboard entries kept between sessions for the history popover. */
+type ClipEntry = { text: string; at: number };
+const CLIP_KEY = 'yuga:code-clipboard-history';
+const CLIP_LIMIT = 30;
+
+const readClipHistory = (): ClipEntry[] => {
+  try {
+    const raw = localStorage.getItem(CLIP_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (item): item is ClipEntry =>
+            !!item && typeof item.text === 'string' && typeof item.at === 'number',
+        )
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeClipHistory = (entries: ClipEntry[]) => {
+  try {
+    localStorage.setItem(CLIP_KEY, JSON.stringify(entries));
+  } catch {
+    /* storage full or blocked: the list still works for this session */
+  }
+};
 
 const OS = 'Yuga Code';
 
@@ -53,9 +100,9 @@ const codeTheme = EditorView.theme(
   {
     '&': {
       height: '100%',
+      position: 'relative',
       backgroundColor: 'transparent',
       color: 'var(--fg)',
-      fontSize: '12.5px',
     },
     '.cm-scroller': {
       fontFamily: 'var(--code-mono)',
@@ -96,12 +143,116 @@ const codeTheme = EditorView.theme(
       backgroundColor: 'var(--hover)',
       color: 'var(--fg)',
     },
-    '.cm-panels': { backgroundColor: 'var(--panel)', color: 'var(--fg)' },
+    '.cm-panels': { backgroundColor: 'transparent', color: 'var(--fg)', border: '0' },
+    /* Find bar: a compact floating card instead of CodeMirror's plain strip. */
+    '.cm-panel.cm-search': {
+      position: 'absolute',
+      right: '12px',
+      zIndex: '40',
+      display: 'flex',
+      flexWrap: 'wrap',
+      alignItems: 'center',
+      gap: '6px 8px',
+      width: 'min(580px, calc(100% - 24px))',
+      maxWidth: 'calc(100% - 24px)',
+      padding: '10px 34px 10px 10px',
+      border: '1px solid var(--line-strong)',
+      borderRadius: '10px',
+      background: 'color-mix(in srgb, var(--panel) 96%, transparent)',
+      boxShadow: '0 18px 44px rgba(0, 0, 0, 0.45)',
+      backdropFilter: 'blur(12px)',
+      fontFamily: 'inherit',
+      fontSize: '11px',
+    },
+    '.cm-panels.cm-panels-top .cm-panel.cm-search': { top: '10px' },
+    '.cm-panels.cm-panels-bottom .cm-panel.cm-search': { bottom: '10px' },
+    '.cm-panel.cm-search .cm-textfield': {
+      flex: '1 1 120px',
+      minWidth: '90px',
+      height: '26px',
+      padding: '0 8px',
+      border: '1px solid var(--line-strong)',
+      borderRadius: '6px',
+      background: 'var(--bg-soft)',
+      color: 'var(--fg)',
+      fontFamily: 'var(--code-mono)',
+      fontSize: '11px',
+    },
+    '.cm-panel.cm-search .cm-textfield:focus': {
+      outline: 'none',
+      borderColor: 'var(--accent)',
+    },
+    '.cm-panel.cm-search .cm-button': {
+      height: '26px',
+      padding: '0 9px',
+      border: '1px solid var(--line-strong)',
+      borderRadius: '6px',
+      background: 'var(--raise)',
+      backgroundImage: 'none',
+      color: 'var(--fg)',
+      fontFamily: 'inherit',
+      fontSize: '10px',
+      letterSpacing: '0.02em',
+    },
+    '.cm-panel.cm-search .cm-button:hover': {
+      background: 'var(--hover)',
+      borderColor: 'var(--accent)',
+    },
+    '.cm-panel.cm-search label': {
+      display: 'inline-flex',
+      alignItems: 'center',
+      gap: '4px',
+      padding: '2px 7px',
+      border: '1px solid var(--line)',
+      borderRadius: '999px',
+      background: 'var(--bg-soft)',
+      color: 'var(--dim)',
+      fontSize: '9px',
+      letterSpacing: '0.05em',
+      textTransform: 'uppercase',
+      whiteSpace: 'nowrap',
+    },
+    '.cm-panel.cm-search label input[type="checkbox"]': {
+      margin: '0',
+      accentColor: 'var(--accent)',
+    },
+    '.cm-panel.cm-search [name="close"]': {
+      position: 'absolute',
+      top: '6px',
+      right: '6px',
+      width: '20px',
+      height: '20px',
+      padding: '0',
+      border: '0',
+      background: 'transparent',
+      color: 'var(--muted)',
+      fontSize: '15px',
+      lineHeight: '1',
+    },
+    '.cm-panel.cm-search [name="close"]:hover': {
+      background: 'var(--hover)',
+      color: 'var(--fg)',
+    },
     '.cm-searchMatch': { backgroundColor: 'rgba(245, 178, 61, 0.25)' },
     '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: 'rgba(245, 178, 61, 0.5)' },
   },
   { dark: true },
 );
+
+/** Plain words for the search panel: "regexp" is jargon most editors hide. */
+const searchPhrases = EditorState.phrases.of({
+  Find: 'Find',
+  Replace: 'Replace with',
+  next: 'Next',
+  previous: 'Previous',
+  all: 'Select all',
+  'match case': 'Match case',
+  'by word': 'Whole words',
+  regexp: 'Pattern',
+  replace: 'Replace',
+  'replace all': 'Replace all',
+  close: 'Close',
+});
 
 const codeHighlight = HighlightStyle.define([
   { tag: [hlTags.keyword, hlTags.moduleKeyword, hlTags.controlKeyword], color: '#c792ea' },
@@ -116,6 +267,11 @@ const codeHighlight = HighlightStyle.define([
   { tag: [hlTags.link, hlTags.url], color: '#82aaff', textDecoration: 'underline' },
   { tag: hlTags.invalid, color: '#ff6b6b' },
 ]);
+
+/** Ctrl+scroll changes the text size; 1 is the normal size. */
+const BASE_FONT = 12.5;
+const ZOOM_MIN = 0.6;
+const ZOOM_MAX = 2.4;
 
 const STATUS_LABEL: Record<SaveState, string> = {
   saved: 'saved',
@@ -144,6 +300,126 @@ export function CodePage() {
   const [renamingFile, setRenamingFile] = useState<{ id: string; name: string } | null>(null);
   const [runNonce, setRunNonce] = useState(0);
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
+  const [clipHistory, setClipHistory] = useState<ClipEntry[]>(readClipHistory);
+  const [clipOpen, setClipOpen] = useState(false);
+  const [gitOpen, setGitOpen] = useState(false);
+  const [view, setView] = useState<EditorView | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const zoomRef = useRef(1);
+  const zoomReady = useRef(false);
+  /* Editor actions float over the code area and snap to any edge. */
+  const [actionDock, setActionDock] = useState<'top' | 'bottom' | 'left' | 'right'>('top');
+  const [barDrag, setBarDrag] = useState<{ x: number; y: number } | null>(null);
+  const verticalBar = actionDock === 'left' || actionDock === 'right';
+  const actionBarDrag = useBarDragScroll(verticalBar ? 'y' : 'x');
+  const workspaceRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void getPref<string>('codeActionDock', 'top').then((value) => {
+      if (alive && ['top', 'bottom', 'left', 'right'].includes(value)) {
+        setActionDock(value as 'top' | 'bottom' | 'left' | 'right');
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  /* Keep the editor text size, and change it with Ctrl+scroll. */
+  useEffect(() => {
+    let alive = true;
+    void getPref<number>('codeZoom', 1).then((value) => {
+      if (!alive) return;
+      zoomReady.current = true;
+      if (Number.isFinite(value)) setZoom(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, value)));
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    zoomRef.current = zoom;
+    if (zoomReady.current) void setPref('codeZoom', zoom);
+  }, [zoom]);
+
+  useEffect(() => {
+    const host = editorHost.current;
+    if (!host) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const step = event.deltaY > 0 ? -0.1 : 0.1;
+      setZoom((value) =>
+        Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round((value + step) * 10) / 10)),
+      );
+    };
+    host.addEventListener('wheel', onWheel, { passive: false });
+    return () => host.removeEventListener('wheel', onWheel);
+  }, [file !== null]);
+
+  const barScale = () =>
+    Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue('--ui'),
+    ) || 1;
+
+  const barDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setBarDrag({ x: event.clientX, y: event.clientY });
+  };
+  const barMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (barDrag) setBarDrag({ x: event.clientX, y: event.clientY });
+  };
+  const barUp = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!barDrag) return;
+    setBarDrag(null);
+    const area = workspaceRef.current?.getBoundingClientRect();
+    if (!area) return;
+    const gaps = {
+      top: Math.max(0, event.clientY - area.top),
+      bottom: Math.max(0, area.bottom - event.clientY),
+      left: Math.max(0, event.clientX - area.left),
+      right: Math.max(0, area.right - event.clientX),
+    };
+    const side = (Object.keys(gaps) as ('top' | 'bottom' | 'left' | 'right')[]).reduce(
+      (best, key) => (gaps[key] < gaps[best] ? key : best),
+    );
+    setActionDock(side);
+    void setPref('codeActionDock', side);
+  };
+  const barStyle = barDrag
+    ? { left: barDrag.x / barScale(), top: barDrag.y / barScale() }
+    : undefined;
+
+  const rememberClip = useCallback((text: string) => {
+    const value = text.trim();
+    if (!value) return;
+    setClipHistory((current) => {
+      const next = [
+        { text: value, at: Date.now() },
+        ...current.filter((item) => item.text !== value),
+      ].slice(0, CLIP_LIMIT);
+      writeClipHistory(next);
+      return next;
+    });
+  }, []);
+
+  /* Copies made anywhere in the editor land in the history. */
+  useEffect(() => {
+    const onCopy = () => {
+      const text = window.getSelection()?.toString() ?? '';
+      if (text) rememberClip(text);
+    };
+    window.addEventListener('copy', onCopy);
+    window.addEventListener('cut', onCopy);
+    return () => {
+      window.removeEventListener('copy', onCopy);
+      window.removeEventListener('cut', onCopy);
+    };
+  }, [rememberClip]);
 
   const editorHost = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -237,6 +513,8 @@ export function CodePage() {
       doc: file.data.content,
       extensions: [
         basicSetup,
+        searchPhrases,
+        search({ top: true }),
         EditorView.lineWrapping,
         codeTheme,
         syntaxHighlighting(codeHighlight),
@@ -281,10 +559,12 @@ export function CodePage() {
     });
     const view = new EditorView({ state, parent: editorHost.current });
     viewRef.current = view;
+    setView(view);
     view.focus();
     return () => {
       view.destroy();
       viewRef.current = null;
+      setView(null);
     };
     // The editor owns the document while open; only a different file remounts it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -374,15 +654,7 @@ export function CodePage() {
      it and becomes the chat's context. */
   const openTerminalFor = async (fileId: string) => {
     await saveNow();
-    const target = `/terminal?file=${fileId}`;
-    if (window.parent !== window) {
-      window.parent.postMessage(
-        { type: 'yuga:open-tab', path: target, title: 'Terminal' },
-        window.location.origin,
-      );
-      return;
-    }
-    navigate(target);
+    openTerminalForFile(navigate, fileId);
   };
 
   const openTerminal = async () => {
@@ -435,6 +707,7 @@ export function CodePage() {
   const copySelection = async () => {
     const text = selectionText();
     if (!text) return;
+    rememberClip(text);
     const ok = await copyText(text);
     toast(ok ? 'Copied' : 'Could not copy');
   };
@@ -444,9 +717,41 @@ export function CodePage() {
     if (!view) return;
     const { from, to } = view.state.selection.main;
     if (from === to) return;
-    await copyText(view.state.sliceDoc(from, to));
+    const text = view.state.sliceDoc(from, to);
+    rememberClip(text);
+    await copyText(text);
     view.dispatch({ changes: { from, to, insert: '' } });
     view.focus();
+  };
+
+  /** Opens CodeMirror's own find & replace panel. */
+  const openFind = () => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.focus();
+    openSearchPanel(view);
+  };
+
+  const toggleLineComment = () => runEditorCommand(toggleComment);
+
+  /* Opening the list also shows what is on the system clipboard right now. */
+  useEffect(() => {
+    if (!clipOpen) return;
+    let cancelled = false;
+    void readClipboard().then((text) => {
+      if (!cancelled && text) rememberClip(text);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [clipOpen, rememberClip]);
+
+  const insertClip = (text: string) => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch(view.state.replaceSelection(text));
+    view.focus();
+    setClipOpen(false);
   };
 
   const pasteIntoEditor = async () => {
@@ -636,17 +941,6 @@ export function CodePage() {
         </div>
         <span className={`code-save mono ${saveState}`}>{STATUS_LABEL[saveState]}</span>
         <div className="code-head-actions">
-          <button
-            className="btn primary sm"
-            onClick={() => {
-              setRunnerOpen(true);
-              setRunNonce((value) => value + 1);
-            }}
-            disabled={!file}
-            title="Run (Ctrl/Cmd+Enter)"
-          >
-            <Play size={12} /> Run
-          </button>
           <label className="code-language" title="Language">
             <select
               value={file?.data.language ?? 'plaintext'}
@@ -677,14 +971,6 @@ export function CodePage() {
             title="Toggle explorer"
           >
             <PanelLeft size={13} /> Explorer
-          </button>
-          <button
-            className="btn sm"
-            onClick={() => void openTerminal()}
-            disabled={!file}
-            title="Open a terminal tab with this file as context"
-          >
-            <Terminal size={13} /> Terminal
           </button>
         </div>
       </header>
@@ -759,17 +1045,100 @@ export function CodePage() {
 
         <section
           className="code-workspace"
+          ref={workspaceRef}
           onContextMenu={openEditorMenu}
           onClick={(event) => {
             if (event.target === event.currentTarget) viewRef.current?.focus();
           }}
         >
           <div className={`code-split ${previewOpen && isMarkdown ? 'with-preview' : ''}`}>
+            <div
+              className={`format-bar code-action-bar dock-${actionDock}${
+                verticalBar ? ' is-vertical' : ''
+              }${barDrag ? ' is-dragging' : ''}`}
+              style={barStyle}
+              role="toolbar"
+              aria-label="Editor actions"
+              {...actionBarDrag}
+            >
+              <button
+                className="fb-grip"
+                data-no-drag-scroll
+                title="Move bar"
+                aria-label="Move bar"
+                onPointerDown={barDown}
+                onPointerMove={barMove}
+                onPointerUp={barUp}
+                onPointerCancel={barUp}
+              >
+                <GripHorizontal />
+              </button>
+              <button
+                className="fb-btn"
+                onClick={openFind}
+                disabled={!file}
+                title="Find & replace (Ctrl/Cmd+F)"
+              >
+                <Search />
+              </button>
+              <button
+                className="fb-btn"
+                onClick={toggleLineComment}
+                disabled={!file}
+                title="Toggle line comment (Ctrl/Cmd+/)"
+              >
+                <Hash />
+              </button>
+              <span className="sep-v" />
+              <button
+                className={`fb-btn ${clipOpen ? 'on' : ''}`}
+                onClick={() => setClipOpen((open) => !open)}
+                title="Clipboard history"
+              >
+                <ClipboardList />
+                {clipHistory.length > 0 && (
+                  <span className="code-fb-badge">{clipHistory.length}</span>
+                )}
+              </button>
+              <button
+                className="fb-btn"
+                onClick={() => {
+                  setRunnerOpen(true);
+                  setRunNonce((value) => value + 1);
+                }}
+                disabled={!file}
+                title="Run (Ctrl/Cmd+Enter)"
+              >
+                <Play />
+              </button>
+              <span className="sep-v" />
+              <button
+                className={`fb-btn ${gitOpen ? 'on' : ''}`}
+                onClick={() => setGitOpen((open) => !open)}
+                title="Git and GitHub"
+              >
+                <Github />
+              </button>
+              <button
+                className="fb-btn"
+                onClick={() => void openTerminal()}
+                disabled={!file}
+                title="Open a terminal tab with this file as context"
+              >
+                <Terminal />
+              </button>
+            </div>
             {file ? (
-              <div className="code-editor" ref={editorHost} />
+              <div
+                className="code-editor"
+                ref={editorHost}
+                title="Ctrl + scroll to zoom"
+                style={{ fontSize: `${BASE_FONT * zoom}px` }}
+              />
             ) : (
               <div className="code-loading mono">Opening …</div>
             )}
+            {file && <Minimap view={view} content={file.data.content} />}
             {file && isMarkdown && previewOpen && (
               <div className="code-preview">
                 <MarkdownPreview source={file.data.content} />
@@ -800,10 +1169,50 @@ export function CodePage() {
           <span>{lineCount} lines</span>
           <span>{file ? file.data.content.length : 0} chars</span>
           <span>Spaces: 2</span>
+          <span>{Math.round(zoom * 100)}%</span>
           <span>UTF-8</span>
         </span>
       </footer>
 
+      {gitOpen && <GitPanel files={files} onClose={() => setGitOpen(false)} />}
+      {clipOpen && (
+        <div className="code-clip-pop" role="dialog" aria-label="Clipboard history">
+          <div className="code-clip-head">
+            <span className="code-panel-label">Clipboard history</span>
+            <button
+              className="iconbtn"
+              onClick={() => {
+                setClipHistory([]);
+                writeClipHistory([]);
+              }}
+              title="Clear history"
+            >
+              <Trash2 size={12} />
+            </button>
+            <button className="iconbtn" onClick={() => setClipOpen(false)} title="Close">
+              ×
+            </button>
+          </div>
+          <div className="code-clip-list">
+            {clipHistory.length === 0 && (
+              <p className="code-explorer-empty">Copied text shows up here.</p>
+            )}
+            {clipHistory.map((entry) => (
+              <button
+                key={`${entry.at}-${entry.text.slice(0, 12)}`}
+                className="code-clip-item"
+                onClick={() => insertClip(entry.text)}
+                title="Insert at cursor"
+              >
+                <span className="code-clip-text">{entry.text}</span>
+                <span className="code-clip-meta mono">
+                  {entry.text.length}c · {formatDate(entry.at)}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {menu && (
         <ContextMenu
           x={menu.x}

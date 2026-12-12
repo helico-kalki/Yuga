@@ -1,4 +1,15 @@
-import { getPref, listFiles, setPref, updateFileMeta, type WorkspaceFile } from '../lib/storage';
+import {
+  createFolder,
+  deleteFolder,
+  getPref,
+  listFiles,
+  listFolders,
+  renameFolder,
+  setPref,
+  updateFileMeta,
+  updateFolderMeta,
+  type WorkspaceFile,
+} from '../lib/storage';
 import { uid } from '../lib/utils';
 import { normalizeRecordIcon } from '../lib/recordIcons';
 
@@ -120,6 +131,17 @@ export interface TableTemplate {
 
 export const TABLE_TEMPLATES: TableTemplate[] = [
   {
+    id: 'collections',
+    name: 'File Collections',
+    description: 'Collections for files. “Pinned” holds every pinned file.',
+    icon: 'library',
+    color: '#c99b2e',
+    fields: [],
+    defaults: { icon: 'tag', color: '#c99b2e', values: {} },
+    entries: [{ name: 'Pinned', icon: 'pin', color: '#e2574c', values: {} }],
+    sortInFiles: true,
+  },
+  {
     id: 'tags',
     name: 'Tag-Sammlung',
     description: 'Freie Tags mit Symbol und Farbe, ideal als Sortierkategorie.',
@@ -200,6 +222,75 @@ export const templateById = (id?: string) =>
   TABLE_TEMPLATES.find((template) => template.id === id);
 
 /* ------------------------------------------------------------------ */
+/* file collections and pins                                         */
+/* ------------------------------------------------------------------ */
+
+export const COLLECTIONS_TEMPLATE = 'collections';
+export const PINNED_ENTRY_NAME = 'Pinned';
+/** Older builds stored German labels; loading turns them into English once. */
+const LEGACY_NAMES: Record<string, string> = {
+  Angepinnt: 'Pinned',
+  'Datei-Sammlungen': 'File Collections',
+  Sammlungen: 'Collections',
+};
+const COLLECTIONS_SEEDED_KEY = 'yuga:db-collections';
+
+/** The entry that holds the pinned files, if the table exists. */
+export function pinnedEntry(databases: YugaDatabase[]) {
+  for (const database of databases) {
+    for (const table of database.tables) {
+      if (table.template !== COLLECTIONS_TEMPLATE) continue;
+      const entry = table.entries.find((item) => item.name === PINNED_ENTRY_NAME);
+      if (entry) return { database, table, entry };
+    }
+  }
+  return null;
+}
+
+/**
+ * A table needs a database to live in, so the app brings its own: the first
+ * start creates “Sammlungen” with the file-collections table. A deleted table
+ * stays deleted; the flag below stops it from coming back.
+ */
+export async function ensureCollectionsDatabase(): Promise<YugaDatabase> {
+  const databases = await loadDatabases();
+  const found = pinnedEntry(databases);
+  if (found) return found.database;
+  const seeded = await getPref<boolean>(COLLECTIONS_SEEDED_KEY, false);
+  if (seeded && databases[0]) return databases[0];
+  const database = await createDatabase('Collections', 'library', '#c99b2e');
+  await setPref(COLLECTIONS_SEEDED_KEY, true);
+  if (seeded) return database;
+  const template = templateById(COLLECTIONS_TEMPLATE);
+  const created = createTable(
+    await loadDatabases(),
+    database.id,
+    template?.name ?? 'File Collections',
+    template,
+  );
+  await saveDatabases(created.databases);
+  return created.databases.find((item) => item.id === database.id) ?? database;
+}
+
+/** Pins are connections to the “Pinned” entry, so both always agree. */
+export async function syncPinnedEntry(fileIds: string[]): Promise<void> {
+  const databases = await loadDatabases();
+  const found = pinnedEntry(databases);
+  if (!found) return;
+  const nextIds = Array.from(new Set(fileIds));
+  const before = found.entry.fileIds;
+  const add = nextIds.filter((id) => !before.includes(id));
+  const remove = before.filter((id) => !nextIds.includes(id));
+  if (!add.length && !remove.length) return;
+  if (add.length) {
+    await setEntryConnections(found.table.id, found.entry.id, add, true);
+  }
+  if (remove.length) {
+    await setEntryConnections(found.table.id, found.entry.id, remove, false);
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* loading and saving                                                 */
 /* ------------------------------------------------------------------ */
 
@@ -210,7 +301,52 @@ export async function loadDatabases(): Promise<YugaDatabase[]> {
 
 export async function saveDatabases(databases: YugaDatabase[]): Promise<void> {
   await setPref(DATABASES_KEY, databases);
+  await syncDatabaseFolders(databases);
   window.dispatchEvent(new CustomEvent(DATABASES_CHANGED));
+}
+
+/**
+ * A database is shown in Files as a folder, the same way a calendar is.
+ * The folder carries the database icon and colour and points back at it.
+ */
+export async function syncDatabaseFolders(databases: YugaDatabase[]): Promise<void> {
+  const folders = await listFolders();
+  const byDatabase = new Map(
+    folders
+      .filter((folder) => folder.kind === 'database' && folder.databaseId)
+      .map((folder) => [folder.databaseId!, folder]),
+  );
+  for (const database of databases) {
+    const folder = byDatabase.get(database.id);
+    const icon = database.icon ?? 'database';
+    if (!folder) {
+      await createFolder(database.name, null, {
+        kind: 'database',
+        icon,
+        iconColor: database.color,
+        databaseId: database.id,
+      });
+      continue;
+    }
+    if (folder.name !== database.name) await renameFolder(folder.id, database.name);
+    if ((folder.icon ?? 'database') !== icon || folder.iconColor !== database.color) {
+      await updateFolderMeta(folder.id, { icon, iconColor: database.color });
+    }
+  }
+  const known = new Set(databases.map((database) => database.id));
+  for (const folder of byDatabase.values()) {
+    if (!known.has(folder.databaseId!)) await deleteFolder(folder.id);
+  }
+}
+
+/** Creates the missing folder for databases from older builds. */
+export async function ensureDatabaseFolders(databases: YugaDatabase[]): Promise<void> {
+  const folders = await listFolders();
+  const linked = new Set(
+    folders.filter((folder) => folder.kind === 'database').map((folder) => folder.databaseId),
+  );
+  if (databases.every((database) => linked.has(database.id))) return;
+  await syncDatabaseFolders(databases);
 }
 
 export function onDatabasesChanged(callback: () => void): () => void {
@@ -219,12 +355,16 @@ export function onDatabasesChanged(callback: () => void): () => void {
 }
 
 /** Tolerate data from older builds while reading. */
+const englishName = (name: string) => LEGACY_NAMES[name] ?? name;
+
 function normalizeDatabase(database: YugaDatabase): YugaDatabase {
   return {
     ...database,
+    name: englishName(database.name),
     icon: normalizeRecordIcon(database.icon),
     tables: (database.tables ?? []).map((table) => ({
       ...table,
+      name: englishName(table.name),
       icon: normalizeRecordIcon(table.icon),
       fields: table.fields ?? [],
       defaults: {
@@ -234,6 +374,7 @@ function normalizeDatabase(database: YugaDatabase): YugaDatabase {
       },
       entries: (table.entries ?? []).map((entry) => ({
         ...entry,
+        name: englishName(entry.name),
         icon: normalizeRecordIcon(entry.icon),
         values: entry.values ?? {},
         fileIds: entry.fileIds ?? [],

@@ -3,11 +3,13 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Download,
+  Files,
   PanelRight,
   Settings2,
   Terminal as TerminalIcon,
   X,
 } from 'lucide-react';
+import { PageToolsDialog } from '../docs/PageToolsDialog';
 import { CanvasWorkspace } from '../docs/CanvasEditor';
 import { PageWorkspace } from '../docs/PageEditor';
 import {
@@ -39,7 +41,7 @@ import { useDocStore } from '../docs/store';
 import { PaletteManager } from '../docs/PaletteManager';
 import { ElementDefaults } from '../docs/Inspector';
 import type { Doc, DocMode } from '../docs/types';
-import { getFile, putFile, type WorkspaceFile } from '../lib/storage';
+import { createFile, getFile, putFile, type WorkspaceFile } from '../lib/storage';
 import { tr } from '../lib/i18n';
 import { download, slugify } from '../lib/utils';
 import { openTerminalForFile } from '../lib/openTerminal';
@@ -62,6 +64,8 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
   const setTitle = useDocStore((s) => s.setTitle);
   const setPageSetup = useDocStore((s) => s.setPageSetup);
   const setPages = useDocStore((s) => s.setPages);
+  const setPageTransforms = useDocStore((s) => s.setPageTransforms);
+  const [pagesOpen, setPagesOpen] = useState(false);
   const inspectorOpen = useDocStore((s) => s.inspectorOpen);
   const toggleInspector = useDocStore((s) => s.toggleInspector);
 
@@ -194,6 +198,35 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
     };
   }, []);
 
+  /* Page-level undo: outside the editor, Cmd/Ctrl+Z steps through page actions. */
+  useEffect(() => {
+    if (doc?.mode !== 'page') return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      if (event.key.toLowerCase() !== 'z') return;
+      const target = event.target as Element | null;
+      if (
+        target?.closest(
+          '.tiptap, [contenteditable="true"], input, textarea, select',
+        )
+      ) {
+        return;
+      }
+      const state = useDocStore.getState();
+      if (event.shiftKey) {
+        if (!state.future.length) return;
+        event.preventDefault();
+        state.redo();
+        return;
+      }
+      if (!state.past.length) return;
+      event.preventDefault();
+      state.undo();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [doc?.mode]);
+
   if (loading) {
     return (
       <div style={{ height: 'calc(100vh - 52px)', display: 'grid', placeItems: 'center' }}>
@@ -258,6 +291,15 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
                 : tr('✓ gespeichert')}
         </span>
         <div className="spacer" />
+        {doc.mode === 'page' && (
+          <button
+            className={`iconbtn ${pagesOpen ? 'on' : ''}`}
+            onClick={() => setPagesOpen(true)}
+            title={tr('Seiten-Werkzeuge')}
+          >
+            <Files />
+          </button>
+        )}
         {doc.mode === 'canvas' && (
           <button
             className={`iconbtn ${inspectorOpen ? 'on' : ''}`}
@@ -302,9 +344,77 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
           paletteId={doc.palette}
           defaultFont={doc.defaultFont}
           onPagesChange={setPages}
+          pageTransforms={doc.pageTransforms}
+          onPageAction={(index, action) => {
+            const list = docPages(doc);
+            const transforms = list.map((_, i) => doc.pageTransforms?.[i] ?? {});
+            if (action === 'add') {
+              useDocStore.getState().pushHistory();
+              setPages([...list, { type: 'doc', content: [{ type: 'paragraph' }] }]);
+              setPageTransforms([...transforms, {}]);
+              return;
+            }
+            if (action === 'delete') {
+              if (list.length < 2) {
+                toast(tr('Mindestens eine Seite muss bleiben.'), 'error');
+                return;
+              }
+              useDocStore.getState().pushHistory();
+              setPages(list.filter((_, i) => i !== index));
+              setPageTransforms(transforms.filter((_, i) => i !== index));
+              return;
+            }
+            if (action === 'duplicate') {
+              useDocStore.getState().pushHistory();
+              const next = [...list];
+              next.splice(index + 1, 0, structuredClone(list[index]));
+              setPages(next);
+              setPageTransforms([...transforms.slice(0, index + 1), { ...transforms[index] }, ...transforms.slice(index + 1)]);
+              return;
+            }
+            const to = action === 'up' ? index - 1 : index + 1;
+            if (to < 0 || to >= list.length) return;
+            useDocStore.getState().pushHistory();
+            const next = [...list];
+            [next[index], next[to]] = [next[to], next[index]];
+            setPages(next);
+            const nextTransforms = [...transforms];
+            [nextTransforms[index], nextTransforms[to]] = [nextTransforms[to], nextTransforms[index]];
+            setPageTransforms(nextTransforms);
+          }}
         />
       ) : (
         <CanvasWorkspace paletteId={doc.palette} />
+      )}
+
+      {pagesOpen && doc.mode === 'page' && (
+        <PageToolsDialog
+          doc={doc}
+          title={title}
+          pages={docPages(doc)}
+          transforms={docPages(doc).map((_, index) => doc.pageTransforms?.[index] ?? {})}
+          onCreateDoc={async (name, pages) => {
+            await createFile<Doc>({
+              app: 'text',
+              name,
+              kind: 'text.page',
+              data: {
+                ...doc,
+                pages,
+                page: pages[0],
+                pageTransforms: [],
+              },
+              meta: { mode: 'page', excerpt: '' },
+            });
+          }}
+          onApply={(pages, transforms, setup) => {
+            useDocStore.getState().pushHistory();
+            setPages(pages);
+            setPageTransforms(transforms);
+            if (setup) setPageSetup(setup);
+          }}
+          onClose={() => setPagesOpen(false)}
+        />
       )}
 
       {exportOpen && (

@@ -20,6 +20,7 @@ import {
   FileStack,
   FileText,
   Film,
+  StickyNote,
   GalleryHorizontalEnd,
   Globe2,
   Hexagon,
@@ -93,6 +94,8 @@ const WIDGET_ICONS: Record<WidgetKind, LucideIcon> = {
   recent: History,
   tasks: SquareCheckBig,
   mail: Mail,
+  minimizable: StickyNote,
+  compromised: StickyNote,
 };
 
 const SHAPE_ICONS: Record<ShapeKind, LucideIcon> = {

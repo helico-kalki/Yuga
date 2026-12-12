@@ -8,7 +8,7 @@ import type { WorkspaceFile } from './storage';
 export type CollabRect = { x: number; y: number; w: number; h: number };
 export type CollabPoint = { x: number; y: number };
 export type CollabPixSelection = {
-  kind: 'rect' | 'ellipse' | 'lasso' | 'mask';
+  kind: 'rect' | 'ellipse' | 'lasso' | 'mask' | 'path';
   x: number;
   y: number;
   w: number;

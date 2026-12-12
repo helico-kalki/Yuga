@@ -37,6 +37,7 @@ import {
   Pipette,
   PaintBucket,
   PanelRight,
+  PenTool,
   Plus,
   Redo2,
   RotateCcw,
@@ -68,6 +69,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { Pop } from '../components/Pop';
+import { ContextMenu, type ContextMenuItem } from '../components/ContextMenu';
 import { getFile, getPref, putFile, setPref, type WorkspaceFile } from '../lib/storage';
 import { download, slugify } from '../lib/utils';
 import { toast } from '../lib/toast';
@@ -128,6 +130,7 @@ import {
   FILL_TOLERANCE_MAX,
   WAND_TOLERANCE_MAX,
   floodFill,
+  invertSelectionToMask,
   magicSelection,
   maskBoundaryPath,
   maskToCanvas,
@@ -139,9 +142,12 @@ import {
   rgba,
   rotateCanvas,
   selectionFromPoints,
+  selectionFromNodes,
   selectionPath,
   strokeSelectionOutline,
   type EffectId,
+  type NodeMode,
+  type PathNode,
   type Point,
   type Selection,
 } from '../pics/ops';
@@ -153,6 +159,7 @@ type ShapeKind = 'rect' | 'ellipse' | 'triangle' | 'rightTriangle' | 'line';
 type Tool =
   | 'select'
   | 'wand'
+  | 'node'
   | 'shape'
   | 'text'
   | 'brush'
@@ -248,6 +255,8 @@ type Gesture =
       combine: SelectionCombine;
     }
   | { kind: 'lasso'; points: Point[]; base: Selection | null; combine: SelectionCombine }
+  /** Drags one editable node or one of its bezier handles. */
+  | { kind: 'node'; index: number; handle?: 'in' | 'out' }
   | {
       kind: 'moveSel';
       start: Point;
@@ -573,6 +582,11 @@ export function PicsPage() {
   const [wandTolerance, setWandTolerance] = useState(32);
   const [fillTolerance, setFillTolerance] = useState(40);
   const [selection, setSelection] = useState<Selection | null>(null);
+  /** Node tool: how new nodes join, and which node is selected. */
+  const [nodeMode, setNodeMode] = useState<NodeMode>('spline');
+  const [selectedNode, setSelectedNode] = useState<number | null>(null);
+  /** Right-click menu position in viewport coordinates. */
+  const [contextAt, setContextAt] = useState<{ x: number; y: number } | null>(null);
   const [rulers, setRulers] = useState(false);
   const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
   const [color1, setColor1] = useState('#000000');
@@ -727,6 +741,7 @@ export function PicsPage() {
   const [hoverHandle, setHoverHandle] = useState<Handle | null>(null);
   const [hoverRotate, setHoverRotate] = useState(false);
   const [hoverMove, setHoverMove] = useState(false);
+  const [hoverNode, setHoverNode] = useState<number | null>(null);
   const rotatePreview = useRef<{ center: Point; angle: number } | null>(null);
   const rotateOffset = 18;
   /** Screen-space offset of the marching ants (animated). */
@@ -1044,6 +1059,51 @@ export function PicsPage() {
       ctx.fill();
       ctx.strokeStyle = '#111111';
       ctx.stroke();
+    }
+    /* Node tool: show every editable node, its mode and bezier handles. */
+    if (tool === 'node' && sel.nodes?.length) {
+      const size = 7 / zoom;
+      ctx.setLineDash([]);
+      for (const [index, node] of sel.nodes.entries()) {
+        if (node.mode === 'bezier') {
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = 1 / zoom;
+          for (const handle of [node.hIn, node.hOut]) {
+            if (!handle) continue;
+            ctx.beginPath();
+            ctx.moveTo(node.x, node.y);
+            ctx.lineTo(handle.x, handle.y);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(handle.x, handle.y, 3.5 / zoom, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.strokeStyle = accent;
+            ctx.stroke();
+          }
+        }
+        const selected = selectedNode === index || hoverNode === index;
+        ctx.fillStyle = selected ? accent : '#ffffff';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 1.2 / zoom;
+        ctx.beginPath();
+        ctx.rect(node.x - size / 2, node.y - size / 2, size, size);
+        ctx.fill();
+        ctx.stroke();
+        /* Mirror mode marker: square = straight, circle = spline, diamond = bezier. */
+        ctx.beginPath();
+        const r = 2 / zoom;
+        if (node.mode === 'spline') ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
+        else if (node.mode === 'bezier') {
+          ctx.moveTo(node.x, node.y - r);
+          ctx.lineTo(node.x + r, node.y);
+          ctx.lineTo(node.x, node.y + r);
+          ctx.lineTo(node.x - r, node.y);
+          ctx.closePath();
+        } else ctx.rect(node.x - r, node.y - r, r * 2, r * 2);
+        ctx.fillStyle = selected ? '#111111' : accent;
+        ctx.fill();
+      }
     }
     ctx.restore();
   };
@@ -1978,6 +2038,63 @@ export function PicsPage() {
     const target = surface();
     const ctx = target.getContext('2d')!;
 
+    /* Right-click on a selection opens its context menu instead of painting
+       with the secondary colour. */
+    if (
+      e.button === 2 &&
+      tool === 'select' &&
+      selRef.current &&
+      pointInSelection(selRef.current, point)
+    ) {
+      e.preventDefault();
+      setContextAt({ x: e.clientX, y: e.clientY });
+      return;
+    }
+
+    if (tool === 'node') {
+      if (e.button !== 0) return;
+      const sel = selRef.current;
+      const scale = viewRef.current.zoom;
+      const hit = 9 / Math.max(0.05, scale);
+      if (sel?.nodes?.length) {
+        /* Bezier handles take priority over the node body. */
+        for (let index = 0; index < sel.nodes.length; index += 1) {
+          const node = sel.nodes[index];
+          if (node.mode !== 'bezier') continue;
+          for (const [handle, at] of [
+            ['in', node.hIn],
+            ['out', node.hOut],
+          ] as const) {
+            if (!at || Math.hypot(point.x - at.x, point.y - at.y) > hit) continue;
+            setSelectedNode(index);
+            e.currentTarget.setPointerCapture(e.pointerId);
+            gesture.current = { kind: 'node', index, handle };
+            return;
+          }
+        }
+        for (let index = 0; index < sel.nodes.length; index += 1) {
+          const node = sel.nodes[index];
+          if (Math.hypot(point.x - node.x, point.y - node.y) > hit) continue;
+          setSelectedNode(index);
+          e.currentTarget.setPointerCapture(e.pointerId);
+          gesture.current = { kind: 'node', index };
+          return;
+        }
+      }
+      /* Click on empty space adds a node; lasso corners convert to nodes. */
+      const nodes: PathNode[] =
+        sel?.kind === 'path' && sel.nodes?.length
+          ? [...sel.nodes, { x: point.x, y: point.y, mode: nodeMode }]
+          : sel?.kind === 'lasso' && sel.points.length > 2
+            ? sel.points.map((p) => ({ x: p.x, y: p.y, mode: nodeMode }))
+            : [{ x: point.x, y: point.y, mode: nodeMode }];
+      setSelectedNode(nodes.length - 1);
+      updateSelection(selectionFromNodes(nodes));
+      e.currentTarget.setPointerCapture(e.pointerId);
+      gesture.current = { kind: 'node', index: nodes.length - 1 };
+      return;
+    }
+
     if ((tool === 'select' || tool === 'wand') && selRef.current && rotateHandleAt(e)) {
       const origin = selRef.current;
       paintingRef.current = true;
@@ -2228,9 +2345,63 @@ export function PicsPage() {
       setHoverHandle(selectionTool ? handleAt(e) : null);
       setHoverRotate(selectionTool ? rotateHandleAt(e) : false);
       setHoverMove(selectionTool ? moveHandleAt(e) : false);
+      if (tool === 'node' && docRef.current?.src) {
+        const p = toImage(e.clientX, e.clientY);
+        const nodes = selRef.current?.nodes ?? [];
+        const hit = 9 / Math.max(0.05, viewRef.current.zoom);
+        let found: number | null = null;
+        for (let index = 0; index < nodes.length; index += 1) {
+          if (Math.hypot(p.x - nodes[index].x, p.y - nodes[index].y) <= hit) {
+            found = index;
+            break;
+          }
+        }
+        setHoverNode(found);
+      } else if (hoverNode !== null) setHoverNode(null);
       return;
     }
     const base = baseRef.current!;
+    if (g.kind === 'node') {
+      const sel = selRef.current;
+      if (!sel?.nodes) return;
+      const point = toImage(e.clientX, e.clientY);
+      const node = sel.nodes[g.index];
+      if (!node) return;
+      if (g.handle) {
+        /* Bezier handles mirror each other around the node. */
+        const opposite = g.handle === 'in' ? 'hOut' : 'hIn';
+        const dx = point.x - node.x;
+        const dy = point.y - node.y;
+        const oppositeAt = node[opposite];
+        const length = oppositeAt
+          ? Math.hypot(oppositeAt.x - node.x, oppositeAt.y - node.y)
+          : Math.hypot(dx, dy);
+        const angle = Math.atan2(dy, dx) + Math.PI;
+        const oppositePoint = {
+          x: node.x + Math.cos(angle) * length,
+          y: node.y + Math.sin(angle) * length,
+        };
+        const nodes = sel.nodes.map((item, index) => {
+          if (index !== g.index) return item;
+          const next: PathNode = { ...item, mode: 'bezier' };
+          if (g.handle === 'in') {
+            next.hIn = { x: point.x, y: point.y };
+            next.hOut = oppositePoint;
+          } else {
+            next.hOut = { x: point.x, y: point.y };
+            next.hIn = oppositePoint;
+          }
+          return next;
+        });
+        updateSelection(selectionFromNodes(nodes));
+        return;
+      }
+      const nodes = sel.nodes.map((item, index) =>
+        index === g.index ? { ...item, x: point.x, y: point.y } : item,
+      );
+      updateSelection(selectionFromNodes(nodes));
+      return;
+    }
     if (g.kind === 'pan') {
       setView({
         ...g.startView,
@@ -3362,6 +3533,15 @@ export function PicsPage() {
     restore(target);
   };
 
+  /** Turn the selection inside out: everything outside it becomes selected. */
+  const invertSelection = () => {
+    const sel = selRef.current;
+    const d = docRef.current;
+    if (!sel || !d) return;
+    const inverted = invertSelectionToMask(sel, d.width, d.height);
+    updateSelection(inverted);
+  };
+
   const cropSelection = () => {
     const base = baseRef.current;
     const sel = selRef.current;
@@ -3405,6 +3585,83 @@ export function PicsPage() {
     ctx.drawImage(clip, x, y);
     if (sel) ctx.restore();
     commitSurface();
+  };
+
+  const removeSelectedNode = () => {
+    const sel = selRef.current;
+    if (!sel?.nodes || selectedNode === null) return;
+    const nodes = sel.nodes.filter((_, index) => index !== selectedNode);
+    setSelectedNode(null);
+    if (!nodes.length) {
+      updateSelection(null);
+      return;
+    }
+    updateSelection(selectionFromNodes(nodes));
+  };
+
+  /** Context menu of the selection under the pointer. */
+  const selectionMenuItems = (): ContextMenuItem[] => {
+    const sel = selRef.current;
+    const isPath = sel?.kind === 'path' && !!sel.nodes?.length;
+    const items: ContextMenuItem[] = [
+      {
+        id: 'copy',
+        label: tr('Kopieren'),
+        icon: <Copy size={13} />,
+        hint: '⌘C',
+        onSelect: copyArea,
+      },
+      {
+        id: 'cut',
+        label: tr('Ausschneiden'),
+        icon: <Scissors size={13} />,
+        hint: '⌘X',
+        onSelect: () => {
+          copyArea();
+          deleteSelection();
+        },
+      },
+      {
+        id: 'paste',
+        label: tr('Einfügen'),
+        icon: <Copy size={13} />,
+        hint: '⌘V',
+        onSelect: pasteArea,
+      },
+      {
+        id: 'delete',
+        label: tr('Löschen'),
+        icon: <Trash2 size={13} />,
+        hint: '⌫',
+        danger: true,
+        onSelect: deleteSelection,
+      },
+      {
+        id: 'crop',
+        label: tr('Auf Auswahl zuschneiden'),
+        icon: <Crop size={13} />,
+        onSelect: cropSelection,
+      },
+    ];
+    if (isPath) {
+      items.push({
+        id: 'nodes',
+        label: tr('In Knoten bearbeiten'),
+        icon: <PenTool size={13} />,
+        onSelect: () => {
+          const index = selectedNode;
+          changeTool('node');
+          if (index !== null) setSelectedNode(index);
+        },
+      });
+    }
+    items.push({
+      id: 'deselect',
+      label: tr('Auswahl aufheben'),
+      icon: <X size={13} />,
+      onSelect: () => updateSelection(null),
+    });
+    return items;
   };
 
   const rotate = (clockwise: boolean) => {
@@ -3607,6 +3864,7 @@ export function PicsPage() {
       }
       const shortcuts: Record<string, Tool> = {
         v: 'select',
+        n: 'node',
         b: 'brush',
         e: 'eraser',
         t: 'text',
@@ -3747,7 +4005,7 @@ export function PicsPage() {
   const rulerX = rulers ? rulerTicks(view.x, view.zoom, stageSize.w) : [];
   const rulerY = rulers ? rulerTicks(view.y, view.zoom, stageSize.h) : [];
   const showSelectionOverlay =
-    hasImage && (tool === 'select' || tool === 'wand' || !!selection);
+    hasImage && (tool === 'select' || tool === 'wand' || tool === 'node' || !!selection);
 
   const cursor =
     hoverRotate && selection && (tool === 'select' || tool === 'wand')
@@ -3989,8 +4247,19 @@ export function PicsPage() {
                 onPointerUp={onPointerUp}
                 onPointerCancel={onPointerUp}
                 onPointerLeave={() => setCursorPos(null)}
-                onContextMenu={(e) => e.preventDefault()}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  if (selRef.current) setContextAt({ x: e.clientX, y: e.clientY });
+                }}
               />
+              {contextAt && (
+                <ContextMenu
+                  x={contextAt.x}
+                  y={contextAt.y}
+                  items={selectionMenuItems()}
+                  onClose={() => setContextAt(null)}
+                />
+              )}
               {pixelGrid && view.zoom >= 4 && (
                 <div
                   className="pics-pixel-grid"
@@ -4075,7 +4344,55 @@ export function PicsPage() {
                   >
                     <Wand2 size={13} />
                   </button>
+                  <button
+                    className={tool === 'node' ? 'on' : ''}
+                    onClick={() => changeTool('node')}
+                    title={tr('Knoten (N)')}
+                    aria-pressed={tool === 'node'}
+                  >
+                    <PenTool size={13} />
+                  </button>
                 </div>
+
+                {tool === 'node' && (
+                  <div className="pics-overlay-group">
+                    {(
+                      [
+                        ['straight', tr('Gerade'), <Minus size={13} key="s" />],
+                        ['spline', tr('Spline'), <Spline size={13} key="p" />],
+                        ['bezier', tr('Bezier'), <PenTool size={13} key="b" />],
+                      ] as const
+                    ).map(([mode, label, icon]) => (
+                      <button
+                        key={mode}
+                        className={nodeMode === mode ? 'on' : ''}
+                        onClick={() => {
+                          setNodeMode(mode);
+                          const sel = selRef.current;
+                          if (sel?.nodes) {
+                            const nodes = sel.nodes.map((node, index) =>
+                              selectedNode === null || index === selectedNode
+                                ? { ...node, mode }
+                                : node,
+                            );
+                            updateSelection(selectionFromNodes(nodes));
+                          }
+                        }}
+                        title={`${label} – ${tr('Knoten verbinden')}`}
+                        aria-pressed={nodeMode === mode}
+                      >
+                        {icon}
+                      </button>
+                    ))}
+                    <button
+                      onClick={() => removeSelectedNode()}
+                      disabled={selectedNode === null}
+                      title={tr('Knoten entfernen')}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </div>
+                )}
 
                 {tool === 'wand' && (
                   <label className="pics-overlay-range" title={tr('Toleranz')}>
@@ -4130,6 +4447,13 @@ export function PicsPage() {
 
                 <span className="pics-overlay-sep" />
                 <div className="pics-overlay-group">
+                  <button
+                    onClick={invertSelection}
+                    disabled={!selection}
+                    title={tr('Auswahl umkehren')}
+                  >
+                    <Contrast size={13} />
+                  </button>
                   <button
                     onClick={cropSelection}
                     disabled={!selection}

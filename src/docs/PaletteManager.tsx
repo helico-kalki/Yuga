@@ -55,7 +55,7 @@ export function PaletteManager({
   const [draft, setDraft] = useState<Draft | null>(null);
 
   const startNew = () => {
-    const base = paletteById(currentId) ?? paletteById('paper');
+    const base = paletteById(currentId) ?? paletteById('mono');
     setDraft({
       id: null,
       input: { ...inputOf(base), name: tx('Eigene Palette') },
@@ -94,7 +94,7 @@ export function PaletteManager({
 
   const remove = (palette: Palette) => {
     if (!window.confirm(tx('Palette löschen?'))) return;
-    if (currentId === palette.id) onSelect('paper');
+    if (currentId === palette.id) onSelect('mono');
     deleteCustomPalette(palette.id);
   };
 

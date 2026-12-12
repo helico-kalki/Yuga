@@ -41,8 +41,10 @@ export interface WorkspaceFolder {
   /** Optional custom look: icon id from the file icon set and accent color. */
   icon?: string;
   iconColor?: string;
-  /** Calendar folders group appointment files and carry the calendar colour. */
-  kind?: 'calendar';
+  /** Calendar folders group appointments; database folders hold a database. */
+  kind?: 'calendar' | 'database';
+  /** For kind 'database': the database this folder mirrors. */
+  databaseId?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -370,7 +372,7 @@ export async function listFolders(): Promise<WorkspaceFolder[]> {
 export async function createFolder(
   name: string,
   parentId: string | null = null,
-  extra: Partial<Pick<WorkspaceFolder, 'icon' | 'iconColor' | 'kind'>> = {},
+  extra: Partial<Pick<WorkspaceFolder, 'icon' | 'iconColor' | 'kind' | 'databaseId'>> = {},
 ): Promise<WorkspaceFolder> {
   const now = Date.now();
   const folder: WorkspaceFolder = {

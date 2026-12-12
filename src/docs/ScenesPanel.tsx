@@ -17,8 +17,9 @@ const sceneName = (el: DocElement) => {
 };
 
 const TRANSITIONS: { value: SceneTransition; label: string }[] = [
-  { value: 'move', label: 'Bewegt · Fahrt' },
-  { value: 'jump', label: 'Sprung · Fade' },
+  { value: 'move', label: 'Travel' },
+  { value: 'fade', label: 'Fade' },
+  { value: 'jump', label: 'Cut' },
 ];
 
 const ASPECTS = [
@@ -385,6 +386,29 @@ export function ScenesPanel() {
               title={tx('Alle Elemente nacheinander einblenden')}
             >
               {tx('Sequenz erzeugen')}
+            </button>
+          </div>
+          <div className="scene-actions">
+            <button
+              className={`btn sm ${
+                elements.length > 0 && elements.every((el) => (el.anim ?? 'none') !== 'none')
+                  ? 'on'
+                  : ''
+              }`}
+              style={{ flex: 1 }}
+              disabled={!elements.length}
+              onClick={() => {
+                const animated = elements.every((el) => (el.anim ?? 'none') !== 'none');
+                const anim = animated ? 'none' : 'fade';
+                for (const el of elements) {
+                  useDocStore.getState().updateElement(el.id, { anim }, true);
+                }
+              }}
+              title={tx('Optionale Einblend-Animation für diese Szene')}
+            >
+              {elements.length > 0 && elements.every((el) => (el.anim ?? 'none') !== 'none')
+                ? tx('Animation aus')
+                : tx('Animation an')}
             </button>
           </div>
         </div>

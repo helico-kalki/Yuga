@@ -163,6 +163,7 @@ export function RunnerPanel({
               {logs.length === 0 ? (
                 <p className="code-runner-hint">
                   {ran ? 'No console output.' : <>Run <span>{fileName}</span> to see console output here.</>}
+                  {kind === 'python' && ' input() asks for a value in a dialog.'}
                 </p>
               ) : (
                 logs.map((entry, index) => (

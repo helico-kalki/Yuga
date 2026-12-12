@@ -28,8 +28,19 @@ export async function readClipboard(): Promise<string | null> {
   try {
     return await navigator.clipboard.readText();
   } catch {
-    return null;
+    /* Some browsers only offer the item based read method. */
   }
+  try {
+    const items = await navigator.clipboard.read();
+    for (const item of items) {
+      if (item.types.includes('text/plain')) {
+        return await (await item.getType('text/plain')).text();
+      }
+    }
+  } catch {
+    /* blocked by permissions */
+  }
+  return null;
 }
 
 /** Text currently selected on the page, if any. */

@@ -1,16 +1,17 @@
 import type { ReactNode } from 'react';
 import { Pop } from '../components/Pop';
-import { TEXT_FONTS, fontFamilyValue, fontStack, type FontDef } from '../lib/fonts';
+import { TEXT_FONTS, fontFamilyValue, fontStack, normalizeFont, type FontDef } from '../lib/fonts';
 
 /** All text faces, plus the current value when it is not one of them. */
 export function fontChoices(current: string): FontDef[] {
+  const face = normalizeFont(current);
   const list = TEXT_FONTS.map((font) => ({ ...font }));
-  if (!list.some((font) => font.family === current)) {
+  if (!list.some((font) => font.family === face)) {
     list.unshift({
-      family: current,
-      label: current,
+      family: face,
+      label: face,
       group: 'Sans',
-      stack: fontStack(current),
+      stack: fontStack(face),
     });
   }
   return list;
@@ -31,7 +32,8 @@ export function FontMenu({
   trigger: (open: boolean) => ReactNode;
   align?: 'left' | 'right';
 }) {
-  const choices = fontChoices(value);
+  const active = normalizeFont(value);
+  const choices = fontChoices(active);
   return (
     <Pop align={align} className="font-menu" trigger={trigger}>
       {(close) => (
@@ -39,7 +41,7 @@ export function FontMenu({
           {choices.map((font) => (
             <button
               key={font.family}
-              className={`menu-item font-preview ${font.family === value ? 'active' : ''}`}
+              className={`menu-item font-preview ${font.family === active ? 'active' : ''}`}
               style={{ fontFamily: font.stack }}
               onClick={() => {
                 onPick(font.family);

@@ -6,6 +6,7 @@ import type {
   FormObject,
   FormPrimitive,
   FormSketch,
+  FormSliceSettings,
   SketchPoint,
 } from './types';
 
@@ -122,6 +123,25 @@ export function createSketchObject(sketch: FormSketch, index: number): FormObjec
   };
 }
 
+/** Fills slicer fields added after older documents were saved. */
+export function normalizeSlice(
+  source: Partial<FormSliceSettings> & { nozzle?: number } | null | undefined,
+): FormSliceSettings {
+  return {
+    layerHeight: source?.layerHeight ?? 0.2,
+    nozzleWidth: source?.nozzleWidth ?? source?.nozzle ?? 0.4,
+    infill: source?.infill ?? 20,
+    infillPattern: source?.infillPattern ?? 'grid',
+    wallLoops: source?.wallLoops ?? 2,
+    topLayers: source?.topLayers ?? 4,
+    bottomLayers: source?.bottomLayers ?? 3,
+    supports: source?.supports ?? false,
+    supportAngle: source?.supportAngle ?? 45,
+    material: source?.material ?? 'PLA',
+    pricePerKg: source?.pricePerKg ?? 22,
+  };
+}
+
 export function createFormDoc(): FormDoc {
   return {
     version: 1,
@@ -135,13 +155,7 @@ export function createFormDoc(): FormDoc {
     camera: { yaw: 0.72, pitch: 0.55, distance: 175, tx: 0, ty: 0, tz: 18 },
     grid: true,
     wireframe: false,
-    slice: {
-      layerHeight: 0.2,
-      nozzle: 0.4,
-      infill: 20,
-      material: 'PLA',
-      pricePerKg: 22,
-    },
+    slice: normalizeSlice(null),
   };
 }
 

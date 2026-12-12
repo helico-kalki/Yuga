@@ -15,7 +15,7 @@ export function createDoc(mode: DocMode): Doc {
   const base: Doc = {
     version: 1,
     mode,
-    palette: 'paper',
+    palette: 'mono',
     page: emptyPage(),
     elements: [],
     connections: [],

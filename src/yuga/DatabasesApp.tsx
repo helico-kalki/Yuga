@@ -38,6 +38,8 @@ import {
   DB_ICONS,
   deleteDatabase,
   deleteTable,
+  ensureCollectionsDatabase,
+  ensureDatabaseFolders,
   entryValue,
   findTable,
   loadDatabases,
@@ -217,9 +219,22 @@ export function DatabasesApp({ onNavigate }: { onNavigate: (path: string) => voi
   const [pendingDatabaseDelete, setPendingDatabaseDelete] = useState<YugaDatabase | null>(null);
 
   const load = async () => {
+    /* A table needs a database, so the app keeps one ready. */
+    await ensureCollectionsDatabase();
     const [nextDatabases, nextFiles] = await Promise.all([loadDatabases(), listFiles()]);
     setDatabases(nextDatabases);
     setFiles(nextFiles);
+    void ensureDatabaseFolders(nextDatabases);
+  };
+
+  /** A table straight away: it goes into the collections database. */
+  const startQuickTable = async () => {
+    const target = await ensureCollectionsDatabase();
+    setDatabases(await loadDatabases());
+    setDatabaseId(target.id);
+    setTableId(null);
+    setQuery('');
+    setTemplatePicker(true);
   };
 
   useEffect(() => {
@@ -304,6 +319,13 @@ export function DatabasesApp({ onNavigate }: { onNavigate: (path: string) => voi
                 onChange={(event) => setQuery(event.target.value)}
               />
             </div>
+            <button
+              className="btn ghost sm"
+              onClick={() => void startQuickTable()}
+              title={tr('Tabelle anlegen, ohne vorher eine Datenbank zu bauen')}
+            >
+              <Plus size={12} /> {tr('Neue Tabelle')}
+            </button>
             <button
               className="btn primary sm"
               onClick={() => setNewDatabaseName(newDatabaseName === null ? '' : null)}
