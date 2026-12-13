@@ -1,6 +1,6 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 12. Dezember 2026 · Version 0.11.0
+Stand: 13. Dezember 2026 · Version 0.11.1
 
 ## 1. Was gebaut wurde
 
@@ -346,6 +346,29 @@ jetzt ein **Plus** für einen neuen Chat. `/open`, `/new` und `/files`
 ersetzen den Terminal-Tab nicht mehr: Im Desk bittet der Chat den Elternframe
 per `postMessage` um einen neuen Tab (`yuga:open-tab`), sodass das Terminal
 offen bleibt und die Datei daneben aufklappt.
+
+0.11.1 verlegt den lokalen Server nach **Rust**. Das neue Crate `server-rs/`
+ersetzt die beiden Vite-Plugins `server/mailBridge.mjs` und
+`server/stockBridge.mjs` und den `vite preview`-Host:
+
+- **Gleiche API**: `/api/mail/*` (Status, Config, Disconnect, Folder, Messages,
+  Message, Action, Send) und `/api/stocks` liefern dieselben JSON-Felder und
+  Statuscodes wie vorher. Der Frontend-Code bleibt unverändert, das Design
+  ändert sich nicht.
+- **Ein Prozess für API und Website**: `yuga-server --static dist` liefert die
+  gebaute Seite mit SPA-Fallback aus (unbekannte Pfade geben `index.html`,
+  unbekannte `/api`-Pfade 404). Ohne `--static` antwortet nur die API.
+- **Dev-Betrieb**: Vite proxyt `/api` nach `127.0.0.1:8788`; Start mit
+  `npm run server`, danach `npm run dev`. Produktion: `npm run build`, dann
+  `npm start` (Port 4173, `dist`).
+- **Weniger Node-Abhängigkeiten**: `imapflow`, `mailparser`, `nodemailer` und
+  ihre Typen sind entfernt (`package.json`); IMAP/SMTP und MIME-Parsing macht
+  `server-rs/`.
+- **Englisch zuerst**: Die neuen Server-Meldungen sind englisch
+  ("No IMAP account connected.", "(no subject)", "Invalid symbol").
+
+Bauen braucht Rust (GNU-Toolchain) und MinGW `dlltool`/`gcc` für
+`windows-sys`; die Schritte stehen in `server-rs/README.md`.
 
 0.11.0 bringt eine Änderung an der Dox-Leiste:
 

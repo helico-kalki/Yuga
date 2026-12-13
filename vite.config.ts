@@ -1,16 +1,20 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-// @ts-expect-error plain ESM server module, not part of the browser build
-import { mailBridge } from './server/mailBridge.mjs';
-// @ts-expect-error plain ESM server module, not part of the browser build
-import { stockBridge } from './server/stockBridge.mjs';
+
+// The mail and stock bridges now live in the Rust server (`server-rs/`).
+// In dev, Vite proxies `/api/*` to it. Start it with `npm run server`.
+const API_TARGET = 'http://127.0.0.1:8788';
 
 export default defineConfig({
-  plugins: [react(), mailBridge(), stockBridge()],
+  plugins: [react()],
   build: { target: 'es2020' },
   server: {
+    proxy: { '/api': API_TARGET },
     // Temporary browser profiles and test artefacts live inside the project
     // during local checks; watching them crashes the dev server (EBUSY).
-    watch: { ignored: ['**/.tmp-*', '**/dist/**'] },
+    watch: { ignored: ['**/.tmp-*', '**/dist/**', '**/server-rs/**'] },
+  },
+  preview: {
+    proxy: { '/api': API_TARGET },
   },
 });

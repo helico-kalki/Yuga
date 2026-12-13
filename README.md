@@ -36,6 +36,15 @@
 - game/learningapp creation sandbox
 
 
+### run
+
+The UI is React/Vite. The local server (mail IMAP/SMTP bridge, stock proxy,
+static hosting) is Rust in `server-rs/`.
+
+- dev: `npm run server` (Rust API on 8788, needs Rust; see `server-rs/README.md`)
+  and `npm run dev` (Vite on 5173, proxies `/api` to the Rust server)
+- build and serve: `npm run build`, then `npm start` (Rust serves `dist` on 4173)
+
 WIP means it's in a very early stage of development. To be exact, everything is unfinished and WIP.
 
 The goal is to make it hostable (RaspberryPi, Cloudflare, etc.) AND/OR local (like Obsidian).

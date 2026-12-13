@@ -3,6 +3,7 @@ node_modules/
 
 # Build output
 dist/
+server-rs/target/
 *.local
 
 # Editor / OS
@@ -15,6 +16,9 @@ Thumbs.db
 *.log
 npm-debug.log*
 .tmp-*
+
+# Pre-Rust snapshot kept on the `non-rust-backup` branch
+Non-Rust Backup/
 
 # Old Flutter & Python projects used as design reference (~4.4 GB)
 # Inspo/
