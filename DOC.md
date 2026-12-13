@@ -1,0 +1,2341 @@
+# Yuga — Umsetzungsdokumentation
+
+Stand: 12. Dezember 2026 · Version 0.11.0
+
+## 1. Was gebaut wurde
+
+Eine lauffähige Website für die Yuga-Suite mit **Text** (Rich-Text-Dokumente),
+**Canvas**, **Math** (Rechner & Plotter), **Stage**
+(Präsentationen), **Pics** (Bildbearbeitung) und **Vector** (SVG-Editor) als
+vollwertigen Werkzeugen. **Files** ist der gemeinsame Datei-Hub; die
+**Startseite ist ein Tab im Fenster-Manager**. Die gemeinsame Infrastruktur
+für alle zehn Apps (Dox, Canvas, Math, Stage, Files, Pics, Vector, Terminal,
+Einstellungen, Yuga) steht: Routing, App-Registry, Design-System, lokaler
+Workspace-Speicher, Dateimanager und Command-Palette.
+
+Neu in 0.5: **Yuga** ist als echter Workspace live (Dashboard mit
+angepinnten Dateien, Kalender, Tasks, Datenbankansicht und lokale
+Mail-Entwürfe), die Topbar-Links sind durch eine automatisch einblendende
+**Taskleiste** am unteren Rand ersetzt. Ein **Fenster-Manager** mit
+Browser-Tabs öffnet Apps als frei platzierbare Fenster: Ein Tab aus der Leiste
+ziehen, Ziel wählen (links, rechts, ganz oder eine Viertelfläche), fertig.
+Neue Dokumente starten vollständig leer – ohne Seed-Elemente oder
+Beispielinhalte. Dokument-Terminal und Quellcode-Button wurden entfernt.
+
+In 0.7 wurde die frühere kombinierte Dokument-App in **zwei eigenständige Apps getrennt**: Text und Canvas.
+Jede Datei gehört fest zu einer der beiden Apps; der Modus-Umschalter im
+Editor ist entfallen. Alte Workspace-Einträge werden beim Öffnen einmalig in
+das neue Modell migriert. Die früheren internen App-Bezeichnungen kommen in
+UI, Routen, Datensätzen und Quellcode nicht mehr vor; nur die Migrationsdatei
+kennt sie noch.
+
+In 0.7.1 ist der **Fenster-Manager der Standard**: Die App startet direkt mit
+Tabs und Fenstern, die Startseite liegt als erster Tab „Dateien“ darin. Jede
+top-level Route wird als Tab geöffnet; der separate Fenster-Button in der
+Topbar ist entfallen. Tabs lassen sich sofort aus der Leiste ziehen. Die
+Taskleiste und die Befehlspalette öffnen Ziele als neue Tabs im aktiven
+Fenster, statt den Desk zu verlassen.
+
+In 0.7.2 wurden redundante Leisten entfernt: Der Desk-Kopf („FENSTER · n
+Fenster · n Tabs“ samt „Neues Fenster“), die Topbar mit Yuga-Label und
+Befehlspalette-Button sowie die Yuga-Bereichsleiste (Dashboard, Kalender,
+Tasks, Datenbanken, E-Mail, Dateien). Neue Fenster entstehen durch
+Herausziehen eines Tabs; die Befehlspalette bleibt über **Strg/Cmd+K**
+erreichbar. Die großen Seitenüberschriften der Yuga-Bereiche sind ebenfalls
+entfernt.
+
+In 0.7.3 füllt ein einzelnes Fenster den gesamten Desk randlos aus (kein
+Rahmen, keine Rundung, kein Schatten); geteilte Fenster stoßen ohne Lücken
+aneinander. Tabs lassen sich auf ein anderes Fenster ziehen und werden dort
+als Tab übernommen. Der nutzlose Reload-Button in der Fensterleiste ist
+entfernt.
+
+In 0.7.4 lassen sich Fenster an allen vier Kanten und Ecken skalieren
+(Mindestgröße 220 × 120 px). Die Größe wird relativ zum Desk gespeichert;
+„Fenster füllen“ stellt das randlose Vollbild wieder her.
+
+In 0.8 wurde **Pics zu einem echten Rasterbild-Editor** nach dem Vorbild von
+Kalki (und mit PixiEditor als Anregung): Werkzeugleiste mit Mal-, Form-, Text-,
+Auswahl- und Füllwerkzeugen, Pipette, Verlauf, Zuschneiden, Kopieren/Einfügen
+von Auswahlen, Leinwandgröße, Bild drehen/spiegeln, 15 Pixel-Effekte,
+Undo/Redo, Zoom/Pan, neue leere Leinwand sowie PNG-/JPG-Export. Die
+Anpassungsregler bleiben live und lassen sich ins Bild backen. Außerdem wird
+**Text in Canvas-Elementen direkt im Element bearbeitet** – Notizen,
+Tabellenzellen und Codeblöcke öffnen per Doppelklick oder Enter; die
+Seitenleiste enthält nur noch Stil- und Formoptionen. Ein dabei gefundener
+Fehler ist behoben: Pointer-Capture auf der Canvas-Bühne leitete den nativen
+Doppelklick auf die Bühne um, sodass Inline-Bearbeitung nie öffnete; der
+Treffer wird jetzt über die Zeigerposition ermittelt.
+
+In 0.8.1 öffnet das **Plus in der Tab-Leiste** direkt einen Dateien-Tab, statt
+ein Menü mit Kernseiten und zuletzt genutzten Dateien aufzuklappen. Die
+**Taskleiste** bleibt auf den Arbeitsseiten (Dateien, Dashboard, Kalender,
+Tasks, Datenbanken, E-Mail) dauerhaft sichtbar und blendet sich nur bei
+Dokument-Tabs automatisch aus. **Text** besteht seitdem aus einem echten
+**Seitensystem**: mehrere Seitenblätter mit Kopf-/Fußzeile, Seitenleiste,
+Seitengröße (A4/Letter/A5, Hoch-/Querformat, Ränder) und Seitenzählung. Der
+Seitenumbruch zwischen den Blättern fließt in HTML-, Druck- und Markdown-Export
+ein.
+
+In 0.9 paginiert Text wie eine Textverarbeitung. Beim Tippen wird der Inhalt
+jeder Seite gemessen: Was nicht mehr auf das Blatt passt, rutscht auf die
+nächste Seite, überlange Absätze werden an der letzten vollständig passenden
+Zeile am Wortende geteilt. Wird Platz frei, zieht der Text wieder nach oben und
+überzählige leere Seiten verschwinden. Neue Seiten entstehen automatisch,
+Seitenzahlen, Wortzahlen und Seitenleiste folgen, der Cursor wandert mit auf
+die neue Seite. Die manuellen Aktionen „Neue Seite“ und „Zusammenführen“
+entfallen.
+
+In 0.9.38 bekommt **Canvas Szenen** als Präsentationsrahmen: 16:9-Rechtecke
+liegen über der unendlichen Fläche, tragen einen eigenen Hintergrund und
+lassen Inhalte an einem 8-px-Raster einrasten. Die Sidebar listet die Szenen
+in Präsentationsreihenfolge (per Ziehen umsortierbar), ein Klick auf
+**Präsentieren** startet den Vollbildmodus. Beim Anlegen über **Aus Ansicht**
+wird exakt der aktuelle Ausschnitt als 16:9-Szene platziert. Pro Szene sind
+Übergang (**Bewegt · Fahrt** oder **Sprung · Fade**) und eine Schrittfolge
+konfigurierbar: „Sequenz erzeugen“ blendet alle Szenenelemente nacheinander
+ein, Ziehen ändert die Reihenfolge, „Alle sofort“ zeigt wieder alles
+zusammen. Im Präsentationsmodus führen Klick, Leertaste und Pfeiltasten durch
+Schritte und Szenen; Esc beendet.
+
+In 0.9.39 ist **Geist** die UI-Schrift und **Martian Mono** die Display-Schrift
+(ersetzt Inter und Space Grotesk; alte Dokumente mit Inter werden beim
+Öffnen auf Geist abgebildet). Der Undo-Verlauf steigt von 60 auf standardmäßig **250 Schritte**
+und ist in den Einstellungen zwischen 20 und 1000 einstellbar. Bei Szenen ist
+**„Alle sofort“** standardmäßig aktiv; Schritte lassen sich über den
+Zusammenfassen-Knopf zu einem gemeinsamen Auftritt bündeln, sodass mehrere
+Elemente gleichzeitig erscheinen. Die fünf Flutter-Projekte in `Inspo/`
+(Maha, Rama, Stage, Surya, Yuga) bauen als Web-Release; Kalki startet mit
+PyQt6 und Pillow (neue `requirements.txt`).
+
+In 0.9.40 ist die Canvas-Präsentation auf das Nötigste reduziert. Sie liegt als
+Portal außerhalb des skalierten App-Roots und füllt dadurch exakt den
+Bildschirm, statt durch `--ui` verschoben zu werden. Sichtbar bleiben nur der
+Zähler (`02/02`, bei laufender Sequenz zusätzlich `1/2`) und zwei kleine
+Knöpfe für Vollbild und Beenden; Titelzeile, Fortschrittspunkte und
+Bedienhinweise sind entfallen. Der Presenter startet im Vollbild, `F`
+schaltet es um, Esc beendet Präsentation und Vollbild. Tabs, Taskleiste und
+Editorleisten sind verdeckt, und die Tastatur gehört der Präsentation:
+Command-Palette und Layout-Shortcuts pausieren.
+
+In 0.9.48 heißt die Bild-App **Pix** (Route `/pix`, alte `/pics`-Links leiten um)
+und bekommt einen eigenen Effekt-Dialog: schwebend, per Kopfzeile frei
+verschiebbar, ohne Blur und ohne die Hinweise „wirkt auf …“ / „Pixel-Effekte“.
+Jeder Effekt hat ein Icon und ein kleines Live-Vorschaubild; **Wärmer** und
+**Kälter** sind entfernt, die übrigen Namen sind englisch. Dazu kommen
+Ebenen (Bildebenen mit Sichtbarkeit, Deckkraft, Reihenfolge), ein
+Verlaufsmenü, Pixelraster, X/Y- und Auswahlgrößen-Anzeige im Bild, Runde Ecken,
+Pfeillinien, Shift-Snapping, Kontur-Werkzeug, Kurven, Pinselstile
+(Rund/Weich) mit AA-Schalter sowie Farbvorschläge (Komplementär, analog,
+Triade). **Trax** (früher Vid) ist eine App für Video, Audio und Bilder mit Timeline,
+Vorschau, Clips mit Start/Länge/Lautstärke und einem WebM-Renderer über
+`canvas.captureStream` und `MediaRecorder`.
+
+0.9.49 ergänzt in Trax **MIDI-Clips**. Der Button „MIDI“ legt einen Clip mit
+drei Beispielnoten an; im Clip-Panel öffnet „MIDI bearbeiten“ ein Piano-Roll
+mit 25 Tasten (C3–C5). Klick auf das Raster fügt eine Note ein, Ziehen ändert
+Tonhöhe und Position, der rechte Rand die Länge, Doppelklick löscht sie.
+Die Klangfarbe (Sine/Triangle/Square/Saw) und die Noten werden im Projekt
+gespeichert. Beim Abspielen erzeugt ein WebAudio-Oszillator den Klang, beim
+WebM-Rendern wird dieselbe Synthese in die Tonspur gemischt.
+
+0.9.50 gibt der Trax-Timeline **mehrere Spuren**. „Track“ legt eine weitere
+Spur an; jede Spur hat eine editierbare Nummer und Name, eine Stummschaltung
+und einen Löschknopf (die Clips wandern dann auf die erste verbleibende Spur).
+Neue Clips landen auf der ausgewählten Spur, im Clip-Panel lässt sich die Spur
+wechseln, und Clips können mit der Maus vertikal zwischen Spuren gezogen
+werden. Die Vorschau und das Rendering zeichnen Spuren von unten nach oben
+übereinander; stummgeschaltete Spuren bleiben sichtbar, liefern aber keinen
+Ton. Projekte aus der Einzelspur-Zeit werden beim Laden automatisch migriert.
+
+0.9.51 entfernt **Graustufen** und **Sepia** aus dem Pix-Effektmenü (als
+Regler bleiben sie unter den Anpassungen). Effekte mit Variablen öffnen jetzt
+einen Dialog: Blur/Smooth mit Radius, Schärfen/Detail/Relief/Kanten betonen
+mit Intensität, Unscharf maskieren mit Intensität und Radius, Konturen mit
+Schwelle. Invert und Kanten finden wenden sich weiterhin sofort an.
+
+0.9.52 zeigt im Effekt-Dialog eine Live-Vorschau des Effekts mit den aktuellen
+Werten (bei aktiver Auswahl den Auswahlbereich) und entfernt den redundanten
+Effekt **Stark glätten**.
+
+0.9.53 blockiert Browser-Zoom per Strg + Scrollen seitenweit bereits in der
+Capture-Phase und legt um Website-Widgets einen schmalen Rand, über den sie
+ausgewählt werden und der Inspector aufgeht.
+
+0.9.54 gibt jedem Canvas-Element und jedem Widget ein eigenes Linien-Icon
+(auch den Formen) und erweitert den Rand-Klick auf alle Elemente: Ein Klick
+auf die unsichtbare 6-px-Kante wählt das Element und öffnet den Inspector.
+
+0.9.55 öffnet den Inspector bei einfachen Elementen auch per Klick auf die
+Fläche, ergänzt einen kleinen Griff-Chip zum Verschieben der Auswahl und gibt
+dem Metronom Taktarten von 2/4 bis 12/8 mit Gruppenakzenten für 6/8, 9/8 und
+12/8.
+
+0.9.56 macht aus **Ort** eine OpenStreetMap-Karte: Die Adresse wird über
+Nominatim gesucht und als OSM-Embed angezeigt, eine eingetragene Embed-URL
+überschreibt die Suche. Neuer **Intervall-Timer** mit benannten Intervallen,
+Runden, Pausen zwischen Runden, Start/Pause, Überspringen und Zurücksetzen.
+
+0.9.57 ordnet das Einfüge-Menü neu: Inhalts-, Text- und Medien-Widgets
+stehen jetzt bei den **Grundformen**, Spiele und Werkzeuge unter **Live**.
+Das Menü ist schmaler und höher, liegt am linken Canvas-Rand an und lässt
+sich bei Bedarf mit Mausrad oder Scrollleiste durchscrollen.
+**Emoji** und **Symbol** erscheinen ohne Kartenrahmen nur als Glyphe, die
+**Weltuhr** zeigt Sekunden und bekommt eine gruppierte Zonen-Auswahl im
+Inspector. Neu im Live-Bereich sind **Würfel** und **Münzwurf** mit
+animiertem Wurf bzw. Kopf/Zahl-Ergebnis.
+
+0.9.58 lässt frisch gezeichnete **Stift- und Marker-Striche** unselektiert.
+Die Auswahl per Ziehen auf der leeren Canvas ist jetzt ein freies **Lasso**
+statt eines Rechtecks; Striche lassen sich nur noch damit auswählen, nicht
+durch einen einfachen Klick. Klick- und Shift-Klick-Auswahl für alle anderen
+Elemente sowie das Verschieben bleiben unverändert.
+
+0.9.59 lässt Klicks auf den **Szenen-Hintergrund** den darunterliegenden
+Canvas erreichen: Sie wählen keine Szene mehr aus und blockieren auch das
+Lasso nicht. Die Szene lässt sich weiterhin über ihr Label oder die
+Szenenliste auswählen; eine bereits ausgewählte Szene bleibt am Hintergrund
+verschiebbar. Das Einfüge-Menü fängt Pointer-Gesten jetzt selbst ab, damit
+Scrollbalken und Klicks im Menü keine Canvas-Auswahl starten.
+
+0.9.60 ergänzt das Live-Widget **Compromised Canvas**. Es zeigt eine lebende
+Miniatur der ganzen Canvas: Jedes Element erscheint als farbige Fläche in
+seiner Größe und Lage, die Szenen-Rahmen als gestrichelte Umrisse und der
+aktuelle Bildausschnitt als eigener Rahmen. Der Augenkopf in der Kopfzeile
+verbirgt oder zeigt das Bild („verborgen“/„sichtbar“), die Ebenen-Taste
+schaltet die Szenen-Rahmen, Plus und Minus skalieren die Miniatur (0,4–3),
+und ein Klick in die Miniatur springt mit der Canvas an diese Stelle. Titel,
+Bildsichtbarkeit, Rahmen und Zoom stehen auch im Inspector.
+
+0.9.60 gibt ausgewählten **Stift- und Markerstrichen** Resize-Griffe an den
+vier Ecken. Beim Ziehen werden Punkte und Strichstärke mit dem neuen Rahmen
+skaliert, der gegenüberliegende Eckpunkt bleibt fest.
+
+0.9.61 gibt **Emoji** und **Symbol** eine wählbare Hintergrundform (Keine,
+Kreis, Quadrat, Abgerundet, Raute), die die Flächenfarbe nutzt. **Widgets in der Canvas-Präsentation sind bedienbar**: Klicks auf ihre Buttons, Eingaben
+und Links lösen keinen Szenenwechsel mehr aus, und Tastatureingaben in
+Widget-Feldern blättern nicht weiter. Die Präsentationsreihenfolge der Szenen,
+die Szenen-Schrittfolge, die Canvas-Ebenen, die Stage-Folien und die
+Pix-Ebenen werden jetzt per **Ziehen** sortiert; die Pfeilknöpfe sind dort
+entfernt.
+
+0.9.62 ergänzt einen **Auswahl-Dialog** für Emoji und Symbol. Er öffnet sich
+aus dem Inspector, gruppiert die Zeichen (Gesichter, Gestik, Natur, Dinge,
+Reisen, Flaggen bzw. Formen, Pfeile, Mathe, Satzzeichen, Sterne & Haken,
+Sonstiges), lässt sich durchsuchen und übernimmt einen Klick direkt auf das
+Widget. Die kleine Schnellauswahl im Inspector bleibt erhalten.
+
+0.9.63 verankert das **Einfüge-Menü** am Canvas-Rand statt am kleinen
+Plus-Knopf: Es nutzt die volle Höhe der Zeichenfläche, hat kompaktere Zeilen
+und zeigt bei kleineren Fenstern eine sichtbare Scrollleiste. Dadurch bleibt
+auch der Mathe-Bereich erreichbar, ohne dass das Menü unten abgeschnitten wird.
+
+0.9.64 koppelt die **Canvas-Farben an die Palette**. Beim Palettenwechsel
+werden alle Farben, die einer Palette-Rolle entsprechen (Hintergrund, Fläche,
+Schrift, gedämpft, Akzent), auf dieselbe Rolle der neuen Palette umgestellt –
+bei Notizen, Formen, Stiften, Linien, Tabellen, Codeblöcken, Widgets und
+Szenenflächen. Eigene Farben bleiben erhalten. Werkzeug-Standardfarben sowie
+Undo/Redo folgen mit; Codeblöcke nutzen jetzt Fläche und Schrift der Palette.
+Auch der Verbinden-Hinweis, die Szenenmarker, Widget-Schatten und
+Akzentknöpfe beziehen ihre Farben aus den Canvas-Variablen.
+
+0.9.65 benennt die App durchgehend nur noch **Canvas** statt „Infinite
+Canvas“: in der App-Beschreibung, im Befehl „Neuer Canvas“, im Neu-Menü der
+Files-Ansicht, in Dateizeilen und im Export-Dialog.
+
+0.9.66 gestaltet das **Glücksrad** neu: größerer, mittiger Radkörper,
+sauber skalierende Segmente mit Beschriftung, Akzent-Ring und Mittelachse,
+ein hochwertigerer Zeiger, ein animiertes Ergebnis-Badge und ein deutlicher
+Drehen-Knopf. Die Segmentfarben werden mit dem Widget-Akzent abgestimmt;
+bei mehr als zwölf Optionen entfallen die Beschriftungen, damit das Rad
+lesbar bleibt.
+
+Neu ist außerdem der **Paletten-Manager**: Eigene Paletten lassen sich mit
+Name, Hintergrund, Fläche, Schrift, gedämpfter Farbe und Akzent anlegen,
+bearbeiten, duplizieren und löschen. Sie werden lokal gespeichert, erscheinen
+im Canvas-Inspector und in der Stage-Theme-Auswahl und folgen den normalen
+Palettenwechseln. Wird eine aktive eigene Palette bearbeitet, werden die
+betroffenen Canvas-Elemente sofort neu eingefärbt; beim Löschen fällt das
+Dokument auf Paper zurück.
+
+0.9.67 ersetzt die einfache Kurven-Slider-Leiste in Pix durch einen
+**Kurven-Dialog** im Vorbild klassischer Bildeditoren: Transferzuordnung als
+RGB- oder Leuchtkraft-Modus, ein Raster mit gestrichelter Identitätslinie und
+frei setzbaren, ziehbaren Kontrollpunkten für Rot, Grün, Blau bzw.
+Leuchtkraft. Rechtsklick entfernt einen Kontrollpunkt, die Kanäle lassen sich
+einzeln ein- und ausblenden. Die Kurven wirken live auf die Vorschau (auch
+innerhalb einer Auswahl), Zurücksetzen stellt den Identitätsverlauf wieder
+her, und erst OK bäckt das Ergebnis in die Ebene; Abbrechen verwirft die
+Vorschau.
+
+0.9.68 ergänzt die App **Code** für Code-Dateien wie `main.py` oder
+`app.dart`. Der Editor (CodeMirror) bietet Zeilennummern, Falten,
+Klammer-Matching, Autovervollständigung, Suchen/Ersetzen und Autosave in der
+gemeinsamen Workspace-Ablage; links sitzt ein Explorer aller Code-Dateien,
+unten eine Statusleiste mit Sprache, Cursor, Zeilen und Zeichen. Die Sprache
+folgt der Dateiendung und lässt sich im Kopf umstellen; 22 Sprachen (u. a.
+Python, TypeScript, Dart, Go, Rust, Java, C/C++, PHP, SQL, Shell, YAML)
+bringen Hervorhebung und Vervollständigung mit. Der **Terminal**-Knopf öffnet
+den Workspace-Chat mit dieser Datei als einzigem Kontext. Der
+**Runner** (Button „Run“ oder Strg/Cmd+Enter) führt Code direkt im Browser
+aus: JavaScript läuft in einer Sandbox-iframe mit Konsolenausgabe und
+Fehlerstack, TypeScript/JSX wird zur Laufzeit kompiliert, HTML und CSS
+zeigen eine Live-Vorschau, und Python läuft über Pyodide (CDN). Andere
+Sprachen melden, dass noch kein Runner existiert.
+
+**Lokale KI** läuft ohne Server im Browser (WebLLM/WebGPU, inferiert in einem
+Worker). Zur Wahl stehen **Qwen3 4B**, **Qwen3 8B** und **Qwen2.5 Coder 7B**;
+die Gewichte werden beim ersten Laden heruntergeladen (3,4–5,6 GB) und danach
+vom Browser zwischengespeichert. Bereits gespeicherte Modelle erkennt die App
+(`hasModelInCache`) und startet sie ohne erneuten Download; Terminal-Menü und
+KI-Panel weisen auf den lokalen Cache hin. Im Terminal beantwortet `ai <frage>` Fragen
+mit dem Workspace-Dateinamen als Kontext; `ai model [name]`, `ai load`,
+`ai stop` und `ai reset` verwalten Modell und Verlauf. Aus dem Code-Editor
+führt der Terminal-Knopf in denselben Chat, mit der offenen Datei als Kontext.
+
+0.9.69 macht aus dem Terminal eine **Chat-Seite**: Der Composer steht unten,
+Nachrichten laufen als Blasen (du rechts, Modell links), der Nutzer-Prompt
+„yuga@workspace“ und die Fensterpunkte entfallen. Klartext ist ein Chat mit
+dem lokalen Modell, Befehle tragen jetzt einen Schrägstrich (`/ls`, `/open`,
+`/model`, …); `/help` listet sie.
+
+0.9.70 räumt das Terminal auf: Der Workspace ist der **Root `/`**, der Pfad
+steht als Chip im Kopf und am Composer; `~` und `/workspace` entfallen,
+`/whoami` ist weg. Neu ist **`/cd <nr|name>`**: Das Modell bekommt dann nur
+diese eine Datei als Kontext (`/cd ..` oder `/cd /` führt zurück zum Root) –
+so lässt sich gezielt über eine Datei chatten, auch aus der Dateiliste. Ein
+Schalter **„Kein Datei-Kontext“** schaltet jede Dateiübergabe ab. Der
+**Sitzungsverlauf** liegt in einer Seitenleiste (öffnen über das
+Verlaufs-Symbol): Chats lassen sich anheften (bleiben oben), wechseln, neu
+anlegen und löschen; jeder Chat behält Verlauf, Kontextdatei und
+Kontextschalter und übersteht einen Reload. Begrüßungsblase und
+Vorschlagsaktionen sind entfernt. Das Eingabefeld ist mehrzeilig (Enter
+sendet, Shift+Enter macht eine neue Zeile) und wächst mit; die
+Verlaufs-Pfeiltasten sind durch zwei Buttons am Composer ersetzt. Pfad-Chip
+und „Kein Datei-Kontext“-Schalter sitzen jetzt gemeinsam über dem Chatfeld.
+Der Code-Editor zeigt dieselbe Darstellung; die **Extensions**-Leiste ist
+entfernt – die Sprachpakete folgen einfach der Dateiendung.
+
+Antworten des lokalen Modells werden aufbereitet: `<think>`-Blöcke erscheinen
+als eigener Block mit animiertem Header („Denkt nach“ mit laufenden Punkten
+und Lichtstreifen), solange das Modell denkt, und als aufklappbarer
+„Gedacht“-Block danach. Weitere `<tag>`-Abschnitte werden als beschriftete
+Karten gezeigt, statt als Rohtext durchzuschlagen (`src/components/AiText.tsx`,
+`src/styles/ai.css`).
+
+0.9.71 ersetzt das KI-Panel im Code-Editor durch einen eigenen **Terminal-Tab**:
+Der Terminal-Knopf speichert die Datei und öffnet `/terminal?file=<id>` als
+neuen Tab im Desk; der Code-Tab bleibt unverändert daneben offen. Der Chat hat
+die offene Datei als einzigen Kontext (Chip `/datei.py`). Code und Terminal
+haben jetzt **Rechtsklick-Menüs** (`src/components/ContextMenu.tsx`): im
+Editor Undo, Redo, Ausschneiden, Kopieren, Einfügen, Alles auswählen, Run
+und „Open terminal with this file“; im Chat Kopieren, Einfügen, Alles
+auswählen, Neuer Chat und Leeren. Kopieren/Einfügen nutzt die Clipboard-API
+mit Fallback (`src/lib/clipboard.ts`). Außerdem bricht Klicken auf Chattext
+keine Auswahl mehr ab – dadurch funktionieren Strg+C und Strg+V wieder
+normal, was zuvor am Fokus-Diebstahl des Composer-Klicks scheiterte.
+
+Antwortet das Modell auf eine Code-Datei mit einem Codeblock, zeigt der Chat
+**„In datei.py anwenden“**: der Block wird in die Datei geschrieben und der
+offene Editor aktualisiert sich sofort (`src/code/edit.ts`, gleiches Dokument
+per Event, andere Tabs per `BroadcastChannel`). Der System-Prompt bittet das
+Modell dafür um die komplette, aktualisierte Datei in einem Block.
+
+Der **Files**-Knopf im Terminal-Kopf ist entfernt; neben dem Verlauf sitzt
+jetzt ein **Plus** für einen neuen Chat. `/open`, `/new` und `/files`
+ersetzen den Terminal-Tab nicht mehr: Im Desk bittet der Chat den Elternframe
+per `postMessage` um einen neuen Tab (`yuga:open-tab`), sodass das Terminal
+offen bleibt und die Datei daneben aufklappt.
+
+0.11.0 bringt eine Änderung an der Dox-Leiste:
+
+- **Leiste wie das Canvas-Text-Overlay**: Die Aktionsleiste im Text hat alle
+  Bedienelemente des Overlays – Schrift, Größe, B I U S, Textfarbe,
+  Markierung, Ausrichtung, Zeilenhöhe und Listen – und dazu den Griff, Rückgängig,
+  Wiederholen, Einfügen und die Formatvorlage. Der Griff zeigt sechs Punkte
+  (`GripVertical`). Die Knöpfe sind 26 px groß, die Felder sind dunkle Kästen
+  wie im Overlay (`pen-look` in `src/styles/doc.css`).
+
+0.10.4 bringt eine Änderung am Text-Overlay:
+
+- **Farbfeld zeigt die Farbe**: Das Farbfeld schrieb die Farbe in
+  `background-image`, und ein reiner Farbwert ist dort ungültig. Jetzt steht
+  die Farbe in `background-color`, und das Feld im Overlay zeigt sofort die
+  gewählte Farbe (`FlyoutSwatch` in `CanvasEditor.tsx`).
+
+0.10.3 bringt zwei Änderungen am Text-Overlay:
+
+- **Symbole mittig**: Fett, Kursiv, Unterstrichen und Durchgestrichen sitzen
+  jetzt genau in der Mitte ihres Knopfes (`display: grid` an
+  `.object-marks button`).
+- **Einzug**: Das Listenmenü hat zwei weitere Befehle, „Einzug verkleinern“
+  und „Einzug vergrößern“ (lucide `IndentDecrease`, `IndentIncrease`). Sie
+  fügen zwei Leerzeichen am Zeilenanfang hinzu oder nehmen sie weg
+  (`applyIndent` in `CanvasEditor.tsx`).
+
+0.10.2 bringt eine Änderung am Text-Overlay:
+
+- **Immer nur ein Menü offen**: Das Overlay merkt sich in `popup` genau ein
+  offenes Menü oder Farbpanel. Ein anderes öffnen schließt das erste, und ein
+  Klick außerhalb oder Escape schließt es (`ObjectFlyout` in
+  `CanvasEditor.tsx`). Jeder Aufklapper trägt `data-popup`, auch die
+  Farbfelder und das Schriftmenü.
+
+0.10.1 bringt eine Änderung am Text-Overlay:
+
+- **Farbpanel am Farbfeld**: Jedes Farbfeld hat einen eigenen Rahmen
+  (`.pen-swatch-wrap`), und das Panel richtet sich an ihm aus statt am ganzen
+  Overlay. Es steht rechtsbündig unter dem Feld in Horizontal- und
+  Rechts-Docks, linksbündig im Links-Dock (`src/styles/doc.css`).
+
+0.10.0 bringt zwei Änderungen an den Farbwählern des Text-Overlays:
+
+- **Variablen und Deckkraft**: Beide Wähler zeigen die Variablen der
+  Dokumentpalette und einen Regler für die Deckkraft (`withAlpha` in
+  `src/lib/palettes.ts`). Die Deckkraft steht am Element als `colorAlpha` und
+  `fillAlpha` und wirkt in Canvas, Präsentation und Export.
+- **Markerfarben für die Markierung**: Der Markierungswähler zeigt die zehn
+  Markerfarben des Stifts (`HIGHLIGHTER_SWATCHES`), und eine Farbe setzt die
+  Deckkraft auf 50 %.
+
+0.9.99 bringt zwei Änderungen am Text-Overlay:
+
+- **Mehr Platz in den Zahlenfeldern**: Die Felder für Größe und Zeilenhöhe
+  sind 34 px breit und haben 6 px Innenabstand, damit die Zahl nicht am Rand
+  klebt (`.object-line input` in `src/styles/doc.css`).
+- **Kleinere Farbfelder**: Textfarbe und Markierung sind 20 px groß statt
+  26 px; die Felder des Stift-Overlays bleiben 26 px
+  (`.is-text .object-swatches .pen-swatch`).
+
+0.9.98 bringt zwei Änderungen am Text-Overlay:
+
+- **Mehr Platz um die Symbole**: Die Felder für Größe und Zeilenhöhe haben
+  jetzt 8 px Rand und 6 px Abstand zum Symbol statt 4 px und 3 px
+  (`.object-line` in `src/styles/doc.css`).
+- **Ausrichtung und Listen als kleines Menü**: Jede Gruppe hat einen eigenen
+  Knopf (Symbol Ausrichtung, Symbol Liste). Der Knopf öffnet ein kleines Menü
+  unter sich mit den Befehlen und schließt es nach der Wahl. Im Overlay selbst
+  stehen die Befehle nicht mehr, es bleibt 463 px breit
+  (`ObjectFlyout` in `CanvasEditor.tsx`).
+
+0.9.97 bringt zwei Änderungen am Text-Overlay:
+
+- **Schmaler Schriftknopf, Text links**: Der Schriftknopf ist 64 px breit
+  statt 86 px, und der Name steht links statt in der Mitte
+  (`.object-font-btn` in `src/styles/doc.css`).
+- **Farben nach B I U S**: Textfarbe und Markierung stehen jetzt direkt nach
+  Fett, Kursiv, Unterstrichen und Durchgestrichen. Reihenfolge: Schrift,
+  Größe, B I U S, Farben mit Menü, Ausrichtung, Listen, Zeilenhöhe
+  (`ObjectFlyout` in `src/docs/CanvasEditor.tsx`).
+
+0.9.96 bringt zwei Änderungen am Text-Overlay:
+
+- **Kein Überlauf**: Das waagerechte Overlay ist jetzt so breit wie seine
+  Reihe (`width: max-content`, begrenzt auf die Fensterbreite), sodass das
+  letzte Feld nicht mehr über den Rahmen läuft. Die senkrechte Form ist
+  ebenfalls breiter (`auto`, mindestens 150 px).
+- **B I U S mit Dox-Symbolen**: Fett, Kursiv, Unterstrichen und
+  Durchgestrichen benutzen jetzt die Symbole der Dox-Leiste (lucide `Bold`,
+  `Italic`, `Underline`, `Strikethrough`) statt der Buchstaben.
+
+0.9.95 bringt eine Änderung:
+
+- **Inter ist überall Geist**: Gespeicherte Schriften „Inter“ lesen und
+  rendern jetzt als Geist (`normalizeFont` in `src/lib/fonts.ts`). Das
+  Schriftmenü, der Schriftknopf im Text-Overlay, die Inspector-Auswahl, der
+  Dox-Standard und `fontStack` benutzen die Normalisierung. Inter steht in
+  keinem Menü und in keinem Quelltext mehr, außer in der Legacy-Tabelle.
+
+0.9.94 bringt eine Änderung:
+
+- **Geist überall**: Der Canvas-Text hat jetzt den Geist-Stack statt nur den
+  Namen „Geist“, der im Browser auf die Systemschrift fiel (`fontStack` in
+  `CanvasEditor.tsx`, `ScenePresenter.tsx`, `export.ts`). Die AI-Aktion legte
+  Text in „Inter“ an; jetzt ist es „Geist“ (`src/lib/aiActions.ts`). Inter
+  kommt im Code nicht mehr vor.
+
+0.9.93 bringt fünf Änderungen am Text-Overlay:
+
+- **Schriftmenü wie bei Dox**: Die Schriftwahl öffnet dasselbe Menü mit
+  Vorschau (`FontMenu`) statt einer Auswahlliste.
+- **Blocksatz**: Die Ausrichtung hat einen vierten Knopf (`AlignJustify`).
+- **Symbole im Menü**: Hochgestellt, Tiefgestellt, Groß- und Kleinbuchstaben
+  haben jetzt ein Symbol.
+- **Kein Rahmen um B I U S**: Die vier Knöpfe stehen frei, ohne eigenen Kasten.
+- **Neue Reihenfolge**: Schrift, Größe, B I U S mit Menü, Ausrichtung, Listen,
+  Zeilenhöhe. Die Farben bleiben am Anfang.
+
+0.9.92 bringt eine Änderung:
+
+- **Menü neben B I U S**: Ein Pfeil öffnet vier Befehle: Superscript,
+  Subscript, Uppercase und Lowercase. Die Schriftlage setzt Größe und Versatz
+  am Text (`script` am Element), die Schreibung ändert den Text selbst
+  (`applyCase` in `src/docs/CanvasEditor.tsx`).
+
+0.9.91 bringt eine Änderung:
+
+- **Fett, kursiv, unterstrichen, durchgestrichen**: Das Text-Overlay hat vier
+  Knöpfe dafür. Ein neuer Text übernimmt den Stand aus dem Overlay
+  (`TEXT_MARKS`, `textBold` bis `textStrike`).
+
+0.9.90 bringt vier Änderungen am Text-Overlay:
+
+- **Ein Doppelpfeil**: Die Zeilenhöhe zeigt einen Pfeil mit zwei Spitzen
+  (`MoveVertical`) statt zwei einzelner Pfeile.
+- **Größe ohne Regler**: Die Schriftgröße hat dasselbe Feld mit Symbol und Zahl
+  wie die Zeilenhöhe. Im Overlay ist kein Regler mehr.
+- **Schmalere Schriftauswahl**: Die Auswahl ist 74 px breit statt 104 px.
+- **Gleiche Schriften wie bei Dox**: Die Auswahl nutzt `TEXT_FONTS`, also die
+  elf Schriften des Dox-Schrift-Menüs.
+
+0.9.89 bringt drei Änderungen:
+
+- **Checkliste im Text-Overlay**: Ein dritter Knopf setzt oder entfernt ein
+  Kästchen (`☐`) vor jeder Zeile (`applyList` in `src/docs/CanvasEditor.tsx`).
+- **Text-Overlay in einer Zeile**: Die Kästen stehen wieder waagerecht
+  nebeneinander (`src/styles/doc.css`).
+- **Zeilenhöhe ohne Regler**: Ein Feld mit Pfeil-nach-oben-unten-Symbol und der
+  Zahl ersetzt den Regler (`.object-line`).
+
+0.9.88 bringt eine Änderung:
+
+- **Formen werden nicht mehr abgeschnitten**: Die dicke Kontur einer Form, etwa
+  an den Spitzen eines Sterns, reicht jetzt über das Rechteck hinaus
+  (`.el.shape` und `.el.shape > svg` in `src/styles/doc.css`).
+
+0.9.87 bringt vier Änderungen:
+
+- **Radierer ohne Beschriftung**: Das Overlay zeigt kein „Radius“ mehr, sondern
+  denselben Regler wie der Stift, mit der Zahl rechts (`FlyoutRange` in
+  `src/docs/CanvasEditor.tsx`).
+- **Mehr Text-Einstellungen**: Das Text-Overlay hat jetzt Schriftart,
+  Markierungsfarbe, Zeilenhöhe, Ausrichtung (links, zentriert, rechts) und zwei
+  Listen-Knöpfe. Die Liste setzt oder entfernt Marken an jeder Zeile
+  (`applyList`).
+- **Farbknopf im Text-Overlay**: Der Knopf zeigt die Farbe des gewählten Texts
+  und ändert sie direkt am Element (`objectStyle`, `applyObject`).
+- **Text ohne Innenabstand**: Neuer Text hat `padding: 0` und übernimmt
+  Zeilenhöhe und Ausrichtung aus dem Overlay (`createNote`, `NoteElement`).
+
+0.9.86 bringt eine Änderung:
+
+- **Overlay zeigt und ändert die Auswahl**: Ist eine Form, eine Linie oder ein
+  Text gewählt, erscheint das passende Overlay am Werkzeug-Knopf und zeigt die
+  Werte dieses Elements. Änderungen wirken dann auf die Auswahl, nicht auf das
+  nächste Element (`objectTargets`, `objectStyle` und `applyObject` in
+  `src/docs/CanvasEditor.tsx`). Ohne Auswahl gilt weiter der Werkzeug-Standard.
+
+0.9.85 bringt drei Änderungen:
+
+- **Linienstil auch für Formen**: Das Form-Overlay zeigt jetzt die drei
+  Linienstile. Eine neue Form bekommt den gewählten Stil, wie bei Linie und
+  Text (`ObjectFlyout` in `src/docs/CanvasEditor.tsx`).
+- **Radierer in einer Zeile**: Die Knöpfe für teilweises und ganzes Radieren
+  stehen neben dem Radius-Regler, nicht darüber (`src/styles/doc.css`).
+- **Breitere Pfeilknöpfe**: Die zwei Knöpfe für den Pfeil am Start und am Ende
+  sind 42 px breit statt nur so breit wie das Zeichen (`src/styles/doc.css`).
+
+0.9.84 bringt eine Änderung:
+
+- **Kürzere Regler in den Overlays**: Form, Linie und Text zeigen einen Regler
+  von 72 px statt 129 px. Die Zahl bleibt rechts daneben stehen
+  (`src/styles/doc.css`).
+
+0.9.83 bringt eine Änderung:
+
+- **Formen in einer Zeile**: Das Form-Overlay zeigt die sechs Formen jetzt
+  waagerecht nebeneinander statt in zwei Reihen. Das Feld wird breiter, wenn
+  es sein muss (`is-shape` in `CanvasEditor.tsx`, `.object-shapes` in
+  `src/styles/doc.css`).
+
+0.9.82 bringt drei Änderungen:
+
+- **Notiz lässt die Canvas-Werkzeuge in Ruhe**: Klicks und Tasten in der Notiz
+  ändern weder Werkzeug noch Auswahl der Canvas. Die Tastenkürzel greifen
+  nicht mehr, wenn die Notiz den Fokus hat (`isTyping` prüft `.w-note` in
+  `src/docs/CanvasEditor.tsx`).
+- **Overlays ohne Beschriftung**: Linie, Form und Text zeigen nur noch Farbe,
+  Regler und Knöpfe, im Aussehen der Stift-Leiste. Die Farbe öffnet das
+  Farbfeld über ein Farbkästchen, der Regler hat dieselbe Füllung wie die
+  Stiftbreite (`FlyoutSwatch` und `FlyoutRange` in `src/docs/CanvasEditor.tsx`).
+- **Radierer-Radius waagerecht**: Der Regler im Radierer-Overlay steht jetzt
+  in einer Zeile und hat eine Mindestbreite (`src/styles/doc.css`).
+
+0.9.81 bringt sieben Änderungen an Canvas und Notiz:
+
+- **Formen-Symbol wie in Pix**: Das Formen-Werkzeug der Canvas-Leiste nutzt
+  jetzt dasselbe Symbol wie Pix (`Shapes` in `src/docs/CanvasEditor.tsx`).
+- **Notiz als unendliche Fläche**: Die Notiz im Widget hat eine eigene
+  Ansicht. Das Mausrad zoomt (0,35 bis 6 fach, um den Zeiger herum), die
+  mittlere Maustaste verschiebt, ein Punktgitter zeigt die Bewegung
+  (`view`-Zustand in `src/docs/WidgetView.tsx`). Punkte liegen jetzt auch
+  außerhalb der Notiz; gezeichnet wird immer an der Zeigerposition.
+- **Vector-Overlay**: Das Vektor-Werkzeug öffnet eine schwebende Leiste mit
+  Farbe, Stärke, Pfeilen an Start und Ende, Pfeilspitzen-Form (mit „Keine“)
+  und Linienstil. Die Werte gelten für die nächste Linie
+  (`ObjectFlyout` in `src/docs/CanvasEditor.tsx`).
+- **Shape- und Text-Overlay**: Dieselbe Leiste zeigt für Formen Art,
+  Füllung, Kontur und Stärke, für Text Farbe und Größe.
+- **Laserpointer folgt dem Verschieben**: Laserpunkte liegen im Dokument,
+  nicht mehr auf dem Bildschirm, und werden mit der Ansicht verschoben. Die
+  Linienbreite bleibt auf dem Bildschirm gleich (`vector-effect`).
+- **Pfeilspitze „Keine“**: `LineHeadKind` kennt `none`; die Linie endet dann
+  ohne Spitze (`src/docs/geometry.ts`).
+- **Mathe-Tabelle**: Neue Tabellen starten leer, die Formel-Hilfe unten ist
+  weg, die Knöpfe heißen „Row“ und „Column“ und werden nicht mehr
+  abgeschnitten. Neue englische Texte stehen in `src/lib/i18n.ts`.
+
+0.9.80 bringt drei Änderungen an der minimierbaren Notiz
+(`src/docs/WidgetView.tsx`, `src/styles/doc.css`):
+
+- **Kleinere, glatte Minimierung**: Zugeklappt ist die Notiz nur noch 32 px
+  groß, das Eckendreieck ist weg, nur ein kleines Notiz-Symbol und ein Punkt
+  für vorhandene Striche bleiben (`NOTE_FOLDED`).
+- **Canvas-Werkzeuge in der Notiz**: Auf der Canvas hat die Notiz keine eigene
+  Leiste mehr; sie folgt der aktiven Canvas-Werkzeugleiste (Auswahl, Stift,
+  Marker, Radierer, Vektor, Text, Form) und zeichnet mit deren Farben und
+  Breiten. Ein kleiner Strich oben rechts klappt sie zu. Auswahl verschiebt
+  und löscht Striche, Text tippt man direkt in die Notiz.
+- **Dox mit eigener Leiste**: In Dox hat die Notiz ihre eigene Leiste mit
+  denselben sieben Werkzeugen (Auswahl, Stift, Marker, Radierer, Vektor, Text,
+  Form) plus Leeren und Minimieren. Die Notiz schreibt dort über den Handler
+  der Seite (`onPatch`), damit die Änderungen im Dokument landen.
+
+0.9.79 bringt vier Änderungen:
+
+- **Gezeichnete Wetter-Icons**: Sonne, Wolke, Regen, Schnee, Nebel und
+  Gewitter sind jetzt kleine SVGs mit eigenen Farben statt Emojis. Sie
+  erscheinen im Wetter-Widget und an drei Stellen der Karte
+  (`src/components/WeatherIcon.tsx`; `WeatherLook.icon` statt `glyph` in
+  `src/lib/weather.ts`). Der Sonnenuntergang `clear-night` ist schon
+  vorbereitet.
+- **Striche bündeln ist standardmäßig an**: Die Ebenenliste gruppiert
+  Stiftstriche beim Öffnen (`pileStrokes` in `src/docs/Inspector.tsx`).
+- **Minimizable steht ganz oben in Basics**: Das Widget liegt in der Gruppe
+  „Inhalt“ und der Einfügen-Dialog zeigt es als ersten Knopf
+  (`src/docs/InsertMenu.tsx`).
+- **Die Notiz hat keinen Titel mehr**: Die Kopfzeile mit „NOTE“ ist weg;
+  Stift, Marker, Formen, Radierer, Leeren und der Strich zum Minimieren
+  sitzen in einer einzigen Leiste (`src/docs/WidgetView.tsx`).
+
+0.9.78 bringt drei Änderungen:
+
+- **Files-Chips sortiert**: Der Mülleimer-Chip sitzt jetzt direkt neben „All“.
+  Danach folgen drei Gruppen, die sich per Klick auf ihren Namen zuklappen
+  lassen: **Apps** (Canvas, Dox, Pix, 3D, Trax, Code, Map), **System**
+  (Cal, Task, DB, Mail) und **DB** (Pinned und weitere Einträge von
+  Tabellen mit `sortInFiles`). Die zugeklappten Gruppen merkt sich
+  `yuga:files:chipgroups` (`src/routes/FilesPage.tsx`).
+- **Englisch zuerst**: Sichtbare Bezeichnungen und gespeicherte Daten sind
+  englisch. Die „File Collections“-Tabelle heißt jetzt so, die Datenbank
+  „Collections“, der Eintrag „Pinned“. `normalizeDatabase` benennt alte
+  deutsche Werte beim Laden um (`LEGACY_NAMES` in `src/yuga/databases.ts`).
+  Die Regel steht dauerhaft in `AGENTS.md`.
+- **Minimizable statt „Compromised Canvas“**: Das Widget ist keine Miniatur
+  der ganzen Canvas mehr, sondern eine **Notiz auf der unendlichen Canvas**.
+  Stift, Marker, Rechteck und Kreis zeichnen direkt in der Notiz, der
+  Radierer löscht Striche, Text gibt es dort nicht (Text gehört in Dox).
+  Ein Klick auf den Strich oben rechts klappt die Notiz zu einem kleinen
+  Zettel mit Ecke (46 × 46) zusammen; ein Klick darauf öffnet sie wieder in
+  ihrer alten Größe (`src/docs/WidgetView.tsx`, `.w-note*` in
+  `src/styles/doc.css`). Striche liegen als `noteStrokes` im Element, in
+  0..1-Koordinaten, damit sie eine Größenänderung überstehen. Alte Elemente
+  mit `widget: "compromised"` öffnen als dieselbe Notiz.
+
+0.9.77 bringt fünf Korrekturen am laufenden Fenster und am Quellen-Dialog:
+
+- Das **Video-Fenster zeigt das Bild**: Die Karte hat einen eigenen stummen
+  Player unter der Kopfzeile, der dem Zeitpunkt des Widgets folgt
+  (`VideoPreview` in `src/components/LivePip.tsx`, `.lw-video`). Die Quelle
+  reist über einen `BroadcastChannel` mit; im localStorage liegt nur eine
+  kurze Adresse, damit große Datensätze nicht das Kontingent sprengen.
+- **Keine Schrägstreifen mehr** auf der Karte (die `repeating-linear-gradient`
+  Fläche hinter `.lw::after` ist entfernt).
+- **Die Zeit sprang beim Schwenken zurück**, weil das Widget den Startpunkt
+  bei jeder Meldung aus dem letzten Zeitabgriff neu berechnete (der bis zu eine
+  Viertelsekunde alt war). Jetzt hält `startRef` den Startpunkt fest und
+  verschiebt ihn nur bei einem Sprung über 0,75 s, also bei Spulen oder einem
+  Hänger (`MediaWidget` in `src/docs/WidgetView.tsx`).
+- **»Datei oder Aufnahme« im Widget** schrieb die Quelle nicht: Der Canvas
+  rendert `WidgetView` ohne `onPatch`, der Rückruf lief ins Leere. Der Editor
+  gibt jetzt ein `onPatch` mit, das das Element über den Store speichert
+  (`src/docs/CanvasEditor.tsx`).
+- Der **Quellen-Dialog** des Widgets trübt den Hintergrund nicht mehr und lässt
+  sich am Kopf ziehen (`floating` an `MediaSourceDialog`). Er liegt außerhalb
+  des gezoomten Wurzelelements und rechnet Positionen daher in Fensterpixeln.
+
+0.9.76 bringt fünf Korrekturen und Ergänzungen:
+
+- Der **Audio-Widget** ist ein eigener Player statt der nativen Leiste:
+  runder Play/Pause-Knopf, Titel, anklickbare Spurachse, Zeit und Fortschritt
+  (`src/docs/WidgetView.tsx`, `.w-player` in `src/styles/doc.css`).
+- Der **Klick auf den Namen eines laufenden Fensters** sprang nicht, weil der
+  Ziehgriff den Zeiger festhielt und den Klick verschluckte. Buttons starten
+  keinen Zug mehr, und Positionen werden beim ersten Zeichnen festgeschrieben,
+  damit kein Fenster unter dem Zeiger wandert. Im Desk schickt das Fenster
+  `yuga:open-tab` an den Elternframe: der Desk aktiviert den vorhandenen Tab
+  und lädt ihn mit `?el=<id>`.
+- Die **Filter-Chips in Files** haben je einen Chip pro Tag einer
+  Datenbank-Tabelle (`?app=cat:<tabelle>:<eintrag>`). Ein Klick zeigt nur die
+  Dateien mit dieser Verbindung.
+- **Tabellen brauchen keine eigene Datenbank mehr**: auf der Startseite der
+  Datenbanken legt „Neue Tabelle“ die Tabelle direkt in der Sammlung an.
+- **Datei-Sammlungen** sind Vorlage und Standard-Tabelle zugleich: Beim ersten
+  Start entsteht die Datenbank „Sammlungen“ mit der Tabelle
+  „Datei-Sammlungen“ und dem Eintrag „Angepinnt“
+  (`src/yuga/databases.ts`). Angepinnte Dateien sind Verbindungen zu diesem
+  Eintrag: `syncPinnedEntry` hält `yuga:pins` und `entry.fileIds` gleich, in
+  Files wie im Desk.
+
+0.9.75 gab jedem **laufenden Live-Widget ein eigenes schwebendes Fenster**
+(`src/components/LivePip.tsx`). Timer, Intervall-Timer, Stoppuhr, Metronom,
+Audio und Video öffnen je eine Karte; sie sind einzeln verschiebbar (Position
+bleibt gespeichert, `yuga:live:pos`) und haben oben rechts ein × zum Ausblenden.
+Ein Wecker bekommt dieselbe Karte, sobald er klingelt – auch wenn er auf dem
+Canvas sichtbar ist. Ein Klick auf den Namen springt zum Widget: der Editor
+öffnet die Seite mit `?el=<id>` und zentriert das Element (`yuga:focus-widget`).
+Die Karten hängen nicht am Canvas, sondern an einem gemeinsamen Speicher
+(`src/docs/liveWidgets.ts`, localStorage `yuga:live:windows`); sie erscheinen
+daher auf **jeder anderen Seite und in jedem Desk-Frame**, solange das Widget
+läuft. Gespeichert werden Zeitpunkte (Ende, Start), nicht Werte: Jede Seite
+rechnet die Uhr selbst weiter, ohne das Widget oder einen zweiten Zeitgeber.
+Die Karte ist bewusst **nicht** das Widget, sondern eine reduzierte Anzeige im
+Compromised-Stil: Mono-Uhr, Akzentkante, Fortschrittslinie.
+
+0.9.74 zeigte **laufende Live-Widgets als Bild im Bild**: Timer, Intervall-Timer,
+Stoppuhr, Metronom, Audio und Video erscheinen in einer kleinen, frei
+verschiebbaren Karte, sobald das Widget nicht mehr zu sehen ist (weggescrollt,
+weggezoomt oder ein anderer Tab ist aktiv). Die Karte liest denselben
+Laufzeit-Zustand wie das Widget auf dem Canvas (`src/docs/liveWidgets.ts`): Die
+Uhr läuft weiter, und die Karte zeigt dieselbe Zeit; Audio und Video zeigen
+Titel, Fortschritt und Zeit. Ziehen am Griff verschiebt die Karte, × blendet ein
+Widget bis zum nächsten Start aus. Die Karte ist passiv (Prop `passive` an
+`WidgetView`), damit kein zweiter Zeitgeber läuft; ein erneutes Einhängen des
+Widgets setzt eine laufende Uhr nicht mehr zurück.
+
+0.9.73 startet bei jeder **Datei-Übergabe an das Terminal** eine eigene Sitzung:
+`/terminal?file=<id>` öffnet einen neuen Chat mit dieser Datei als Kontext, der
+vorherige Chat bleibt in der Sitzungsliste. Jede Übergabe trägt dafür ein
+eigenes `session`-Ticket, damit auch im Desk ein neuer Tab entsteht. Am Composer
+sitzt außerdem der Schalter **Auto-Aktionen** (Standard: aus, Wahl bleibt in
+`yuga:terminal:auto-actions`): Ist er an, führt das Modell alle Aktionszeilen
+einer Antwort sofort und in Reihenfolge aus, statt je Aktion einen Knopf zu
+zeigen; der Prompt lädt dann zu mehreren Aktionen in einer Antwort ein, sodass
+zusammengesetzte Ergebnisse in einem Schritt entstehen. Dafür gibt es im
+Form-Modell die Aktionen `[[add-sketch sides="5" radius="20"]]` (regelmäßiges
+Vieleck) und `[[extrude-sketch h="20" op="cut" target="Prism"]]`
+(Extrusion, optional als Vereinigung oder Subtraktion), mit denen etwa ein
+hohles Fünfkant-Prisma aus zwei Schritten entsteht.
+
+0.9.72 benennt die Text-App in **Dox** um (Route bleibt `/text/:id`, neue
+Dokumente heißen „Doc“). Dox, Canvas, Math, Trax, Map und Pix haben jetzt
+einen **Terminal**-Knopf im Kopf: Er speichert die Datei und öffnet den Chat
+als eigenen Tab mit dieser Datei als Kontext.
+
+Der Chat versteht außerdem **Aktionen** auf der geöffneten Datei (`src/lib/aiActions.ts`).
+Der System-Prompt listet je App die erlaubten Aktionen und den aktuellen
+Dateizustand (bei Dox die Element-IDs, bei Map Layer, Zoom und Route). Das
+Modell hängt eine Zeile der Form `[[set-theme palette="Ink"]]` an; der Chat
+entfernt sie aus dem Text und zeigt sie als Knopf, z. B. **„Theme: Ink“**.
+Ein Klick schreibt die Änderung in die Datei; der offene Editor zieht sofort
+nach, auch bei Element-Änderungen (gleiches Dokument per Event, andere Tabs per
+`BroadcastChannel`).
+Alte oder kaputte JSON-Blöcke werden ebenfalls ausgeblendet und nach Möglichkeit
+repariert, damit keine Rohdaten im Chat stehen.
+
+Aktionen: `set-theme` (Dox/Canvas), `set-title` (überall), `set-layer`,
+`set-degrees` und `set-adjustment` (Pix) wie bisher, neu dazu:
+
+- Map: `set-route from="Berlin" to="Kopenhagen"` (mit optionalem
+  `profile="car|bike|foot"`; Koordinaten wie `52.52,13.40` gehen auch) – Orte
+  werden geokodiert, die Route geladen, Marker/Route/Zentrum live übernommen;
+  `add-marker place="…"` und `clear-map`.
+- Dox/Canvas: `remove-element id="…"` oder `match="Text"` entfernt ein
+  Canvas-Element (auch eins in einem Canvas-Block einer Textseite),
+  `set-element id="…" property="fill" value="#ff0000"` ändert eine Eigenschaft
+  (text, fill, color, stroke, strokeWidth, fontSize, x, y, w, h, radius,
+  align, bold, italic), `add-note text="…"` legt einen Zettel aufs Canvas.
+  Dazu `set-page-setup`, `add-page`, `remove-page`, `set-font`, `add-shape`,
+  `connect-elements`, `add-scene` und `clear-canvas`.
+- Math: `add-function expression="sin(x)"`, `remove-function`,
+  `toggle-function`, `set-view` und `set-degrees`.
+- Trax: `add-track`, `rename-track`, `remove-track`, `mute-track`,
+  `set-clip` (volume, opacity, start, duration), `remove-clip`,
+  `clear-timeline`, `set-background` und `set-size`.
+- Map zusätzlich: `set-zoom`, `set-center place="…"`, `toggle-overlay` und
+  `clear-route`.
+- Pix: alle Regler über `set-adjustment` (brightness, contrast, saturation,
+  blur, grayscale, sepia, red, blue, yellow, temp, tint), `reset-adjustments`,
+  `rotate` und `flip`.
+- Ohne Dateikontext: `create-file`, `rename-file`, `duplicate-file`,
+  `delete-file`, `pin-file`; Yuga `add-task`, `complete-task`, `remove-task`,
+  `add-event`, `remove-event`, `add-mail`; `set-setting` für Theme, Sprache,
+  Schrift, UI-Größe, Kartentöne und Papier-Einstellungen.
+- Generisch: `set-field path="…" value="…"` ändert jedes gespeicherte Feld der
+  geöffneten Datei (auch verschachtelt), damit neue Felder ohne neuen Code per
+  KI bearbeitbar bleiben.
+
+Der Prompt listet zusätzlich die Workspace-Aktionen; Chips funktionieren auch
+ohne geöffnete Datei. Der System-Prompt bleibt bewusst unter dem 4096-Token-
+Fenster von Qwen3-4B: Dateien werden über Element-IDs und Kurzzustand
+beschrieben statt als rohes JSON, die Historie wird auf drei kurze Nachrichten
+begrenzt und der Prompt hart bei 8000 Zeichen gekappt. Route-Endpunkte liest
+der Parser auch aus einer einzelnen `value="Berlin nach Kopenhagen"`-Zeile
+oder aus JSON-artigen Attributen. Falls ein kleines Modell die Aktion trotzdem
+vergisst oder leer lässt, ergänzt der Chat sie aus der Anfrage selbst.
+Die Regel „jede Funktion hat eine KI-Aktion“ steht mit Checkliste in
+`README.md`.
+Auf eine Frage ohne Änderungswunsch folgt keine Aktion.
+
+In 0.9.47 ist **English vollständig umgesetzt**: Auch die Editor-Panels
+(Canvas-Inspector, Szenen, Widget-Formulare, Text-Werkzeugleiste,
+Stage/Pics/Math/Vector/Yuga-Leisten, Export- und Leerdialoge) zeigen englische
+Labels, Tooltips, Platzhalter und Toasts. Die Übersetzungen der Panels liegen
+als deutsche Quelltext-Schlüssel in `uiEn` (`src/lib/i18n.ts`); `tr()` bzw.
+`useUiText()` liefern bei Deutsch unverändert den Quelltext zurück. In den
+Einstellungen steht **English links von Deutsch** und ist die aktive Wahl.
+
+In 0.9.46 ist **English die Standardsprache**. Ohne gespeicherte Wahl startet
+die Suite auf Englisch (`lang="en"` schon im HTML und im Early-Paint-Skript);
+Deutsch bleibt als zweite Sprache vollständig erhalten und wird nur noch
+gewählt, wenn `language: 'de'` gespeichert ist.
+
+In 0.9.45 sind die Prozentwerte der **UI-Größe um 30 Punkte nach unten
+versetzt**: der bisherige Standard 1,3 × heißt jetzt **100 %**, der Regler
+läuft von 70 % bis 130 % (roh 1,0–1,6 ×), und dieselbe Verschiebung gilt für
+Marken, Regler und die gespeicherte Anzeige. Die Karte **Druck** heißt jetzt
+**Stylus Pressure Profile**. Bei der Schrift gibt es fünf Paare: Geist +
+Martian Mono (Standard), nur Geist, Geist + Space Grotesk, JetBrains Mono +
+Martian Mono und Systemschrift; alte Werte (`martian`, `mono`, `grotesk`)
+werden auf JetBrains Mono + Martian Mono migriert.
+
+In 0.9.44 ist **130 % UI-Größe** der neue Standard; der Regler reicht von
+100 % bis 160 % (±30 %). Die Farbvorschau unter „Schrift“ ist entfernt, die
+Karte zeigt nur noch die Auswahl. Der `--ui`-Fallback in `global.css` steht
+entsprechend auf 1.3; gespeicherte 114 % (der alte Standard) wandern beim
+Laden einmalig auf 130 %, eigene Werte zwischen 100 % und 160 % bleiben.
+
+In 0.9.43 ist die **Druckkurve** in den Einstellungen editierbar: **Leicht**
+und **Stark** legen die Strichbreite bei minimalem bzw. vollem Stiftdruck fest
+(5–100 % der eingestellten Stärke), **Kurve** formt den Verlauf dazwischen
+(`p^Kurve`, 0,25–3). Eine kleine Vorschau zeichnet die resultierende
+Verjüngung; dieselbe Kurve gilt für den Canvas-Stift und für Pinsel/Radierer
+in Pics, Maus und Finger bleiben bei voller Stärke. Die Karte „Verlauf“ heißt
+jetzt **Undo Limit**. Die Einstellungsseite kommt ohne Seitenüberschrift und
+ohne erklärende Untertitel unter den Karten aus; die Karten selbst tragen nur
+noch ihre Überschrift.
+
+In 0.9.42 bekommen Szenen zwei klarere Übergänge: **Bewegt · Fahrt** fährt
+die Szene wie ein Kamera-Keyframe aus leichtem Zoom und Versatz ein, während
+**Sprung · Fade** ohne jede Bewegung nur still überblendet. Alte Dokumente
+werden beim Öffnen migriert (`soft` → Sprung, `keyframe` → Bewegt). Der Stift
+erkennt außerdem **Druck von Grafiktabletts**: Pointer-Events liefern den Druck
+pro Punkt, der Strich wird mit variabler Breite (30–100 % der Stärke) als
+geschlossener Umriss gezeichnet — im Canvas, in der Präsentation und im
+SVG-Export. Der Schalter **Druck** im Inspector (Standard an) schaltet die
+Dynamik ab; Maus und Finger zeichnen weiterhin in voller Stärke. Derselbe
+Schalter **Druck** liegt in Pics unter „Enden“ (Werkzeuge Pinsel und
+Radierer).
+
+In 0.9.41 bekommt **Canvas eine Familie lebendiger Elemente**: Das Plus-Menü
+gruppiert Notiz, Tabelle, Codeblock und Bild/GIF sowie 25 `widget`-Elemente in
+Inhalt, Text, Live, Rechnen, Spiel und Medien. Jedes Widget ist ein eigenes
+Canvas-Element mit Typ-Diskriminator (`widget: 'timer'` …), fester Standardgröße,
+eigenem Inspector-Abschnitt und Zugriff auf Fläche, Textfarbe, Akzent, Radius
+und Schriftgröße. Statische Karten (Link, Datei, Termin, Kontakt, Zitat,
+Aufgabe, Emoji, Symbol) zeigen direkt ihren Inhalt; Live-Karten laufen im
+Browser (Timer, Stoppuhr, Wecker und Metronom mit WebAudio-Ton, Weltuhr),
+Rechner nutzen die Math-Engine (Taschenrechner, Einheiten, Gleichungslöser,
+Funktionsgraph, Diagramm), und Flashcard und Glücksrad reagieren auf Klick.
+Audio, Video, PDF-Ausdruck und Website laden lokale Dateien bzw. eine Adresse.
+Interaktive Flächen sind vom Canvas-Ziehen ausgenommen; in der Präsentation
+werden Widgets statisch mitgerendert. Wetter bleibt offen, weil dafür eine
+externe Datenquelle angebunden werden müsste.
+
+Die Website besteht aus:
+
+| Route | Inhalt |
+| --- | --- |
+| `/`, `/files` | öffnen den Desk mit Files als Tab (Startseite) |
+| `/text` | leitet auf Files mit Text-Filter um |
+| `/text/:id` | Text-Editor (Rich-Text-Dokument) |
+| `/canvas` | leitet auf Files mit Canvas-Filter um |
+| `/canvas/:id` | Canvas-Editor |
+| `/stage` | leitet auf Files mit Stage-Filter um (keine eigene Bibliothek) |
+| `/stage/:id` | Stage-Editor: Folien-Rail, Bühne, Inspector, Presenter |
+| `/math`, `/math/:id` | Math-Rechner und Plotter, öffnet das zuletzt genutzte Sheet |
+| `/pics` | leitet auf Files mit Pics-Filter um |
+| `/pics/:id` | Pics-Editor: Canvas-Filter, Drehen/Spiegeln, PNG-Export |
+| `/vector` | leitet auf Files mit Vector-Filter um |
+| `/vector/:id` | Vector-Editor: Formen, Linien, Text, Inspector, SVG-Export |
+| `/code` | leitet auf Files mit Code-Filter um |
+| `/code/:id` | Code-Editor: Explorer, Sprache, Statusleiste; Terminal-Knopf öffnet einen eigenen Tab mit Datei-Kontext |
+| `/terminal` | Workspace-Chat: Klartext an die lokale KI, `/`-Befehle für Dateien; `?file=<id>` übernimmt eine Datei als Kontext |
+| `/yuga` | Yuga-Dashboard mit angepinnten Dateien, Tasks, Terminen und Entwürfen |
+| `/yuga/calendar` | Kalender mit Monatsansicht und lokalen Terminen |
+| `/yuga/tasks` | Aufgabenliste mit Offen/Alle-Filter |
+| `/yuga/databases` | Workspace-Datenbank: alle Dateien als filterbare Tabelle |
+| `/yuga/mail` | Lokale Mail-Entwürfe (kein Versand) |
+| `/desk` | Standard-Hülle: Fenster-Manager mit Tabs und Snap-Platzierung |
+
+### Text & Canvas — implementiert
+
+**Dokumentmodell**
+- Zwei getrennte Apps: **Text** für Rich-Text-Dokumente, **Canvas** für
+  freie Zeichenflächen. Beide teilen das `Doc`-Datenmodell und den Editor-Code,
+  aber jede Datei ist fest einer App zugeordnet.
+- Kein Umschalten zwischen Text und Canvas mehr: Der Editor lädt nur die
+  passende Ansicht und lehnt Dateien der anderen App ab.
+- Titel, Palette, Standard-Schrift und -Größe, Canvas-Viewport, Verbindungen.
+
+**Rich Text (Tiptap/ProseMirror)**
+- Fett, kursiv, unterstrichen, durchgestrichen, Inline-Code.
+- Textfarbe, Textmarkierung (6 Farben), Schriftfamilie (22 kuratierte Fonts),
+  Schriftgröße 11–96 px.
+- Überschriften H1–H3, Zitat, Codeblock, Absatz.
+- Ausrichtung (links/zentriert/rechts/Blocksatz), Zeilenabstand.
+- Aufzählung, nummerierte Liste, Aufgabenliste, Tabellen (einfügen, Zeilen/
+  Spalten, löschen), Bilder als Data-URL, Links, Trennlinie.
+- Platzhalter, Wort-/Zeichenzählung, Undo/Redo über die Editor-Historie.
+
+**Canvas (eigene Engine, SVG + DOM)**
+- Pan (Mausrad, Handwerkzeug, Leertaste), Zoom (Strg/Meta + Mausrad, Buttons,
+  Fit-to-content), Punkt-Raster, Zoom-Anzeige.
+- **Elemente einfügen:** Das Plus-Werkzeug öffnet ein gruppiertes Menü mit den
+  Grundformen (Notiz, Tabelle, Codeblock, Bild/GIF) und den Widget-Gruppen.
+  Jedes Widget landet in der Mitte der Ansicht, wird ausgewählt und lässt sich
+  wie jedes andere Element verschieben, skalieren, verbinden und verbinden
+  lassen.
+  - **Grundformen:** Notiz, Tabelle, Codeblock, Bild/GIF sowie die Inhalts-,
+    Text- und Medien-Widgets: Link-Chip (Titel, Adresse, Host, öffnet im neuen
+    Tab), Datei-Link (Workspace-Datei wählen, öffnet ihren Editor), Website
+    (iframe), Datei-Ausdruck (PDF im Rahmen), Datum/Termin mit Wochentag und
+    Abstand in Tagen, Kontaktkarte, Ortskarte (OpenStreetMap-Suche oder eigener
+    Kartenlink), Zitat, Aufgabe, Emoji und Symbol (ohne Kartenrahmen, nur die
+    Glyphe; optional mit Kreis-, Quadrat-, Rauten- oder abgerundeter
+    Hintergrundform und großem Auswahl-Dialog) sowie Audio- und Videoplayer.
+  - **Live:** Timer (Start/Pause/Zurück mit Fortschrittsbalken und Ton am
+    Ende), Intervall-Timer, Stoppuhr in Hundertsteln, Wecker, Weltuhr (mit
+    Sekunden und gruppierter IANA-Zonen-Auswahl), Metronom (40–240 bpm,
+    Viertelanzeige, hörbarer Klick), Flashcard (Klick dreht zwischen Vorder-
+    und Rückseite), Glücksrad (Optionen, animierte Drehung, Ergebnis), Würfel
+    (animierter Wurf, 1–6), Münzwurf (Kopf oder Zahl) und **Compromised
+    Canvas** (Miniatur der ganzen Canvas mit Augenkopf zum Verbergen,
+    Ebenen-Taste für die Szenen-Rahmen, Plus/Minus für den Zoom und
+    Klick-Sprung an die gewählte Stelle).
+  - **Rechnen:** Taschenrechner (Ausdruck der Math-Engine, Ergebnis live),
+    Einheitenrechner (Länge, Masse, Temperatur, Zeit, Daten), Gleichungslöser
+    für lineare und quadratische Gleichungen samt Lösungsmenge,
+    Funktionsgraph (f(x) von −10 bis 10, Achsen, Asymptomenbruch) und
+    Balkendiagramm aus Werten und Beschriftungen.
+- **Interaktion:** Klicks auf Buttons, Eingaben, Links und Widget-Flächen
+  starten kein Canvas-Ziehen; der Rest der Karte bleibt Auswahl- und
+  Ziehfläche. Alle Widget-Werte liegen im Dokument (Autosave, Undo, JSON),
+  Laufzeitzustände wie Timer-Restzeit oder Drehung bewusst nicht.
+- **Inspector:** Typwechsel, alle typspezifischen Felder (Titel, Adresse,
+  Datum, Zeitzonen, Ausdruck, Werte, Optionen …), Werteliste für Diagramme,
+  Datei-Auswahl aus dem Workspace sowie Fläche, Textfarbe, Akzent, Radius und
+  Schriftgröße.
+- **Präsentation:** Szenen rendern Widgets maßstabsgetreu und mit bedienbaren
+  Bedienelementen; Szenenschritte blenden sie wie andere Elemente ein. Klicks
+  auf Widget-Steuerung wechseln die Szene nicht.
+- Werkzeuge: Auswahl, Hand, Stift, Marker/Textmarker, Radierer,
+  Linie, Form, Notiz, Bild, Verbinden.
+- Stift mit geglätteten Freihandstrichen (eigene Quadratik-Glättung) und
+  optionaler **Druckdynamik** vom Grafiktablett: Pro gesampeltem Punkt wird
+  `pointerpressure` gespeichert und der Strich als Umriss mit 30–100 % der
+  Stärke gefüllt (auch im SVG-Export und in der Präsentation). Der Schalter
+  **Druck** in den Stiftoptionen schaltet das ab, Maus/Touch bleiben voll.
+  Marker mit Transparenz.
+- Radierer löscht Striche partiell per Segmentabstand.
+- Formen: Rechteck (abrundbar), Ellipse, Dreieck, Raute, Stern (Spitzenzahl),
+  n-Eck (Eckenzahl), Füllung, Kontur, Konturstärke, Strichelung.
+- Linien mit 0–2 Pfeilspitzen, Stärke, Farbe, Strichelung, Krümmung.
+  Eine frisch gezogene Linie bleibt absichtlich unselektiert, damit der nächste
+  Strich nicht versehentlich an ihrem Endpunkt hängt.
+- Notiz-Knoten mit Text, Schrift, Größe, Farbe, Fläche (auch transparent),
+  Ausrichtung, Rahmen, Radius, Innenabstand; Doppelklick/Enter zum Schreiben,
+  automatische Höhe beim Verlassen. **Text-Elemente starten ohne Füllung und
+  ohne Rahmen** – neuer Text steht frei auf der Fläche; Fläche und Rahmen
+  lassen sich im Inspector jederzeit nachrüsten (alte Elemente behalten ihre
+  gespeicherten Werte).
+- Tabellen- und Code-Elemente; Bilder per Dateiauswahl (Data-URL, lokal).
+- **Tabellen lassen sich erweitern:** Der Inspector zeigt unter „Tabelle“ die
+  aktuelle Größe (z. B. „3 × 3“) und die Schaltflächen „+ Zeile“ und
+  „+ Spalte“; dieselben Befehle stehen im Kontextmenü der ausgewählten Tabelle
+  („Zeile hinzufügen“, „Spalte hinzufügen“). Eine neue Zeile bekommt so viele
+  Zellen wie die breiteste Zeile und das Element wächst um deren Höhe, eine
+  neue Spalte wird an jede Zeile angehängt.
+- **Codeblöcke tragen eine Kopfleiste:** links die Sprache aus dem
+  Inspector-Feld (z. B. `typescript`, sonst „Code“), rechts ein
+  Kopier-Button, der den reinen Code in die Zwischenablage legt und kurz mit
+  einem Haken „Kopiert“ bestätigt. Die Kopfleiste ist nicht editierbar; der
+  Code darunter öffnet sich weiterhin per Doppelklick inline.
+- **Text wird im Element selbst bearbeitet, nicht in der Seitenleiste:**
+  Notizen, Tabellenzellen und Codeblöcke werden per Doppelklick oder Enter
+  contenteditable und übernehmen ihren Inhalt beim Verlassen (Blur); Esc
+  bricht ab, bei Notizen wächst die Höhe automatisch. Der Doppelklick wird
+  per `elementFromPoint` auf das Element unter dem Zeiger aufgelöst, weil
+  Pointer-Capture das native Ziel sonst auf die Bühne umleitet.
+- Der Inspector zeigt für Text nur noch Schrift, Größe, Ausrichtung, Farben
+  und Form – kein Textfeld mehr; bei Tabellen kommen Größe, Zeilen-/Spalten-
+  Befehle, Kopfzeile, Schriftgröße und Farben, bei Code die Sprache (als
+  Beschriftung im Codeblock) dazu.
+- Verbindungen zwischen Elementen (gestrichelte Bezier-Kurven, Punkte).
+- Auswahl per Klick und Shift-Klick für Elemente, freies **Lasso** per Ziehen
+  auf der leeren Canvas; Stift- und Markerstriche werden nur vom Lasso erfasst.
+  Gemeinsames Verschieben, Resize-Griffe an Ecken, Linien-Endpunkte ziehbar.
+- Kontextmenü, Ebenenliste, Anordnen (vorn/hinten), Duplizieren, Löschen,
+  Kopieren/Einfügen, Nudge mit Pfeiltasten.
+- Vollständiges Canvas-Undo/Redo (Snapshot-Historie, 60 Schritte).
+- Tastatur: V/H/P/M/E/L/R/T/I/C, Entf, ⌘A, ⌘D, ⌘C/⌘V, ⌘Z/⇧⌘Z, ⌘0, +/-.
+
+**Export**
+- Text: HTML (eigenständig, Inline-Styles), Markdown, JSON, PDF (Druckdialog).
+- Canvas: SVG (echte Vektorausgabe), PNG (2× Rasterung), JSON, PDF (Druck).
+- Import: JSON im Files-Dateimanager.
+
+**Seiten (Text)**
+- Ein Textdokument besteht aus `pages` (eine Tiptap-Seite pro Blatt) und
+  `pageSetup`; `page` spiegelt die erste Seite für alte Exportpfade.
+- Jede Seite ist ein eigenes Blatt mit Kopf („Doc · Palette“ und
+  „Seite n / m“) und Fuß (Titel, Wörter, Zeichen, Speicherstatus).
+- **Automatische Paginierung:** 140 ms nach der letzten Änderung werden die
+  Top-Level-Blöcke jeder Seite gegen die nutzbare Höhe gemessen. Blöcke, die
+  nicht mehr passen, wandern geschlossen auf die nächste Seite. Ist ein Absatz
+  höher als der freie Platz, wird er an der letzten vollständig passenden
+  Zeile geteilt – an einer Wortgrenze – und auf der Folgeseite fortgesetzt.
+  Die Folgeseite wird genauso geprüft, bis alles passt.
+- **Rückfluss:** Wird durch Löschen Platz frei, holt sich eine Seite die ersten
+  Blöcke der Folgeseite zurück; eine leer gewordene letzte Seite wird entfernt.
+- **Cursor:** Wandert der Block mit dem Cursor auf die nächste Seite, folgt die
+  Auswahl mit. Neue Seiten entstehen ohne Unterbrechung des Tippens.
+- **Seitenleiste** links: Seitenzahlen mit Wortzahl; ein Klick springt zur
+  Seite. Ein manuelles Anlegen oder Zusammenführen von Seiten gibt es nicht
+  mehr, weil der Umbruch automatisch entsteht.
+- **Seiteneinrichtung** im Inspector: Format A4, Letter oder A5,
+  Hoch-/Querformat und Ränder (schmal/normal/breit). Die Geometrie nutzt
+  CSS-Pixel bei 96 dpi (A4 794 × 1123); auf schmalen Fenstern bleiben die
+  Blätter bei maximal 100 % Breite. Änderungen paginieren sofort neu.
+- Alte Dokumente ohne `pages` werden beim Öffnen als einseitig geladen; neue
+  Textdateien starten mit einer leeren A4-Seite.
+- Tabellen, Listen, Zitate und Bilder wandern als ganze Blöcke; nur Absätze
+  werden zeilenweise geteilt. Eine Seite wächst über die Seitengröße hinaus
+  nur dann, wenn ein einzelner nicht teilbarer Block höher als das Blatt ist.
+
+**Persistenz**
+- Autosave mit 650 ms Debounce in IndexedDB, Speicherstatus in der Leiste
+  („speichert / ungespeichert / gespeichert“), Flush beim Verlassen.
+- Dateimanager und Editor teilen ein Workspace-Dateiformat.
+
+### Stage — implementiert
+
+**Deck-Modell**
+- `StageDeck` mit Theme (Palette), Folien und optionalem Titel. Jede Folie hat
+  Elemente, einen optionalen Hintergrund und Sprechernotizen.
+- Feste 16:9-Fläche (1280 × 720) als Koordinatenraum; alle Objekte sind frei
+  positioniert. Ein neues Deck besteht aus **einer leeren Folie** – ohne
+  Beispielinhalte. Frühere Versionen angelegte Decks bleiben unverändert.
+- Stage nutzt dieselben Elementtypen wie Text und Canvas (Notiz/Text, Form, Linie, Bild,
+  Tabelle, Code, Strich) und dieselbe Geometrie-Bibliothek.
+
+**Dateiverwaltung (Files)**
+- Stage hat keine eigene Bibliothek mehr: Decks werden in Files angelegt,
+  gesucht, geöffnet, exportiert und gelöscht.
+- Der Kopf „Files · Dateien“ und der geteilte „Neu ▾“-Button sind entfallen.
+  Jeder App-Chip (Text, Canvas, Math, Stage, Pics, Vector) hat rechts ein
+  **Plus**, das direkt eine Datei dieser App anlegt; das Plus am Chip „Alle“
+  öffnet weiterhin die Typauswahl. **Importieren** steht in derselben Zeile
+  rechts neben den Chips. Der Filter lässt sich per URL teilen
+  (`/?app=stage`).
+- `/stage`, `/text` und `/canvas` leiten auf die passenden Files-Filter um.
+
+**Terminal `/terminal`**
+- **Rechtsklick-Menü:** Kopieren, Einfügen, Alles auswählen, Neuer Chat und
+  Leeren; im Code-Editor Undo/Redo, Ausschneiden, Kopieren, Einfügen, Alles
+  auswählen, Run und „Open terminal with this file“.
+- **Tabs bleiben stehen:** `/open`, `/new` und `/files` öffnen im Desk einen
+  neuen Tab statt den Chat zu ersetzen; `/terminal?file=<id>` setzt eine Datei
+  als Kontext, startet eine neue Sitzung und räumt `file` und `session` wieder
+  aus der URL.
+- **Auto-Aktionen:** Der Schalter am Composer (Standard aus) führt alle
+  Aktionszeilen einer Antwort sofort in Reihenfolge aus; ausgeschaltet zeigt
+  jede Aktion weiterhin einen Bestätigungs-Knopf.
+- **Datei-Bearbeitung:** Hat der Chat eine Code-Datei als Kontext, bekommt
+  jede Antwort mit Codeblock einen „In datei.py anwenden“-Knopf, der die
+  Datei schreibt und den offenen Editor sofort aktualisiert.
+- **Workspace-Chat** statt Konsole: Nachrichtenblasen für dich und das
+  lokale Modell, ein mehrzeiliger Composer (Enter sendet, Shift+Enter neue
+  Zeile) mit Pfad-Chip und Kontext-Schalter darüber, der Kopf zeigt den Pfad
+  und die Dateizahl. Der Workspace ist der Root `/`; `/cd <nr|name>` setzt
+  eine Datei als einzigen Kontext, `/cd ..` führt zurück. Der Schalter
+  „Kein Datei-Kontext“ gibt dem Modell keine Dateien. Klartext geht direkt an
+  das lokale Modell; **Befehle beginnen mit `/`**: `/ls`, `/open <nr|name>`,
+  `/cat <nr|name>`, `/cd <nr|name>`, `/new <typ>` (text, canvas, math, pics,
+  map, code), `/files`, `/clear`, `/model [name]`, `/load`, `/stop`,
+  `/reset`, `/pwd`, `/date`, `/echo <text>`, `/help`. Ausgaben erscheinen als
+  Mono-Karte im Verlauf. Der **Sitzungsverlauf** (Verlaufs-Symbol im Kopf)
+  listet alle Chats, angeheftete zuerst, und lässt sie wechseln, neu anlegen
+  oder löschen. Zwei Buttons am Composer blättern durch die
+  Eingabehistorie, Strg/Cmd+L leert den Chat. Die Taskleiste ist auf dieser
+  Seite ausgeblendet.
+
+**Editor `/stage/:id`**
+- **Folien-Rail** mit Live-Thumbnails, Folie hinzufügen (nach der aktuellen),
+  duplizieren, per Ziehen umsortieren, löschen; jede Folie behält
+  Sprechernotizen.
+- **Bühne** mit Fit-to-window, Zoom (± und Zurücksetzen), Werkzeugen für
+  Auswahl, Text, Rechteck, Ellipse, Linie und Bild.
+- **Zoom & Pan**: Mausrad verschiebt die Ansicht (Delta X/Y), Strg/Meta +
+  Mausrad zoomt 25–300 % um den Zeiger herum, die Zoom-Buttons zoomen um die
+  Mitte. Pan mit mittlerer Maustaste oder Leertaste + Ziehen (mit Pointer-
+  Capture), Cursor wird dabei zum Greifer; Strg/Meta+0, der Prozentwert und
+  „Einpassen“ setzen Zoom und Versatz zurück. Die Zoomstufe bleibt pro
+  Ansicht erhalten, die Folie ist dafür nicht mehr scrollbar, sondern frei
+  verschiebbar.
+- **Direkte Manipulation**: Klicken, Shift-Klick, Marquee-Auswahl, Ziehen mit
+  Mehrfachauswahl, Resize an vier Ecken, Löschen, Duplizieren, Ebenen
+  (vorn/hinten), Pfeiltasten-Nudge (Shift = 10 px).
+- **Raster & Führung**: 8-px-Snapping und magnetische Mittellinien; Alt
+  pausiert beides. Hilfslinien erscheinen nur während des Ziehens.
+- **Text**: Textwerkzeug setzt einen Textblock, Doppelklick oder Enter
+  bearbeitet ihn inline; Blur übernimmt Text und Höhe. Leere neue Blöcke
+  werden verworfen.
+- **Undo/Redo** über eine Deck-Snapshot-Historie (60 Schritte), unabhängig von
+  der Folie.
+- **Inspector**: X/Y/B/H, Ausrichten an der Folie, Ebene, Kopie, Löschen;
+  Text (22 Fonts, Größe, Farbe, Fläche, fett/kursiv, Ausrichtung, Innenabstand,
+  Radius, Rahmen); Form (Typ, Füllung, Kontur, Stärke, Radius, Ecken,
+  gestrichelt); Linie (Farbe, Stärke, Kurve, Pfeile, gestrichelt); Bild
+  (ersetzen, Radius); Deck-Theme, Folienhintergrund und Sprechernotizen.
+- **Autosave** mit 700 ms Debounce in IndexedDB, Speicherstatus in der Leiste,
+  Flush beim Verlassen; Titel und Deck überleben Reload.
+
+**Presenter**
+- Vollflächiges Overlay, Folie maßstäblich auf das Fenster eingepasst.
+- Weiter/Zurück per ←/→, Leertaste, Enter, PageUp/PageDown, Klick auf die
+  linke/rechte Bildschirmhälfte; Home/End springen an Anfang/Ende.
+- Folienzähler, Fortschrittsleiste, Vollbild-Umschalter, Esc beendet.
+- Sprechernotizen bleiben im Editor und erscheinen nie auf der Bühne.
+
+**Export**
+- **HTML**: eigenständige Datei mit allen Folien, Web-Fonts, Screen-Vorschau
+  und Druck-CSS (13,333 × 7,5 in pro Folie).
+- **PDF/Druck**: derselbe HTML-Export über den Druckdialog.
+- **JSON**: vollständiges Deck inklusive Notizen, Theme und Folien zu
+  Wiederimport (auch über Files).
+
+### Math — implementiert (intern `math`)
+
+**Engine (`src/math/engine.ts`, ohne Abhängigkeiten)**
+- Eigener Tokenizer und Recursive-Descent-Parser.
+- Operatoren `+ - * / % ^`, Vorzeichen, Klammern, implizite Multiplikation
+  (`2x`, `3(x+1)`, `2sin(x)`).
+- Konstanten `pi`, `e`, `tau`, `ans`; Variablen per Zuweisung (`a = 3`), gültig
+  im ganzen Sheet.
+- Funktionen: sin, cos, tan, asin, acos, atan, sinh, cosh, tanh, sqrt, cbrt,
+  abs, ln, log, log2, exp, floor, ceil, round, sign, min, max, pow, hypot,
+  mod, logb.
+- DEG/RAD-Umschaltung für Trigonometrie; deutsche Fehlermeldungen (Division
+  durch 0, unbekannte Variable, fehlende Klammer …).
+- Zahlenformatierung nach de-DE, wissenschaftliche Notation bei extremen
+  Werten.
+
+**Rechner `/math`**
+- Live-Vorschau während des Tippens; Enter berechnet und schreibt in den
+  Verlauf.
+- Ziffernblock plus Funktions-/Konstantentasten, cursor-bewusstes Einfügen und
+  Löschen (Auswahl wird ersetzt).
+- Verlauf (bis 100 Einträge) mit Klick zum Wiederverwenden, Variablenchips zum
+  Einfügen/Entfernen, „Verlauf leeren“ inklusive Variablen.
+- Mehrere Sheets in der gemeinsamen Workspace-Ablage (`app: 'math'`,
+  `kind: 'math.sheet'`): Rail mit Wechsel und Löschen, editierbarer Name,
+  JSON-Export, Autosave (600 ms) und Flush beim Verlassen.
+
+**Plotter**
+- Bis zu vier Kurven mit eigener Farbe, Sichtbarkeit und Term.
+- Sampling mit 700 Punkten; Segmentbruch an Definitionslücken und senkrechten
+  Asymptoten, Clipping an der Zeichenfläche.
+- Raster mit 1/2/5-Schritten, Achsen, Tick-Beschriftung, Zoom-Buttons und
+  numerischen Bereichsfeldern (xmin/xmax/ymin/ymax).
+- Hover-Crosshair mit x/y und f(x) für jede sichtbare Kurve.
+
+**Grenzen:** kein Gleichungslöser mit Rechenweg, kein Einheiten-Umrechner,
+keine Tabellen/Regression/CSV, kein Touch-Pinch im Plot.
+
+### Pics — implementiert (intern `pics`)
+
+**Editor `/pics/:id` — Rasterbildbearbeitung nach Kalki-Vorbild**
+- **Werkzeugleiste** links: Hand/Verschieben, Auswahl (Rechteck, Ellipse,
+  Lasso), Zauberstab, **Formen**, Text, Pinsel, Radierer, Pipette, Füllen und
+  Verlauf. Stift und Marker gibt es nicht mehr; alle Formen teilen sich ein
+  Werkzeug (`R`, die Form wird im Panel gewählt – Rechteck `R`, Ellipse `O`,
+  Dreieck `D`, rechtwinkliges Dreieck `Q`, Linie `L`).
+- **Malen auf dem Raster**: runde oder kantige Pinselenden (`lineCap`/
+  `lineJoin` umschaltbar wie in Kalki). Pinsel, Formen, Text und Verlauf nehmen
+  die Deckkraft aus dem **Alpha der Farbe**; einen eigenen
+  Deckkraft-Regler haben sie nicht mehr. Der Radierer hat einen **echten
+  Deckkraft-Regler** im echten Alpha-Bereich **0–255**: Ein Strich wird als
+  Deckungsmaske gesammelt und erst am Ende einmal angewendet. 255 löscht
+  vollständig, 0 radiert nichts, 128 reduziert das Alpha pro Strich um rund
+  die Hälfte (255 → 127). Überlappende Pinselstempel innerhalb eines Strichs
+  verstärken die Löschung nicht mehr; ein zweiter Strich reduziert erneut.
+  Stift- und Touch-Eingaben
+  mit Druck (Pointer-Events) verdünnen den Strich, die Maus zeichnet immer mit
+  voller Stärke. Der Schalter **Druck** in der Seitenleiste (unter „Enden“,
+  bei Pinsel und Radierer) schaltet die Dynamik ab. Formen wahlweise als
+  Kontur oder gefüllt, mit Stärke und durchgezogenem, gestricheltem oder
+  gepunktetem Rand; gefüllte Formen können **Vollton oder Verlauf** nutzen
+  (Primär → Sekundär). Vorschau während des Zugs über einen Snapshot des
+  Arbeitsbilds. **Rechtsklick zeichnet mit der Sekundärfarbe** (Kalkis zweite
+  Farbe): Pinsel, Formen, Füllen, Verlauf und Text verwenden dann `color2`,
+  ohne dass vorher getauscht werden muss; das Browser-Kontextmenü bleibt auf
+  der Leinwand unterdrückt.
+- **Text**: Klick setzt eine Inline-Eingabe direkt auf die Leinwand, Enter
+  übernimmt (Shift+Enter für Zeilen), Esc verwirft; 22 Fonts, 8–128 px (das
+  Zahlenfeld darf darüber hinausgehen), fett, Farbe inklusive Alpha. Der Text
+  wird ins Raster gebacken.
+- **Pipette** liest die Pixelfarbe **inklusive Alpha** unter dem Cursor und
+  übernimmt sie als `#rrggbbaa`, wenn der Pixel nicht vollständig deckend ist;
+  die Deckkraft im Farbpanel zeigt den aufgenommenen Wert. **Füllen** flutet
+  zusammenhängende Flächen mit einstellbarer Toleranz (Schieber 0–160,
+  Standard 40; höhere Werte schließen ähnliche Farbtöne mit ein). Am Anschlag
+  („Alles“) vergleicht der Füllen-Befehl keine Farben mehr, sondern füllt die
+  gesamte Fläche – bei aktiver Auswahl nur deren Bereich, auch über harte
+  Farbkanten hinweg. Gefüllt wird mit der Primär- bzw. Sekundärfarbe **inklusive
+  deren Alpha**; einen eigenen Deckkraft-Regler gibt es beim Füllen nicht mehr.
+  **Verlauf** zieht einen linearen Verlauf von Primär- zu Sekundärfarbe über
+  die ganze Fläche.
+- **Auswahl**: Rechteck, Ellipse oder Lasso mit Marching-Ants-Overlay in
+  konstanter Bildschirmstärke; Zuschneiden auf die Auswahl, Kopieren und
+  Einfügen über eine interne Zwischenablage, Löschen der Auswahl (Entf) bzw.
+  der ganzen Fläche ohne Auswahl. Die Ameisenstraßen sind **animiert und
+  zweifarbig**: Weiß und die Akzentfarbe der App wechseln sich entlang des
+  Umrisses ab und wandern mit ca. 26 px/s; ein weicher dunkler Halo hält sie
+  auf hellen wie dunklen Bildern lesbar. Griffe, Dreh-Griff und die Tönung
+  von Zauberstab-Auswahlen nutzen ebenfalls die Akzentfarbe statt nur
+  Schwarz/Weiß. Das Overlay ist eine **eigene, bildschirmfeste Canvas-Ebene**
+  über der zoombaren Bildfläche: Sie hat immer die Größe der Bühne (nicht des
+  Bildes), wird mit `devicePixelRatio` und UI-Zoom gerendert und bleibt
+  deshalb auch bei 6400 % gestochen scharf – die Auswahl gehört nicht zum
+  Bild und wird nie mitgepixelt. Nur ein eigener rAF-Loop zeichnet das Overlay
+  neu (nicht das Bild), Pfade werden pro Auswahlobjekt gecacht; bei
+  `prefers-reduced-motion: reduce` bleibt die Darstellung statisch.
+- **Zauberstab (W)**: Ein Klick wählt die zusammenhängende Fläche mit ähnlicher
+  Farbe; ein Toleranzregler (0–160) steuert, wie weit „ähnlich“ reicht. Wie
+  beim Füllen gibt es am Anschlag („Alles“) keinen Farbvergleich mehr: Der
+  Zauberstab wählt dann das ganze Bild, ohne den Klickpunkt zu prüfen.
+  Umschalt+Klick vereinigt mit der bestehenden Auswahl. Die Auswahl ist eine
+  Pixelmaske (`kind: 'mask'`) und verhält sich wie jede andere: Effekte,
+  Anpassungen, Pinsel, Füllen, Text, Zuschneiden, Kopieren, Löschen und
+  Bewegen wirken nur darin. Sie wird mit einer leichten Tönung und einem
+  gepunkteten Rand statt der Marching-Ants-Linie dargestellt, weil ihr Umriss
+  beliebig gezackt sein kann; intern werden Zeilenläufe zu einem `Path2D`
+  zusammengefasst.
+- **Auswahl bewegen**: Mit dem Auswahlwerkzeug zieht ein Griff innerhalb der
+  Auswahl deren Pixel an eine neue Stelle (Kalkis „Move Selection“); das
+  Original wird dabei transparent, die Auswahl wandert mit. Der erste
+  Ziehzug legt den Undo-Schritt an, ein Klick daneben zeichnet wieder eine
+  neue Auswahl auf.
+- **Auswahl skalieren**: Bei aktivem Auswahl- oder Zauberstab-Werkzeug zeigt
+  die Auswahl acht Griffe (Ecken und Kantenmitten). Ein Griff skaliert Inhalt
+  und Auswahl live um den gegenüberliegenden Punkt; der Zeiger wechselt auf
+  das passende Resize-Symbol, die minimale Größe ist 4 px. Rechteck-, Ellipsen-
+  und Lasso-Auswahlen skalieren ihre Geometrie und Punkte, Zauberstab-Auswahlen
+  resampeln ihre Pixelmaske per `drawImage`, sodass der Umriss erhalten bleibt.
+  Der erste Ziehzug legt wieder den Undo-Schritt an.
+- **Auswahl drehen**: Über der Auswahl sitzt ein runder Dreh-Griff mit
+  Stiel; Ziehen dreht Inhalt und Auswahl live um den Auswahlmittelpunkt,
+  Shift rastet in 15°-Schritten ein. Beim Loslassen wird der gedrehte Umriss
+  als Pixelmaske gebacken (`rotateSelectionToMask`), damit Effekte, Zuschneiden
+  und weiteres Bewegen auf der gedrehten Form stimmen; die Auswahl bleibt
+  danach als Maske erhalten. Auch das Drehen setzt einen Undo-Schritt.
+- **Auswahl begrenzt die Bearbeitung**: Solange eine Auswahl aktiv ist, wirken
+  Pixel-Effekte, „Anpassungen übernehmen“, Pinsel/Stift/Marker/Radierer,
+  Formen, Verlauf, Füllen, Text und Einfügen nur innerhalb des Auswahlpfads
+  (Rect, Ellipse oder Lasso). Effekte und Filter laufen dafür auf einer Kopie
+  und werden per `compositeSelection` maskiert zurückgeschrieben; die
+  Filter-Vorschau zeigt ebenfalls nur die Auswahl. Menü, Bedienfeld und Toast
+  kennzeichnen den Wirkungsbereich („wirkt in der Auswahl“); Esc hebt die
+  Auswahl auf.
+- **Farbe in der Seitenleiste** (kein Dialog): Die beiden Farbfelder heißen
+  **Primär** und **Sekundär**; ein Klick wählt nur, welche der beiden bearbeitet
+  wird (aktiver Kasten mit Akzentrahmen, Kopf zeigt „Primär“/„Sekundär“). Direkt
+  darunter steht die **42er-Palette**, darüber die Farbfelder – die Presets
+  liegen also über HEX, HSL und RGB. Darunter folgt die Farbbearbeitung:
+  - **HEX-Feld** (editierbar, 6- oder 8-stellig),
+  - **HSL-Regler** Farbton (0–360), Sättigung und Helligkeit (0–100),
+  - **RGB-Regler** Rot, Grün und Blau (0–255),
+  - **Alpha-Regler** (0–255).
+  Jede Reglerzeile ist kompakt: **Name links, Regler in der Mitte, editierbares
+  Zahlenfeld rechts** auf einer Linie; das Zahlenfeld klemmt Eingaben auf den
+  gültigen Bereich. Die Schienen sind rund und zeigen den Fortschritt **in
+  Pink**, der runde Griff ist genauso hoch wie die Schiene. Änderungen wirken
+  sofort auf die gewählte Primär- bzw. Sekundärfarbe. Linksklick auf die
+  Palette setzt die gewählte Farbe, Rechtsklick die Sekundärfarbe. Der
+  **Pipetten-Knopf** aktiviert das Pipettenwerkzeug für das gewählte Feld
+  (Linksklick Primär, Rechtsklick Sekundär). **Alpha** ist ein echter Kanal:
+  Werte unter 255 werden als `#rrggbbaa` gespeichert, sodass Pinsel, Füllen,
+  Formen, Text und Verlauf halbtransparent malen.
+- **Bildoperationen**: 90°-Drehungen in beide Richtungen, horizontales und
+  vertikales Spiegeln, Leinwandgröße ändern, neue leere Leinwand (1280 × 800,
+  weiß oder transparent), Bild öffnen/ersetzen per Datei oder Drag-and-drop.
+  Alle Operationen arbeiten zerstörend auf dem Arbeitsbild; **Undo/Redo**
+  führt bis zu 24 Raster-Snapshots zurück.
+- **Effekte** (Menü „Effekte“): Invertieren, Graustufen, Sepia, Weichzeichnen,
+  Glätten, stark Glätten, Schärfen, Unscharf maskieren, Detail, Relief,
+  Kanten finden, Kontur, Kanten betonen, wärmer, kälter – eigene Pixel- und
+  Faltungsroutinen (Box-Blur, Sobel, Kernel) ohne Bibliothek.
+- **Anpassungen** bleiben live, sitzen aber nicht mehr in der Seitenleiste,
+  sondern im Menü **Effekte** (wie im alten Kalki). „Kombinierte Anpassungen …“
+  öffnet einen Dialog mit **Helligkeit, Kontrast, Sättigung, Weichzeichnen,
+  Graustufen, Sepia** sowie den Kanal-Offsets **Rot, Gelb, Blau**; „Temperatur …“
+  enthält **Temperatur** (Blau ↔ Orange) und **Farbton** (Grün ↔ Magenta). Alle
+  Regler gehen von −100…100, die Filter von 0…2 bzw. 0…1, und die Vorschau
+  bleibt live. „übernehmen“ backt den Effekt (innerhalb einer Auswahl nur dort)
+  als echte Pixelmathe und setzt die Regler zurück, „zurücksetzen“ nullt sie
+  ohne zu backen, Schließen stellen den Stand beim Öffnen wieder her. Die
+  Seitenleiste verweist mit einem Hinweis auf den neuen Ort. Die Vorschau rechnet eine
+  gecachte Kopie des Arbeitsbilds und respektiert die Auswahl wie alle
+  anderen Werkzeuge.
+- **Statuszeile**: zeigt Bildgröße, Zoom, die laufende Zeigerposition in
+  Bildpixeln (x/y) sowie Größe und Wirkungsbereich der Auswahl.
+- **Ansicht**: Zoom 5–6400 % (Buttons, Strg/Meta+Mausrad, Einpassen mit
+  ⌘/Strg+0), Pan per Handwerkzeug, Leertaste, Mitteltaste oder Mausrad;
+  karierter Transparenz-Hintergrund, Bild in Bildschirmkoordinaten zentriert.
+  Der hohe Zoom deckt einzelne Bildpixel ab und eignet sich für Pixelart.
+- **Einheitliche Schieberegler**: Stärke/Radierer, Deckkraft (nur Radierer),
+  Toleranz, Schriftgröße, HSL, RGB, Alpha und alle Effekt-Regler nutzen dieselbe Zeile
+  **Name | Regler | editierbares Zahlenfeld** wie HSL/RGB; die Namen sind
+  11 px groß wie die alten Regler-Labels, Zahlenfelder 10 px. Bei **Stärke /
+  Radierer** und **Schriftgröße** darf das Zahlenfeld über den Regler-Maximalwert
+  hinausgehen (z. B. Radierer 300 px); der Regler wächst dann mit und der
+  Daumen bleibt am rechten Anschlag. Alle anderen Felder klemmen auf ihren
+  sinnvollen Bereich und runden je nach Schrittweite.
+- **Kantenglättung der Werkzeuge**: Der **AA**-Knopf schaltet die Glättung
+  der Malwerkzeuge um, nicht der Leinwand. Die Anzeige bleibt immer scharf
+  (`image-rendering: pixelated`), auch bei 6400 %; sie rendert in
+  Geräteauflösung (`Anzeigebreite × devicePixelRatio`, inklusive UI-Zoom) und
+  deckelt die Backing-Größe bei extremem Zoom auf 2× bzw. 12 Megapixel statt
+  zu verwischen. AA aus schaltet **Pinsel/Radierer** auf harte Pixelstempel
+  (gerade/runde Masken, keine weichen Kanten), **Formen** und **Text** werden
+  in eine Ebene gerastert und deren Alpha auf 0/255 geschwellt. AA an malt
+  weich wie bisher. Zeigerkoordinaten werden auf Bildpixel umgerechnet;
+  Inline-Text sitzt auch bei jedem Zoom exakt an der Klickposition.
+- **Export**: PNG in voller Auflösung inklusive Anpassungen, JPG auf Weiß
+  geflattet; Autosave (700 ms Debounce) in IndexedDB, Speicherstatus in der
+  Leiste, Flush beim Verlassen.
+- Alte Datensätze mit `rotate`/`flipX`/`flipY` werden beim Öffnen einmalig ins
+  Raster gebacken und auf 0 zurückgesetzt; `src` ist danach das Arbeitsbild.
+- Ohne Bild zeigt der Editor eine Drop-Fläche mit „Bild wählen“ und „Neue
+  Leinwand“; die Werkzeuge sind dann deaktiviert.
+- Kurzbefehle: V/H/P/B/M/E/T/R/O/L/G/F/K, ⌘/Strg+Z und ⇧⌘/Strg+Z,
+  ⌘/Strg+C/V, Entf, ⌘/Strg+0, +/−, Esc hebt die Auswahl auf.
+
+### Vector — implementiert (intern `vector`)
+
+**Editor `/vector/:id`**
+- Eigene Zeichenfläche (1280 × 800) mit Rechteck, Ellipse, Linie und Text;
+  Ziehen erzeugt Formen, Klick setzt Text, Auswahl verschiebt Objekte.
+- Inspector: X/Y/B/H, Radius, Füllung, Kontur und Konturstärke, Text und
+  Schriftgröße, Hintergrundfarbe; Ebenen nach vorn/hinten, Duplizieren,
+  Löschen.
+- Undo/Redo (60 Snapshots), Tastatur: Entf, Esc, ⌘/Strg+Z, ⇧⌘/Strg+Z.
+- SVG-Export (echtes Vektor-SVG mit Titel und Hintergrund), Autosave und
+  Flush beim Verlassen.
+- Neue Grafiken starten leer (keine Beispielformen); die Fläche zeigt nur
+  Hintergrund, Raster und das Auswahlwerkzeug.
+
+### Yuga — implementiert
+
+**Dashboard `/yuga`**
+- Angepinnte Dateien aus dem Files-Workspace (Pin-Symbol in jeder Dateizeile),
+  zuletzt geöffnete Dateien, offene Tasks, heutige Termine und Mail-Entwürfe.
+- Schnellaktion „Neue Datei“ öffnet direkt das Neu-Menü im Files-Hub.
+
+**Kalender `/yuga/calendar`**
+- Monatsraster mit Wochenstart Montag, Heute-Sprung und Tagesauswahl.
+- Termine pro Tag anlegen und löschen; Persistenz über den gemeinsamen
+  Prefs-Store (kein Server).
+
+**Tasks `/yuga/tasks`**
+- Aufgaben anlegen, abhaken, löschen; Filter Offen/Alle; Zähler und
+  Erledigt-Darstellung.
+
+**Datenbanken `/yuga/databases`**
+- Alle Workspace-Dateien als Tabelle mit Name, App, Typ, Größe und Datum,
+  Suche über Name/App/Typ und Direktlink in den jeweiligen Editor.
+
+**E-Mail `/yuga/mail`**
+- Dreispaltiger Client nach Thunderbird-Vorbild: Kontoleiste mit Ordnern
+  (Posteingang, Entwürfe, Gesendet, Archiv, Junk, Papierkorb inkl. Zähler),
+  Nachrichtenliste und Lesefenster.
+- Lesen markiert als gelesen; Stern, Gelesen/Ungelesen, Archivieren, Löschen
+  (Papierkorb, dort endgültig), Papierkorb leeren, „alles gelesen“.
+- Antworten, Allen antworten, Weiterleiten mit zitierter Originalnachricht;
+  Verfassen-Fenster mit An/Cc/Bcc, Betreff, Text, Entwurf speichern und
+  Senden (Strg/⌘+Enter). Senden legt die Nachricht unter „Gesendet“ ab.
+- Suche über Absender, Empfänger, Betreff und Text; Anhänge werden angezeigt.
+- Persistenz über `yuga:mailbox`, Erststart legt ein Beispielpostfach an und
+  übernimmt alte Entwürfe aus `yuga:mail`. Bewusst ohne IMAP/SMTP – die
+  Seitenleiste kennzeichnet „kein IMAP/SMTP verbunden“.
+
+### Fenster & Taskleiste
+
+**Taskleiste**
+- Ersetzt die früheren Topbar-Links. Sie liegt fest am unteren Rand, ist
+  normalerweise ausgeblendet und fährt bei Annäherung an den unteren Rand
+  heraus; ein kleiner Griff bleibt sichtbar.
+- Shortcut: **Strg/Cmd+Shift+Leertaste** schaltet sie um, Esc schließt sie.
+- Einträge: Dashboard, Dateien, Kalender, Tasks, Datenbanken, E-Mail,
+  Terminal, Einstellungen und Neue Datei. Im Desk öffnen sie jeweils einen
+  Tab im obersten Fenster.
+- **Dauerhaft sichtbar** auf den Arbeitsseiten Dateien, Dashboard, Kalender,
+  Tasks, Datenbanken, E-Mail und Einstellungen. Auf der Terminal-Seite ist die Taskleiste
+  **komplett ausgeblendet** (auch der Griff), im Desk ebenso, solange der
+  aktive Tab `/terminal` ist. Solange der oberste Tab eine der genannten
+  Arbeitsseiten ist, blendet die Leiste nicht aus. Bei Dokument-Tabs (Text, Canvas, Stage,
+  Math, Pics, Vector) greift wieder das automatische Ausblenden. Der Desk
+  meldet die aktive Route über `yuga:desk-active` an die Shell.
+
+**Fenster `/desk` — Standardmodus**
+- Die App startet direkt hier; Topbar und Desk-Kopf sind entfernt. Ohne `p0`
+  enthält der Desk den Startseiten-Tab „Dateien“.
+- Jede top-level Route (`/text/:id`, `/yuga/tasks`, …) wird automatisch zu
+  `/desk?p0=…` und damit zu einem Tab; iframes behalten den eingebetteten
+  Modus auch nach interner Navigation.
+- **Tabs pro Fenster**: Jedes Fenster hat eine Tab-Leiste mit Plus-Button,
+  der direkt einen neuen **Dateien**-Tab öffnet, Tab-Schließen,
+  „Fenster füllen“ und Fenster-Schließen. Ein Auswahlmenü für Kernseiten und
+  zuletzt genutzte Dateien gibt es nicht mehr.
+- **Tab herausziehen**: Ein Tab lässt sich aus der Leiste ziehen; ein
+  Snap-Overlay zeigt „Ganz“, „Links“, „Rechts“ und die vier Viertel. Nach dem
+  Ablegen wird daraus ein eigenes Fenster; der Rest-Tab bleibt im Quellfenster
+  und rückt in die komplementäre Hälfte.
+- **Tab in ein anderes Fenster ziehen**: Beim Ziehen auf ein bestehendes
+  Fenster wird dieses hervorgehoben; beim Ablegen wandert der Tab dorthin und
+  wird aktiv. Ein leer gewordenes Quellfenster schließt sich.
+- **Randlos**: Ein einzelnes Full-Size-Fenster hat keinen Rahmen, keine
+  Rundung und keinen Schatten. Geteilte Fenster liegen exakt auf ihren
+  Rasterflächen, ohne 4-px-Lücken.
+- **Größe ändern**: Acht unsichtbare Griffe an Kanten und Ecken skalieren das
+  Fenster; Mindestgröße 220 × 120 px. Die Proportionen bleiben relativ zum
+  Desk, „Fenster füllen“ setzt wieder 100 % × 100 %.
+- Jedes Fenster lädt seinen aktiven Tab in einem eingebetteten iframe ohne
+  doppelte Topbar/Taskleiste.
+- **Spalten-Layouts**: Die Layouts sind Spaltenanzahlen — 1 (Vollbild),
+  2, 3 und 4 gleich breite Spalten. Shortcuts
+  **Strg/Cmd+Alt+1/2/3/4** ordnen den Desk entsprechend neu an und behalten
+  alle Tabs; **Strg/Cmd+Alt+0** führt dasselbe Einzelansicht-Layout aus.
+  Beim Verdichten (z. B. 4 → 2) wandern die Tabs der übrigen Fenster in das
+  letzte verbleibende Fenster; beim Erweitern entstehen fehlende Fenster mit
+  Kernseiten. Die alte Vierer-Aufteilung (2 × 2) ist damit durch vier Spalten
+  ersetzt; frei platzierte Viertel gibt es weiterhin über das Snap-Overlay
+  beim Tab-Ziehen.
+- Kein Dokument-Terminal und kein Quellcode-Button mehr in der Oberfläche.
+
+### UI-Skalierung
+
+Die gesamte Oberfläche nutzt `zoom: var(--ui)` auf `#root` (`--ui: 1.3` als
+Standard), damit Typografie und Bedienelemente auf großen Displays größer
+wirken. Die Einstellungen zeigen die UI-Größe um 30 Punkte versetzt an:
+70–130 % (roh 1,0–1,6 ×, Standard 100 % ≙ 1,3 ×), in 1-%-Schritten; der Wert wird
+sofort auf dem Wurzel-Dokument angewendet. `#root`
+selbst bleibt `width/height: 100%`; eine Division durch `--ui` füllt die Seite
+in aktuellen Chrome-Versionen nicht mehr aus (Contents endeten bei ~88 % der
+Breite, sichtbar als schwarzer Streifen rechts). Vollhöhen, Overlays,
+Presenter und Scrims rechnen weiterhin mit `--ui`, sodass kein horizontales
+Scrollen entsteht. Eingebettete Fenster setzen `--ui: 1` (`html.embed`),
+übernehmen die Skalierung also vom Desk und füllen ihren Iframe exakt.
+
+### Einstellungen
+
+- Eigene Seite `/settings` mit Taskleisten-Eintrag **Einstellungen** (Zahnrad)
+  und eigenem Tab; die Taskleiste bleibt dort sichtbar.
+- **Darstellung**: Hell oder Dunkel. Die Wahl steht in `localStorage` unter
+  `yuga:settings`, wird schon vor dem ersten Paint in `index.html` gesetzt und
+  schaltet Favicon sowie `theme-color` mit. Das dunkle Theme bleibt Standard;
+  `styles/theme.css` überschreibt für Hell die Chrome-Flächen und Tokens,
+  während Dokumentpapier und Bildflächen ihre eigenen Farben behalten.
+- **UI-Größe**: Regler von 70 % bis 130 % (Standard 100 %, entspricht 1,3 ×),
+  Reset-Knopf und Live-Vorschau. Nur das oberste Dokument setzt `--ui`; eingebettete Tabs
+  bleiben bei `--ui: 1`, damit der Desk die Skalierung genau einmal übernimmt.
+- **Sprache**: English (Standard) oder Deutsch. Die Wahl setzt `lang` am Dokument;
+  `lib/i18n.ts` übersetzt Taskleiste, Einstellungen, Dateien,
+  Terminal, Befehlspalette und die Tab-Titel des Desks sofort. Die Panels der
+  Editoren (Text, Canvas, Stage, Math, Pics, Vector) bleiben vorerst deutsch.
+- **Schrift**: Geist + Martian Mono (Standard), nur Geist, Geist + Space
+  Grotesk, JetBrains Mono + Martian Mono oder Systemschrift. `data-font` an `<html>` schaltet die CSS-Variablen
+  `--sans`/`--display` um; Dokument- und Bildinhalte behalten ihre eigenen
+  Schriften. Die Wahl wird wie Theme und Größe vor dem ersten Paint gesetzt.
+- **Undo Limit**: 20 bis 1000 Undo-Schritte, Standard 250. Der Wert wird in
+  `yuga:settings` gespeichert; er begrenzt die Canvas-Snapshots, während Text
+  weiterhin die eigene ProseMirror-Historie nutzt.
+- **Druck**: Druckkurve für Stift und Grafiktablett. **Leicht** (5–100 %,
+  Standard 30 %) ist die Breite bei minimalem Druck, **Stark** die Breite bei
+  vollem Druck. **Kurve** (0,25–3, Standard 1) formt den Verlauf dazwischen:
+  Werte unter 1 machen den Strich schon bei wenig Druck breit, Werte über 1
+  halten ihn lange dünn. Die Vorschau zeigt die Kurve als verjüngten Strich;
+  `pressureWidth()` in `lib/settings.ts` wendet sie auf Canvas und Pics an.
+- **Tastenkürzel**: Befehlspalette, Taskleiste und die vier Desk-Layouts sowie
+  „Dateien öffnen“ sind frei belegbar. Ein Klick auf das Kürzel startet die
+  Aufnahme, Esc bricht ab. Doppelte Belegungen und Kürzel ohne Strg/Cmd oder
+  Alt werden abgelehnt; jede Zeile und die ganze Liste lassen sich zurücksetzen.
+  Die Kürzel gelten in Shell und Taskleiste sofort, ohne Neuladen.
+
+### Schnelle Navigation
+
+- **Kein Ladebalken mehr**: Routenwechsel und Tab-Wechsel bleiben ruhig; es
+  gibt weder einen globalen Fortschrittsbalken noch Blink-Effekte beim Öffnen.
+- **Chunk-Prefetch**: `lib/lazyRoutes.ts` lädt den passenden Editor-Chunk beim
+  Hovern/Fokussieren einer Datei, bei Befehlen der Command Palette und nach
+  dem ersten Aufbau im Idle für Text und Canvas.
+- **Desk-Tabs bleiben gemountet**: Jeder Tab behält seinen eigenen Iframe,
+  nur der aktive ist sichtbar (`visibility`). Tab-Wechsel zeigen denselben
+  Zustand statt neu zu laden — Scrollposition, Cursor und Undo bleiben.
+- **Suspense innerhalb der Shell**: Die Taskleiste bleibt bedienbar, während
+  ein Editor-Chunk lädt, statt die ganze Seite zu ersetzen.
+- **Files-Liste im Speicher**: Die zuletzt gelesene Liste wird
+  modulweit gecacht, damit der Rückweg zur Bibliothek ohne Skeleton erscheint.
+- **Schriften**: Das große Google-Fonts-Stylesheet wird nicht mehr
+  render-blockierend geladen (`media="print"` + `onload`), sodass der erste
+  Aufbau sofort mit gebündelten Fonts und System-Fallbacks erscheint.
+- Vite ignoriert `.tmp-*`-Ordner im Watcher; Testprofile im Projektordner
+  crashten den Dev-Server zuvor mit `EBUSY`.
+
+### Infrastruktur für die anderen Apps
+
+- **App-Registry** (`src/lib/apps.ts`): Name, Tagline, Beschreibung, Akzentfarbe,
+  Kategorie, Status, Route, Glyph — eine Quelle für Taskleiste, Command Palette,
+  Files-Filter und App-Seiten.
+- **Gemeinsamer Workspace** (`src/lib/storage.ts`): IndexedDB `yuga-workspace`
+  mit `files`-Store (`id`, `app`, `name`, `kind`, `createdAt`, `updatedAt`,
+  `data`, `meta`) und `prefs`-Store. Jede App kann Dateien lesen/schreiben;
+  ein Event (`yuga:files-changed`) aktualisiert Listen live.
+- **Fallback** auf In-Memory und `localStorage`-Preferences, falls IndexedDB
+  nicht verfügbar ist; Migration eines alten `yuga:files`-Prototyps.
+- **Design-System** (`src/styles/global.css`): Chromefarben aus der Stage-
+  Inspiration, Hairline-Rahmen, Mono-Labels, Akzent pro App, Buttons, Chips,
+  Popover, Dialoge, Toast, Command-Palette.
+- **App-Icon** (`public/yuga.svg`, `public/yuga-dark.svg`): schwarze bzw.
+  weiße Vergina-Sonne mit acht nach außen breiter werdenden, runden Strahlen
+  um einen Ring; die Tab-Ikone wählt per `matchMedia` die Hell- oder
+  Dunkelvariante (in `index.html` geprüft: hell `yuga.svg`, dunkel
+  `yuga-dark.svg`).
+- **Shell & Navigation** (`src/components/Shell.tsx`): App-Kontext ohne
+  Topbar, Taskleiste (`components/Dock.tsx`), Fenster-Shortcuts, globale
+  Befehlspalette (⌘/Strg+K), Toast-Host.
+- **Yuga-Daten** (`src/yuga/types.ts`): Tasks, Termine und Mail-Entwürfe liegen
+  im `prefs`-Store (`yuga:tasks`, `yuga:calendar`, `yuga:mail`); Pins unter
+  `yuga:pins`. Kein neues Dateiformat nötig.
+- **Math** nutzt Registry, Shell, Storage, Design-Tokens und denselben
+  Akzent-pro-App-Ansatz; Engine und Plotter sind app-spezifisch.
+- **Yuga** nutzt Registry, Shell, Storage-Prefs und Design-Tokens; Dashboard,
+  Kalender, Tasks, Datenbankansicht und Mail sind app-spezifisch.
+- **Stage** nutzt dieselbe Registry, Shell, Storage-API, Design-Tokens,
+  Geometrie und Export-Grundlagen; nur Store, Editor, Inspector und Presenter
+  sind app-spezifisch.
+- **Pics und Vector** teilen Registry, Shell, Storage und Autosave-Muster;
+  Bildverarbeitung und SVG-Modell sind app-spezifisch.
+
+## 2. Framework-Entscheidung
+
+**React 19 + TypeScript + Vite** statt Flutter Web.
+
+Begründung:
+- Text braucht DOM-Textbearbeitung, echte Auswahl/Caret, Contenteditable und
+  Tiptap — im Web ist das reifer und barriereärmer als eine Flutter-Web-App.
+- Vite liefert schnelle Builds und Code-Splitting; Editoren und Apps werden
+  lazy geladen und bei Hover vorgewärmt (Initial-Bundle ca. 340 kB,
+  DocEditor ca. 550 kB, Stage ca. 46 kB, Math ca. 23 kB, Pics ca. 40 kB,
+  Vector ca. 12 kB separat). Damit bleibt der Einstieg leichtgewichtig.
+- Das Design-System profitiert von CSS (Custom Properties, `color-mix`,
+  Grid, Print-Styles) — passend zu Stage/Inspo.
+- Alles ist statisch hostbar (Cloudflare Pages/Workers oder eigener Webserver)
+  und benötigt keinen Backend-Zwang.
+
+Verwendete Bibliotheken: React, React Router, Zustand, idb, Tiptap
+(StarterKit, TextStyle, Color, FontFamily, TextAlign, Highlight, Placeholder,
+TableKit, TaskList, Image), lucide-react, @fontsource.
+
+## 3. Architektur
+
+```
+src/
+  App.tsx                 Routen, Lazy-Loading des Editors
+  components/
+    Shell.tsx             App-Shell, Fenster-Shortcuts, Toast
+    Dock.tsx              untere Taskleiste mit Auto-Reveal
+    CommandPalette.tsx    ⌘K-Navigation, Fenster und Aktionen
+    ConfirmDialog.tsx     Löschbestätigung im App-Stil (kein window.confirm)
+    PageFallback.tsx      Suspense-Fallback und Listen-Skeletons
+    Pop.tsx               kleines Popover-Primitive
+    Toast.tsx             Toast-Host
+  lib/
+    apps.ts               App-Registry (eine Quelle der Wahrheit)
+    storage.ts            IndexedDB-Workspace + Prefs + Events
+    desk.ts               Fenster-Layouts und /desk-URLs
+    settings.ts           Theme, Sprache, Schrift, UI-Größe, Shortcuts
+    i18n.ts               Deutsch/English-Wörterbuch und `useI18n`
+    fileRoutes.ts         Datei → Editor-Route
+    lazyRoutes.ts         Lazy-Editoren und Chunk-Prefetch
+    palettes.ts           10 Dokument-Paletten, Swatches
+    fonts.ts              Font-Katalog und CSS-Stacks
+    utils.ts              IDs, Debounce, Download, Slugify
+    toast.ts              Toast-Event
+  yuga/
+    types.ts              Tasks, Termine, Mail-Entwürfe (Alt), Pref-Keys
+  mail/
+    types.ts              Ordner, Nachricht, Mailbox, Pref-Key
+    model.ts              Beispielpostfach, Draft-Migration, Datum/Zitat/Adressen
+    store.ts              useMailbox: Laden, Seeding und Persistenz
+    MailClient.tsx        dreispaltiger Client, Lesen, Aktionen, Verfassen
+  doc/
+    types.ts              Doc, Seitenformate/-geometrie, Elements, Connections
+    model.ts              neue leere Dokumente/Seiten, Markdown
+    store.ts              Zustand-Editor-Store + Canvas-Historie
+    geometry.ts           Formen, Linien, Verbindungen, Bounds
+    pageExtensions.ts     FontSize/LineHeight für Tiptap
+    PageEditor.tsx        mehrseitiger Tiptap-Workspace, Format-Toolbar,
+                          Seitenleiste, Seiteneinrichtung, Auto-Paginierung
+    CanvasEditor.tsx      Canvas-Engine, Werkzeuge, Gesten
+    Inspector.tsx         Eigenschaften, Palette, Ebenen, Verbindungen
+    export.ts             HTML/Markdown/SVG/PNG/Druck
+    editorBridge.ts       Editor-Referenz für Status
+  stage/
+    types.ts              StageDeck, StageSlide, 16:9-Konstanten
+    model.ts              neue leere Decks, Excerpt
+    store.ts              Zustand-Deck-Store, Folien- und Elementaktionen
+    SlideView.tsx         Element-Renderer für Bühne, Thumbnails, Presenter
+    StageInspector.tsx    Objekt-, Folien- und Deck-Eigenschaften
+    Presenter.tsx         Vollbild-Präsentation mit Tastatursteuerung
+    export.ts             HTML/Druck und JSON
+  math/
+    engine.ts             Tokenizer, Parser, Evaluator, Zahlformat, Sampling
+    types.ts              MathSheet, MathFunction, MathView, MathEntry
+    model.ts              neue Sheets, Workspace-Datei, Excerpt
+    Plot.tsx              SVG-Plot mit Raster, Achsen, Hover-Readout
+  pics/
+    types.ts              PicsDoc, Filter-Defaults
+    model.ts              neue Bilder, Workspace-Datei, Excerpt
+    ops.ts                Auswahl, Zuschnitt, Drehen/Spiegeln, Füllen,
+                          Filter-Backen, 15 Pixel-Effekte, Farbpalette
+  vector/
+    types.ts              VectorDoc, Rect/Ellipse/Line/Text
+    model.ts              neues leeres Dokument, SVG-Export
+  routes/
+    FilesPage.tsx            Files-Landing, Dateimanager, Pins, Anlegen/Öffnen
+    DocEditor.tsx         Text-/Canvas-Editor (gemeinsamer Code)
+    StageEditor.tsx
+    MathPage.tsx           Math-App (interner Name)
+    PicsPage.tsx           Raster-Editor: Werkzeuge, Auswahl, Effekte, Export
+    VectorPage.tsx         SVG-Editor, Inspector, SVG-Export
+    YugaPage.tsx           Dashboard, Kalender, Tasks, Datenbank, Mail
+    TerminalPage.tsx       Workspace-Konsole
+    SettingsPage.tsx       Theme, UI-Größe, Tastenkürzel
+    DeskPage.tsx           Tab-Fenster, Drag-out und Snap-Platzierung
+  styles/
+    global.css            Basis, Shell, App-Seiten, UI-Zoom, Embed-Modus
+    doc.css              Text-/Canvas-Editor, Tiptap, Canvas
+    stage.css             Stage-Rail, Bühne, Inspector, Presenter
+    math.css              Rechner, Keypad, Verlauf, Plot, Sheet-Rail
+    pics.css              Bildbühne, Slider-Panel, Drop-Fläche
+    vector.css            Werkzeugleiste, SVG-Bühne, Inspector
+    yuga.css              Dashboard, Kalender, Tasks, Tabelle, Mail
+    dock.css              untere Taskleiste
+    settings.css          Einstellungsseite
+    theme.css             Hell-Theme-Overrides
+    desk.css              Tab-Leisten, Fenster, Snap-Overlay
+```
+
+### Datenmodell (Auszug)
+
+```ts
+Doc = {
+  version: 1,
+  mode: 'page' | 'canvas',
+  palette: string,          // paper, ink, mono, cobalt, …
+  page: JSONContent,        // Tiptap (Text: erste Seite)
+  pages?: JSONContent[],    // Text: ein Eintrag pro Seitenblatt
+  pageSetup?: {             // Text: a4 | letter | a5, Hoch-/Querformat, Ränder
+    format, orientation, margin
+  },
+  elements: DocElement[],  // note | shape | stroke | line | image | table | code
+  connections: { id, from, to }[],
+  view: { x, y, zoom },
+  defaultFont, defaultFontSize
+}
+```
+
+```ts
+StageDeck = {
+  version: 1,
+  theme: string,            // palette id für Grund, Ink und Akzent
+  title?: string,
+  slides: [{
+    id: string,
+    background?: string,    // optionaler Folienhintergrund
+    notes?: string,         // Sprechernotizen
+    elements: DocElement[] // dieselben Typen wie Text/Canvas
+  }]
+}
+```
+
+```ts
+MathSheet = {
+  version: 1,
+  vars: Record<string, number>,   // a = 3, ans
+  history: { id, expression, result, ok, at }[],
+  functions: { id, expression, color, visible }[],
+  view: { xmin, xmax, ymin, ymax },
+  degrees: boolean
+}
+```
+
+```ts
+PicsDoc = {
+  version: 1,
+  src: string,                    // Data-URL des aktuellen Arbeitsbilds
+  width: number, height: number,
+  rotate: 0 | 90 | 180 | 270,     // nur noch Altbestand, beim Öffnen gebacken
+  flipX: boolean, flipY: boolean, // dito
+  brightness, contrast, saturation, blur, grayscale, sepia: number,
+  red, blue, yellow, temp, tint: number  // kombinierte Anpassungen, −100…100
+}
+```
+
+```ts
+VectorDoc = {
+  version: 1,
+  width: 1280, height: 800,
+  background: string,
+  shapes: ({ kind: 'rect' | 'ellipse', x, y, w, h, fill, stroke, strokeWidth }
+        | { kind: 'line', x1, y1, x2, y2, stroke, strokeWidth }
+        | { kind: 'text', x, y, text, fontSize, fontFamily, fill })[]
+}
+```
+
+Canvas-Koordinaten sind weltbasiert; der Viewport wird als
+`translate(x,y) scale(z)` auf eine Welt-Div gelegt. Striche und Linien liegen in
+einem SVG, Notizen/Bilder/Tabellen/Code in HTML. Die Auswahl-Overlays und
+Resize-Griffe liegen ebenfalls in Weltkoordinaten. Jede Änderung erzeugt ein
+neues Dokumentobjekt (Immutabilität), was Undo/Redo und Autosave vereinfacht.
+
+### Speicherung
+
+`WorkspaceFile` ist die gemeinsame Einheit aller Apps. Text legt dort
+`app: 'text'`, `kind: 'text.page'` und `data: Doc` ab; Canvas nutzt
+`app: 'canvas'`, `kind: 'canvas.doc'` und dasselbe `Doc`-Modell; Stage nutzt
+`app: 'stage'`, `kind: 'stage.deck'` und `data: StageDeck`; Math
+`app: 'math'`, `kind: 'math.sheet'` und `data: MathSheet`; Pics `app: 'pics'`,
+`kind: 'pics.image'` und `data: PicsDoc`; Vector `app: 'vector'`,
+`kind: 'vector.drawing'` und `data: VectorDoc`. Files listet dieselben
+Datensätze, zeigt Größe/App/Typ, öffnet alle Editoren und importiert die
+JSON-Formate. Einmalig migriert `src/lib/legacy.ts` alte Datensätze auf dieses
+Schema.
+
+Yuga legt seine kleinen Daten nicht als Dateien, sondern im `prefs`-Store ab:
+`yuga:pins` (Datei-IDs), `yuga:tasks`, `yuga:calendar` (Map `YYYY-MM-DD` →
+Termine) und `yuga:mail`. Damit tauchen Tasks und Entwürfe nicht im
+Dateimanager auf und überleben trotzdem Reloads.
+
+## 4. Verifikation
+
+Ausgeführt:
+- `npx tsc --noEmit` — erfolgreich.
+- `npm run build` — erfolgreich (Vite 6; Initial-Bundle ~340 kB / 105 kB gzip,
+  DocEditor-Chunk ~550 kB, Stage ~46 kB, Math ~23 kB, Pics ~8 kB, Vector ~12 kB;
+  die Vite-Warnung für Chunks > 500 kB bleibt).
+- Headless-Chrome-Smoke-Test 0.5 (27 Checks, frisches Profil):
+  - Taskleiste geschlossen/offen, per Griff, Annäherung und Tastatur;
+    alle sieben Einträge; „Neue Datei“ öffnet das Files-Neu-Menü.
+  - **Yuga**: Dashboard, Tasks mit Reload-Persistenz, Termin, Mail-Entwurf,
+    Datenbankansicht; Pin erscheint auf dem Dashboard.
+  - **Leere neue Dokumente**: Vector 0 Objekte, Stage 1 Folie ohne Elemente,
+    Text- und Canvas-Dokumente ohne Elemente, Math ohne Funktionen/Verlauf
+    (per IndexedDB).
+  - Eingebettete Fenster ohne Topbar/Taskleiste; Strg+Alt+2/4; Strg+Alt+0.
+- Headless-Chrome-Smoke-Test 0.6 (15 Checks, frisches Profil):
+  - Kein GitHub-Link und kein Terminal-Button mehr.
+  - Zwei Startfenster; Fenster schließen; Tab über das Plus-Menü hinzufügen.
+  - Tab per synthetischem Drag aus der Leiste auf „Links“ ziehen: neues
+    Fenster, Quellfenster rückt in die rechte Hälfte, Tabs bleiben erhalten.
+  - Einzeltab eines Fensters nach „Rechts oben“ ziehen: Quellfenster
+    verschwindet, das neue Fenster übernimmt die Viertelfläche; Snap-Vorschau
+    erscheint beim Überfahren.
+  - Mobiler Overflow-Check (390 × 844) und keine Konsolen-Exceptions.
+  - Frühere Läufe deckten Text/Canvas, Stage, Math, Pics, Vector und den
+    Ladebalken ab; diese Feindetails wurden in 0.6 nicht erneut durchgeklickt.
+- Headless-Chrome-Smoke-Test 0.7 (16 Checks, frisches Profil):
+  - Neu-Menü enthält Text und Canvas getrennt, keine kombinierte Dokument-App mehr.
+  - Text legt `app: 'text'`, `kind: 'text.page'`, Modus `page` an; Canvas
+    `app: 'canvas'`, `kind: 'canvas.doc'`, Modus `canvas`.
+  - Der Editor hat keinen Modus-Umschalter mehr; die jeweilige Datei öffnet
+    nur in ihrer App.
+  - Files-Zeilen zeigen „Text · Dokument“ und „Canvas“; keine alten
+    App-IDs sichtbar.
+  - Filter `?app=text` und `?app=canvas` funktionieren.
+  - Migrationstest: künstlich eingefügte Vor-Split-Datensätze werden beim
+    Öffnen auf Text/Canvas umgeschrieben und lassen sich im richtigen Editor
+    öffnen.
+  - Keine Konsolen-Exceptions in diesem Lauf.
+- Headless-Chrome-Smoke-Test 0.7.1 (19 Checks, frisches Profil):
+  - Start landet direkt auf `/desk?layout=1&p0=/`; ein Fenster, ein Tab
+    „Dateien“, Files rendert im eingebetteten Tab.
+  - Der frühere Fenster-Button ist aus der Topbar entfernt.
+  - Der Startseiten-Tab lässt sich sofort per Drag auf die rechte Hälfte
+    ziehen; Snap-Vorschau und Platzierung funktionieren ohne Vorbereitung.
+  - Ein Fenster lässt sich an seiner Titelleiste frei verschieben.
+  - Taskleiste öffnet Dashboard als Tab, ohne `/desk` zu verlassen.
+  - „Neue Datei“ öffnet einen weiteren Tab samt Neu-Menü.
+  - Strg+Alt+4 erzeugt vier Fenster, Strg+Alt+1 führt sie wieder zusammen,
+    ohne Tabs zu verlieren.
+  - Deep Link `/yuga/tasks` wird als Desk-Tab geöffnet; `/desk?p0=/yuga`
+    stellt den Tab nach Reload wieder her.
+  - Text-Anlage aus dem Files-Tab heraus bleibt im Desk; der Tab-Titel folgt
+    der internen Navigation.
+  - Keine Konsolen-Exceptions.
+- Headless-Chrome-Smoke-Test 0.7.2 (11 Checks, frisches Profil):
+  - Keine Topbar, kein Yuga-Label und kein Befehlspalette-Button mehr.
+  - Kein Desk-Kopf mit „FENSTER“, Fenster-/Tab-Zähler oder „Neues Fenster“.
+  - Startseiten-Tab und Taskleiste bleiben erhalten.
+  - Der Desk füllt die volle Viewport-Höhe.
+  - **Strg+K** öffnet die Befehlspalette weiterhin.
+  - Yuga-Bereichsleiste und Seitenüberschriften sind auf Dashboard und
+    Kalender entfernt; die Inhalte rendern normal.
+  - Keine Konsolen-Exceptions.
+- Headless-Chrome-Smoke-Test 0.7.3 (10 Checks, frisches Profil):
+  - Ein einzelnes Fenster füllt Breite und Höhe zu 100 %.
+  - Kein Rahmen, keine Rundung und kein Schatten am Einzelfenster.
+  - Zwei geteilte Fenster füllen exakt ihre 50-%-Hälften ohne Lücken.
+  - Ein Tab lässt sich per Drag auf ein anderes Fenster ziehen, wird dort
+    aktiver Tab und das leere Quellfenster verschwindet.
+  - Der Reload-Button ist nicht mehr vorhanden.
+  - Alte Top-/Desk-Leisten bleiben entfernt; keine Konsolen-Exceptions.
+- Headless-Chrome-Smoke-Test 0.7.4 (6 Checks, frisches Profil):
+  - Acht Resize-Griffe sind vorhanden.
+  - Ziehen an der rechten Kante verkleinert die Breite und stellt den Rahmen
+    wieder her.
+  - Ziehen an der linken Kante verschiebt die Position und behält die rechte
+    Kante bei.
+  - „Fenster füllen“ stellt das randlose 100-%-Fenster wieder her.
+  - Keine Konsolen-Exceptions.
+- Headless-Chrome-Smoke-Test 0.8 (12 Checks, frisches Profil):
+  - Pics lädt mit 16 Werkzeugen; „Neue Leinwand“ legt 1280 × 800 an.
+  - Ein Pinselstrich per echter Maus landet auf der Leinwand (schwarzer
+    Pixel an der Strichposition).
+  - Rückgängig entfernt den Strich wieder (weißer Pixel).
+  - Der Effekt „Invertieren“ dreht eine weiße Leinwand auf Schwarz.
+  - Nach dem Autosave liegt das bearbeitete Bild als PNG-Data-URL mit
+    1280 × 800 in IndexedDB.
+  - Doppelklick öffnet Tabellenzellen inline (contenteditable); getippter
+    Text wird beim Blur in `rows` übernommen.
+  - Doppelklick öffnet auch den Codeblock inline; getippter Code wird beim
+    Blur übernommen.
+  - Keine Konsolen-Exceptions in diesem Lauf.
+- Pics-Scharfzeichnungs-Test (3 Checks):
+  - Backing-Store der Leinwand entspricht exakt Anzeigebreite ×
+    devicePixelRatio, sowohl beim Einpassen (79 %) als auch bei 136 % Zoom;
+    das Auswahl-Overlay hat dieselbe Auflösung.
+  - Ein Pinselstrich bei 136 % trifft die geklickte Bildstelle (schwarzer
+    Pixel), der Nachbarbereich bleibt weiß.
+  - Die Inline-Text-Eingabe sitzt bei Zoom exakt an der Klickposition
+    (Abweichung < 2 %).
+- Headless-Chrome-Smoke-Test 0.9 (automatische Paginierung, frisches Profil):
+  - 46 Absätze (1748 Wörter) auf einer A5-Seite ergeben 12 Seiten; Wortzahl
+    exakt erhalten, alle Blätter 794 px hoch, kein Überlauf, Kopfzeilen
+    „Seite n / 12“.
+  - Ein einzelner Absatz mit 120 Sätzen (2640 Wörter) ergibt 18 Seiten; der
+    Absatz wird an Zeilengrenzen geteilt, Wortzahl exakt erhalten, kein Blatt
+    läuft über.
+  - 14 weitere Absätze am Ende eintippen erzeugt zwei neue Seiten; der Cursor
+    steht danach auf der letzten Seite (14/14).
+  - Taskleiste ist auf dem Dateien-Tab offen und bleibt nach Wegziehen des
+    Zeigers offen.
+  - `+` in der Tab-Leiste legt direkt einen aktiven „Dateien“-Tab an, ohne
+    Auswahlmenü.
+  - Öffnen eines Textdokuments aus Dateien löst die Pin-Bindung, danach
+    blendet die Taskleiste beim Wegziehen wieder aus.
+  - Keine Konsolen-Exceptions.
+- `npx tsc --noEmit` und `npm run build` nach 0.9 erfolgreich
+  (Pics-Chunk ca. 40 kB, Initial-Bundle unverändert ~343 kB).
+- Headless-Chrome-Smoke-Test 0.9.1 (Tab-Persistenz, frisches Profil):
+  - Kein `.route-progress`-Element mehr im DOM.
+  - Zweiter Tab über `yuga:open-tab` erzeugt einen zweiten Frame; der erste
+    Frame bleibt samt gesetztem `window`-Marker bestehen.
+  - Zurückschalten zeigt den alten Frame wieder (`visibility: visible`), der
+    Marker ist unverändert — kein Neuladen des Tabs.
+- Löschbestätigungen für Dateien und Math-Sheets sind In-App-Dialoge
+  (`ConfirmDialog`); kein `window.confirm` mehr im Code.
+- `npx tsc --noEmit` und `npm run build` nach 0.9.1 erfolgreich.
+- Headless-Chrome-Check 0.9.3 (Spalten-Layouts, 1200 × 800):
+  - `/desk?layout=3` erzeugt drei Fenster mit je 1/3 Breite und voller Höhe
+    (400 px bei 1200 px Desk), `/desk?layout=4` vier Fenster mit je 300 px.
+  - Strg+Alt+4 aus dem 3-Spalten-Layout erweitert auf vier Fenster, ohne
+    Tabs zu verlieren; Strg+Alt+1 führt sie wieder zu einem zusammen.
+  - Command Palette listet Einzelansicht, Zwei/Drei/Vier Spalten.
+- Headless-Chrome-Test 0.9.2 (Mail-Client, frisches Profil):
+  - Ordnerleiste mit sechs Ordnern und Ungelesen-Zählern, Liste mit 4
+    Nachrichten im Posteingang, 3 davon ungelesen.
+  - Nachricht öffnen markiert sie als gelesen (3 → 2) und zeigt Betreff,
+    Absender, Empfänger und Text.
+  - „Antworten“ füllt Empfänger und „Re:“-Betreff, zitiert den Originaltext;
+    Senden schließt das Fenster, wechselt zu „Gesendet“ und legt die
+    Nachricht dort ab.
+  - Suche nach „kickoff“ filtert auf einen Treffer.
+  - Schmal (720 px): Ordnerleiste schrumpft auf Symbole, Lesefenster ersetzt
+    die Liste und der Zurück-Pfeil erscheint.
+  - Im Desk-Tab füllt der Client die Fläche (989 × 518 bei 1053 × 667
+    Viewport), kein Überlauf.
+- `npx tsc --noEmit` und `npm run build` nach 0.9.2 erfolgreich.
+- Headless-Chrome-Check 0.9.4 (Auswahl als Maske, Testbild 240 × 160):
+  - Rechteck-Auswahl 53 × 28 px: Bedienfeld zeigt „in Auswahl“, Effektmenü
+    „wirkt in der Auswahl“, Auswahlinfo „Effekte und Werkzeuge wirken darin“.
+  - „Invertieren“ ändert nur Pixel im Auswahlbereich (rot → cyan, blau →
+    gelb); Pixel außerhalb bleiben unverändert (blau).
+  - Undo stellt das Bild wieder her, die Auswahl bleibt bestehen.
+  - Füllen mit Grün in der Auswahl ändert nur den Auswahlbereich, außerhalb
+    bleibt Blau; Toast meldet den Effektumfang.
+  - Der Hinweis „Leere Fläche“ erscheint im Canvas nicht mehr.
+- Headless-Chrome-Check 0.9.5 (Canvas, 1400 × 900):
+  - Codeblock-Kopfleiste: Sprache links (14 px Abstand zur Elementkante),
+    Kopier-Button rechts (6 px), kein Überlauf; Klick legt den Code in die
+    Zwischenablage und zeigt den Haken-Zustand.
+  - Doppelklick in den Code öffnet weiterhin nur den Code-Bereich
+    (`contenteditable`), die Kopfleiste bleibt außerhalb; nach Blur ist der
+    geänderte Code gespeichert und die Kopfleiste weiterhin vorhanden.
+  - Tabelle 3 × 3: „+ Zeile“ ergibt 4 Zeilen, „+ Spalte“ 4 Zellen je Zeile,
+    Elementhöhe wächst von 150 auf 200 px; das Kontextmenü der Tabelle zeigt
+    „Zeile hinzufügen“ und „Spalte hinzufügen“.
+  - Nach dem Neuladen sind die 4 × 4-Zellen erhalten.
+- Headless-Chrome-Check 0.9.6 (Pics, Testbild 240 × 160, 1400 × 900):
+  - Farbwahl-Popup öffnet mit HSV-/RGB-Reglern, 42 Presets, Hex-Feld und
+    Pipette (seit 0.9.15 zusätzlich Alpha); Eingabe von `#00ff00` setzt
+    Farbfeld und Vorschau sofort auf grün.
+  - „Rot“ auf +100 hebt den Rotkanal der Vorschau von 32 auf 132, ohne das
+    Bild zu speichern; „übernehmen“ backt den Wert und setzt den Regler auf 0.
+  - Mit aktiver Auswahl wirkt dieselbe Anpassung nur darin (innen 132/64/255,
+    außen unverändert 32/64/255) – in Vorschau und nach dem Übernehmen.
+  - Auswahl 80 × 60 px aufziehen, dann innerhalb der Auswahl um 30/20 px
+    ziehen: Originalbereich wird transparent (Alpha 0), Zielbereich deckend
+    (Alpha 255), Auswahl bleibt erhalten.
+  - Statuszeile zeigt „x 200 · y 120“ unter dem Zeiger und die Auswahlgröße.
+  - „Enden“-Umschalter wechselt zwischen rund und kantig (Klasse `on`).
+- Headless-Chrome-Check 0.9.7 (Zauberstab, 240 × 160 mit rotem Kreis und
+  grünem Quadrat):
+  - Klick in den Kreis wählt 70 × 70 px; der Effekt „Invertieren“ färbt nur den
+    Kreis um (rot → cyan), Hintergrund und Ecken bleiben unverändert.
+  - Umschalt+Klick auf das grüne Quadrat vereinigt beide Flächen zu 165 × 95 px.
+  - Mit dem Auswahlwerkzeug lässt sich die Zauberstab-Auswahl verschieben:
+    alte Stelle Alpha 0, neue Stelle Alpha 255, Auswahl bleibt erhalten.
+  - Zuschneiden auf die Auswahl ergibt exakt 165 × 95 px.
+  - Overlay-Probe: innen 16 % Weiß, außen transparent, Rand deckend.
+- Headless-Chrome-Check 0.9.8 (Auswahl skalieren, 240 × 160):
+  - Rechteck-Auswahl 60 × 40 px; Zeiger über der SE-Ecke wird zu
+    `nwse-resize`.
+  - SE-Griff um 40/30 px nach außen gezogen: Auswahl wird live und nach dem
+    Loslassen 100 × 70 px, der Inhalt füllt die neuen Grenzen (Randpixel
+    deckend, Mitte rot), die alten Kanten werden transparent.
+  - Zauberstab-Auswahl 40 × 30 px über den NW-Griff auf 70 × 50 px
+    vergrößert; die Pixelmaske wird resampelt, die Auswahl bleibt wandelbar.
+  - Acht Griffe werden im Overlay gezeichnet; Skalieren setzt wie Bewegen
+    einen Undo-Schritt.
+- Headless-Chrome-Check 0.9.9 (Auswahl drehen, 240 × 160):
+  - Rechteck-Auswahl 60 × 40 px; Zeiger über dem Dreh-Griff wird zu `grab`.
+  - Griff um 90° gedreht: Auswahl wird 40 × 60 px, der rote Block steht hochkant
+    (rote Pixelbox 50..90 × 31..89), der Rest wird transparent.
+  - Shift-Drehung um 45° rastet ein und ergibt eine 70 × 70 px große
+    Maskenauswahl.
+  - Screenshot bestätigt Griff, Auswahlrahmen und gedrehten Inhalt.
+- Headless-Chrome-Check 0.9.10 (animierte Auswahl, 240 × 160):
+  - Mit emuliertem `prefers-reduced-motion: no-preference` verschieben sich
+    die Ameisen zwischen drei Proben (je 160 ms) sichtbar entlang der Kante;
+    die Pixelzeile enthält abwechselnd Weiß und die Akzentfarbe `#E0679A`.
+  - Zauberstab-Auswahl: Innenfläche wird mit Akzent-Tönung (Alpha 41)
+    gefüllt, nicht mehr mit Weiß.
+  - Screenshot: Griffe und Dreh-Griff in Akzentfarbe, Umriss zweifarbig.
+- Headless-Chrome-Check 0.9.11 (Canvas-Text):
+  - „Einfügen → Notiz“ legt ein Element mit `fill: 'transparent'` und
+    `border: false` an; im DOM hat es `background: rgba(0,0,0,0)` und
+    `border-style: none`.
+  - Nach dem Tippen steht der Text frei auf der gefliesten Canvas-Fläche
+    (Screenshot ohne Karte/Rahmen, nur Auswahlrahmen und Griffe).
+- Headless-Chrome-Check 0.9.12 (zwei Korrekturen):
+  - Pics, Rechtsklick mit dem Stift auf blauem Bild: der Strich ist weiß
+    (Hintergrundfarbe `#ffffff`) statt schwarz.
+  - Pics, Rechtsklick mit dem Füllwerkzeug: die zusammenhängende Fläche wird
+    mit `color2` gefüllt.
+  - Canvas, Linienwerkzeug: nach dem Ziehen existiert genau eine Linie,
+    keine Auswahlbox, der Inspector zeigt „Dokument“ – die Linie ist nicht
+    ausgewählt.
+- Headless-Chrome-Check 0.9.13:
+  - Pics, Füllwerkzeug: Schieber erscheint mit „Toleranz 40“; bei Toleranz 0
+    bleibt ein minimal andersfarbiger Block (`#2a4aff` auf `#2040ff`)
+    unberührt, bei 90 wird auch er mitgefüllt.
+  - Stage: Mausrad verschiebt den Frame (`translate3d(0px, -120px, 0px)`),
+    Strg+Mausrad erhöht den Zoom (65 → 98 %, Frame 838 → 1250 px), Leertaste
+    + Ziehen verschiebt um 60/40 px, Strg+0 setzt Zoom und Versatz zurück.
+  - Pics, Toleranz 160 („Alles“) mit Rechteck-Auswahl: der rote Block und der
+    blaue Grund innerhalb der Auswahl werden komplett schwarz gefüllt, der
+    grüne Block und der Grund außerhalb bleiben unverändert (`#20ff40` /
+    `#2040ff`).
+- Headless-Chrome-Check 0.9.15:
+  - Farbwahl-Popup: 258 × 455 px, Hintergrund `rgb(211, 211, 211)`, 82 × 82-
+    Vorschau, 7 Reglerzeilen (Farbton, Sätt., Helligk., Rot, Grün, Blau,
+    Alpha) und 42 Presets in 6 × 7; das Popover hat keinen dunklen Rand mehr.
+  - Alpha 128 auf Schwarz: Hex-Feld zeigt `#00000080`, das Farbfeld
+    `rgba(0, 0, 0, 0.5)`; ein Pinselstrich auf `#2040ff` mischt zu
+    `rgb(16, 32, 127)` – der Alphakanal wirkt also beim Malen.
+  - Zauberstab-Toleranz auf Maximum: Anzeige „Alles“, Klick auf den roten
+    Block (320 × 220-Bild) ergibt „Auswahl 320 × 220 px“ – das ganze Bild.
+  - Seitenleiste zeigt „Anpassen“ ohne Temperaturregler (zuvor standen
+    Rot/Gelb/Blau/Temperatur/Tint darunter).
+- Headless-Chrome-Check 0.9.17 (Effekte-Menü):
+  - Das Effekte-Menü beginnt mit „Kombinierte Anpassungen …“ und
+    „Temperatur …“, danach folgen die Pixel-Effekte.
+  - Der Dialog „Kombinierte Anpassungen“ zeigt nur Rot/Gelb/Blau; Rot +100
+    hebt die Vorschau von 32/64/255 auf 132/64/255, „übernehmen“ backt den
+    Wert ins Bild.
+  - Der Dialog „Temperatur“ zeigt Temperatur/Farbton; +100 ändert die Vorschau
+    auf 212/64/175, „zurücksetzen“ stellt 132/64/255 wieder her, Schließen
+    schließt den Dialog.
+- Headless-Chrome-Check 0.9.18 (Anpassen im Effekt-Dialog):
+  - Seitenleiste enthält nur noch „Werkzeug“, „Farbe“ und „Auswahl“, keinen
+    Schieber mehr und den Hinweis auf „Kombinierte Anpassungen“.
+  - Der Dialog listet Helligkeit, Kontrast, Sättigung, Weichzeichnen,
+    Graustufen, Sepia, Rot, Gelb, Blau; Helligkeit 1,5 hebt die Vorschau von
+    32/64/255 auf 48/96/255, „übernehmen“ backt den Wert ins Bild und setzt
+    die Regler zurück.
+- Headless-Chrome-Check 0.9.19 (Farbwerte):
+  - Das Popup zeigt unter den Reglern drei Zeilen: `HEX #000000`,
+    `RGB rgb(0, 0, 0)` und `HSL hsl(0, 0%, 0%)`; Rot auf 200 ändert sie
+    sofort auf `#c80000`, `rgb(200, 0, 0)` und `hsl(0, 100%, 39%)`.
+  - Der neue Pipetten-Knopf im Farbkasten trägt den Tooltip „Pipette (K) ·
+    Linksklick Vordergrund, Rechtsklick Hintergrund“ und aktiviert das
+    Pipettenwerkzeug.
+- Headless-Chrome-Check 0.9.20 (editierbare Farbwerte):
+  - Eingabe von `rgb(200, 30, 40)` ins RGB-Feld setzt Hex `#c81e28`, HSL
+    `hsl(356, 74%, 45%)`, das Farbfeld und die Pipetten-Vorschau.
+  - Eingabe von `hsl(120, 100%, 50%)` ins HSL-Feld setzt `#00ff00`/
+    `rgb(0, 255, 0)`.
+  - Unvollständiges `rgb(12, 34` bleibt im Feld stehen, ohne die Farbe zu
+    ändern.
+- Headless-Chrome-Check 0.9.21 (HSL-Regler und großes Panel):
+  - Picker misst 580 × 311 px, liegt als `position: fixed` bei (670, 174) und
+    ragt nicht über den Viewport hinaus.
+  - Reglerzeilen: Farbton, Sättigung, Helligkeit, Rot, Grün, Blau, Alpha;
+    Felder: HEX `#000000`, RGB `rgb(0, 0, 0)`, HSL `hsl(0, 0%, 0%)`.
+  - Preset Rot → HSL 0/100/50; Farbton 240 ergibt `#0000ff`, Helligkeit 25
+    dann `#000080` – die HSL-Regler setzen die Farbe direkt.
+- Headless-Chrome-Check 0.9.22 (Farbfelder in der Seitenleiste):
+  - Der Abschnitt „Farbe“ zeigt HEX/RGB/HSL-Felder zwischen Farbkasten und
+    Palette; Startwerte `#000000`, `rgb(0, 0, 0)`, `hsl(0, 0%, 0%)`.
+  - Eingabe `#22aa44` setzt RGB `rgb(34, 170, 68)` / HSL `hsl(135, 67%, 40%)`
+    und das Vordergrund-Farbfeld; `hsl(30, 100%, 50%)` ergibt `#ff8000` /
+    `rgb(255, 128, 0)`.
+- Headless-Chrome-Check 0.9.23 (Sidebar-Regler):
+  - Der Farbe-Abschnitt zeigt HEX-Feld, Gruppen „HSL“ und „RGB“ mit sechs
+    Reglern: Farbton, Sättigung, Helligkeit, Rot, Grün, Blau.
+  - Rot auf 200 ergibt `#c80000`, `rgb(200, 0, 0)` und stellt Sättigung 100 /
+    Helligkeit 39 ein; Farbton 120 ergibt `#00c800`.
+- Headless-Chrome-Check 0.9.24 (Farbbearbeitung nur in der Seitenleiste):
+  - Klick auf ein Farbfeld öffnet kein Popover (`.popover` und `.pics-picker`
+    fehlen), markiert nur das Feld („Vordergrund bearbeiten“) und zeigt den
+    Zielnamen im Kopf.
+  - Reglerzeilen liegen auf einer Linie (Label, Regler, Zahlenfeld); das
+    Zahlenfeld ist ein `input[type=number]`. Eingabe 200 bei Rot ergibt
+    `#c80000`, `rgb(200, 0, 0)` und färbt das Vordergrundfeld.
+  - Klick auf das Hintergrundfeld wechselt den Kopf auf „Hintergrund“ und die
+    Regler zeigen dessen Werte (`#ffffff`).
+- Headless-Chrome-Check 0.9.25 (Werkzeuge und Farbblock):
+  - Werkzeugleiste: Hand, Auswahl, Zauberstab, Formen (R), Text, Pinsel,
+    Radierer, Pipette, Füllen, Verlauf – kein Stift und kein Marker mehr.
+  - Formen-Panel zeigt Formauswahl (Rechteck, Ellipse, Dreieck, rechtwinkliges
+    Dreieck, Linie), Stärke, Enden, Deckkraft, Füllung und Linienstil; bei
+    gefüllten Formen zusätzlich **Verlauf** zwischen Vollton und Primär →
+    Sekundär. Ein Rechteck mit Verlauf läuft von `rgb(50,50,50)` links nach
+    `rgb(214,214,214)` rechts.
+  - Farbblock: Palette steht zwischen Farbfeldern und HEX/HSL/RGB, Kopf zeigt
+    „Primär“; Regler: Farbton, Sättigung, Helligkeit, Rot, Grün, Blau,
+    Deckkraft (Alpha).
+- Headless-Chrome-Check 0.9.28 (einheitliche Schieberegler):
+  - Pinsel-Panel: Stärke, Deckkraft und alle Farbregler stehen in derselben
+    Zeile, Label `getComputedStyle(...).fontSize` ist **11 px**, die Spalten
+    sind 88 px / 1fr / 38 px.
+  - Effekte-Dialog „Kombinierte Anpassungen“: Helligkeit, Kontrast,
+    Sättigung, Weichzeichnen, Graustufen, Sepia, Rot, Gelb und Blau sind
+    ebenfalls Zeilen mit Zahlenfeld; „Weichzeichnen“ wird nicht abgeschnitten.
+- Headless-Chrome-Check 0.9.29 (Werkzeug-AA, Füllen, Pipette):
+  - Die Leinwand hat bei 200 % und 6400 % immer `image-rendering: pixelated`,
+    ist also nie weichgezeichnet.
+  - AA an/aus wirkt auf Werkzeuge: Diagonale Pinselstriche haben mit AA 144
+    Zwischengrau-Pixel, ohne AA **0**; gefüllte Ellipsen 160 zu **0**; Text
+    288 zu **0**.
+  - **AA**-Knopf ist bei aktivierter Werkzeug-Glättung markiert
+    (`aria-pressed=true`, Titel „Kantenglättung der Werkzeuge ausschalten“).
+  - Füllen-Panel zeigt nur Toleranz plus Farbregler, keinen Deckkraft-Regler;
+    Füllen mit `#ff000080` ergibt `[255, 0, 0, 128]` – das Alpha kommt aus der
+    Farbe.
+- Headless-Chrome-Check 0.9.40 (Präsentationsmodus):
+  - `.scene-present` hängt als Portal direkt an `BODY` und belegt bei
+    1600 × 900 exakt `0,0 – 1600,900` – trotz `#root { zoom: 1.14 }`, das
+    den Modus vorher verschob. Rahmen und Szene messen ebenfalls 1600 × 900
+    (16:9 randlos), Elemente sitzen an derselben Stelle wie im Editor.
+  - Die Chrome besteht nur aus Zähler und zwei Knöpfen; Titel, Pfeile,
+    Fortschrittspunkte und Tipp-Zeile fehlen. Der Zähler läuft
+    `01/02 · 0/2` → `1/2` → `2/2` → `02/02`.
+  - Vollbild wird beim Start angefordert; im Headless-Test ohne
+    Nutzergeste verweigert der Browser, der Knopf und `F` nutzen denselben
+    Aufruf. Beim Beenden wird `document.exitFullscreen()` aufgerufen.
+- Headless-Chrome-Check 0.9.39 (Fonts, Verlauf, Szenen-Gruppen):
+  - Die Einstellungen zeigen `data-font="geist"`, Body **Geist Variable** und
+    Überschriften **Martian Mono Variable**; die Schriftauswahl bietet Geist +
+    Martian Mono, Martian Mono, JetBrains Mono und Systemschrift.
+  - Der Verlauf steht auf 250 (Regler 20–1000) und ist zurückgesetzt auf 250;
+    der Wert wird in `yuga:settings` gespeichert.
+  - Eine neue Szene startet mit aktivem **Alle sofort** (`aria-pressed=true`).
+    „Sequenz erzeugen“ erzeugt zwei Schritte; der Zusammenfassen-Knopf macht
+    daraus einen Schritt mit zwei Elementen. Im Presenter erscheinen nach
+    einem Klick beide Notizen gleichzeitig (`0/1` → `1/1`).
+  - `flutter analyze`, `flutter test` und `flutter build web --release` laufen
+    für Maha, Rama, Stage, Surya und Yuga durch (Stage baut auch ohne
+    `--no-tree-shake-icons`). Kalki startet mit
+    `QT_QPA_PLATFORM=offscreen python gui.py`.
+- Headless-Chrome-Check 0.9.38 (Canvas-Szenen):
+  - **Aus Ansicht** legt bei 1440 × 1000 genau eine Szene mit Verhältnis
+    1,7778 an (1152 × 648 Welt-Pixel); die Sidebar zeigt sie als „Szene 1“.
+  - Der Präsentieren-Knopf öffnet `.scene-present`; die Bühne hat 16:9 und
+    den eingestellten Hintergrund. Esc schließt den Modus.
+  - „Sequenz erzeugen“ erzeugt einen Schritt: vor dem ersten Klick ist kein
+    `.scene-note` im DOM, nach einem Klick genau eines; die Anzeige wechselt
+    von `0/1` auf `1/1`.
+  - Zwei Szenen lassen sich in der Sidebar mit den Pfeilen umsortieren; die
+    Szenenrahmen bleiben 16:9 und zeigen ihre Nummern.
+- Headless-Chrome-Check 0.9.37 (Auswahl-Overlay, Pipette-Alpha):
+  - Das Auswahl-Overlay hat bei 339 % Zoom weiterhin die Bühnengröße
+    (934 × 854 px) und nicht die Bildgröße (400 × 400); die Ameisen und
+    Griffe sitzen exakt auf der Bildkante und bleiben scharf.
+  - Ein halbtransparentes rotes Bild (50 % Alpha) ergibt mit der Pipette
+    `#ff00007f`; das Farbfeld übernimmt den Alpha-Wert, statt ihn zu verwerfen.
+- Headless-Chrome-Check 0.9.36 (Sprache, Schrift, Slider über Max):
+  - Umschalten auf English setzt `lang="en"` am Desk und im
+    Einstellungs-Iframe; „Einstellungen“ wird zu „Settings“, die Taskleiste
+    zeigt Files/Calendar/Databases/Mail/Settings/New file, die Tab-Titel
+    wechseln zu Files und Settings.
+  - Dateien zeigt danach All, Import, „Search files …“ und „No files yet.“
+  - Schrift „JetBrains Mono“ setzt `data-font="mono"`; Body und
+    Einstellungs-Iframe rendern mit JetBrains Mono, die Vorschau ebenfalls.
+  - Theme, Sprache, Schrift und UI-Größe bleiben nach einem Reload erhalten.
+  - Im Pics-Radierer lässt sich der Zahlenwert 300 eingeben, obwohl der
+    Regler bei 150 beginnt: `number.max` ist leer, der Regler-max wächst auf
+    300 und der Wert bleibt 300.
+- Headless-Chrome-Check 0.9.35 (Radierer-Alpha):
+  - Der Deckkraft-Regler des Radierers hat `min=0`, `max=255` und zeigt den
+    Alpha-Wert statt Prozent.
+  - Auf einem roten 200×200-Bild ergibt ein Radierstrich mit Wert 128 über
+    viele überlappende Mausbewegungen `[255, 0, 0, 127]`, nicht 0.
+  - Ein zweiter Strich über dieselbe Stelle halbiert das Alpha erneut auf
+    `[255, 0, 0, 63]`; mit 0 bleibt das Bild unverändert.
+  - Die Deckung wird als Strichmaske erst beim Pointer-Up einmal mit der
+    Deckkraft auf das Bild angewendet.
+- Headless-Chrome-Check 0.9.34 (Radierer-Deckkraft):
+  - Auf einem roten 200×200-Bild ergibt ein Radierstrich mit Deckkraft 50 %
+    über viele überlappende Mausbewegungen `[255, 0, 0, 127]`, nicht 0.
+  - Ein zweiter Strich über dieselbe Stelle halbiert das Alpha erneut auf
+    `[255, 0, 0, 63]`.
+  - Die Deckung wird als Strichmaske erst beim Pointer-Up einmal mit der
+    Deckkraft auf das Bild angewendet.
+- Headless-Chrome-Check 0.9.33 (Einstellungen, Theme, Größe, Shortcuts):
+  - Taskleiste enthält „Einstellungen“ zwischen Terminal und „Neue Datei“;
+    ein Klick öffnet den Einstellungen-Tab und die Leiste bleibt sichtbar.
+  - Klick auf **Hell** setzt `html[data-theme=light]` im Desk und im
+    Einstellungs-Iframe; Body-Hintergrund wechselt auf `rgb(247, 245, 241)`.
+  - UI-Größe 125 % setzt `--ui` im Desk auf `1.25`, im Iframe bleibt sie bei
+    `1`; die Anzeige zeigt 125 %.
+  - Umbelegen der Befehlspalette auf `Strg+Shift+P` speichert
+    `Mod+Shift+P` in `yuga:settings`; das neue Kürzel öffnet die Palette,
+    ein Reload behält Theme, Größe und Kürzel.
+- Headless-Chrome-Check 0.9.32 (Terminal-Layout):
+  - Auf `/terminal` und im Desk-Tab Terminal existiert weder `.dock` noch
+    `.dock-peek`; die Taskleiste ist vollständig weg.
+  - Die Befehlszeile (`.term-input-row`) liegt im Terminal-Dokument vor dem
+    Ausgabebereich (`.term-body`).
+- Headless-Chrome-Check 0.9.31 (Files-Chips, Terminal):
+  - Files hat keinen `fit-hero`/„Files · Dateien“-Kopf mehr; die Chips-Zeile
+    ist der oberste Inhalt.
+  - Chips mit Plus: Alle (öffnet Typauswahl), Text, Canvas, Math, Stage, Pics,
+    Vector; Files und Yuga ohne Plus. **Importieren** liegt in derselben
+    `.files-chips`-Zeile.
+  - Plus am Pics-Chip legt eine Pics-Datei an und navigiert zum Editor.
+  - Die Taskleiste enthält „Terminal“; ein Klick öffnet einen Tab mit der
+    Terminal-Seite.
+  - `help` und `ls` im Terminal geben die Befehlsliste bzw. die Workspace-
+    Dateien mit Nummer, App und Datum aus.
+- Headless-Chrome-Check 0.9.30 (Deckkraft, Pipette):
+  - Werkzeug-Slider: Pinsel `["Stärke"]`, Formen `["Stärke"]`, Text
+    `["Schriftgröße"]`, Verlauf `[]`, Füllen `["Toleranz"]`, Radierer
+    `["Radierer", "Deckkraft"]` – nur der Radierer hat eine Deckkraft.
+  - Radierer mit Deckkraft 50 auf rotem Bild ergibt `[255, 0, 0, 128]`, löscht
+    also halbtransparent statt voll.
+  - Pinsel, Formen, Text und Verlauf malen mit dem Alpha der Farbe; der
+    Verlauf nutzt beide Farben direkt.
+  - Pipette nutzt wieder das alte Lucide-Icon in Werkzeugleiste und Farbzeile.
+- Headless-Chrome-Check 0.9.27 (Zoom):
+  - Ein 8 × 8-Pixelbild lässt sich per Zoomknopf bis **6400 %** vergrößern
+    (30 Klicks), die Leinwand ist dann 512 × 512 CSS-Pixel groß.
+- Headless-Chrome-Check 0.9.16:
+  - Pics, Pipette (K): Rechtsklick auf `#ff8020` setzt nur das
+    Hintergrundfeld (`rgb(255, 128, 32)`), das Vordergrundfeld bleibt schwarz;
+    ein folgender Linksklick auf `#2040ff` setzt den Vordergrund und lässt den
+    Hintergrund unverändert.
+- Headless-Chrome-Geometriecheck (1200 × 800, `/desk`): `#root`, `.desk`,
+  `.desk-window` und der Iframe füllen 1200 × 800 ohne Scrollbalken;
+  eingebettete Seite 1053 × 667 CSS bei dPR 1,14 (= volle Fläche).
+  Command-Palette-Scrim deckt 1200 × 800 ab. Zuvor endete der Inhalt bei
+  1053 px Breite und ließ 147 px schwarz.
+
+Nicht geprüft:
+- Visuelle Detailabnahme (es wurde kein Screenshot-Review durchgeführt).
+- Echte Downloads/PDF-Druck (inkl. Pics-PNG und Vector-SVG) in verschiedenen
+  Browsern.
+- Yuga auf Mobilgeräten im Detail (nur Overflow-Check für Desk).
+- Interaktion zwischen mehreren Fenstern (z. B. dieselbe Datei doppelt) und
+  iframe-Fokus/Tastaturführung.
+- Touch-Variante des Tab-Herausziehens und freies Verschieben/Skalieren von
+  Fenstern.
+- Pics mit großen Fotos, Vector mit vielen Objekten (Performance-Benchmark
+  fehlt).
+- Safari/Firefox, echte Touch-/Pen-Hardware, Barrierefreiheits-Audit. Die
+  Stift-Druckdynamik ist implementiert und mit simulierten Pen-Pointer-Events
+  geprüft, aber noch nicht auf einem echten Tablet.
+
+## 5. Bewusste Grenzen / bekannte Lücken
+
+- **Text und Canvas sind getrennt:** Eine Datei gehört fest zu einer App;
+  es gibt keine eingebetteten Canvas-Karten in Text oder Text-Auszüge auf dem
+  Canvas. Bestehende kombinierte Dokumente werden beim ersten Laden als Text
+  oder Canvas eingeordnet; die jeweils andere Hälfte bleibt im Datenobjekt
+  erhalten, wird aber nicht angezeigt.
+- **DOCX/ODT-Export** fehlt; vorhanden sind HTML, Markdown, PDF, JSON, SVG, PNG.
+- **Lasso-Auswahl**, Objekt-Radierer, Zirkel/Lineal, Form-Verbinden per Drag,
+  Füllung/Muster, Bild-Zuschnitt und Seitengrößen auf dem Canvas fehlen noch.
+- **Text-Paginierung** arbeitet auf Blockebene: Absätze werden an
+  Zeilengrenzen und Wortenden geteilt, Listen, Tabellen, Zitate und Bilder
+  wandern jedoch als Ganzes und können eine Seite überlaufen, wenn sie höher
+  als das Blatt sind. Harte Seitenumbrüche, Spalten, unterschiedliche Formate
+  pro Seite und editierbare Kopf-/Fußzeilentexte fehlen. Jede Seite hat einen
+  eigenen ProseMirror-Undo-Verlauf; automatische Umbrüche landen nicht in der
+  Historie.
+- **Kollaboration/Cloud** ist nicht implementiert. Alles ist lokal; es gibt
+  keine Konten, kein Sync, keine Server-API. Der statische Build ist aber
+  Cloudflare-/Self-host-ready.
+- **Schriften** außerhalb der gebündelten (Geist, Martian Mono, Space
+  Grotesk, JetBrains Mono) kommen über Google Fonts; offline greift der
+  Fallback. Instrument Serif
+  wurde vollständig entfernt (auch aus den Stage-Standardtexten und Exporten);
+  Serif-Texte nutzen Newsreader.
+- **Mobile**: Inspector ist standardmäßig geschlossen und per Button
+  erreichbar; Canvas-Gesten sind für Maus/Trackpad optimiert, Touch-Pinch
+  fehlt.
+- **Undo im Textmodus** läuft über ProseMirror, Undo im Canvas über die eigene
+  Snapshot-Historie; ein gemeinsamer appweiter Verlauf existiert nicht.
+- **Stage**: keine Übergänge/Animationen, keine Master-Layouts oder
+  wiederverwendbaren Komponenten, kein Presenter-Fenster mit Timer und
+  Notizen, keine Rotation, kein Bild-Zuschnitt, kein SVG/PNG je Folie und
+  keine interaktive Navigation im HTML-Export (statische Folien bzw. Druck).
+  Sprechernotizen sind nur im Editor sichtbar.
+- **Canvas-Szenen** sind Rahmen über demselben Canvas, keine getrennten
+  Folien-Dokumente: Elemente werden zwischen Szenen geteilt statt pro Szene
+  gespeichert. Es gibt noch keinen Szenen-Export, keine Notizen pro Szene,
+  keine freien Übergangszeiten und nur einen 16:9-Griff unten rechts; die
+  Fahrt ist ein fester Kamera-Übergang, keine Keyframe-Timeline.
+- **Stage mobil** zeigt die Folien als horizontale Leiste; Touch-Pinch und
+  Pinch-Zoom fehlen, wie in Canvas. Der Inspector wird dort als Overlay
+  eingeblendet.
+- **Pics** speichert das Arbeitsbild als PNG-Data-URL im Workspace; jede
+  Änderung schreibt das komplette Bild neu, sehr große Bilder treiben damit
+  die IndexedDB-Größe und die Undo-Snapshots (max. 24) hoch. Es gibt keine
+  Ebenen, Masken, Zuschneidegriffe, weichen Pinsel (Stiftdruck verdünnt nur
+  den Strich), Farbverlaufs-Editor oder nachträgliche Textbearbeitung – Text
+  wird beim
+  Setzen gerastert. Die Auswahl-Zwischenablage ist intern, nicht die
+  System-Zwischenablage. WebP- und SVG-Export fehlen. Aus Kalkis README sind
+  bewusst offen: Pics-eigene Werkzeug-Shortcuts und eine separate
+  Konfigurationsdatei (die globalen Kürzel liegen in den Einstellungen und im
+  Browser-Speicher) sowie die Ideen-Liste (Ebenen, Verlauf-Editor,
+  Pixelraster, HSL-Slider). Hell/Dunkel und die UI-Größe sind inzwischen
+  global einstellbar.
+- **Vector** kennt nur Rechteck, Ellipse, Linie und Text; keine Pfade,
+  Stiftwerkzeug,Gruppierung, Rotation, Farbverläufe oder Import bestehender
+  SVGs. Text wird nicht umgebrochen, das SVG nutzt System-/Webfonts ohne
+  Einbettung.
+- **Math**: kein Gleichungslöser mit Rechenweg, kein Einheiten-Umrechner,
+  keine Tabellen/Regression/CSV, keine Ableitungen/Integrale und kein
+  Touch-Pinch im Plot. Die Engine kennt nur reelle Zahlen (keine komplexen
+  Zahlen, keine Matrizen).
+- **Stage-Export** bettet Schriften nicht ein; die HTML-Datei lädt Web-Fonts
+  online und fällt offline auf Systemschriften zurück. Der Druckdialog öffnet
+  nach 350 ms – bei langsamen Fonts kann ein zweiter Druck nötig sein.
+- JSON-Import in Files legt Text-/Canvas-Dokumente, Stage-Decks, Math-Sheets, Bilder
+  und Grafiken an; Pics und Vector exportieren selbst noch kein JSON.
+- **Yuga** ist lokal und bewusst schlank: E-Mail hat keinen Versand, die
+  Datenbankansicht ist read-only (keine eigenen Objekttypen/Felder), der
+  Kalender kennt keine Wiederholungen und Tasks keine Projekte/Unteraufgaben.
+  Alles liegt im Prefs-Store, nicht als Workspace-Datei.
+- **Fenster** sind tabbasierte iframe-Fenster; Tabs lassen sich per Snap-Raster
+  platzieren, Fenster an der Titelleiste frei verschieben, an Kanten/Ecken
+  skalieren und füllen. Die Anordnung wird nicht als Sitzung gespeichert; die
+  URL trägt nur das Startlayout. Fenster teilen sich dieselbe IndexedDB, aber
+  nicht ihren React-Zustand.
+- **Tab-Drag** nutzt native HTML5-Drag-and-Drop; auf Touch-Geräten gibt es
+  dafür noch keine eigene Geste.
+- **Taskleiste** öffnet per Annäherung an den unteren Rand, Klick auf den
+  Griff oder Shortcut; sie ist keine native OS-Taskleiste und zeigt keine
+  laufenden Fenster.
+- Bereits vorhandene Workspace-Dateien behalten ihre früheren Beispielinhalte;
+  nur neu angelegte Dokumente sind leer.
+
+## 6. Starten und Deployment
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm run typecheck
+npm run build      # dist/
+npm run preview
+```
+
+**Cloudflare Pages:** Build-Command `npm run build`, Output `dist`. Die Datei
+`public/_redirects` (`/* /index.html 200`) liegt bei, damit direkte Routen wie
+`/text/:id` funktionieren. Alternativ als statische Dateien hinter nginx/Caddy
+mit SPA-Fallback ausliefern. Kein Server, keine Datenbank, keine Secrets nötig.
+
+## 7. Nächste Schritte
+
+1. **Stage-Feinschliff**: Folien-Master und Komponenten, Übergänge,
+   Presenter-Fenster mit Notizen/Timer, Rotation und Bild-Zuschnitt,
+   PNG/SVG je Folie, Touch-Gesten.
+2. **Text und Canvas koppeln**: eingebettete Canvas-Karten in Text-Dokumenten
+   und verlinkte Text-Auszüge auf dem Canvas – ohne die Apps wieder zu
+   verschmelzen.
+3. **Math ausbauen**: Gleichungslöser mit Rechenweg, Einheiten-Umrechner,
+   Wertetabellen mit Regression und CSV-Export, Ableitung/Integral numerisch,
+   Plot-Pinch und Einbettung von Math-Karten in Text und Canvas.
+4. **Files/Cloud**: optionaler Sync über Cloudflare (D1/R2) mit lokaler
+   First-Write-Ablage und Konfliktstrategie.
+5. **Canvas-Feinschliff**: Lasso, Objekt-Radierer, Verbinden per Drag,
+   Touch-Pinch, Export mit echten Fonts, Auto-Layout für Notizen.
+6. **Fenster & Yuga vertiefen**: Sitzungswiederherstellung, Snap an
+   Bildschirmkanten, Touch-Tab-Drag, echte Datenbank-Objekte,
+   Kalender-Wiederholungen und optionaler Mail-Versand über einen Provider.
+7. **Qualität**: Tastatur-Fokusführung, ARIA für Toolbar/Canvas, Tests für
+   Store-Historie, Geometrie und Math-Engine, Cross-Browser-Checks.
+8. **Pics vertiefen**: Ebenen und Masken, nachträgliche Textbearbeitung,
+   WebP/SVG-Export und Anbindung an die System-Zwischenablage.
+9. **Text-Feinschliff**: harte Seitenumbrüche am Cursor, Spalten, freie
+   Kopf-/Fußzeilen und Seitenvorlagen.
+
+---
+
+Gebaut aus den Fragmenten in `Inspo/` (Stage-Paletten und Chrome-Sprache,
+Yuga-Themes, Math-Aufbau, Vector/Flutter-Struktur) — ohne Flutter zu übernehmen.

@@ -1,0 +1,1711 @@
+/* ------------------------------------------------------------------ *
+ * Map — OpenStreetMap tiles, routing and lasso areas.
+ * The tile map is shared with the Canvas "place" widget.
+ * ------------------------------------------------------------------ */
+
+.tilemap {
+  position: relative;
+  overflow: hidden;
+  background: #e9e5df;
+  touch-action: none;
+  user-select: none;
+}
+.tilemap.tilemap-satellite {
+  background: #101312;
+}
+
+.tilemap-tile {
+  position: absolute;
+  width: 256px;
+  height: 256px;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+}
+/* Transparent reference tiles (roads, labels) over the satellite imagery. */
+.tilemap-info-overlay {
+  opacity: 0.98;
+}
+/* CyclOSM tiles are opaque; over satellite their opacity comes from settings. */
+.tilemap-bike-overlay.over-satellite {
+  opacity: 0.5;
+}
+/* OpenPTMap transit tiles already have a transparent background. */
+.tilemap-transit-overlay {
+  opacity: 0.9;
+}
+
+.tilemap-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.tilemap-route {
+  fill: none;
+  stroke: #e5533d;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+/* Transit route: walked legs dashed, rides in the operator colour. */
+.tilemap-route.walk {
+  stroke: #ffffff;
+  stroke-width: 2.5;
+  stroke-dasharray: 4 6;
+  opacity: 0.92;
+}
+.tilemap-route.walk-casing {
+  stroke: rgba(0, 0, 0, 0.55);
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tilemap-route.ride {
+  stroke-width: 4.5;
+}
+/* Transfer between two rides: a ringed dot on the shared stop. */
+.tilemap-transfer {
+  fill: #ffffff;
+  stroke: #141414;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.tilemap-lasso {
+  fill: rgba(92, 200, 161, 0.14);
+  stroke: #2f9e75;
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+  vector-effect: non-scaling-stroke;
+}
+.tilemap-lasso.drawing {
+  fill: rgba(92, 200, 161, 0.22);
+}
+
+.tilemap-area {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0.95;
+}
+
+/* Tourdetails: elevation and speed charts ----------------------------- */
+.route-details {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 9;
+  width: min(780px, calc(100% - 32px));
+  max-height: calc(100% - 90px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 18px 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--panel) 96%, transparent);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+}
+.rd-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.rd-head-text h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
+}
+.rd-name {
+  display: block;
+  margin-top: 2px;
+  font-size: 8.5px;
+  color: var(--muted);
+}
+.rd-range {
+  margin-left: auto;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 8px;
+  white-space: nowrap;
+}
+.rd-section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.rd-section-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rd-section-head h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: var(--fw-medium);
+}
+.rd-reset {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 9px;
+  cursor: pointer;
+}
+.rd-hint {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.rd-summary {
+  color: var(--dim);
+  font-size: 8.5px;
+}
+.rd-chart {
+  position: relative;
+  width: 100%;
+}
+.rd-chart svg {
+  display: block;
+  touch-action: none;
+  cursor: crosshair;
+  user-select: none;
+}
+.rd-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+.rd-axis {
+  font-family: var(--mono);
+  font-size: 8px;
+  fill: var(--muted);
+}
+.rd-elevation-line {
+  fill: none;
+  stroke: #e2574c;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.rd-selection {
+  fill: rgba(255, 255, 255, 0.1);
+  pointer-events: none;
+}
+.rd-selection-edge {
+  stroke: var(--fg);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.rd-endpoint.from {
+  fill: #2f9e75;
+}
+.rd-endpoint.to {
+  fill: #e5533d;
+}
+.rd-endpoint-label {
+  fill: #fff;
+  font-family: var(--mono);
+  font-size: 8px;
+  font-weight: var(--fw-semibold);
+}
+.rd-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+}
+.rd-stats.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.rd-stat strong {
+  display: block;
+  font-size: 18px;
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
+}
+.rd-stat span {
+  display: block;
+  margin-top: 1px;
+  font-size: 9px;
+  color: var(--muted);
+}
+.rd-speed-area {
+  fill: rgba(92, 200, 161, 0.14);
+}
+.rd-speed-line {
+  fill: none;
+  stroke: #5cc8a1;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.rd-hover-line {
+  stroke: var(--fg);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.5;
+  pointer-events: none;
+}
+.rd-hover-dot {
+  fill: #5cc8a1;
+  stroke: var(--bg);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+.rd-tooltip {
+  position: absolute;
+  top: 4px;
+  transform: translateX(-50%);
+  min-width: 196px;
+  padding: 7px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--raise);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 9.5px;
+}
+.rd-tooltip div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+}
+.rd-tooltip strong {
+  color: var(--fg);
+  font-weight: var(--fw-medium);
+}
+.rd-tooltip .mono {
+  font-size: 8px;
+  color: var(--muted);
+}
+.rd-empty {
+  margin: 0;
+  padding: 18px 0;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+/* Saved routes kept alongside the current one. */
+.tilemap-track {
+  fill: none;
+  stroke: #5cc8a1;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.7;
+  vector-effect: non-scaling-stroke;
+}
+.tilemap-track.planned {
+  stroke: #d69a2c;
+  stroke-dasharray: 5 4;
+}
+
+/* Live navigation: a directional arrow on the current GPS position. */
+.tilemap-nav {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(59, 130, 246, 0.16);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.35);
+  pointer-events: none;
+  z-index: 5;
+}
+.tilemap-nav-arrow {
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-bottom: 15px solid #3b82f6;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+}
+
+.tilemap-guide {
+  fill: none;
+  stroke: #3b82f6;
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.tilemap-pin {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: #e5533d;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  z-index: 2;
+}
+.tilemap-pin.from {
+  background: #2f9e75;
+}
+.tilemap-pin.to {
+  background: #e5533d;
+}
+.tilemap-pin.via {
+  background: #d69a2c;
+}
+.tilemap-pin.draggable {
+  cursor: grab;
+  touch-action: none;
+}
+.tilemap-pin.draggable::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+}
+.tilemap-pin.draggable:active {
+  cursor: grabbing;
+}
+.tilemap-pin span {
+  position: absolute;
+  left: 50%;
+  bottom: 13px;
+  transform: translateX(-50%);
+  font-family: var(--mono);
+  font-size: 8px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: #111;
+  color: #fff;
+}
+
+.tilemap-credit {
+  position: absolute;
+  right: 14px;
+  bottom: 78px;
+  z-index: 3;
+  font-family: var(--mono);
+  font-size: 8px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.75);
+  color: #2b2b2b;
+  text-decoration: none;
+}
+.tilemap-credit:hover {
+  text-decoration: underline;
+}
+
+/* Map app ---------------------------------------------------------- */
+
+/* In the map app the attribution sits flush with the bottom edge. */
+.map-page .tilemap-credit {
+  bottom: 0;
+}
+
+.map-page {
+  /* No global topbar sits above the map, so the full viewport height is map. */
+  height: calc(100vh / var(--ui));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.map-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.map-top-btn {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+}
+.map-top-btn:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.map-top-btn.on {
+  background: rgba(92, 200, 161, 0.14);
+  border-color: rgba(92, 200, 161, 0.35);
+  color: #8fe3bd;
+}
+
+.map-title {
+  width: 230px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-family: var(--display);
+  font-size: 14px;
+  font-weight: var(--fw-medium);
+  letter-spacing: -0.01em;
+  outline: none;
+}
+.map-title:focus {
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.map-save {
+  font-size: 8px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.map-save.busy {
+  color: var(--accent);
+}
+.map-save-btn {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 8px;
+  border-color: var(--line-strong);
+  color: var(--fg);
+  font-size: 9px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.map-save-btn:hover {
+  background: var(--raise);
+}
+/* Layer window, always docked in the bottom right corner of the map. */
+.map-layers {
+  position: absolute;
+  z-index: 30;
+  width: 178px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+}
+.map-layers.dock-left {
+  left: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+.map-layers.dock-right {
+  right: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+.map-layers.dock-top {
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+.map-layers.dock-bottom {
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+.map-layer-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.map-layer-title {
+  color: var(--muted);
+  font-size: 8px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.map-layer-switch {
+  display: flex;
+  gap: 4px;
+}
+/* Floating, draggable action rail, matching the other editors. */
+.map-actions {
+  position: absolute;
+  z-index: 12;
+  width: max-content;
+  display: block;
+  padding: 4px 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42);
+}
+.map-actions.dock-left,
+.map-actions.dock-right {
+  top: 50%;
+  transform: translateY(-50%);
+}
+.map-actions.dock-left .map-rail,
+.map-actions.dock-right .map-rail {
+  flex-direction: column;
+  max-height: calc(100vh - 150px);
+  overflow-y: auto;
+}
+.map-actions.dock-left {
+  left: 10px;
+}
+.map-actions.dock-right {
+  right: 10px;
+}
+.map-actions.dock-top,
+.map-actions.dock-bottom {
+  left: 50%;
+  transform: translateX(-50%);
+}
+.map-actions.dock-top .map-rail,
+.map-actions.dock-bottom .map-rail {
+  flex-direction: row;
+  max-width: calc(100vw - 40px);
+  overflow-x: auto;
+}
+.map-actions.dock-top {
+  top: 10px;
+}
+.map-actions.dock-bottom {
+  bottom: 12px;
+}
+.map-actions.is-dragging {
+  z-index: 200;
+  opacity: 0.95;
+}
+.map-rail {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  scrollbar-width: none;
+}
+.map-rail::-webkit-scrollbar {
+  display: none;
+}
+.map-rail-grip {
+  width: 18px;
+  height: 24px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+}
+.map-rail-grip:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.map-rail-grip:active {
+  cursor: grabbing;
+}
+.map-actions .map-clear {
+  flex: none;
+}
+.map-rail-sep {
+  flex: none;
+  display: block;
+  background: var(--line);
+}
+.map-actions.dock-left .map-rail-sep,
+.map-actions.dock-right .map-rail-sep {
+  width: 16px;
+  height: 1px;
+  margin: 4px 0;
+}
+.map-actions.dock-top .map-rail-sep,
+.map-actions.dock-bottom .map-rail-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+}
+.map-layer-switch button {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+  cursor: pointer;
+}
+.map-layer-switch button:hover:not(:disabled) {
+  color: var(--fg);
+}
+.map-layer-switch button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.map-layer-switch button.on {
+  background: rgba(92, 200, 161, 0.14);
+  border-color: rgba(92, 200, 161, 0.4);
+  color: #8fe3bd;
+}
+.map-layer-switch button svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* Flat rail buttons, matching the Pix/Canvas action bars. */
+.map-clear {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+  transition: background 130ms var(--ease), color 130ms var(--ease);
+}
+.map-clear:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--fg);
+}
+.map-clear.on {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+  color: var(--accent);
+}
+.map-clear:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.map-overlay-toggle {
+  width: 100%;
+  height: 26px;
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 10px;
+}
+.map-overlay-toggle:hover {
+  color: var(--fg);
+}
+.map-overlay-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  flex: none;
+}
+.map-overlay-toggle.on {
+  background: rgba(92, 200, 161, 0.14);
+  border-color: rgba(92, 200, 161, 0.4);
+  color: #8fe3bd;
+}
+.map-overlay-toggle.on .map-overlay-dot {
+  background: currentColor;
+}
+
+.map-top .spacer {
+  flex: 1;
+}
+.map-tools {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.map-top-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.map-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 6px;
+  background: var(--line);
+}
+.map-zoom {
+  width: 20px;
+  text-align: center;
+  font-size: 9px;
+  color: var(--dim);
+}
+.map-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.map-side-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--muted);
+  font-size: 9px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.map-side-link:hover {
+  color: var(--fg);
+}
+.map-route-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.map-via-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.map-via-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+}
+.map-via-row .place-search {
+  flex: 1;
+  min-width: 0;
+}
+.map-via-index {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  margin-top: 4px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(214, 154, 44, 0.18);
+  color: #e0ad55;
+  font-size: 8.5px;
+}
+.map-via-remove {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  margin-top: 4px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.map-via-remove:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.map-via-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 9.5px;
+  cursor: pointer;
+}
+.map-via-add:hover {
+  border-color: var(--dim);
+  color: var(--fg);
+}
+.map-profile {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3px;
+}
+.map-profile button {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: 4px 2px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 9.5px;
+  line-height: 1.15;
+  cursor: pointer;
+}
+.map-profile-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-profile-time {
+  font-size: 8px;
+  opacity: 0.6;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-profile button.on .map-profile-time {
+  opacity: 0.85;
+}
+.map-profile button:hover {
+  color: var(--fg);
+}
+.map-profile button.on {
+  background: rgba(92, 200, 161, 0.14);
+  border-color: rgba(92, 200, 161, 0.4);
+  color: #8fe3bd;
+}
+.map-steps {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 220px;
+  overflow-y: auto;
+  border-top: 1px solid var(--line);
+}
+.map-steps li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 10px;
+  line-height: 1.35;
+}
+.map-step-text {
+  color: var(--fg);
+}
+.map-step-name {
+  grid-column: 1;
+  color: var(--muted);
+  font-size: 9px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-step-head {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.map-step-badge {
+  flex: none;
+  padding: 1px 4px;
+  border: 1px solid color-mix(in srgb, var(--fg) 22%, transparent);
+  border-radius: 3px;
+  background: var(--raise);
+  font-family: var(--mono);
+  font-size: 8.5px;
+  line-height: 1.3;
+}
+.map-step-walk {
+  color: var(--dim);
+  font-size: 10px;
+}
+.map-step-dest {
+  color: var(--fg);
+  font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-step-sub {
+  grid-column: 1;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 8.5px;
+}
+.map-step-distance {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+  color: var(--muted);
+  font-size: 8.5px;
+}
+.map-copy {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.map-copy:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.map-body {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.map-view {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+.map-view .tilemap {
+  flex: 1;
+  min-height: 0;
+}
+.map-hint {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  z-index: 4;
+  padding: 3px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  backdrop-filter: blur(12px);
+  color: var(--dim);
+  font-size: 8.5px;
+  pointer-events: none;
+}
+/* Map ruler, same edge layout as the Pix/Canvas rulers. */
+.map-ruler {
+  position: absolute;
+  z-index: 7;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  backdrop-filter: blur(6px);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 8px;
+  overflow: hidden;
+}
+.map-ruler-top {
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.map-ruler-left {
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 46px;
+  border-right: 1px solid var(--line);
+}
+.map-ruler-tick {
+  position: absolute;
+  background: color-mix(in srgb, var(--fg) 28%, transparent);
+  opacity: 0.55;
+}
+.map-ruler-tick.major {
+  opacity: 0.9;
+}
+.map-ruler-top .map-ruler-tick {
+  bottom: 0;
+  width: 1px;
+  height: 5px;
+}
+.map-ruler-top .map-ruler-tick.major {
+  height: 10px;
+}
+.map-ruler-left .map-ruler-tick {
+  right: 0;
+  height: 1px;
+  width: 5px;
+}
+.map-ruler-left .map-ruler-tick.major {
+  width: 10px;
+}
+.map-ruler-mark {
+  position: absolute;
+  z-index: 2;
+  background: var(--accent);
+}
+.map-ruler-top .map-ruler-mark {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+.map-ruler-left .map-ruler-mark {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+.map-ruler-guide {
+  position: absolute;
+  z-index: 6;
+  background: var(--accent);
+  opacity: 0.22;
+  pointer-events: none;
+}
+.map-ruler-guide.x {
+  top: 20px;
+  bottom: 0;
+  width: 1px;
+}
+.map-ruler-guide.y {
+  left: 46px;
+  right: 0;
+  height: 1px;
+}
+.map-ruler-label {
+  position: absolute;
+  top: 2px;
+  line-height: 1.05;
+  color: var(--muted);
+  font-size: 7px;
+  white-space: nowrap;
+}
+.map-ruler-left .map-ruler-label {
+  left: 2px;
+  font-size: 6.5px;
+}
+.map-ruler-distance {
+  display: block;
+  margin-top: 1px;
+  font-size: 6px;
+  opacity: 0.65;
+}
+.map-ruler-corner {
+  position: absolute;
+  z-index: 8;
+  top: 0;
+  left: 0;
+  width: 46px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 7px;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  pointer-events: none;
+}
+.map-scale {
+  position: absolute;
+  right: 14px;
+  bottom: 50px;
+  z-index: 4;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 4px 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  backdrop-filter: blur(12px);
+  color: var(--dim);
+  font-size: 8.5px;
+  pointer-events: none;
+}
+.map-scale i {
+  display: block;
+  width: 80px;
+  height: 4px;
+  border: 1px solid var(--dim);
+  border-top: 0;
+}
+
+/* Floating info window over the map; only the blocks of the active tool
+   are rendered, so a route does not show the lasso/area panel. */
+.map-side {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 6;
+  max-height: calc(100% - 200px);
+  width: 268px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+  overflow-y: auto;
+}
+.map-side-block {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.map-side-block:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.map-side-title {
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.map-search {
+  display: flex;
+  gap: 4px;
+}
+.map-search .field {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Address search with results ----------------------------------------- */
+
+.place-search {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.place-search-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.place-search-field .field {
+  width: 100%;
+  padding-left: 25px;
+  padding-right: 24px;
+}
+.place-search-icon {
+  position: absolute;
+  left: 8px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.place-search-spinner {
+  position: absolute;
+  right: 8px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.place-search-clear {
+  position: absolute;
+  right: 5px;
+  width: 18px;
+  height: 18px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.place-search-clear:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.place-results {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--raise);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+}
+.place-result {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 6px 7px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+}
+.place-result:hover,
+.place-result.on {
+  background: var(--hover);
+}
+.place-result-name {
+  font-size: 10.5px;
+}
+.place-result-context {
+  color: var(--muted);
+  font-size: 8.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.place-results-empty {
+  padding: 8px 7px;
+  color: var(--muted);
+  font-size: 9px;
+}
+.map-stat {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+  color: var(--dim);
+}
+.map-stat strong {
+  color: var(--fg);
+  font-weight: var(--fw-medium);
+  text-align: right;
+}
+/* Navigation ---------------------------------------------------------- */
+.map-nav-actions {
+  display: flex;
+  gap: 6px;
+}
+.map-nav-actions .btn {
+  flex: 1;
+}
+.map-live-dot {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(59, 130, 246, 0.16);
+  color: #7fb2ff;
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.map-live-dot::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+}
+.map-track-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.map-track {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 7px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.02);
+}
+.map-track-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.map-track-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-size: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+.map-track-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-track-name:hover {
+  color: #8fe3bd;
+}
+.map-track-remove {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.map-track-remove:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.map-track-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  color: var(--muted);
+  font-size: 8.5px;
+}
+.map-track-more summary {
+  color: var(--dim);
+  font-size: 8.5px;
+  cursor: pointer;
+}
+.map-track-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+/* Share bars for street types and surfaces ---------------------------- */
+.map-share-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+.map-share-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.map-share {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 6px;
+  font-size: 9px;
+  color: var(--dim);
+}
+.map-share-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-share-track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.map-share-track i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: #5cc8a1;
+}
+.map-share-value {
+  text-align: right;
+  color: var(--muted);
+  font-size: 8.5px;
+}
+
+.map-coords {
+  margin: 0;
+  font-size: 8.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.map-hint-side {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.map-area-thumb {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.map-loading {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.spin {
+  animation: map-spin 1s linear infinite;
+}
+@keyframes map-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Place widget ----------------------------------------------------- */
+
+.w-place-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  flex: none;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+}
+.el.widget .w-place-input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-family: var(--sans);
+  font-size: 10.5px;
+  font-weight: var(--fw-medium);
+  line-height: 1.2;
+  outline: none;
+}
+.el.widget .w-place-input:focus {
+  border-color: transparent;
+}
+.w-place-input::placeholder {
+  color: color-mix(in srgb, currentColor 45%, transparent);
+}
+.w-place-btn {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: color-mix(in srgb, currentColor 65%, transparent);
+  cursor: pointer;
+}
+.w-place-btn:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  color: var(--w-accent, currentColor);
+}
+.w-place-link {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 8px;
+  color: color-mix(in srgb, currentColor 60%, transparent);
+  text-decoration: none;
+}
+.w-place-link:hover {
+  color: var(--w-accent, currentColor);
+}
+.w-place-map {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.w-place-map .tilemap {
+  position: absolute;
+  inset: 0;
+}
+.w-place-state {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  text-align: center;
+  font-size: 9px;
+  color: color-mix(in srgb, currentColor 70%, transparent);
+  background: color-mix(in srgb, var(--w-fill, #f7f4ee) 86%, transparent);
+  pointer-events: none;
+}
+.w-place .tilemap-pin {
+  background: var(--w-accent, #e5533d);
+}
+
+@media (max-width: 760px) {
+  .map-side {
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    max-height: 52%;
+  }
+  .map-scale {
+    right: 8px;
+    bottom: 48px;
+  }
+}
+
+/* Weather for the marker and along the route */
+.map-weather {
+  display: grid;
+  gap: 7px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.map-weather.tone-0 {
+  background: linear-gradient(160deg, rgba(120, 180, 255, 0.12), transparent 70%);
+}
+.map-weather.tone-2,
+.map-weather.tone-3 {
+  background: linear-gradient(160deg, rgba(104, 140, 180, 0.14), transparent 70%);
+}
+.map-weather-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.map-weather-glyph {
+  flex: none;
+  display: block;
+  line-height: 0;
+}
+.map-weather-hour-glyph {
+  display: block;
+  line-height: 0;
+}
+.map-weather-temp {
+  font-family: var(--display);
+  font-size: 20px;
+  letter-spacing: -0.03em;
+}
+.map-weather-text {
+  display: grid;
+  margin-left: auto;
+  text-align: right;
+}
+.map-weather-text strong {
+  font-size: 10px;
+  font-weight: var(--fw-medium);
+}
+.map-weather-text small {
+  font-size: 8.5px;
+  color: var(--muted);
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-weather-meta {
+  display: flex;
+  gap: 10px;
+  font-size: 8.5px;
+  color: var(--dim);
+}
+.map-weather-hours {
+  display: grid;
+  gap: 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.map-weather-hour {
+  display: grid;
+  grid-template-columns: 42px 18px 34px 1fr;
+  align-items: center;
+  gap: 4px;
+  font-size: 9px;
+  color: var(--dim);
+}
+.map-weather-hour .dim {
+  text-align: right;
+}
+.map-weather-route {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.map-weather-start {
+  display: grid;
+  gap: 3px;
+  font-size: 9px;
+  color: var(--dim);
+}
+.map-weather-start input {
+  font-size: 10px;
+}
+.map-weather-list {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 3px;
+}
+.map-weather-list li {
+  display: grid;
+  grid-template-columns: 40px 16px 32px 34px 1fr;
+  align-items: center;
+  gap: 3px;
+  font-size: 9px;
+  color: var(--dim);
+}
+.map-weather-list-glyph {
+  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+}
+.map-weather-list-rain {
+  text-align: right;
+}
+.map-weather-list-wind {
+  text-align: right;
+  opacity: 0.8;
+}

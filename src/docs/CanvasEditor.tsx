@@ -1,0 +1,5613 @@
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  AlignCenter,
+  AlignJustify,
+  AlignLeft,
+  AlignRight,
+  ArrowDown,
+  ArrowUp,
+  Bold,
+  Check,
+  CaseLower,
+  CaseUpper,
+  Circle,
+  Clapperboard,
+  Copy,
+  Eraser,
+  Flashlight,
+  Minus,
+  GripHorizontal,
+  GripVertical,
+  ChevronDown,
+  Highlighter,
+  IndentDecrease,
+  IndentIncrease,
+  Italic,
+  List,
+  ListChecks,
+  ListOrdered,
+  Maximize,
+  MousePointer2,
+  MoveHorizontal,
+  MoveVertical,
+  PenTool,
+  Play,
+  Plus,
+  Redo2,
+  Ruler,
+  Shapes,
+  Spline,
+  Strikethrough,
+  Subscript,
+  Superscript,
+  Table2,
+  Trash2,
+  Type,
+  Underline,
+  Undo2,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import { dashArray, lineStyleOf, LINE_STYLES } from '../lib/lineStyle';
+import { TEXT_FONTS, fontStack, normalizeFont } from '../lib/fonts';
+import { FontMenu } from './FontMenu';
+import { useUiText } from '../lib/i18n';
+import { paletteById, withAlpha } from '../lib/palettes';
+import { clamp, copyText, uid } from '../lib/utils';
+import { getPref, setPref } from '../lib/storage';
+import { useBarDragScroll } from '../lib/useBarDragScroll';
+import {
+  LASER_CAPPED_LENGTH,
+  publishLaser,
+  publishLaserClear,
+  publishLaserEnd,
+} from '../lib/collab';
+import { ColorPanel, ColorPicker } from './ColorPicker';
+import { Inspector } from './Inspector';
+import { InsertMenu } from './InsertMenu';
+import { ScenePresenter } from './ScenePresenter';
+import { WidgetView } from './WidgetView';
+import { MediaSourceDialog } from './MediaSourceDialog';
+import { createWidget, widgetTitle } from './widgets';
+import { CANVAS_GRID, SCENE_GRID, sceneFromViewport } from './scenes';
+import { addTableColumn, addTableRow } from './tableOps';
+import { useDocStore, type CanvasStyle, type Tool } from './store';
+import { isTextual } from './types';
+import type {
+  CanvasScene,
+  CodeElement,
+  DocElement,
+  ImageElement,
+  LineElement,
+  LineHeadKind,
+  NoteElement,
+  ShapeElement,
+  ShapeKind,
+  StrokeElement,
+  TableElement,
+  WidgetKind,
+} from './types';
+import {
+  ANCHOR_IDS,
+  anchorPoint,
+  connectionGeometry,
+  elementBounds,
+  lineArrowDirections,
+  lineGeometry,
+  lineRenderPath,
+  shapePath,
+  strokeOutline,
+  strokePath,
+  strokeWidths,
+  vectorPointRadius,
+  type AnchorId,
+} from './geometry';
+import { LineHead } from './LineHead';
+
+/** #root is scaled with zoom: var(--ui); pointer coords share that space. */
+const uiScale = () => {
+  const value = Number.parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue('--ui'),
+  );
+  return Number.isFinite(value) && value > 0 ? value : 1;
+};
+
+type Point = { x: number; y: number };
+type Rect = { x: number; y: number; w: number; h: number };
+type SnapGuide = {
+  x?: { at: number; from: number; to: number };
+  y?: { at: number; from: number; to: number };
+};
+
+const SNAP_PX = 6;
+
+/** Bright marker inks, shown instead of the general palette swatches. */
+const HIGHLIGHTER_SWATCHES = [
+  '#FFF176',
+  '#FFE66D',
+  '#FFD54F',
+  '#FFB74D',
+  '#FF8A65',
+  '#F48FB1',
+  '#CE93D8',
+  '#90CAF9',
+  '#80DEEA',
+  '#A5D6A7',
+];
+
+interface PenProfile {
+  id: string;
+  name: string;
+  marker: boolean;
+  color: string;
+  /** Stored in the same base units as CanvasStyle.penSize/markerSize. */
+  size: number;
+  alpha: number;
+  lineStyle: CanvasStyle['lineStyle'];
+  /** Highlighter nib; optional for profiles saved before this setting. */
+  tip?: CanvasStyle['markerTip'];
+}
+
+const isPenProfile = (value: unknown): value is PenProfile => {
+  if (!value || typeof value !== 'object') return false;
+  const profile = value as Partial<PenProfile>;
+  return (
+    typeof profile.id === 'string' &&
+    typeof profile.name === 'string' &&
+    typeof profile.marker === 'boolean' &&
+    typeof profile.color === 'string' &&
+    typeof profile.size === 'number' &&
+    Number.isFinite(profile.size) &&
+    typeof profile.alpha === 'number' &&
+    Number.isFinite(profile.alpha) &&
+    LINE_STYLES.some((option) => option.value === profile.lineStyle) &&
+    (profile.tip === undefined || profile.tip === 'round' || profile.tip === 'rect')
+  );
+};
+
+/** Keep only the trailing part of a capped laser stroke within its length. */
+const capLaserTrail = (points: Point[]) => {
+  let length = 0;
+  for (let index = points.length - 1; index > 0; index -= 1) {
+    length += Math.hypot(
+      points[index].x - points[index - 1].x,
+      points[index].y - points[index - 1].y,
+    );
+    if (length > LASER_CAPPED_LENGTH) return points.slice(index);
+  }
+  return points;
+};
+
+/** Smooth quadratic path through a laser trail; the pointer samples are dense. */
+const laserTrail = (points: Point[]) => {
+  if (points.length < 2) return '';
+  let d = `M ${points[0].x} ${points[0].y}`;
+  for (let i = 1; i < points.length - 1; i += 1) {
+    const mid = {
+      x: (points[i].x + points[i + 1].x) / 2,
+      y: (points[i].y + points[i + 1].y) / 2,
+    };
+    d += ` Q ${points[i].x} ${points[i].y} ${mid.x} ${mid.y}`;
+  }
+  const last = points[points.length - 1];
+  d += ` L ${last.x} ${last.y}`;
+  return d;
+};
+
+/** A finished stroke only re-renders when its element changes, so a long
+ *  drawing does not rebuild every outline on each pointer move. */
+const InkStroke = memo(function InkStroke({ element }: { element: StrokeElement }) {
+  const points = element.points.map(
+    ([x, y]) => [x + element.x, y + element.y] as [number, number],
+  );
+  const style = lineStyleOf(element);
+  const flatMarker = element.mode === 'marker' && element.tip === 'rect';
+  if (style !== 'solid' || flatMarker) {
+    /* Dashed strokes and flat highlighters use the centreline so the cap and
+       join can follow the selected nib shape. */
+    return (
+      <path
+        d={strokePath(points)}
+        fill="none"
+        stroke={element.color}
+        strokeOpacity={element.alpha}
+        strokeWidth={element.size}
+        strokeDasharray={dashArray(style, element.size)}
+        strokeLinecap={flatMarker ? 'square' : 'round'}
+        strokeLinejoin={flatMarker ? 'miter' : 'round'}
+        style={{ pointerEvents: 'none' }}
+      />
+    );
+  }
+  return (
+    <path
+      d={strokeOutline(points, strokeWidths(element.size, points.length, element.pressures))}
+      fill={element.color}
+      fillOpacity={element.alpha}
+      style={{ pointerEvents: 'none' }}
+    />
+  );
+});
+
+/** Split a stroke where the eraser circle crosses it, keeping the outside runs. */
+function splitStrokeByEraser(
+  element: StrokeElement,
+  center: Point,
+  radius: number,
+): StrokeElement[] | null {
+  const count = element.points.length;
+  if (!count) return null;
+  const points = element.points.map(
+    ([x, y]) => [x + element.x, y + element.y] as [number, number],
+  );
+  const pressures =
+    element.pressures && element.pressures.length === count ? element.pressures : undefined;
+  const pressureAt = (index: number, t: number) =>
+    pressures
+      ? pressures[index] + (pressures[index + 1] - pressures[index]) * t
+      : 0;
+  const distance = (point: [number, number]) =>
+    Math.hypot(point[0] - center.x, point[1] - center.y);
+
+  if (count === 1) return distance(points[0]) <= radius ? [] : null;
+
+  type Run = { points: [number, number][]; pressures: number[] };
+  const runs: Run[] = [];
+  let current: Run | null = null;
+  let removed = false;
+  const finish = () => {
+    if (current && current.points.length > 1) runs.push(current);
+    current = null;
+  };
+  const start = (point: [number, number], pressure: number) => {
+    current = { points: [point], pressures: [pressure] };
+  };
+  const append = (point: [number, number], pressure: number) => {
+    if (!current) start(point, pressure);
+    else {
+      const last = current.points[current.points.length - 1];
+      if (Math.hypot(point[0] - last[0], point[1] - last[1]) > 1e-5) {
+        current.points.push(point);
+        current.pressures.push(pressure);
+      }
+    }
+  };
+
+  for (let index = 0; index < count - 1; index += 1) {
+    const a = points[index];
+    const b = points[index + 1];
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const lengthSquared = dx * dx + dy * dy;
+    if (lengthSquared < 1e-9) continue;
+    const fx = a[0] - center.x;
+    const fy = a[1] - center.y;
+    const bTerm = 2 * (fx * dx + fy * dy);
+    const cTerm = fx * fx + fy * fy - radius * radius;
+    const discriminant = bTerm * bTerm - 4 * lengthSquared * cTerm;
+    const cuts = [0, 1];
+    if (discriminant > 0) {
+      const root = Math.sqrt(discriminant);
+      for (const t of [
+        (-bTerm - root) / (2 * lengthSquared),
+        (-bTerm + root) / (2 * lengthSquared),
+      ]) {
+        if (t > 1e-6 && t < 1 - 1e-6) cuts.push(t);
+      }
+    }
+    cuts.sort((left, right) => left - right);
+    for (let section = 0; section < cuts.length - 1; section += 1) {
+      const t0 = cuts[section];
+      const t1 = cuts[section + 1];
+      if (t1 - t0 < 1e-6) continue;
+      const midT = (t0 + t1) / 2;
+      const mid: [number, number] = [
+        a[0] + dx * midT,
+        a[1] + dy * midT,
+      ];
+      if (distance(mid) < radius - 1e-6) {
+        removed = true;
+        finish();
+        continue;
+      }
+      const p0: [number, number] = [a[0] + dx * t0, a[1] + dy * t0];
+      const p1: [number, number] = [a[0] + dx * t1, a[1] + dy * t1];
+      const pr0 = pressureAt(index, t0);
+      const pr1 = pressureAt(index, t1);
+      if (t0 > 1e-6) finish();
+      const active = current as Run | null;
+      if (!active) start(p0, pr0);
+      else {
+        const last = active.points[active.points.length - 1];
+        if (Math.hypot(p0[0] - last[0], p0[1] - last[1]) > 1e-4) {
+          finish();
+          start(p0, pr0);
+        }
+      }
+      append(p1, pr1);
+      if (t1 < 1 - 1e-6) finish();
+    }
+  }
+  finish();
+  if (!removed) return null;
+  return runs.map((run) => {
+    const xs = run.points.map((point) => point[0]);
+    const ys = run.points.map((point) => point[1]);
+    const minX = Math.min(...xs);
+    const minY = Math.min(...ys);
+    const x = Math.round(minX);
+    const y = Math.round(minY);
+    return {
+      ...element,
+      id: uid('w_'),
+      x,
+      y,
+      w: Math.round(Math.max(...xs) - minX),
+      h: Math.round(Math.max(...ys) - minY),
+      points: run.points.map(
+        ([pointX, pointY]) => [pointX - x, pointY - y] as [number, number],
+      ),
+      pressures: pressures ? run.pressures : undefined,
+    };
+  });
+}
+
+/** Compact, text-free pen settings anchored to the pen button. */
+function PenFlyout({
+  style,
+  dock,
+  marker = false,
+  onChange,
+}: {
+  style: CanvasStyle;
+  dock: 'left' | 'right' | 'top' | 'bottom';
+  /** The highlighter multiplies the stored base width by three. */
+  marker?: boolean;
+  onChange: (patch: Partial<CanvasStyle>) => void;
+}) {
+  const tx = useUiText();
+  const horizontal = dock === 'top' || dock === 'bottom';
+  const dragScroll = useBarDragScroll(horizontal ? 'x' : 'y');
+  const [colorOpen, setColorOpen] = useState(false);
+  const color = marker ? style.markerColor : style.penColor;
+  const width = marker ? Math.round(style.markerSize * 3) : style.penSize;
+  const widthMin = marker ? 3 : 1;
+  const widthMax = marker ? 96 : 32;
+  const opacity = marker ? style.markerAlpha : style.penAlpha;
+  const setOpacity = (value: number) =>
+    onChange(marker ? { markerAlpha: value } : { penAlpha: value });
+  const setColor = (value: string) =>
+    onChange(marker ? { markerColor: value } : { penColor: value });
+  const [profiles, setProfiles] = useState<PenProfile[]>([]);
+  const [profileMenu, setProfileMenu] = useState<{ id: string } | null>(null);
+  const [draggingProfile, setDraggingProfile] = useState<string | null>(null);
+  const [dropProfile, setDropProfile] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void getPref<unknown>('canvasPenProfiles', []).then((value) => {
+      if (!alive || !Array.isArray(value)) return;
+      setProfiles(value.filter(isPenProfile).slice(-40));
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const visibleProfiles = profiles.filter((profile) => profile.marker === marker);
+  const menuProfile = profileMenu
+    ? profiles.find((profile) => profile.id === profileMenu.id) ?? null
+    : null;
+  const storeProfiles = (next: PenProfile[]) => {
+    setProfiles(next);
+    void setPref('canvasPenProfiles', next);
+  };
+  const saveProfile = () => {
+    const count = visibleProfiles.length + 1;
+    const profile: PenProfile = {
+      id: uid(),
+      name: `${tx(marker ? 'Marker' : 'Stift')} ${count}`,
+      marker,
+      color,
+      size: marker ? style.markerSize : style.penSize,
+      alpha: opacity,
+      lineStyle: style.lineStyle,
+      tip: marker ? style.markerTip : undefined,
+    };
+    storeProfiles([...profiles, profile].slice(-40));
+    setProfileMenu(null);
+  };
+  const applyProfile = (profile: PenProfile) => {
+    onChange(
+      marker
+        ? {
+            markerColor: profile.color,
+            markerSize: profile.size,
+            markerAlpha: profile.alpha,
+            markerTip: profile.tip ?? 'round',
+            lineStyle: profile.lineStyle,
+            dashed: profile.lineStyle !== 'solid',
+          }
+        : {
+            penColor: profile.color,
+            penSize: profile.size,
+            penAlpha: profile.alpha,
+            lineStyle: profile.lineStyle,
+            dashed: profile.lineStyle !== 'solid',
+          },
+    );
+    setProfileMenu(null);
+  };
+  const updateProfile = (profile: PenProfile) => {
+    storeProfiles(
+      profiles.map((item) =>
+        item.id === profile.id
+          ? {
+              ...item,
+              color,
+              size: marker ? style.markerSize : style.penSize,
+              alpha: opacity,
+              lineStyle: style.lineStyle,
+              tip: marker ? style.markerTip : undefined,
+            }
+          : item,
+      ),
+    );
+    setProfileMenu(null);
+  };
+  const renameProfile = (profile: PenProfile) => {
+    const name = window.prompt(tx('Profilname'), profile.name)?.trim();
+    if (name) {
+      storeProfiles(
+        profiles.map((item) => (item.id === profile.id ? { ...item, name } : item)),
+      );
+    }
+    setProfileMenu(null);
+  };
+  const deleteProfile = (profile: PenProfile) => {
+    storeProfiles(profiles.filter((item) => item.id !== profile.id));
+    setProfileMenu(null);
+  };
+  const moveProfile = (from: string, to: string, after: boolean) => {
+    if (from === to) return;
+    const next = profiles.slice();
+    const fromIndex = next.findIndex((profile) => profile.id === from);
+    if (fromIndex < 0) return;
+    const [moved] = next.splice(fromIndex, 1);
+    const targetIndex = next.findIndex((profile) => profile.id === to);
+    if (targetIndex < 0) return;
+    next.splice(after ? targetIndex + 1 : targetIndex, 0, moved);
+    storeProfiles(next);
+  };
+  return (
+    <div
+      className={`pen-flyout dock-${dock} ${horizontal ? 'horizontal' : 'vertical'}`}
+      {...dragScroll}
+      onPointerDown={(event) => {
+        event.stopPropagation();
+        dragScroll.onPointerDown(event);
+      }}
+    >
+      <button
+        className={`pen-swatch ${colorOpen ? 'on' : ''}`}
+        style={{
+          backgroundImage: `linear-gradient(0deg, color-mix(in srgb, ${color} ${Math.round(
+            opacity * 100,
+          )}%, transparent), color-mix(in srgb, ${color} ${Math.round(
+            opacity * 100,
+          )}%, transparent)), repeating-conic-gradient(#2a2a2a 0% 25%, #1c1c1c 0% 50%)`,
+          backgroundSize: '100% 100%, 8px 8px',
+        }}
+        title={tx('Farbe')}
+        aria-label={tx('Farbe')}
+        onClick={() => setColorOpen((open) => !open)}
+      />
+      {colorOpen && (
+        <div className="popover pen-color-panel" onPointerDown={(e) => e.stopPropagation()}>
+          <ColorPanel
+            value={color}
+            onChange={setColor}
+            showVariables={false}
+            alpha={opacity}
+            onAlpha={setOpacity}
+            swatches={marker ? HIGHLIGHTER_SWATCHES : undefined}
+            swatchAlpha={marker ? 0.5 : undefined}
+          />
+        </div>
+      )}
+      <div className="pen-range">
+        <input
+          type="range"
+          min={widthMin}
+          max={widthMax}
+          value={width}
+          aria-label={tx('Stiftstärke')}
+          style={{
+            ['--pen-fill' as string]: `${((width - widthMin) / (widthMax - widthMin)) * 100}%`,
+          }}
+          onChange={(e) => {
+            const next = Number(e.target.value);
+            onChange(
+              marker
+                ? { markerSize: Math.max(1, Math.round(next / 3)) }
+                : { penSize: next },
+            );
+          }}
+        />
+        <span className="val mono">{width}</span>
+      </div>
+      <div className="mini-seg pen-lines">
+        {LINE_STYLES.map((option) => (
+          <button
+            key={option.value}
+            className={style.lineStyle === option.value ? 'on' : ''}
+            title={tx(option.label)}
+            aria-label={tx(option.label)}
+            onClick={() => onChange({ lineStyle: option.value, dashed: option.value !== 'solid' })}
+          >
+            <svg width="18" height="6" aria-hidden="true">
+              <path
+                d="M0 3h18"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap={option.value === 'dotted' ? 'round' : 'butt'}
+                strokeDasharray={
+                  option.value === 'dashed'
+                    ? '4 3'
+                    : option.value === 'dotted'
+                      ? '0.6 3.4'
+                      : undefined
+                }
+              />
+            </svg>
+          </button>
+        ))}
+      </div>
+      {marker && (
+        <div className="mini-seg pen-tip" role="group" aria-label={tx('Markerspitze')}>
+          <button
+            className={style.markerTip === 'round' ? 'on' : ''}
+            title={tx('Runde Spitze und Rundung')}
+            aria-label={tx('Runde Spitze und Rundung')}
+            onClick={() => onChange({ markerTip: 'round' })}
+          >
+            <svg width="18" height="8" aria-hidden="true">
+              <path
+                d="M3 4h12"
+                stroke="currentColor"
+                strokeWidth="5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+          <button
+            className={style.markerTip === 'rect' ? 'on' : ''}
+            title={tx('Rechteckige Spitze und Ecken')}
+            aria-label={tx('Rechteckige Spitze und Ecken')}
+            onClick={() => onChange({ markerTip: 'rect' })}
+          >
+            <svg width="18" height="8" aria-hidden="true">
+              <path
+                d="M3 4h12"
+                stroke="currentColor"
+                strokeWidth="5"
+                strokeLinecap="square"
+                strokeLinejoin="miter"
+              />
+            </svg>
+          </button>
+        </div>
+      )}
+      <div className="pen-profiles" onPointerDown={(e) => e.stopPropagation()}>
+        <button
+          className="pen-profile-add"
+          title={tx('Aktuelle Einstellung als Profil speichern')}
+          aria-label={tx('Aktuelle Einstellung als Profil speichern')}
+          onClick={saveProfile}
+        >
+          <Plus size={12} />
+        </button>
+        {visibleProfiles.map((profile) => (
+          <button
+            key={profile.id}
+            className={`pen-profile-chip${
+              draggingProfile === profile.id ? ' is-dragging' : ''
+            }${dropProfile === profile.id ? ' drop-target' : ''}`}
+            draggable
+            title={`${profile.name} · ${tx('Ziehen zum Sortieren')} · ${tx(
+              'Rechtsklick zum Bearbeiten',
+            )}`}
+            onClick={() => applyProfile(profile)}
+            onDragStart={(event) => {
+              event.dataTransfer.effectAllowed = 'move';
+              event.dataTransfer.setData('text/plain', profile.id);
+              setDraggingProfile(profile.id);
+              setProfileMenu(null);
+            }}
+            onDragOver={(event) => {
+              if (!draggingProfile || draggingProfile === profile.id) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = 'move';
+              setDropProfile(profile.id);
+            }}
+            onDragLeave={() => {
+              setDropProfile((current) => (current === profile.id ? null : current));
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              const from = event.dataTransfer.getData('text/plain') || draggingProfile;
+              if (!from) return;
+              const rect = event.currentTarget.getBoundingClientRect();
+              const after = horizontal
+                ? event.clientX > rect.left + rect.width / 2
+                : event.clientY > rect.top + rect.height / 2;
+              moveProfile(from, profile.id, after);
+              setDraggingProfile(null);
+              setDropProfile(null);
+            }}
+            onDragEnd={() => {
+              setDraggingProfile(null);
+              setDropProfile(null);
+            }}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              setProfileMenu({ id: profile.id });
+            }}
+          >
+            <span
+              className="pen-profile-dot"
+              style={{
+                background: profile.color,
+                opacity: Math.max(0.3, profile.alpha),
+              }}
+            />
+            <span className="pen-profile-name">{profile.name}</span>
+          </button>
+        ))}
+      </div>
+      {menuProfile && (
+        <div
+          className="popover pen-profile-menu"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <span className="pen-profile-menu-title">{menuProfile.name}</span>
+          <button className="menu-item" onClick={() => updateProfile(menuProfile)}>
+            {tx('Overwrite')}
+          </button>
+          <button className="menu-item" onClick={() => renameProfile(menuProfile)}>
+            {tx('Umbenennen')}
+          </button>
+          <button className="menu-item danger" onClick={() => deleteProfile(menuProfile)}>
+            <Trash2 /> {tx('Löschen')}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const LINE_HEAD_OPTIONS: { id: LineHeadKind; label: string }[] = [
+  { id: 'none', label: 'Keine' },
+  { id: 'triangle', label: 'Dreieck' },
+  { id: 'chevron', label: 'Chevron' },
+  { id: 'round', label: 'Rund' },
+  { id: 'edge', label: 'Kante' },
+];
+
+/** A colour chip that opens the palette panel, like the pen overlay. */
+function FlyoutSwatch({
+  value,
+  onChange,
+  title,
+  ring = false,
+  allowTransparent = false,
+  showVariables = false,
+  alpha,
+  onAlpha,
+  swatches,
+  swatchAlpha,
+  popup,
+  open,
+  onToggle,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  title: string;
+  /** Draw a ring instead of a solid chip, for outline colours. */
+  ring?: boolean;
+  allowTransparent?: boolean;
+  /** The panel lists the document palette's variables. */
+  showVariables?: boolean;
+  alpha?: number;
+  onAlpha?: (value: number) => void;
+  /** Other standard colours, e.g. the highlighter inks. */
+  swatches?: string[];
+  /** Opacity used when a standard swatch is picked. */
+  swatchAlpha?: number;
+  /** Name shared with the overlay, so only one panel is open at a time. */
+  popup?: string;
+  open?: boolean;
+  onToggle?: () => void;
+}) {
+  /* Also works alone, with its own open state. */
+  const [own, setOwn] = useState(false);
+  const isOpen = open ?? own;
+  const toggle = () => (onToggle ? onToggle() : setOwn((current) => !current));
+  const solid = value !== 'transparent';
+  return (
+    <span className="pen-swatch-wrap" data-popup={popup}>
+      <button
+        type="button"
+        className={`pen-swatch${isOpen ? ' on' : ''}${ring ? ' is-ring' : ''}`}
+        style={{
+          /* A plain colour is a background colour; only the ring is an image. */
+          backgroundColor: solid && !ring ? value : undefined,
+          backgroundImage: solid
+            ? ring
+              ? `radial-gradient(circle, transparent 52%, ${value} 54%)`
+              : undefined
+            : 'repeating-conic-gradient(#2a2a2a 0% 25%, #1c1c1c 0% 50%)',
+          backgroundSize: solid ? '100% 100%' : '8px 8px',
+        }}
+        title={title}
+        aria-label={title}
+        aria-expanded={isOpen}
+        onClick={toggle}
+      />
+      {isOpen && (
+        <div className="popover pen-color-panel" onPointerDown={(e) => e.stopPropagation()}>
+          <ColorPanel
+            value={value}
+            onChange={onChange}
+            allowTransparent={allowTransparent}
+            showVariables={showVariables}
+            alpha={alpha}
+            onAlpha={onAlpha}
+            swatches={swatches}
+            swatchAlpha={swatchAlpha}
+          />
+        </div>
+      )}
+    </span>
+  );
+}
+
+/** Compact slider with the accent fill of the pen width control. */
+function FlyoutRange({
+  value,
+  min,
+  max,
+  step,
+  label,
+  onChange,
+}: {
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  label: string;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <div className="pen-range">
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        aria-label={label}
+        style={{
+          ['--pen-fill' as string]: `${((value - min) / Math.max(0.001, max - min)) * 100}%`,
+        }}
+        onChange={(event) => onChange(Number(event.target.value))}
+      />
+      <span className="val mono">{value}</span>
+    </div>
+  );
+}
+
+/**
+ * Settings for the vector, shape and text tools, floating next to the tool
+ * button like the pen settings. Values apply to the next element.
+ */
+const TEXT_ALIGN: {
+  id: 'left' | 'center' | 'right' | 'justify';
+  label: string;
+  icon: ReactNode;
+}[] = [
+  { id: 'left', label: 'Linksbündig', icon: <AlignLeft /> },
+  { id: 'center', label: 'Zentriert', icon: <AlignCenter /> },
+  { id: 'right', label: 'Rechtsbündig', icon: <AlignRight /> },
+  { id: 'justify', label: 'Blocksatz', icon: <AlignJustify /> },
+];
+
+/** Menu behind the chevron: vertical position and letter case. */
+const TEXT_MORE: {
+  id: 'super' | 'sub' | 'upper' | 'lower';
+  label: string;
+  icon: ReactNode;
+  run: (
+    style: CanvasStyle,
+    onChange: (patch: Partial<CanvasStyle>) => void,
+    onCase?: (kind: 'lower' | 'upper') => void,
+  ) => void;
+}[] = [
+  {
+    id: 'super',
+    label: 'Hochgestellt',
+    icon: <Superscript />,
+    run: (style, onChange) =>
+      onChange({ textScript: style.textScript === 'super' ? 'none' : 'super' }),
+  },
+  {
+    id: 'sub',
+    label: 'Tiefgestellt',
+    icon: <Subscript />,
+    run: (style, onChange) =>
+      onChange({ textScript: style.textScript === 'sub' ? 'none' : 'sub' }),
+  },
+  { id: 'upper', label: 'Großbuchstaben', icon: <CaseUpper />, run: (_s, _c, onCase) => onCase?.('upper') },
+  { id: 'lower', label: 'Kleinbuchstaben', icon: <CaseLower />, run: (_s, _c, onCase) => onCase?.('lower') },
+];
+
+const TEXT_MARKS: {
+  id: string;
+  label: string;
+  glyph: ReactNode;
+  className: string;
+  on: (style: CanvasStyle) => boolean;
+  patch: (value: boolean) => Partial<CanvasStyle>;
+}[] = [
+  {
+    id: 'bold',
+    label: 'Fett',
+    glyph: <Bold />,
+    className: 'is-bold',
+    on: (style) => style.textBold,
+    patch: (value) => ({ textBold: value }),
+  },
+  {
+    id: 'italic',
+    label: 'Kursiv',
+    glyph: <Italic />,
+    className: 'is-italic',
+    on: (style) => style.textItalic,
+    patch: (value) => ({ textItalic: value }),
+  },
+  {
+    id: 'underline',
+    label: 'Unterstrichen',
+    glyph: <Underline />,
+    className: 'is-underline',
+    on: (style) => style.textUnderline,
+    patch: (value) => ({ textUnderline: value }),
+  },
+  {
+    id: 'strike',
+    label: 'Durchgestrichen',
+    glyph: <Strikethrough />,
+    className: 'is-strike',
+    on: (style) => style.textStrike,
+    patch: (value) => ({ textStrike: value }),
+  },
+];
+
+const TEXT_LISTS: { id: 'bullet' | 'ordered' | 'check'; label: string; icon: ReactNode }[] = [
+  { id: 'bullet', label: 'Aufzählung', icon: <List /> },
+  { id: 'ordered', label: 'Nummerierte Liste', icon: <ListOrdered /> },
+  { id: 'check', label: 'Checkliste', icon: <ListChecks /> },
+];
+
+function ObjectFlyout({
+  kind,
+  style,
+  dock,
+  onChange,
+  onList,
+  onCase,
+  onIndent,
+}: {
+  kind: 'vector' | 'shape' | 'text';
+  style: CanvasStyle;
+  dock: 'left' | 'right' | 'top' | 'bottom';
+  onChange: (patch: Partial<CanvasStyle>) => void;
+  /** Adds or removes list markers on the selected text. */
+  onList?: (kind: 'bullet' | 'ordered' | 'check') => void;
+  /** Rewrites the selected text in lower or upper case. */
+  onCase?: (kind: 'lower' | 'upper') => void;
+  /** Adds or removes two spaces at the start of each line. */
+  onIndent?: (direction: 'in' | 'out') => void;
+}) {
+  const tx = useUiText();
+  /* One popup at a time: a colour panel, a menu or the font preview. */
+  const [popup, setPopup] = useState<string | null>(null);
+  const togglePopup = (id: string) => setPopup((current) => (current === id ? null : id));
+  const more = popup === 'more';
+  const alignOpen = popup === 'align';
+  const listsOpen = popup === 'lists';
+  /* A click outside the open popup, or Escape, closes it. */
+  useEffect(() => {
+    if (!popup) return;
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      const owner = target?.closest?.('[data-popup]')?.getAttribute('data-popup') ?? null;
+      if (owner !== popup) setPopup(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPopup(null);
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [popup]);
+  const horizontal = dock === 'top' || dock === 'bottom';
+  return (
+    <div
+      className={`pen-flyout object-flyout dock-${dock} is-${kind} ${
+        horizontal ? 'horizontal' : 'vertical'
+      }`}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      {kind === 'shape' && (
+        <div className="object-shapes">
+          {SHAPE_OPTIONS.map((option) => (
+            <button
+              key={option.id}
+              className={style.shape === option.id ? 'on' : ''}
+              title={tx(option.label)}
+              aria-label={tx(option.label)}
+              onClick={() => onChange({ shape: option.id })}
+            >
+              <svg viewBox="0 0 20 20">
+                <path d={option.path} fill="none" stroke="currentColor" strokeWidth="1.3" />
+              </svg>
+            </button>
+          ))}
+        </div>
+      )}
+      {/* Text colours live in the text block, right after the marks. */}
+      {kind !== 'text' && (
+        <div className="object-swatches">
+          {kind === 'vector' && (
+            <FlyoutSwatch
+              value={style.penColor}
+              onChange={(v) => onChange({ penColor: v })}
+              title={tx('Farbe')}
+              popup="pen-color"
+              open={popup === 'pen-color'}
+              onToggle={() => togglePopup('pen-color')}
+            />
+          )}
+          {kind === 'shape' && (
+            <>
+              <FlyoutSwatch
+                value={style.fill}
+                allowTransparent
+                onChange={(v) => onChange({ fill: v })}
+                title={tx('Füllung')}
+                popup="fill"
+                open={popup === 'fill'}
+                onToggle={() => togglePopup('fill')}
+              />
+              <FlyoutSwatch
+                value={style.stroke}
+                ring
+                onChange={(v) => onChange({ stroke: v })}
+                title={tx('Kontur')}
+                popup="stroke"
+                open={popup === 'stroke'}
+                onToggle={() => togglePopup('stroke')}
+              />
+            </>
+          )}
+        </div>
+      )}
+      {kind !== 'text' && (
+        <FlyoutRange
+          label={tx('Stärke')}
+          min={0}
+          max={10}
+          step={0.5}
+          value={style.strokeWidth}
+          onChange={(value) => onChange({ strokeWidth: value })}
+        />
+      )}
+      {kind === 'text' && (
+        <>
+          {/* Same font menu as the text app. */}
+          <FontMenu
+            value={normalizeFont(style.fontFamily)}
+            onPick={(family) => onChange({ fontFamily: family })}
+            trigger={() => (
+              <button
+                className="object-font-btn"
+                title={tx('Schriftart')}
+                style={{ fontFamily: fontStack(style.fontFamily) }}
+              >
+                {normalizeFont(style.fontFamily)}
+              </button>
+            )}
+          />
+          <label className="object-line" title={tx('Größe')}>
+            <Type aria-hidden="true" />
+            <input
+              type="number"
+              min={10}
+              max={96}
+              step={1}
+              aria-label={tx('Größe')}
+              value={Math.round(style.fontSize)}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                if (!Number.isFinite(next)) return;
+                onChange({ fontSize: Math.min(96, Math.max(10, next)) });
+              }}
+            />
+          </label>
+          <div className="object-marks">
+            {TEXT_MARKS.map((option) => (
+              <button
+                key={option.id}
+                className={`${option.className}${option.on(style) ? ' on' : ''}`}
+                title={tx(option.label)}
+                aria-label={tx(option.label)}
+                onClick={() => onChange(option.patch(!option.on(style)))}
+              >
+                {option.glyph}
+              </button>
+            ))}
+          </div>
+          {/* The two colours sit right after the marks. */}
+          <div className="object-swatches">
+            <FlyoutSwatch
+              value={style.textColor}
+              onChange={(v) => onChange({ textColor: v })}
+              title={tx('Farbe')}
+              showVariables
+              alpha={style.textColorAlpha}
+              onAlpha={(v) => onChange({ textColorAlpha: v })}
+              popup="text-color"
+              open={popup === 'text-color'}
+              onToggle={() => togglePopup('text-color')}
+            />
+            <FlyoutSwatch
+              value={style.textHighlight}
+              allowTransparent
+              onChange={(v) => onChange({ textHighlight: v })}
+              title={tx('Markierung')}
+              showVariables
+              alpha={style.textHighlightAlpha}
+              onAlpha={(v) => onChange({ textHighlightAlpha: v })}
+              swatches={HIGHLIGHTER_SWATCHES}
+              swatchAlpha={0.5}
+              popup="highlight"
+              open={popup === 'highlight'}
+              onToggle={() => togglePopup('highlight')}
+            />
+          </div>
+          <div className="object-more-wrap" data-popup="more">
+            <button
+              className={`object-more${more ? ' on' : ''}`}
+              title={tx('Weitere Textformate')}
+              aria-label={tx('Weitere Textformate')}
+              aria-expanded={more}
+              onClick={() => togglePopup('more')}
+            >
+              <ChevronDown />
+            </button>
+            {more && (
+              <div className="object-menu">
+                {TEXT_MORE.map((option) => (
+                  <button
+                    key={option.id}
+                    className={
+                      option.id === 'upper' || option.id === 'lower'
+                        ? ''
+                        : style.textScript === option.id
+                          ? 'on'
+                          : ''
+                    }
+                    onClick={() => {
+                      option.run(style, onChange, onCase);
+                      setPopup(null);
+                    }}
+                  >
+                    {option.icon}
+                    <span>{tx(option.label)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="object-more-wrap" data-popup="align">
+            <button
+              className={`object-groups${alignOpen ? ' on' : ''}`}
+              title={tx('Ausrichtung')}
+              aria-label={tx('Ausrichtung')}
+              aria-expanded={alignOpen}
+              onClick={() => togglePopup('align')}
+            >
+              <AlignLeft />
+            </button>
+            {alignOpen && (
+              <div className="object-menu">
+                {TEXT_ALIGN.map((option) => (
+                  <button
+                    key={option.id}
+                    className={style.textAlign === option.id ? 'on' : ''}
+                    onClick={() => {
+                      onChange({ textAlign: option.id });
+                      setPopup(null);
+                    }}
+                  >
+                    {option.icon}
+                    <span>{tx(option.label)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="object-more-wrap" data-popup="lists">
+            <button
+              className={`object-groups${listsOpen ? ' on' : ''}`}
+              title={tx('Listen')}
+              aria-label={tx('Listen')}
+              aria-expanded={listsOpen}
+              onClick={() => togglePopup('lists')}
+            >
+              <List />
+            </button>
+            {listsOpen && (
+              <div className="object-menu">
+                {TEXT_LISTS.map((option) => (
+                  <button
+                    key={option.id}
+                    onClick={() => {
+                      onList?.(option.id);
+                      setPopup(null);
+                    }}
+                  >
+                    {option.icon}
+                    <span>{tx(option.label)}</span>
+                  </button>
+                ))}
+                {/* Indent moves the whole line, not just its marker. */}
+                <button
+                  onClick={() => {
+                    onIndent?.('out');
+                    setPopup(null);
+                  }}
+                >
+                  <IndentDecrease />
+                  <span>{tx('Einzug verkleinern')}</span>
+                </button>
+                <button
+                  onClick={() => {
+                    onIndent?.('in');
+                    setPopup(null);
+                  }}
+                >
+                  <IndentIncrease />
+                  <span>{tx('Einzug vergrößern')}</span>
+                </button>
+              </div>
+            )}
+          </div>
+          <label className="object-line" title={tx('Zeilenhöhe')}>
+            <MoveVertical aria-hidden="true" />
+            <input
+              type="number"
+              min={0.8}
+              max={3}
+              step={0.02}
+              aria-label={tx('Zeilenhöhe')}
+              value={Math.round(style.textLineHeight * 100) / 100}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                if (!Number.isFinite(next)) return;
+                onChange({ textLineHeight: Math.min(3, Math.max(0.8, next)) });
+              }}
+            />
+          </label>
+        </>
+      )}
+      {kind === 'vector' && (
+        <>
+          <div className="mini-seg object-arrows">
+            <button
+              className={style.arrowStart ? 'on' : ''}
+              title={tx('Pfeil am Start')}
+              aria-label={tx('Pfeil am Start')}
+              onClick={() => onChange({ arrowStart: !style.arrowStart })}
+            >
+              ←
+            </button>
+            <button
+              className={style.arrowEnd ? 'on' : ''}
+              title={tx('Pfeil am Ende')}
+              aria-label={tx('Pfeil am Ende')}
+              onClick={() => onChange({ arrowEnd: !style.arrowEnd })}
+            >
+              →
+            </button>
+          </div>
+          <select
+            className="field object-head"
+            value={style.headKind}
+            aria-label={tx('Pfeilspitze')}
+            title={tx('Pfeilspitze')}
+            onChange={(event) => onChange({ headKind: event.target.value as LineHeadKind })}
+          >
+            {LINE_HEAD_OPTIONS.map((option) => (
+              <option key={option.id} value={option.id}>
+                {tx(option.label)}
+              </option>
+            ))}
+          </select>
+        </>
+      )}
+      {kind !== 'text' && (
+        <div className="mini-seg pen-lines">
+          {LINE_STYLES.map((option) => (
+            <button
+              key={option.value}
+              className={style.lineStyle === option.value ? 'on' : ''}
+              title={tx(option.label)}
+              aria-label={tx(option.label)}
+              onClick={() => onChange({ lineStyle: option.value })}
+            >
+              <svg width="18" height="6" aria-hidden="true">
+                <path
+                  d="M0 3h18"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap={option.value === 'dotted' ? 'round' : 'butt'}
+                  strokeDasharray={
+                    option.value === 'dashed'
+                      ? '4 3'
+                      : option.value === 'dotted'
+                        ? '0.6 3.4'
+                        : undefined
+                  }
+                />
+              </svg>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const RULER_STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
+
+/** Ticks of a canvas ruler in stage pixels, with document values. */
+const rulerTicks = (offset: number, zoom: number, length: number) => {
+  const step = RULER_STEPS.find((value) => value * zoom >= 54) ?? 20000;
+  const minor = step / 5;
+  const unit = minor * zoom >= 5 ? minor : step;
+  const start = Math.floor(-offset / zoom / unit);
+  const count = Math.ceil(length / (unit * zoom)) + 2;
+  const ticks: { px: number; value: number; major: boolean }[] = [];
+  for (let index = 0; index < count; index += 1) {
+    const value = (start + index) * unit;
+    const px = value * zoom + offset;
+    if (px < -1 || px > length + 1) continue;
+    ticks.push({
+      px,
+      value: Math.round(value * 100) / 100,
+      major: Math.abs(value / step - Math.round(value / step)) < 1e-6,
+    });
+  }
+  return ticks;
+};
+
+const snapGuideFor = (
+  target: { at: number; from: number; to: number },
+  axis: 'x' | 'y',
+): SnapGuide =>
+  axis === 'x'
+    ? { x: { at: target.at, from: target.from, to: target.to } }
+    : { y: { at: target.at, from: target.from, to: target.to } };
+
+/** Nearest scene edge/center for one axis, with a guide spanning that scene. */
+const snapAxis = (
+  current: number,
+  size: number,
+  scenes: CanvasScene[],
+  axis: 'x' | 'y',
+  threshold: number,
+) => {
+  let best:
+    | { value: number; at: number; from: number; to: number; distance: number }
+    | null = null;
+  for (const scene of scenes) {
+    const start = axis === 'x' ? scene.x : scene.y;
+    const length = axis === 'x' ? scene.w : scene.h;
+    const crossStart = axis === 'x' ? scene.y : scene.x;
+    const crossLength = axis === 'x' ? scene.h : scene.w;
+    for (const at of [start, start + length / 2, start + length]) {
+      for (const offset of [0, size / 2, size]) {
+        const value = at - offset;
+        const distance = Math.abs(value - current);
+        if (distance <= threshold && (!best || distance < best.distance)) {
+          best = {
+            value,
+            at,
+            from: crossStart - 24,
+            to: crossStart + crossLength + 24,
+            distance,
+          };
+        }
+      }
+    }
+  }
+  return best;
+};
+
+/** Snap a whole box to the canvas grid, then override with scene magnets. */
+const snapBoxPosition = (box: Rect, scenes: CanvasScene[], zoom: number) => {
+  const threshold = SNAP_PX / Math.max(0.01, zoom);
+  const x = snapAxis(box.x, box.w, scenes, 'x', threshold);
+  const y = snapAxis(box.y, box.h, scenes, 'y', threshold);
+  const guide: SnapGuide = {};
+  if (x) guide.x = { at: x.at, from: x.from, to: x.to };
+  if (y) guide.y = { at: y.at, from: y.from, to: y.to };
+  return {
+    x: x?.value ?? Math.round(box.x / CANVAS_GRID) * CANVAS_GRID,
+    y: y?.value ?? Math.round(box.y / CANVAS_GRID) * CANVAS_GRID,
+    guide: guide.x || guide.y ? guide : null,
+  };
+};
+
+/** Snap one resized edge to the canvas grid or a scene magnet. */
+const snapEdge = (
+  value: number,
+  scenes: CanvasScene[],
+  axis: 'x' | 'y',
+  zoom: number,
+) => {
+  const target = snapAxis(value, 0, scenes, axis, SNAP_PX / Math.max(0.01, zoom));
+  if (target) return { value: target.at, guide: snapGuideFor(target, axis) };
+  return {
+    value: Math.round(value / CANVAS_GRID) * CANVAS_GRID,
+    guide: null as SnapGuide | null,
+  };
+};
+
+const selectionBounds = (elements: DocElement[]): Rect => {
+  if (!elements.length) return { x: 0, y: 0, w: 0, h: 0 };
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const el of elements) {
+    const b = elementBounds(el);
+    minX = Math.min(minX, b.x);
+    minY = Math.min(minY, b.y);
+    maxX = Math.max(maxX, b.x + b.w);
+    maxY = Math.max(maxY, b.y + b.h);
+  }
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+};
+
+const pointInPolygon = (point: Point, polygon: Point[]) => {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const a = polygon[i];
+    const b = polygon[j];
+    if (
+      a.y > point.y !== b.y > point.y &&
+      point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x
+    ) {
+      inside = !inside;
+    }
+  }
+  return inside;
+};
+
+const segmentsCross = (a: Point, b: Point, c: Point, d: Point) => {
+  const cross = (o: Point, p: Point, q: Point) =>
+    (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+  const d1 = cross(c, d, a);
+  const d2 = cross(c, d, b);
+  const d3 = cross(a, b, c);
+  const d4 = cross(a, b, d);
+  return (
+    ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) &&
+    ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))
+  );
+};
+
+/** Lasso hits an element when it touches or encloses its bounding box. */
+const polygonHitsRect = (
+  polygon: Point[],
+  rect: { x: number; y: number; w: number; h: number },
+) => {
+  if (polygon.length < 3) return false;
+  const corners = [
+    { x: rect.x, y: rect.y },
+    { x: rect.x + rect.w, y: rect.y },
+    { x: rect.x + rect.w, y: rect.y + rect.h },
+    { x: rect.x, y: rect.y + rect.h },
+  ];
+  if (corners.some((corner) => pointInPolygon(corner, polygon))) return true;
+  if (
+    polygon.some(
+      (point) =>
+        point.x >= rect.x &&
+        point.x <= rect.x + rect.w &&
+        point.y >= rect.y &&
+        point.y <= rect.y + rect.h,
+    )
+  ) {
+    return true;
+  }
+  return polygon.some((point, index) => {
+    const next = polygon[(index + 1) % polygon.length];
+    return corners.some((corner, cornerIndex) =>
+      segmentsCross(point, next, corner, corners[(cornerIndex + 1) % corners.length]),
+    );
+  });
+};
+
+/** Graphic-tablet pressure; mouse and touch always draw at full width. */
+const penPressure = (event: { pointerType: string; pressure: number }) => {
+  if (event.pointerType !== 'pen') return 1;
+  return event.pressure > 0 ? event.pressure : 0.5;
+};
+
+type Gesture =
+  | { kind: 'pan'; startClient: Point; startView: Point & { zoom: number } }
+  | {
+      kind: 'drag';
+      startWorld: Point;
+      positions: Map<string, Point>;
+      startBounds: Rect;
+      recorded: boolean;
+    }
+  | { kind: 'lasso'; points: Point[]; additive: boolean }
+  | {
+      kind: 'draw';
+      points: [number, number][];
+      pressures: number[];
+      tool: 'pen' | 'marker';
+      /* Cached so coalesced samples never measure the stage again. */
+      rect: { left: number; top: number };
+      view: { x: number; y: number; zoom: number };
+    }
+  | { kind: 'shape'; start: Point; shape: ShapeKind }
+  | {
+      kind: 'line';
+      start: Point;
+      fromId: string | null;
+      fromAnchor?: AnchorId;
+      /* Continue the active vector path instead of creating a new line. */
+      appendToVector?: boolean;
+    }
+  | { kind: 'erase'; recorded: boolean }
+  | {
+      kind: 'resize';
+      id: string;
+      corner: string;
+      start: { x: number; y: number; w: number; h: number };
+      startWorld: Point;
+      /* Freehand strokes need their points and pen thickness scaled too. */
+      stroke?: { points: [number, number][]; size: number };
+    }
+  | { kind: 'endpoint'; id: string; which: 'start' | 'end'; start: LineElement }
+  | { kind: 'line-bend'; id: string; start: LineElement }
+  | { kind: 'line-node'; id: string; index: number; start: LineElement }
+  | {
+      kind: 'radius';
+      id: string;
+      radius: number;
+      box: Rect;
+      startWorld: Point;
+    }
+  | {
+      kind: 'corner-radius';
+      id: string;
+      index: number;
+      radii: number[];
+      box: Rect;
+      startWorld: Point;
+    }
+  | { kind: 'star-ratio'; id: string; start: ShapeElement }
+  | { kind: 'shape-count'; id: string; start: ShapeElement; startWorld: Point }
+  | {
+      kind: 'scene-drag';
+      id: string;
+      startWorld: Point;
+      start: Point;
+      recorded: boolean;
+    }
+  | {
+      kind: 'scene-resize';
+      id: string;
+      startWorld: Point;
+      start: { x: number; y: number; w: number; h: number };
+    }
+  | { kind: 'laser'; strokeId: number; points: Point[] };
+
+type LaserStroke = { id: number; points: Point[] };
+
+const TOOLS: { id: Tool; label: string; icon: React.ReactNode; key: string }[] = [
+  { id: 'select', label: 'Auswahl', icon: <MousePointer2 />, key: 'V' },
+  { id: 'pen', label: 'Stift', icon: <PenTool />, key: 'P' },
+  { id: 'marker', label: 'Marker', icon: <Highlighter />, key: 'M' },
+  { id: 'eraser', label: 'Radierer', icon: <Eraser />, key: 'E' },
+  { id: 'vector', label: 'Vektor / Linie', icon: <Spline />, key: 'G / L' },
+  { id: 'text', label: 'Text', icon: <Type />, key: 'T' },
+  { id: 'shape', label: 'Form', icon: <Shapes />, key: 'R' },
+  { id: 'laser', label: 'Laserpointer', icon: <Flashlight />, key: 'K' },
+];
+
+const LASER_OPTIONS: {
+  id: 'infinite' | 'capped' | 'point';
+  label: string;
+  icon: React.ReactNode;
+}[] = [
+  { id: 'infinite', label: 'Unendliche Linie', icon: <MoveHorizontal /> },
+  { id: 'capped', label: 'Begrenzte Linie', icon: <Minus /> },
+  { id: 'point', label: 'Punkt', icon: <Circle /> },
+];
+
+const ERASER_OPTIONS: {
+  id: 'partial' | 'whole';
+  label: string;
+  icon: React.ReactNode;
+}[] = [
+  { id: 'partial', label: 'Teilweise radieren', icon: <Circle /> },
+  { id: 'whole', label: 'Ganze Linien radieren', icon: <Eraser /> },
+];
+
+const SHAPE_OPTIONS: { id: ShapeKind; path: string; label: string }[] = [
+  { id: 'rect', path: 'M3 3h14v14H3z', label: 'Rechteck' },
+  { id: 'ellipse', path: 'M10 3a7 7 0 100 14 7 7 0 000-14z', label: 'Ellipse' },
+  { id: 'triangle', path: 'M10 3l7 14H3z', label: 'Dreieck' },
+  { id: 'diamond', path: 'M10 2l8 8-8 8-8-8z', label: 'Raute' },
+  { id: 'star', path: 'M10 2l2.5 5.2 5.5.8-4 3.9 1 5.5-5-2.6-5 2.6 1-5.5-4-3.9 5.5-.8z', label: 'Stern' },
+  { id: 'ngon', path: 'M10 2l7 4.2v7.6L10 18l-7-4.2V6.2z', label: 'n-Eck' },
+];
+
+export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
+  const tx = useUiText();
+  const doc = useDocStore((s) => s.doc)!;
+  const tool = useDocStore((s) => s.tool);
+  const setTool = useDocStore((s) => s.setTool);
+  const style = useDocStore((s) => s.style);
+  const setStyle = useDocStore((s) => s.setStyle);
+  const selected = useDocStore((s) => s.selected);
+  const selectedNode = useDocStore((s) => s.selectedNode);
+  const selectedScene = useDocStore((s) => s.selectedScene);
+  const connectingFrom = useDocStore((s) => s.connectingFrom);
+  const canUndo = useDocStore((s) => s.past.length > 0);
+  const canRedo = useDocStore((s) => s.future.length > 0);
+  const view = doc.view;
+  const p = paletteById(paletteId);
+
+  const stageRef = useRef<HTMLDivElement>(null);
+  const gesture = useRef<Gesture | null>(null);
+  const clipboard = useRef<DocElement[]>([]);
+  const imagePos = useRef<Point>({ x: 300, y: 300 });
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const [space, setSpace] = useState(false);
+  const draftPathRef = useRef<SVGPathElement | null>(null);
+  const draftPointsRef = useRef<[number, number][]>([]);
+  const [draftRect, setDraftRect] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [draftLine, setDraftLine] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const [vectorDraft, setVectorDraft] = useState<Point[] | null>(null);
+  const [vectorStartLink, setVectorStartLink] = useState<{
+    id: string;
+    anchor: AnchorId;
+  } | null>(null);
+  const [vectorCursor, setVectorCursor] = useState<Point | null>(null);
+  const vectorDraftRef = useRef<Point[] | null>(null);
+  const finishVectorRef = useRef<(closed: boolean) => void>(() => {});
+  vectorDraftRef.current = vectorDraft;
+  const [lasso, setLasso] = useState<Point[] | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  /* Image element whose source is being replaced. */
+  const [mediaFor, setMediaFor] = useState<string | null>(null);
+  const [flyout, setFlyout] = useState<
+    'shape' | 'insert' | 'pen' | 'marker' | 'laser' | 'eraser' | 'vector' | 'text' | null
+  >(null);
+  const [connectCursor, setConnectCursor] = useState<Point | null>(null);
+  const [connectingAnchor, setConnectingAnchor] = useState<AnchorId | null>(null);
+  const [linkPreview, setLinkPreview] = useState<{ id: string; anchor: AnchorId } | null>(null);
+  const cursorRef = useRef<Point | null>(null);
+  const coordRef = useRef<HTMLSpanElement | null>(null);
+  const rulerMarkTopRef = useRef<HTMLSpanElement | null>(null);
+  const rulerMarkLeftRef = useRef<HTMLSpanElement | null>(null);
+  const rulerGuideXRef = useRef<HTMLSpanElement | null>(null);
+  const rulerGuideYRef = useRef<HTMLSpanElement | null>(null);
+  const eraserRingRef = useRef<HTMLDivElement | null>(null);
+  const [snapGuide, setSnapGuide] = useState<SnapGuide | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    lineNode?: { id: string; index: number };
+    lineEnd?: { id: string; which: 'start' | 'end' };
+  } | null>(null);
+  /* Property labels stay hidden until their node is clicked or dragged. */
+  const [activeProp, setActiveProp] = useState<'radius' | 'ratio' | 'count' | null>(null);
+  const [presenting, setPresenting] = useState(false);
+  const [presentFrom, setPresentFrom] = useState<string | null>(null);
+  /* The action rail docks to a canvas edge and remembers where it was left. */
+  const [railAt, setRailAt] = useState<{ x: number; y: number } | null>(null);
+  const [railDock, setRailDock] = useState<'left' | 'right' | 'top' | 'bottom'>('top');
+  const railDrag = useBarDragScroll(
+    railDock === 'top' || railDock === 'bottom' ? 'x' : 'y',
+  );
+
+  useEffect(() => {
+    let alive = true;
+    void getPref<string>('canvasActionDock', 'top').then((value) => {
+      if (
+        alive &&
+        (value === 'left' || value === 'right' || value === 'top' || value === 'bottom')
+      ) {
+        setRailDock(value);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const railRef = useRef<HTMLDivElement | null>(null);
+  const railGrab = useRef<{ dx: number; dy: number } | null>(null);
+  const [laser, setLaser] = useState<LaserStroke[]>([]);
+  const [laserFading, setLaserFading] = useState(false);
+  const collabFile = useDocStore((s) => s.file?.id);
+  const laserSentAt = useRef(0);
+  const laserSeq = useRef(0);
+  const [rulers, setRulers] = useState(false);
+  const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
+  const laserTimer = useRef<number | undefined>(undefined);
+
+  /** Corner radius shown and edited for rectangular elements and shapes. */
+  const boxRadius = (el: DocElement): number | null => {
+    if (el.type === 'table') return el.radius ?? 8;
+    if (el.type === 'code') return el.radius ?? 10;
+    if (el.type === 'note' || el.type === 'image' || el.type === 'shape' || el.type === 'widget') {
+      return el.radius;
+    }
+    return null;
+  };
+
+  const toWorld = (clientX: number, clientY: number): Point => {
+    const stage = stageRef.current!;
+    const rect = stage.getBoundingClientRect();
+    const v = useDocStore.getState().doc!.view;
+    return {
+      x: (clientX - rect.left - v.x) / v.zoom,
+      y: (clientY - rect.top - v.y) / v.zoom,
+    };
+  };
+
+  const worldCenter = (): Point => {
+    const stage = stageRef.current!;
+    const rect = stage.getBoundingClientRect();
+    const v = useDocStore.getState().doc!.view;
+    return {
+      x: (rect.width / 2 - v.x) / v.zoom,
+      y: (rect.height / 2 - v.y) / v.zoom,
+    };
+  };
+
+  /** Cursor readout and ruler guides, updated imperatively so a pointer move
+   *  never re-renders the whole canvas document. */
+  const railDown = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const stage = stageRef.current;
+    const rail = railRef.current;
+    if (!stage || !rail || event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const stageRect = stage.getBoundingClientRect();
+    const railRect = rail.getBoundingClientRect();
+    railGrab.current = { dx: event.clientX - railRect.left, dy: event.clientY - railRect.top };
+    const scale = uiScale();
+    setRailAt({
+      x: (railRect.left - stageRect.left) / scale,
+      y: (railRect.top - stageRect.top) / scale,
+    });
+  };
+
+  const railMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const stage = stageRef.current;
+    const rail = railRef.current;
+    if (!railGrab.current || !stage || !rail) return;
+    const scale = uiScale();
+    const rect = stage.getBoundingClientRect();
+    const width = rect.width / scale;
+    const height = rect.height / scale;
+    setRailAt({
+      x: clamp(
+        (event.clientX - rect.left - railGrab.current.dx) / scale,
+        4,
+        Math.max(4, width - rail.offsetWidth - 4),
+      ),
+      y: clamp(
+        (event.clientY - rect.top - railGrab.current.dy) / scale,
+        4,
+        Math.max(4, height - rail.offsetHeight - 4),
+      ),
+    });
+  };
+
+  const railUp = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const grabbed = railGrab.current;
+    railGrab.current = null;
+    const stage = stageRef.current;
+    if (!grabbed || !stage) return;
+    /* Snap to the nearest canvas edge, like the 3D app's floating bar. */
+    const rect = stage.getBoundingClientRect();
+    const gaps = {
+      left: Math.max(0, event.clientX - rect.left),
+      right: Math.max(0, rect.right - event.clientX),
+      top: Math.max(0, event.clientY - rect.top),
+      bottom: Math.max(0, rect.bottom - event.clientY),
+    };
+    const side = (Object.keys(gaps) as ('left' | 'right' | 'top' | 'bottom')[]).reduce(
+      (best, key) => (gaps[key] < gaps[best] ? key : best),
+    );
+    setRailDock(side);
+    setRailAt(null);
+    void setPref('canvasActionDock', side);
+  };
+
+  const updateCursor = (world: Point | null) => {
+    cursorRef.current = world;
+    if (coordRef.current) {
+      coordRef.current.textContent = world
+        ? `x ${Math.round(world.x)} · y ${Math.round(world.y)}`
+        : 'x — · y —';
+    }
+    const v = useDocStore.getState().doc?.view;
+    const screenX = world && v ? v.x + world.x * v.zoom : null;
+    const screenY = world && v ? v.y + world.y * v.zoom : null;
+    const place = (
+      element: HTMLElement | null,
+      property: 'left' | 'top',
+      value: number | null,
+    ) => {
+      if (!element) return;
+      if (value === null) {
+        element.style.display = 'none';
+        return;
+      }
+      element.style.display = '';
+      element.style[property] = `${value}px`;
+    };
+    place(rulerMarkTopRef.current, 'left', screenX);
+    place(rulerMarkLeftRef.current, 'top', screenY);
+    place(rulerGuideXRef.current, 'left', screenX);
+    place(rulerGuideYRef.current, 'top', screenY);
+    const ring = eraserRingRef.current;
+    if (ring) {
+      if (world && v && tool === 'eraser') {
+        const diameter = Math.max(2, style.eraserSize) * 2 * v.zoom;
+        ring.style.display = 'block';
+        ring.style.width = `${diameter}px`;
+        ring.style.height = `${diameter}px`;
+        ring.style.left = `${v.x + world.x * v.zoom - diameter / 2}px`;
+        ring.style.top = `${v.y + world.y * v.zoom - diameter / 2}px`;
+      } else {
+        ring.style.display = 'none';
+      }
+    }
+  };
+
+  /* A tool overlay also edits a matching selection, so a selected shape, line
+     or text can be changed where it was drawn. */
+  const objectTargets = (kind: 'vector' | 'shape' | 'text'): DocElement[] => {
+    if (!selected.length) return [];
+    const wanted: DocElement['type'] =
+      kind === 'vector' ? 'line' : kind === 'text' ? 'note' : 'shape';
+    const ids = new Set(selected);
+    return doc.elements.filter((el) => ids.has(el.id) && el.type === wanted);
+  };
+
+  /* Values of the first selected element feed the overlay controls. */
+  const objectStyle = (kind: 'vector' | 'shape' | 'text'): CanvasStyle => {
+    const el = objectTargets(kind)[0];
+    if (!el) return style;
+    if (kind === 'vector' && el.type === 'line') {
+      return {
+        ...style,
+        penColor: el.color,
+        strokeWidth: el.width,
+        arrowStart: el.startArrow,
+        arrowEnd: el.endArrow,
+        headKind: el.headKind ?? 'triangle',
+        lineStyle: el.lineStyle ?? (el.dashed ? 'dashed' : 'solid'),
+      };
+    }
+    if (kind === 'shape' && el.type === 'shape') {
+      return {
+        ...style,
+        shape: el.shape,
+        fill: el.fill,
+        stroke: el.stroke,
+        strokeWidth: el.strokeWidth,
+        lineStyle: el.lineStyle ?? (el.dashed ? 'dashed' : 'solid'),
+      };
+    }
+    if (kind === 'text' && el.type === 'note') {
+      return {
+        ...style,
+        textColor: el.color,
+        textColorAlpha: el.colorAlpha ?? 1,
+        fontSize: el.fontSize,
+        fontFamily: normalizeFont(el.fontFamily),
+        textHighlight: el.fill,
+        textHighlightAlpha: el.fillAlpha ?? 1,
+        textAlign: el.align,
+        textLineHeight: el.lineHeight ?? 1.32,
+        textBold: el.bold,
+        textItalic: el.italic,
+        textUnderline: !!el.underline,
+        textStrike: !!el.strike,
+        textScript: el.script ?? 'none',
+      };
+    }
+    return style;
+  };
+
+  /* Rapid changes, such as a slider drag, share one undo step. */
+  const lastObjectEdit = useRef(0);
+
+  const applyObject = (
+    kind: 'vector' | 'shape' | 'text',
+    patch: Partial<CanvasStyle>,
+  ) => {
+    const targets = objectTargets(kind);
+    if (!targets.length) {
+      setStyle(patch);
+      return;
+    }
+    const store = useDocStore.getState();
+    const now = Date.now();
+    if (now - lastObjectEdit.current > 1200) {
+      store.pushHistory();
+      lastObjectEdit.current = now;
+    }
+    for (const el of targets) {
+      if (el.type === 'line') {
+        const next: Partial<LineElement> = {};
+        if (patch.penColor !== undefined) next.color = patch.penColor;
+        if (patch.strokeWidth !== undefined) next.width = Math.max(1, patch.strokeWidth);
+        if (patch.arrowStart !== undefined) next.startArrow = patch.arrowStart;
+        if (patch.arrowEnd !== undefined) next.endArrow = patch.arrowEnd;
+        if (patch.headKind !== undefined) next.headKind = patch.headKind;
+        if (patch.lineStyle !== undefined) {
+          next.lineStyle = patch.lineStyle;
+          next.dashed = patch.lineStyle !== 'solid';
+        }
+        store.updateElement(el.id, next);
+      } else if (el.type === 'shape') {
+        const next: Partial<ShapeElement> = {};
+        if (patch.shape !== undefined) next.shape = patch.shape;
+        if (patch.fill !== undefined) next.fill = patch.fill;
+        if (patch.stroke !== undefined) next.stroke = patch.stroke;
+        if (patch.strokeWidth !== undefined) next.strokeWidth = patch.strokeWidth;
+        if (patch.lineStyle !== undefined) {
+          next.lineStyle = patch.lineStyle;
+          next.dashed = patch.lineStyle !== 'solid';
+        }
+        store.updateElement(el.id, next);
+      } else if (el.type === 'note') {
+        const next: Partial<NoteElement> = {};
+        if (patch.textColor !== undefined) next.color = patch.textColor;
+        if (patch.textColorAlpha !== undefined) next.colorAlpha = patch.textColorAlpha;
+        if (patch.fontSize !== undefined) next.fontSize = patch.fontSize;
+        if (patch.fontFamily !== undefined) next.fontFamily = patch.fontFamily;
+        if (patch.textHighlight !== undefined) next.fill = patch.textHighlight;
+        if (patch.textHighlightAlpha !== undefined) next.fillAlpha = patch.textHighlightAlpha;
+        if (patch.textAlign !== undefined) next.align = patch.textAlign;
+        if (patch.textLineHeight !== undefined) next.lineHeight = patch.textLineHeight;
+        if (patch.textBold !== undefined) next.bold = patch.textBold;
+        if (patch.textItalic !== undefined) next.italic = patch.textItalic;
+        if (patch.textUnderline !== undefined) next.underline = patch.textUnderline;
+        if (patch.textStrike !== undefined) next.strike = patch.textStrike;
+        if (patch.textScript !== undefined) {
+          next.script = patch.textScript === 'none' ? undefined : patch.textScript;
+        }
+        store.updateElement(el.id, next);
+      }
+    }
+  };
+
+  /* Lists stay plain text: the button adds or removes a marker on each line. */
+  const applyList = (kind: 'bullet' | 'ordered' | 'check') => {
+    const targets = objectTargets('text').filter((el) => el.type === 'note');
+    if (!targets.length) return;
+    const store = useDocStore.getState();
+    store.pushHistory();
+    const markers: Record<string, RegExp> = {
+      bullet: /^\s*[•·-]\s+/,
+      ordered: /^\s*\d{1,3}[.)]\s+/,
+      check: /^\s*[☐☑]\s+/,
+    };
+    const first = kind === 'bullet' ? '• ' : kind === 'ordered' ? '1. ' : '☐ ';
+    const all = /^\s*(?:[•·-]|\d{1,3}[.)]|[☐☑])\s+/;
+    for (const el of targets) {
+      if (el.type !== 'note') continue;
+      if (!el.text.trim()) {
+        store.updateElement(el.id, { text: first } as Partial<DocElement>);
+        continue;
+      }
+      const lines = el.text.split('\n');
+      const filled = lines.filter((line) => line.trim());
+      const on = filled.length > 0 && filled.every((line) => markers[kind].test(line));
+      let index = 0;
+      const text = lines
+        .map((line) => {
+          const bare = line.replace(all, '');
+          if (!bare.trim() || on) return bare;
+          index += 1;
+          if (kind === 'bullet') return `• ${bare}`;
+          if (kind === 'ordered') return `${index}. ${bare}`;
+          return `☐ ${bare}`;
+        })
+        .join('\n');
+      store.updateElement(el.id, { text } as Partial<DocElement>);
+    }
+  };
+
+  /* Indent adds two spaces to every line, outdent takes them back. */
+  const applyIndent = (direction: 'in' | 'out') => {
+    const targets = objectTargets('text').filter((el) => el.type === 'note');
+    if (!targets.length) return;
+    const store = useDocStore.getState();
+    store.pushHistory();
+    for (const el of targets) {
+      if (el.type !== 'note' || !el.text) continue;
+      const text = el.text
+        .split('\n')
+        .map((line) =>
+          direction === 'in'
+            ? `  ${line}`
+            : line.startsWith('\t')
+              ? line.slice(1)
+              : line.replace(/^ {1,2}/, ''),
+        )
+        .join('\n');
+      if (text === el.text) continue;
+      store.updateElement(el.id, { text } as Partial<DocElement>);
+    }
+  };
+
+  /* Lower and upper case rewrite the selected text itself. */
+  const applyCase = (kind: 'lower' | 'upper') => {
+    const targets = objectTargets('text').filter((el) => el.type === 'note');
+    if (!targets.length) return;
+    const store = useDocStore.getState();
+    store.pushHistory();
+    for (const el of targets) {
+      if (el.type !== 'note') continue;
+      const text = kind === 'lower' ? el.text.toLowerCase() : el.text.toUpperCase();
+      if (text === el.text) continue;
+      store.updateElement(el.id, { text } as Partial<DocElement>);
+    }
+  };
+
+  const updateDraft = (show: boolean) => {
+    const path = draftPathRef.current;
+    if (!path) return;
+    if (!show) {
+      path.setAttribute('d', '');
+      return;
+    }
+    const size = tool === 'marker' ? style.markerSize : style.penSize;
+    path.setAttribute('stroke', tool === 'marker' ? style.markerColor : style.penColor);
+    path.setAttribute(
+      'stroke-opacity',
+      String(tool === 'marker' ? style.markerAlpha : style.penAlpha),
+    );
+    path.setAttribute('stroke-width', String(tool === 'marker' ? size * 3 : size));
+    path.setAttribute('stroke-dasharray', dashArray(style.lineStyle, size) ?? 'none');
+    const flatMarker = tool === 'marker' && style.markerTip === 'rect';
+    path.setAttribute('stroke-linecap', flatMarker ? 'square' : 'round');
+    path.setAttribute('stroke-linejoin', flatMarker ? 'miter' : 'round');
+    path.setAttribute('d', strokePath(draftPointsRef.current));
+  };
+
+  const fit = () => {
+    const state = useDocStore.getState();
+    const d = state.doc;
+    const stage = stageRef.current;
+    if (!d || !stage) return;
+    if (!d.elements.length) {
+      state.setView({ x: 0, y: 0, zoom: 1 });
+      return;
+    }
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const el of d.elements) {
+      const b = elementBounds(el);
+      minX = Math.min(minX, b.x);
+      minY = Math.min(minY, b.y);
+      maxX = Math.max(maxX, b.x + b.w);
+      maxY = Math.max(maxY, b.y + b.h);
+    }
+    const rect = stage.getBoundingClientRect();
+    const pad = 120;
+    const zoom = clamp(
+      Math.min((rect.width - pad) / (maxX - minX || 1), (rect.height - pad) / (maxY - minY || 1)),
+      0.2,
+      1.6,
+    );
+    state.setView({
+      zoom,
+      x: rect.width / 2 - ((minX + maxX) / 2) * zoom,
+      y: rect.height / 2 - ((minY + maxY) / 2) * zoom,
+    });
+  };
+
+  const addSceneFromView = () => {
+    const stage = stageRef.current;
+    const state = useDocStore.getState();
+    const d = state.doc;
+    if (!stage || !d) return;
+    const rect = stage.getBoundingClientRect();
+    const v = d.view;
+    const viewport = {
+      x: -v.x / v.zoom,
+      y: -v.y / v.zoom,
+      w: rect.width / v.zoom,
+      h: rect.height / v.zoom,
+    };
+    const frame = sceneFromViewport(viewport);
+    const scene: CanvasScene = {
+      id: uid('sc_'),
+      name: `${tx('Szene')} ${(d.scenes?.length ?? 0) + 1}`,
+      ...frame,
+      background: p.background,
+      transition: 'jump',
+      sequence: [],
+    };
+    state.addScene(scene);
+  };
+
+  /* A running window jumps back here with `?el=` or an event: centre the
+     widget, so the jump really lands on it. */
+  const focusElement = (id: string) => {
+    const state = useDocStore.getState();
+    const d = state.doc;
+    const stage = stageRef.current;
+    const target = d?.elements.find((item) => item.id === id);
+    if (!d || !stage || !target) return;
+    const rect = stage.getBoundingClientRect();
+    const box = elementBounds(target);
+    state.setView({
+      x: rect.width / 2 - (box.x + box.w / 2) * d.view.zoom,
+      y: rect.height / 2 - (box.y + box.h / 2) * d.view.zoom,
+    });
+    state.select([target.id]);
+  };
+
+  const focusRequest = useRef(
+    typeof window === 'undefined'
+      ? null
+      : new URLSearchParams(window.location.search).get('el'),
+  );
+
+  useEffect(() => {
+    const id = focusRequest.current;
+    if (!id || !doc?.elements.some((item) => item.id === id)) return;
+    focusRequest.current = null;
+    focusElement(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  });
+
+  useEffect(() => {
+    const onFocus = (event: Event) => {
+      const id = (event as CustomEvent<{ id?: string }>).detail?.id;
+      if (id) focusElement(id);
+    };
+    window.addEventListener('yuga:focus-widget', onFocus);
+    return () => window.removeEventListener('yuga:focus-widget', onFocus);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const onAdd = () => addSceneFromView();
+    const onPresent = () => {
+      const state = useDocStore.getState();
+      if (!(state.doc?.scenes ?? []).some((scene) => !scene.excluded)) return;
+      setPresentFrom(state.selectedScene);
+      setPresenting(true);
+    };
+    window.addEventListener('yuga:add-scene', onAdd);
+    window.addEventListener('yuga:present-scene', onPresent);
+    return () => {
+      window.removeEventListener('yuga:add-scene', onAdd);
+      window.removeEventListener('yuga:present-scene', onPresent);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paletteId]);
+
+  /* wheel: pan / zoom ------------------------------------- */
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const onWheel = (e: WheelEvent) => {
+      /* Menus over the canvas scroll themselves. */
+      if ((e.target as HTMLElement | null)?.closest('.insert-flyout, .pen-flyout, .popover'))
+        return;
+      e.preventDefault();
+      const state = useDocStore.getState();
+      const d = state.doc;
+      if (!d) return;
+      const rect = stage.getBoundingClientRect();
+      if (e.ctrlKey || e.metaKey) {
+        const factor = Math.exp(-e.deltaY * 0.0024);
+        const z = clamp(d.view.zoom * factor, 0.15, 4);
+        const px = e.clientX - rect.left;
+        const py = e.clientY - rect.top;
+        const wx = (px - d.view.x) / d.view.zoom;
+        const wy = (py - d.view.y) / d.view.zoom;
+        state.setView({ zoom: z, x: px - wx * z, y: py - wy * z });
+      } else {
+        state.setView({ x: d.view.x - e.deltaX, y: d.view.y - e.deltaY });
+      }
+    };
+    stage.addEventListener('wheel', onWheel, { passive: false });
+    return () => stage.removeEventListener('wheel', onWheel);
+  }, []);
+
+  /* keyboard ---------------------------------------------- */
+  useEffect(() => {
+    const isTyping = (target: EventTarget | null) => {
+      const el = target as HTMLElement | null;
+      return !!(
+        el &&
+        (el.closest('input, textarea, select') ||
+          el.closest('[contenteditable="true"]') ||
+          /* A note draws its own lines; its keys must not switch canvas tools. */
+          el.closest('.w-note') ||
+          el.closest('.cmdk'))
+      );
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (document.querySelector('.scene-present')) return;
+      if (e.key === ' ') setSpace(true);
+      if (isTyping(e.target)) return;
+      const state = useDocStore.getState();
+      const doc = state.doc;
+      if (!doc) return;
+      const mod = e.metaKey || e.ctrlKey;
+      const key = e.key.toLowerCase();
+
+      if (mod && key === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) state.redo();
+        else state.undo();
+        return;
+      }
+      if (mod && key === 'a') {
+        e.preventDefault();
+        state.selectAll();
+        return;
+      }
+      if (mod && key === 'd') {
+        e.preventDefault();
+        state.duplicateSelected();
+        return;
+      }
+      if (mod && key === 'c') {
+        clipboard.current = doc.elements.filter((el) => state.selected.includes(el.id));
+        return;
+      }
+      if (mod && key === 'v') {
+        e.preventDefault();
+        if (!clipboard.current.length) return;
+        state.pushHistory();
+        clipboard.current.forEach((el) => {
+          const copy = structuredClone(el);
+          copy.id = uid(el.type[0] + '_');
+          copy.x += 28;
+          copy.y += 28;
+          state.addElement(copy);
+        });
+        return;
+      }
+      if (mod && (key === '0' || key === '1')) {
+        e.preventDefault();
+        fit();
+        return;
+      }
+      if (mod && (key === '=' || key === '+')) {
+        e.preventDefault();
+        state.setView({ zoom: state.doc!.view.zoom * 1.2 });
+        return;
+      }
+      if (mod && key === '-') {
+        e.preventDefault();
+        state.setView({ zoom: state.doc!.view.zoom / 1.2 });
+        return;
+      }
+      if (key === 'delete' || key === 'backspace') {
+        e.preventDefault();
+        state.deleteSelected();
+        return;
+      }
+      if (key === 'escape') {
+        setEditingId(null);
+        setVectorDraft(null);
+        setVectorStartLink(null);
+        setVectorCursor(null);
+        setSnapGuide(null);
+        window.clearTimeout(laserTimer.current);
+        setLaser([]);
+        setLaserFading(false);
+        if (collabFile) publishLaserClear(collabFile);
+        state.select([]);
+        state.selectScene(null);
+        state.setConnectingFrom(null);
+        setConnectingAnchor(null);
+        setFlyout(null);
+        return;
+      }
+      if (key === 'enter' && vectorDraftRef.current?.length) {
+        e.preventDefault();
+        finishVectorRef.current(false);
+        return;
+      }
+      if (key === 'enter' && state.selected.length === 1) {
+        const el = doc.elements.find((x) => x.id === state.selected[0]);
+        if (el && isTextual(el)) {
+          e.preventDefault();
+          state.pushHistory();
+          setEditingId(el.id);
+        }
+        return;
+      }
+      if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(key)) {
+        if (!state.selected.length) return;
+        e.preventDefault();
+        const step = e.shiftKey ? 10 : 1;
+        const dx = key === 'arrowleft' ? -step : key === 'arrowright' ? step : 0;
+        const dy = key === 'arrowup' ? -step : key === 'arrowdown' ? step : 0;
+        state.pushHistory();
+        const moving = new Set(state.selected);
+        doc.elements
+          .filter((el) => moving.has(el.id))
+          .forEach((el) => {
+            /* A linked line follows its anchor instead of moving twice. */
+            if (
+              el.type === 'line' &&
+              ((el.startLink && moving.has(el.startLink.id)) ||
+                (el.endLink && moving.has(el.endLink.id)) ||
+                (el.nodeLinks?.some((link) => link && moving.has(link.id)) ?? false))
+            ) {
+              return;
+            }
+            state.updateElement(el.id, { x: el.x + dx, y: el.y + dy });
+          });
+        return;
+      }
+      const shortcuts: Record<string, Tool> = {
+        v: 'select',
+        p: 'pen',
+        m: 'marker',
+        e: 'eraser',
+        l: 'vector',
+        g: 'vector',
+        r: 'shape',
+        t: 'text',
+        k: 'laser',
+        c: 'connect',
+      };
+      if (!mod && shortcuts[key]) setTool(shortcuts[key]);
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === ' ') setSpace(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [setTool]);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = (event: MouseEvent) => {
+      /* Clicks inside the menu must reach their button instead of closing it
+         on mousedown before the click event fires. */
+      if ((event.target as Element | null)?.closest('.ctx-menu')) return;
+      setContextMenu(null);
+    };
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [contextMenu]);
+
+  useEffect(() => {
+    if (tool === 'vector') return;
+    setVectorDraft(null);
+    setVectorStartLink(null);
+    setVectorCursor(null);
+  }, [tool]);
+
+  useEffect(() => {
+    if (tool !== 'laser') {
+      window.clearTimeout(laserTimer.current);
+      setLaser([]);
+      setLaserFading(false);
+      if (collabFile) publishLaserClear(collabFile);
+    }
+  }, [tool, collabFile]);
+
+  useEffect(() => () => window.clearTimeout(laserTimer.current), []);
+
+  useEffect(() => {
+    updateCursor(cursorRef.current);
+  }, [rulers, tool, style.eraserSize]);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const measure = () => setStageSize({ w: stage.clientWidth, h: stage.clientHeight });
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
+
+  /* creation helpers --------------------------------------- */
+  const createNote = (point: Point) => {
+    const height = Math.max(32, Math.ceil(style.fontSize * style.textLineHeight + 12));
+    const el: NoteElement = {
+      id: uid('n_'),
+      type: 'note',
+      x: Math.round(point.x - 120),
+      y: Math.round(point.y - height / 2),
+      w: 260,
+      h: height,
+      text: '',
+      fontSize: style.fontSize,
+      fontFamily: style.fontFamily,
+      color: style.textColor,
+      colorAlpha: style.textColorAlpha,
+      /* Text elements start as plain text on the canvas — no card fill and no
+         border. Fill and frame stay available in the inspector. */
+      fill: style.textHighlight,
+      fillAlpha: style.textHighlightAlpha,
+      radius: 12,
+      /* New text sits tight on the canvas, with no padding. */
+      padding: 0,
+      lineHeight: style.textLineHeight,
+      align: style.textAlign,
+      bold: style.textBold,
+      italic: style.textItalic,
+      underline: style.textUnderline,
+      strike: style.textStrike,
+      script: style.textScript === 'none' ? undefined : style.textScript,
+      border: false,
+    };
+    useDocStore.getState().addElement(el);
+    setTool('select');
+    setEditingId(el.id);
+  };
+
+  const createShape = (rect: { x: number; y: number; w: number; h: number }) => {
+    const el: ShapeElement = {
+      id: uid('s_'),
+      type: 'shape',
+      x: rect.x,
+      y: rect.y,
+      w: Math.abs(rect.w) < 4 ? 160 : Math.abs(rect.w),
+      h: Math.abs(rect.h) < 4 ? 120 : Math.abs(rect.h),
+      shape: style.shape,
+      fill: style.fill,
+      stroke: style.stroke,
+      strokeWidth: style.strokeWidth,
+      dashed: style.lineStyle !== 'solid',
+      lineStyle: style.lineStyle,
+      /* Only rectangles round by default; other shapes use the radius node. */
+      radius: style.shape === 'rect' ? 12 : 0,
+      sides: style.shape === 'star' ? 5 : 6,
+    };
+    useDocStore.getState().addElement(el);
+    setTool('select');
+  };
+
+  const createLine = (
+    start: Point,
+    current: Point,
+    links?: { startLink?: LineElement['startLink']; endLink?: LineElement['endLink'] },
+  ) => {
+    const el: LineElement = {
+      id: uid('l_'),
+      type: 'line',
+      x: Math.round(start.x),
+      y: Math.round(start.y),
+      w: Math.round(current.x - start.x),
+      h: Math.round(current.y - start.y),
+      color: style.penColor,
+      width: Math.max(1, style.strokeWidth),
+      dashed: style.lineStyle !== 'solid',
+      lineStyle: style.lineStyle,
+      startArrow: style.arrowStart,
+      endArrow: style.arrowEnd,
+      headKind: style.headKind,
+      curve: 0,
+      bendAt: 0.5,
+      ...(links?.startLink ? { startLink: links.startLink } : {}),
+      ...(links?.endLink ? { endLink: links.endLink } : {}),
+    };
+    const store = useDocStore.getState();
+    store.addElement(el);
+    /* Keep drawing: the merged vector tool stays active, while the new line is
+       ready for style and node edits in the inspector. */
+    setTool('vector');
+    store.select([el.id]);
+    if (!store.inspectorOpen) store.toggleInspector();
+  };
+
+  const finishVector = (closed: boolean) => {
+    const points = vectorDraft ?? [];
+    if (!points.length) {
+      setVectorDraft(null);
+      setVectorStartLink(null);
+      setVectorCursor(null);
+      return;
+    }
+
+    /* A single anchor is a real vector point; it keeps working with the line
+       inspector and exports as a dot. */
+    if (points.length === 1 && !closed) {
+      const point = points[0];
+      const el: LineElement = {
+        id: uid('v_'),
+        type: 'line',
+        x: Math.round(point.x),
+        y: Math.round(point.y),
+        w: 0,
+        h: 0,
+        color: style.penColor,
+        width: Math.max(1.5, style.strokeWidth),
+        dashed: style.lineStyle !== 'solid',
+        lineStyle: style.lineStyle,
+        startArrow: false,
+        endArrow: false,
+        curve: 0,
+        bendAt: 0.5,
+        closed: false,
+        fill: 'transparent',
+        vectorPoint: true,
+      };
+      const store = useDocStore.getState();
+      store.addElement(el);
+      store.select([el.id]);
+      setVectorDraft(null);
+      setVectorStartLink(null);
+      setVectorCursor(null);
+      setTool('select');
+      if (!store.inspectorOpen) store.toggleInspector();
+      return;
+    }
+
+    const first = points[0];
+    const last = points[points.length - 1];
+    const x = Math.round(first.x);
+    const y = Math.round(first.y);
+    const isClosed = closed && points.length > 2;
+    const el: LineElement = {
+      id: uid('v_'),
+      type: 'line',
+      x,
+      y,
+      w: Math.round(last.x) - x,
+      h: Math.round(last.y) - y,
+      color: style.penColor,
+      width: Math.max(1, style.strokeWidth),
+      dashed: style.lineStyle !== 'solid',
+      lineStyle: style.lineStyle,
+      startArrow: isClosed ? false : style.arrowStart,
+      /* Open vector paths inherit the line tool's arrow-head setting. */
+      endArrow: isClosed ? false : style.arrowEnd,
+      headKind: style.headKind,
+      curve: 0,
+      bendAt: 0.5,
+      nodes: points.slice(1, -1).map((point) => [
+        Math.round(point.x) - x,
+        Math.round(point.y) - y,
+      ]),
+      nodeMirroring: points.slice(1, -1).map(() => 'free' as const),
+      closed: isClosed,
+      fill: isClosed ? style.fill : 'transparent',
+      ...(vectorStartLink ? { startLink: vectorStartLink } : {}),
+    };
+    const store = useDocStore.getState();
+    store.addElement(el);
+    store.select([el.id]);
+    setVectorDraft(null);
+    setVectorStartLink(null);
+    setVectorCursor(null);
+    /* Open paths keep the vector tool ready for the next line; a closed shape
+       hands over to selection so its handles can be edited directly. */
+    setTool(isClosed ? 'select' : 'vector');
+    if (!store.inspectorOpen) store.toggleInspector();
+  };
+
+  finishVectorRef.current = finishVector;
+
+  const addLineNode = (line: LineElement, segment: number) => {
+    const nodes = line.nodes ?? [];
+    const anchors: [number, number][] = [[0, 0], ...nodes, [line.w, line.h]];
+    const a = anchors[segment];
+    const b = anchors[segment + 1];
+    if (!a || !b) return;
+    const next = [...nodes];
+    next.splice(segment, 0, [
+      Math.round((a[0] + b[0]) / 2),
+      Math.round((a[1] + b[1]) / 2),
+    ]);
+    const mirroring = Array.from(
+      { length: nodes.length },
+      (_, i) => line.nodeMirroring?.[i] ?? 'free',
+    );
+    mirroring.splice(segment, 0, 'free');
+    const nodeLinks = Array.from(
+      { length: nodes.length },
+      (_, i) => line.nodeLinks?.[i] ?? null,
+    );
+    nodeLinks.splice(segment, 0, null);
+    const state = useDocStore.getState();
+    state.pushHistory();
+    state.updateElement(line.id, {
+      nodes: next,
+      nodeMirroring: mirroring,
+      nodeLinks,
+    });
+    state.selectNode(line.id, segment);
+  };
+
+  const removeLineNode = (line: LineElement, index: number) => {
+    const state = useDocStore.getState();
+    state.pushHistory();
+    const mirroring = Array.from(
+      { length: line.nodes?.length ?? 0 },
+      (_, i) => line.nodeMirroring?.[i] ?? 'free',
+    );
+    state.updateElement(line.id, {
+      nodes: (line.nodes ?? []).filter((_, i) => i !== index),
+      nodeMirroring: mirroring.filter((_, i) => i !== index),
+      nodeLinks: line.nodeLinks?.filter((_, i) => i !== index),
+    });
+    state.selectNode(line.id, null);
+  };
+
+  /** Detach a node from its element anchor without deleting the node. */
+  const unlinkLineNode = (line: LineElement, index: number) => {
+    const nodeLinks = Array.from(
+      { length: line.nodes?.length ?? 0 },
+      (_, i) => line.nodeLinks?.[i] ?? null,
+    );
+    if (!nodeLinks[index]) return;
+    nodeLinks[index] = null;
+    const state = useDocStore.getState();
+    state.pushHistory();
+    state.updateElement(line.id, {
+      nodeLinks: nodeLinks.some(Boolean) ? nodeLinks : undefined,
+    });
+  };
+
+  const unlinkLineEnd = (line: LineElement, which: 'start' | 'end') => {
+    const link = which === 'start' ? line.startLink : line.endLink;
+    if (!link) return;
+    const state = useDocStore.getState();
+    state.pushHistory();
+    state.updateElement(line.id, which === 'start' ? { startLink: undefined } : { endLink: undefined });
+  };
+
+  const insertAtCenter = (kind: 'table' | 'code' | 'note') => {
+    const c = worldCenter();
+    if (kind === 'table') {
+      const el: TableElement = {
+        id: uid('t_'),
+        type: 'table',
+        x: c.x - 190,
+        y: c.y - 80,
+        w: 380,
+        h: 150,
+        rows: [
+          ['Spalte', 'Spalte', 'Spalte'],
+          ['', '', ''],
+          ['', '', ''],
+        ],
+        header: true,
+        fontSize: 13,
+        color: style.textColor,
+        fill: p.background,
+        stroke: p.ink,
+        radius: 8,
+      };
+      useDocStore.getState().addElement(el);
+    } else if (kind === 'code') {
+      const el: CodeElement = {
+        id: uid('k_'),
+        type: 'code',
+        x: c.x - 200,
+        y: c.y - 90,
+        w: 400,
+        h: 180,
+        code: '',
+        language: 'python',
+        fontSize: 12.5,
+        fill: p.surface,
+        color: p.ink,
+        radius: 10,
+      };
+      useDocStore.getState().addElement(el);
+    } else {
+      createNote(c);
+    }
+    setFlyout(null);
+  };
+
+  const insertWidget = (kind: WidgetKind) => {
+    const el = createWidget(kind, worldCenter(), {
+      ink: style.textColor,
+      accent: p.accent,
+      background: p.background,
+      surface: p.surface,
+    });
+    useDocStore.getState().addElement(el);
+    setTool('select');
+    setFlyout(null);
+  };
+
+  /* eraser -------------------------------------------------- */
+  const eraseAt = (point: Point, record: boolean) => {
+    const state = useDocStore.getState();
+    const doc = state.doc!;
+    const radius = Math.max(2, style.eraserSize);
+    const replacements: { removeId: string; elements: DocElement[] }[] = [];
+    for (const el of doc.elements) {
+      if (el.type !== 'stroke') continue;
+      const pieces = splitStrokeByEraser(el, point, radius + el.size / 2);
+      if (pieces === null) continue;
+      replacements.push({
+        removeId: el.id,
+        elements: style.eraserMode === 'whole' ? [] : pieces,
+      });
+    }
+    if (!replacements.length) return false;
+    if (record) state.pushHistory();
+    state.replaceElements(replacements);
+    return true;
+  };
+
+  /* Nearest anchor in world space, used when a drag ends on a node. */
+  const nearestAnchor = (point: Point, excludeId?: string | null) => {
+    const current = useDocStore.getState().doc;
+    if (!current) return null;
+    const threshold = 40 / Math.max(0.01, current.view.zoom);
+    let best: { id: string; anchor: AnchorId; distance: number } | null = null;
+    for (const element of current.elements) {
+      /* Lines and ink strokes are not connection targets. */
+      if (
+        element.id === excludeId ||
+        element.type === 'line' ||
+        element.type === 'stroke'
+      ) {
+        continue;
+      }
+      const bounds = elementBounds(element);
+      for (const anchor of ANCHOR_IDS) {
+        const position = anchorPoint(bounds, anchor);
+        const distance = Math.hypot(point.x - position.x, point.y - position.y);
+        if (distance <= threshold && (!best || distance < best.distance)) {
+          best = { id: element.id, anchor, distance };
+        }
+      }
+    }
+    return best;
+  };
+
+  /** Attach or detach one line endpoint/node after dragging it. */
+  const linkLinePoint = (
+    line: LineElement,
+    point: 'start' | 'end' | number,
+    target: { id: string; anchor: AnchorId } | null,
+  ) => {
+    const state = useDocStore.getState();
+    if (point === 'start' || point === 'end') {
+      if (!target) {
+        state.updateElement(
+          line.id,
+          point === 'start' ? { startLink: undefined } : { endLink: undefined },
+        );
+        return;
+      }
+      const element = state.doc?.elements.find((item) => item.id === target.id);
+      if (!element || element.id === line.id || element.type === 'line' || element.type === 'stroke') {
+        return;
+      }
+      const position = anchorPoint(elementBounds(element), target.anchor);
+      const oldX = line.x;
+      const oldY = line.y;
+      let x = line.x;
+      let y = line.y;
+      let w = line.w;
+      let h = line.h;
+      if (point === 'start') {
+        x = Math.round(position.x);
+        y = Math.round(position.y);
+        w = Math.round(line.x + line.w - position.x);
+        h = Math.round(line.y + line.h - position.y);
+      } else {
+        w = Math.round(position.x - line.x);
+        h = Math.round(position.y - line.y);
+      }
+      const nodes = line.nodes?.map(
+        ([nodeX, nodeY]) =>
+          [Math.round(oldX + nodeX - x), Math.round(oldY + nodeY - y)] as [
+            number,
+            number,
+          ],
+      );
+      state.updateElement(
+        line.id,
+        point === 'start'
+          ? { x, y, w, h, nodes, startLink: { id: target.id, anchor: target.anchor } }
+          : { w, h, nodes, endLink: { id: target.id, anchor: target.anchor } },
+      );
+      return;
+    }
+
+    const nodes = [...(line.nodes ?? [])];
+    if (!nodes[point]) return;
+    const nodeLinks = Array.from(
+      { length: nodes.length },
+      (_, index) => line.nodeLinks?.[index] ?? null,
+    );
+    if (!target) {
+      nodeLinks[point] = null;
+    } else {
+      const element = state.doc?.elements.find((item) => item.id === target.id);
+      if (!element || element.id === line.id || element.type === 'line' || element.type === 'stroke') {
+        return;
+      }
+      const position = anchorPoint(elementBounds(element), target.anchor);
+      nodes[point] = [
+        Math.round(position.x - line.x),
+        Math.round(position.y - line.y),
+      ];
+      nodeLinks[point] = { id: target.id, anchor: target.anchor };
+    }
+    state.updateElement(line.id, { nodes, nodeLinks });
+  };
+
+  /* pointer handlers --------------------------------------- */
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    setSnapGuide(null);
+    setActiveProp(null);
+    setLinkPreview(null);
+    if (e.button === 2) return;
+    const stage = stageRef.current;
+    if (!stage) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('[contenteditable="true"]')) return;
+    if (target.closest('button,input,select,textarea,a')) return;
+    /* Menus over the canvas keep their own pointer gestures (scrollbar, clicks). */
+    if (target.closest('.insert-flyout')) return;
+    const state = useDocStore.getState();
+    const d = state.doc;
+    if (!d) return;
+    const world = toWorld(e.clientX, e.clientY);
+    let targetId = target.closest('[data-el-id]')?.getAttribute('data-el-id') ?? null;
+    let anchorId = target.closest('[data-anchor]')?.getAttribute('data-anchor') as
+      | AnchorId
+      | null;
+    /* The wrapper hitboxes overlap on small elements; snap to the truly
+       nearest node instead of whichever wrapper happens to be on top. */
+    if (anchorId && (state.tool === 'vector' || state.tool === 'connect')) {
+      const nearest = nearestAnchor(world);
+      if (nearest) {
+        targetId = nearest.id;
+        anchorId = nearest.anchor;
+      }
+    }
+    /* With a line selected, clicking an element connection node attaches the
+       nearest line endpoint. This is the edit-later path for existing lines. */
+    if (anchorId && targetId && state.tool === 'select') {
+      const selectedLineElement = d.elements.find((el) =>
+        state.selected.includes(el.id),
+      );
+      const selectedLine =
+        selectedLineElement?.type === 'line' ? selectedLineElement : null;
+      const nearest = selectedLine ? nearestAnchor(world, selectedLine.id) : null;
+      if (selectedLine && nearest && selectedLine.id !== nearest.id) {
+        const targetElement = d.elements.find((el) => el.id === nearest.id);
+        if (targetElement) {
+          const position = anchorPoint(elementBounds(targetElement), nearest.anchor);
+          const start = { x: selectedLine.x, y: selectedLine.y };
+          const end = {
+            x: selectedLine.x + selectedLine.w,
+            y: selectedLine.y + selectedLine.h,
+          };
+          const toStart = Math.hypot(position.x - start.x, position.y - start.y);
+          const toEnd = Math.hypot(position.x - end.x, position.y - end.y);
+          e.preventDefault();
+          linkLinePoint(selectedLine, toStart <= toEnd ? 'start' : 'end', {
+            id: nearest.id,
+            anchor: nearest.anchor,
+          });
+          return;
+        }
+      }
+    }
+    /* Widgets keep their controls and gestures, but clicking their empty
+       background selects the card and reveals the inspector. */
+    if (target.closest('[data-widget-hit]')) {
+      /* Map widgets own their whole surface: a click there is a map click. */
+      if (target.closest('.tilemap')) return;
+      if (state.tool !== 'select' || !targetId) return;
+      const hit = d.elements.find((el) => el.id === targetId);
+      if (!hit) return;
+      let ids = state.selected;
+      if (e.shiftKey) {
+        ids = ids.includes(hit.id)
+          ? ids.filter((id) => id !== hit.id)
+          : [...ids, hit.id];
+      } else if (!ids.includes(hit.id)) {
+        ids = [hit.id];
+      }
+      state.select(ids);
+      if (!state.inspectorOpen) state.toggleInspector();
+      return;
+    }
+    const edgeHit = !!target.closest('[data-el-edge]');
+    const currentTool = state.tool;
+
+    if (space || e.button === 1) {
+      stage.setPointerCapture(e.pointerId);
+      gesture.current = {
+        kind: 'pan',
+        startClient: { x: e.clientX, y: e.clientY },
+        startView: { x: d.view.x, y: d.view.y, zoom: d.view.zoom },
+      };
+      return;
+    }
+
+    if (currentTool === 'laser') {
+      const rect = stage.getBoundingClientRect();
+      /* Laser points live in the document, so they move with a pan. */
+      const point = toWorld(e.clientX, e.clientY);
+      window.clearTimeout(laserTimer.current);
+      try {
+        stage.setPointerCapture(e.pointerId);
+      } catch {
+        /* synthetic events have no active pointer to capture */
+      }
+      const strokeId = ++laserSeq.current;
+      const points = [point];
+      const stroke = { id: strokeId, points };
+      gesture.current = { kind: 'laser', strokeId, points };
+      setLaserFading(false);
+      setLaser(style.laserMode === 'point' ? [stroke] : [...laser, stroke]);
+      if (collabFile) {
+        const clientX = rect.left + point.x * d.view.zoom + d.view.x;
+        const clientY = rect.top + point.y * d.view.zoom + d.view.y;
+        publishLaser(
+          collabFile,
+          clientX / Math.max(1, window.innerWidth),
+          clientY / Math.max(1, window.innerHeight),
+          style.laserMode,
+          strokeId,
+        );
+      }
+      return;
+    }
+
+    if (currentTool === 'select') {
+      const hit = targetId ? d.elements.find((el) => el.id === targetId) : null;
+      if (hit && hit.type !== 'stroke') {
+        let ids = state.selected;
+        if (e.shiftKey) {
+          ids = ids.includes(hit.id)
+            ? ids.filter((id) => id !== hit.id)
+            : [...ids, hit.id];
+        } else if (!ids.includes(hit.id)) {
+          ids = [hit.id];
+        }
+        state.select(ids);
+        /* Edge clicks always reveal the inspector. Plain shapes and media
+           have no inner controls, so their whole body can do the same. */
+        const openOnBody = hit.type !== 'widget';
+        if ((edgeHit || openOnBody) && !state.inspectorOpen) state.toggleInspector();
+        const positions = new Map<string, Point>();
+        for (const el of d.elements) {
+          if (ids.includes(el.id)) positions.set(el.id, { x: el.x, y: el.y });
+        }
+        stage.setPointerCapture(e.pointerId);
+        gesture.current = {
+          kind: 'drag',
+          startWorld: world,
+          positions,
+          startBounds: selectionBounds(d.elements.filter((el) => ids.includes(el.id))),
+          recorded: false,
+        };
+        return;
+      }
+      const sceneId = target.closest('[data-scene-id]')?.getAttribute('data-scene-id');
+      const scene = sceneId ? d.scenes?.find((item) => item.id === sceneId) : null;
+      /* The scene background stays transparent to clicks; its label and an
+         already selected scene remain the ways to grab it. */
+      const sceneActive = !!scene && (!!target.closest('[data-scene-label]') || selectedScene === scene.id);
+      if (scene && sceneActive) {
+        state.selectScene(scene.id);
+        stage.setPointerCapture(e.pointerId);
+        if (target.closest('[data-scene-handle]')) {
+          state.pushHistory();
+          gesture.current = {
+            kind: 'scene-resize',
+            id: scene.id,
+            startWorld: world,
+            start: { x: scene.x, y: scene.y, w: scene.w, h: scene.h },
+          };
+        } else {
+          gesture.current = {
+            kind: 'scene-drag',
+            id: scene.id,
+            startWorld: world,
+            start: { x: scene.x, y: scene.y },
+            recorded: false,
+          };
+        }
+        return;
+      }
+      if (selectedScene) state.selectScene(null);
+      if (!e.shiftKey) state.select([]);
+      stage.setPointerCapture(e.pointerId);
+      gesture.current = { kind: 'lasso', points: [world], additive: e.shiftKey };
+      setLasso([world]);
+      return;
+    }
+
+    if (currentTool === 'vector') {
+      const points = vectorDraft ?? [];
+      const closeRadius = 12 / Math.max(0.01, view.zoom);
+      if (
+        points.length >= 3 &&
+        Math.hypot(world.x - points[0].x, world.y - points[0].y) <= closeRadius
+      ) {
+        finishVector(true);
+        return;
+      }
+
+      /* Without an active path, a drag draws a straight line in one gesture;
+         a click starts a point/path instead. */
+      if (!points.length) {
+        try {
+          stage.setPointerCapture(e.pointerId);
+        } catch {
+          /* synthetic events have no active pointer to capture */
+        }
+        const element = targetId
+          ? d.elements.find((item) => item.id === targetId)
+          : null;
+        const start =
+          element && anchorId ? anchorPoint(elementBounds(element), anchorId) : world;
+        gesture.current = {
+          kind: 'line',
+          start,
+          fromId: targetId,
+          fromAnchor: anchorId ?? undefined,
+        };
+        setDraftLine({ x: start.x, y: start.y, w: 0, h: 0 });
+        return;
+      }
+
+      const previous = points[points.length - 1];
+      /* Ignore a duplicate click on the last anchor. */
+      if (
+        previous &&
+        Math.hypot(world.x - previous.x, world.y - previous.y) < 4 / Math.max(0.01, view.zoom)
+      )
+        return;
+      /* Tapping adds a point on release. Holding and dragging from the last
+         point extends the path like a line gesture. */
+      try {
+        stage.setPointerCapture(e.pointerId);
+      } catch {
+        /* synthetic events have no active pointer to capture */
+      }
+      gesture.current = {
+        kind: 'line',
+        start: previous,
+        fromId: null,
+        appendToVector: true,
+      };
+      setVectorCursor(world);
+      return;
+    }
+
+    if (currentTool === 'pen' || currentTool === 'marker') {
+      stage.setPointerCapture(e.pointerId);
+      const points: [number, number][] = [[world.x, world.y]];
+      const rect = stage.getBoundingClientRect();
+      gesture.current = {
+        kind: 'draw',
+        points,
+        pressures: [penPressure(e)],
+        tool: currentTool,
+        rect: { left: rect.left, top: rect.top },
+        view: { x: d.view.x, y: d.view.y, zoom: d.view.zoom },
+      };
+      draftPointsRef.current = points;
+      updateDraft(true);
+      return;
+    }
+
+    if (currentTool === 'eraser') {
+      stage.setPointerCapture(e.pointerId);
+      gesture.current = { kind: 'erase', recorded: eraseAt(world, true) };
+      return;
+    }
+
+    if (currentTool === 'shape') {
+      stage.setPointerCapture(e.pointerId);
+      gesture.current = { kind: 'shape', start: world, shape: style.shape };
+      setDraftRect({ x: world.x, y: world.y, w: 0, h: 0 });
+      return;
+    }
+
+    if (currentTool === 'note' || currentTool === 'text') {
+      createNote(world);
+      return;
+    }
+
+    if (currentTool === 'image') {
+      imagePos.current = world;
+      fileInput.current?.click();
+      return;
+    }
+
+    if (currentTool === 'connect') {
+      const targetElement = targetId
+        ? d.elements.find((element) => element.id === targetId)
+        : null;
+      if (targetElement?.type === 'line' || targetElement?.type === 'stroke') {
+        state.setConnectingFrom(null);
+        setConnectingAnchor(null);
+        return;
+      }
+      if (targetId) {
+        if (!state.connectingFrom) {
+          state.setConnectingFrom(targetId);
+          setConnectingAnchor(anchorId ?? null);
+          state.select([targetId]);
+        } else {
+          state.addConnection(
+            state.connectingFrom,
+            targetId,
+            connectingAnchor ?? undefined,
+            anchorId ?? undefined,
+          );
+          state.setConnectingFrom(null);
+          setConnectingAnchor(null);
+          state.select([]);
+        }
+      } else {
+        state.setConnectingFrom(null);
+        setConnectingAnchor(null);
+      }
+      return;
+    }
+  };
+
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const g = gesture.current;
+    const state = useDocStore.getState();
+    const world = toWorld(e.clientX, e.clientY);
+    updateCursor(world);
+
+    if (state.tool === 'connect' && state.connectingFrom) {
+      setConnectCursor(world);
+    } else if (connectCursor) {
+      setConnectCursor(null);
+    }
+
+    if (g && (g.kind === 'endpoint' || g.kind === 'line-node')) {
+      const nearest = nearestAnchor(world, g.start.id);
+      setLinkPreview((previous) => {
+        if (!nearest) return previous ? null : previous;
+        if (previous?.id === nearest.id && previous.anchor === nearest.anchor) {
+          return previous;
+        }
+        return { id: nearest.id, anchor: nearest.anchor };
+      });
+    } else if (linkPreview) {
+      setLinkPreview(null);
+    }
+
+    if (!g && state.tool === 'vector') setVectorCursor(world);
+
+    if (!g) return;
+    switch (g.kind) {
+      case 'pan': {
+        state.setView({
+          x: g.startView.x + (e.clientX - g.startClient.x),
+          y: g.startView.y + (e.clientY - g.startClient.y),
+        });
+        break;
+      }
+      case 'drag': {
+        const dx = world.x - g.startWorld.x;
+        const dy = world.y - g.startWorld.y;
+        if (!g.recorded && (Math.abs(dx) > 2 || Math.abs(dy) > 2)) {
+          state.pushHistory();
+          g.recorded = true;
+        }
+        if (!g.recorded) break;
+        const d = state.doc!;
+        const snapped = snapBoxPosition(
+          {
+            x: g.startBounds.x + dx,
+            y: g.startBounds.y + dy,
+            w: g.startBounds.w,
+            h: g.startBounds.h,
+          },
+          d.scenes ?? [],
+          d.view.zoom,
+        );
+        setSnapGuide(snapped.guide);
+        const ndx = snapped.x - g.startBounds.x;
+        const ndy = snapped.y - g.startBounds.y;
+        const moving = new Set(g.positions.keys());
+        for (const [id, pos] of g.positions) {
+          const current = d.elements.find((el) => el.id === id);
+          /* A linked line follows its anchor instead of moving twice. */
+          if (
+            current?.type === 'line' &&
+            ((current.startLink && moving.has(current.startLink.id)) ||
+              (current.endLink && moving.has(current.endLink.id)) ||
+              (current.nodeLinks?.some((link) => link && moving.has(link.id)) ?? false))
+          ) {
+            continue;
+          }
+          state.updateElement(id, {
+            x: Math.round(pos.x + ndx),
+            y: Math.round(pos.y + ndy),
+          });
+        }
+        break;
+      }
+      case 'lasso': {
+        const last = g.points[g.points.length - 1];
+        if (Math.hypot(world.x - last.x, world.y - last.y) > 2) {
+          g.points.push(world);
+          setLasso([...g.points]);
+        }
+        break;
+      }
+      case 'laser': {
+        const rect = stageRef.current?.getBoundingClientRect();
+        if (!rect) break;
+        const native = e.nativeEvent;
+        const coalesced =
+          typeof native.getCoalescedEvents === 'function' ? native.getCoalescedEvents() : [];
+        const samples = coalesced.length ? coalesced : [native];
+        let changed = false;
+        for (const sample of samples) {
+          const point = toWorld(sample.clientX, sample.clientY);
+          const last = g.points[g.points.length - 1];
+          if (Math.hypot(point.x - last.x, point.y - last.y) <= 0.6) continue;
+          if (style.laserMode === 'point') {
+            g.points = [point];
+            changed = true;
+          } else {
+            const next = [...g.points, point];
+            g.points = style.laserMode === 'capped' ? capLaserTrail(next) : next;
+            changed = true;
+          }
+        }
+        if (changed) {
+          setLaser((current) =>
+            style.laserMode === 'point'
+              ? [{ id: g.strokeId, points: g.points }]
+              : current.map((stroke) =>
+                  stroke.id === g.strokeId ? { ...stroke, points: g.points } : stroke,
+                ),
+          );
+          const now = performance.now();
+          if (collabFile && now - laserSentAt.current > 35) {
+            laserSentAt.current = now;
+            const last = g.points[g.points.length - 1];
+            const view = useDocStore.getState().doc?.view ?? { x: 0, y: 0, zoom: 1 };
+            publishLaser(
+              collabFile,
+              (rect.left + last.x * view.zoom + view.x) / Math.max(1, window.innerWidth),
+              (rect.top + last.y * view.zoom + view.y) / Math.max(1, window.innerHeight),
+              style.laserMode,
+              g.strokeId,
+            );
+          }
+        }
+        break;
+      }
+      case 'draw': {
+        const native = e.nativeEvent;
+        const coalesced =
+          typeof native.getCoalescedEvents === 'function'
+            ? native.getCoalescedEvents()
+            : [];
+        const samples = coalesced.length ? coalesced : [native];
+        for (const sample of samples) {
+          const x = (sample.clientX - g.rect.left - g.view.x) / g.view.zoom;
+          const y = (sample.clientY - g.rect.top - g.view.y) / g.view.zoom;
+          const last = g.points[g.points.length - 1];
+          if (Math.hypot(x - last[0], y - last[1]) < 0.8) continue;
+          g.points.push([x, y]);
+          g.pressures.push(penPressure(sample));
+          if (g.points.length > 4000) {
+            g.points.shift();
+            g.pressures.shift();
+          }
+        }
+        draftPointsRef.current = g.points;
+        updateDraft(true);
+        break;
+      }
+      case 'shape': {
+        setDraftRect({
+          x: Math.min(g.start.x, world.x),
+          y: Math.min(g.start.y, world.y),
+          w: Math.abs(world.x - g.start.x),
+          h: Math.abs(world.y - g.start.y),
+        });
+        break;
+      }
+      case 'line': {
+        if (g.appendToVector) {
+          setVectorCursor(world);
+          break;
+        }
+        setDraftLine({
+          x: g.start.x,
+          y: g.start.y,
+          w: world.x - g.start.x,
+          h: world.y - g.start.y,
+        });
+        break;
+      }
+      case 'erase': {
+        if (g.recorded) eraseAt(world, false);
+        else g.recorded = eraseAt(world, true);
+        break;
+      }
+      case 'resize': {
+        const dx = world.x - g.startWorld.x;
+        const dy = world.y - g.startWorld.y;
+        let { x, y, w, h } = g.start;
+        if (g.corner.includes('e')) w = Math.max(16, g.start.w + dx);
+        if (g.corner.includes('s')) h = Math.max(16, g.start.h + dy);
+        if (g.corner.includes('w')) {
+          w = Math.max(16, g.start.w - dx);
+          x = g.start.x + g.start.w - w;
+        }
+        if (g.corner.includes('n')) {
+          h = Math.max(16, g.start.h - dy);
+          y = g.start.y + g.start.h - h;
+        }
+        const d = state.doc!;
+        const scenes = d.scenes ?? [];
+        let left = x;
+        let right = x + w;
+        let top = y;
+        let bottom = y + h;
+        const guide: SnapGuide = {};
+        if (g.corner.includes('w')) {
+          const edge = snapEdge(left, scenes, 'x', d.view.zoom);
+          left = edge.value;
+          if (edge.guide?.x) guide.x = edge.guide.x;
+        }
+        if (g.corner.includes('e')) {
+          const edge = snapEdge(right, scenes, 'x', d.view.zoom);
+          right = edge.value;
+          if (edge.guide?.x) guide.x = edge.guide.x;
+        }
+        if (g.corner.includes('n')) {
+          const edge = snapEdge(top, scenes, 'y', d.view.zoom);
+          top = edge.value;
+          if (edge.guide?.y) guide.y = edge.guide.y;
+        }
+        if (g.corner.includes('s')) {
+          const edge = snapEdge(bottom, scenes, 'y', d.view.zoom);
+          bottom = edge.value;
+          if (edge.guide?.y) guide.y = edge.guide.y;
+        }
+        if (right - left < 16) {
+          if (g.corner.includes('w')) left = right - 16;
+          else right = left + 16;
+        }
+        if (bottom - top < 16) {
+          if (g.corner.includes('n')) top = bottom - 16;
+          else bottom = top + 16;
+        }
+        setSnapGuide(guide.x || guide.y ? guide : null);
+        const box = {
+          x: Math.round(left),
+          y: Math.round(top),
+          w: Math.max(16, Math.round(right - left)),
+          h: Math.max(16, Math.round(bottom - top)),
+        };
+        if (g.stroke) {
+          const sx = box.w / Math.max(1, g.start.w);
+          const sy = box.h / Math.max(1, g.start.h);
+          const scale = Math.sqrt(Math.max(0.01, sx) * Math.max(0.01, sy));
+          state.updateElement(g.id, {
+            ...box,
+            points: g.stroke.points.map(([px, py]) => [
+              Number((px * sx).toFixed(2)),
+              Number((py * sy).toFixed(2)),
+            ]),
+            size: clamp(g.stroke.size * scale, 0.5, 200),
+          });
+          break;
+        }
+        state.updateElement(g.id, box);
+        break;
+      }
+      case 'scene-drag': {
+        const dx = world.x - g.startWorld.x;
+        const dy = world.y - g.startWorld.y;
+        if (!g.recorded && (Math.abs(dx) > 2 || Math.abs(dy) > 2)) {
+          state.pushHistory();
+          g.recorded = true;
+        }
+        if (!g.recorded) break;
+        state.updateScene(g.id, {
+          x: Math.round((g.start.x + dx) / SCENE_GRID) * SCENE_GRID,
+          y: Math.round((g.start.y + dy) / SCENE_GRID) * SCENE_GRID,
+        });
+        break;
+      }
+      case 'scene-resize': {
+        const dx = world.x - g.startWorld.x;
+        const dy = world.y - g.startWorld.y;
+        let width = Math.max(160, Math.round((g.start.w + dx) / SCENE_GRID) * SCENE_GRID);
+        let height = Math.max(90, Math.round((g.start.h + dy) / SCENE_GRID) * SCENE_GRID);
+        if (e.shiftKey) {
+          const ratio = g.start.w / Math.max(1, g.start.h);
+          if (Math.abs(dx) >= Math.abs(dy)) height = Math.max(90, Math.round(width / ratio));
+          else width = Math.max(160, Math.round(height * ratio));
+        }
+        state.updateScene(g.id, { w: width, h: height });
+        break;
+      }
+      case 'endpoint': {
+        const el = g.start;
+        if (g.which === 'start') {
+          state.updateElement(el.id, {
+            x: Math.round(world.x),
+            y: Math.round(world.y),
+            w: Math.round(el.x + el.w - world.x),
+            h: Math.round(el.y + el.h - world.y),
+          });
+        } else {
+          state.updateElement(el.id, {
+            w: Math.round(world.x - el.x),
+            h: Math.round(world.y - el.y),
+          });
+        }
+        break;
+      }
+      case 'line-bend': {
+        const el = g.start;
+        const dx = el.w;
+        const dy = el.h;
+        const len = Math.hypot(dx, dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+        const t = clamp(
+          ((world.x - el.x) * dx + (world.y - el.y) * dy) / (len * len),
+          0.06,
+          0.94,
+        );
+        const ax = el.x + dx * t;
+        const ay = el.y + dy * t;
+        const offset = (world.x - ax) * nx + (world.y - ay) * ny;
+        state.updateElement(el.id, {
+          curve: clamp(offset / (len * 0.5), -1, 1),
+          bendAt: t,
+        });
+        break;
+      }
+      case 'line-node': {
+        const el = g.start;
+        const nodes = [...(el.nodes ?? [])];
+        nodes[g.index] = [
+          Math.round(world.x - el.x),
+          Math.round(world.y - el.y),
+        ];
+        state.updateElement(el.id, { nodes });
+        break;
+      }
+      case 'radius': {
+        /* Dragging the round handle inward grows the corner radius. */
+        const max = Math.floor(Math.min(g.box.w, g.box.h) / 2);
+        const next = clamp(
+          Math.round(g.radius + (g.startWorld.x - world.x)),
+          0,
+          max,
+        );
+        state.updateElement(g.id, { radius: next, cornerRadii: undefined });
+        break;
+      }
+      case 'corner-radius': {
+        const max = Math.floor(Math.min(g.box.w, g.box.h) / 2);
+        const cornerX = g.index === 0 || g.index === 3 ? g.box.x : g.box.x + g.box.w;
+        const cornerY = g.index < 2 ? g.box.y : g.box.y + g.box.h;
+        const inwardX = g.box.x + g.box.w / 2 - cornerX;
+        const inwardY = g.box.y + g.box.h / 2 - cornerY;
+        const length = Math.hypot(inwardX, inwardY) || 1;
+        const delta =
+          ((world.x - g.startWorld.x) * inwardX +
+            (world.y - g.startWorld.y) * inwardY) /
+          length;
+        const radii = [...g.radii];
+        radii[g.index] = clamp(Math.round(g.radii[g.index] + delta), 0, max);
+        state.updateElement(g.id, {
+          cornerRadii: radii as [number, number, number, number],
+          radius: Math.max(...radii),
+        });
+        break;
+      }
+      case 'star-ratio': {
+        const el = g.start;
+        const next = clamp(
+          (el.y + el.h / 2 - world.y) / Math.max(1, el.h / 2),
+          0.08,
+          0.95,
+        );
+        state.updateElement(el.id, { starRatio: Number(next.toFixed(2)) });
+        break;
+      }
+      case 'shape-count': {
+        const el = g.start;
+        /* The node travels over 40% of the width for 3…20 points, so its
+           movement matches the pointer during the drag. */
+        const step = Math.max(4, (el.w * 0.4) / 17);
+        const next = clamp(
+          Math.round(el.sides + (world.x - g.startWorld.x) / step),
+          3,
+          20,
+        );
+        state.updateElement(el.id, { sides: next });
+        break;
+      }
+    }
+  };
+
+  const onPointerUp = (e?: React.PointerEvent<HTMLDivElement>) => {
+    setSnapGuide(null);
+    setLinkPreview(null);
+    const g = gesture.current;
+    gesture.current = null;
+    if (!g) return;
+    const state = useDocStore.getState();
+    const doc = state.doc!;
+
+    /* A plain click on a text element opens it for typing; dragging still
+       moves it. */
+    if (g.kind === 'drag' && !g.recorded && e) {
+      const hit = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)
+        ?.closest('[data-el-id]')
+        ?.getAttribute('data-el-id');
+      const el = hit ? doc.elements.find((item) => item.id === hit) : null;
+      if (
+        el?.type === 'note' &&
+        state.selected.length === 1 &&
+        state.selected[0] === el.id
+      ) {
+        state.pushHistory();
+        setEditingId(el.id);
+        return;
+      }
+    }
+
+    switch (g.kind) {
+      case 'lasso': {
+        setLasso(null);
+        if (g.points.length < 3) break;
+        const ids = doc.elements
+          .filter((el) => polygonHitsRect(g.points, elementBounds(el)))
+          .map((el) => el.id);
+        state.select(ids, g.additive);
+        break;
+      }
+      case 'draw': {
+        updateDraft(false);
+        draftPointsRef.current = [];
+        if (g.points.length < 2) break;
+        const xs = g.points.map((pt) => pt[0]);
+        const ys = g.points.map((pt) => pt[1]);
+        const minX = Math.min(...xs);
+        const minY = Math.min(...ys);
+        const el: StrokeElement = {
+          id: uid('w_'),
+          type: 'stroke',
+          x: Math.round(minX),
+          y: Math.round(minY),
+          w: Math.round(Math.max(...xs) - minX),
+          h: Math.round(Math.max(...ys) - minY),
+          points: g.points.map(([x, y]) => [x - minX, y - minY] as [number, number]),
+          pressures: style.pressure ? g.pressures : undefined,
+          color: g.tool === 'marker' ? style.markerColor : style.penColor,
+          size: g.tool === 'marker' ? style.markerSize * 3 : style.penSize,
+          mode: g.tool,
+          alpha: g.tool === 'marker' ? style.markerAlpha : style.penAlpha,
+          lineStyle: style.lineStyle,
+          tip: g.tool === 'marker' ? style.markerTip : undefined,
+        };
+        state.addElement(el);
+        /* Pen and marker drawings are not picked up by the next stroke. */
+        state.select([]);
+        break;
+      }
+      case 'shape': {
+        const rect = draftRect;
+        setDraftRect(null);
+        if (rect) createShape({ x: rect.x, y: rect.y, w: rect.w, h: rect.h });
+        break;
+      }
+      case 'line': {
+        setDraftLine(null);
+        const end = e ? toWorld(e.clientX, e.clientY) : g.start;
+        if (g.appendToVector) {
+          const points = vectorDraft ?? [];
+          if (!points.length) break;
+          const first = points[0];
+          const last = points[points.length - 1];
+          const closeRadius = 12 / Math.max(0.01, view.zoom);
+          if (
+            points.length >= 3 &&
+            Math.hypot(end.x - first.x, end.y - first.y) <= closeRadius
+          ) {
+            finishVector(true);
+            break;
+          }
+          if (
+            Math.hypot(end.x - last.x, end.y - last.y) >
+            4 / Math.max(0.01, view.zoom)
+          ) {
+            setVectorDraft([...points, end]);
+            setVectorCursor(end);
+          } else {
+            setVectorCursor(null);
+          }
+          break;
+        }
+        const target = e
+          ? (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)
+          : null;
+        let toId =
+          target?.closest('[data-el-id]')?.getAttribute('data-el-id') ?? null;
+        let toAnchor = target?.closest('[data-anchor]')?.getAttribute('data-anchor') as
+          | AnchorId
+          | null;
+        const toElement = toId
+          ? doc.elements.find((element) => element.id === toId)
+          : null;
+        if (toElement?.type === 'line' || toElement?.type === 'stroke') {
+          toId = null;
+          toAnchor = null;
+        }
+        const nearestTo = nearestAnchor(end, g.fromId);
+        if (nearestTo) {
+          toId = nearestTo.id;
+          toAnchor = nearestTo.anchor;
+        }
+        const startLink =
+          g.fromId && g.fromAnchor
+            ? { id: g.fromId, anchor: g.fromAnchor }
+            : undefined;
+        const endLink =
+          toId && toAnchor && toId !== g.fromId
+            ? { id: toId, anchor: toAnchor }
+            : undefined;
+        /* Dragging from one element anchor to another creates a linked curve. */
+        if (startLink && endLink) {
+          state.addConnection(g.fromId!, toId!, g.fromAnchor, toAnchor ?? undefined);
+          break;
+        }
+        if (Math.hypot(end.x - g.start.x, end.y - g.start.y) > 6) {
+          createLine(g.start, end, { startLink, endLink });
+        } else {
+          /* A plain click starts a point or an open multi-point path. */
+          setVectorDraft([g.start]);
+          setVectorStartLink(startLink ?? null);
+          setVectorCursor(g.start);
+        }
+        break;
+      }
+      case 'endpoint': {
+        if (!e) break;
+        const line = doc.elements.find((el) => el.id === g.id);
+        if (!line || line.type !== 'line') break;
+        const nearest = nearestAnchor(toWorld(e.clientX, e.clientY), line.id);
+        linkLinePoint(line, g.which, nearest);
+        break;
+      }
+      case 'line-node': {
+        if (!e) break;
+        const line = doc.elements.find((el) => el.id === g.id);
+        if (!line || line.type !== 'line') break;
+        const nearest = nearestAnchor(toWorld(e.clientX, e.clientY), line.id);
+        linkLinePoint(line, g.index, nearest);
+        break;
+      }
+      case 'erase': {
+        break;
+      }
+      case 'laser': {
+        /* Fade the drawing for two seconds after the pointer is released,
+           while another stroke can still be added during the fade. */
+        window.clearTimeout(laserTimer.current);
+        setLaserFading(true);
+        if (collabFile) publishLaserEnd(collabFile);
+        laserTimer.current = window.setTimeout(() => {
+          setLaser([]);
+          setLaserFading(false);
+          if (collabFile) publishLaserClear(collabFile);
+        }, 2000);
+        break;
+      }
+    }
+  };
+
+  const onDoubleClick = (e: React.MouseEvent) => {
+    // Pointer capture retargets the native dblclick to the stage, so hit-test
+    // by pointer position instead of trusting the event target.
+    const pointHit =
+      (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null) ?? null;
+    const targetId = (pointHit ?? (e.target as HTMLElement))
+      .closest('[data-el-id]')
+      ?.getAttribute('data-el-id');
+    if (!targetId) return;
+    const el = useDocStore.getState().doc!.elements.find((x) => x.id === targetId);
+    if (el && el.type === 'image') {
+      useDocStore.getState().select([el.id]);
+      setMediaFor(el.id);
+      return;
+    }
+    if (el && isTextual(el) && editingId !== el.id) {
+      useDocStore.getState().pushHistory();
+      useDocStore.getState().select([el.id]);
+      setEditingId(el.id);
+    }
+  };
+
+  const onContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const target = e.target as HTMLElement;
+    const nodeAttr = target
+      .closest('[data-line-node]')
+      ?.getAttribute('data-line-node');
+    if (nodeAttr) {
+      const [id, rawIndex] = nodeAttr.split(':');
+      const index = Number(rawIndex);
+      if (id && Number.isFinite(index)) {
+        useDocStore.getState().selectNode(id, index);
+        setContextMenu({ x: e.clientX, y: e.clientY, lineNode: { id, index } });
+        return;
+      }
+    }
+    const endAttr = target.closest('[data-line-end]')?.getAttribute('data-line-end');
+    if (endAttr) {
+      const [id, which] = endAttr.split(':');
+      if (id && (which === 'start' || which === 'end')) {
+        useDocStore.getState().select([id]);
+        setContextMenu({ x: e.clientX, y: e.clientY, lineEnd: { id, which } });
+        return;
+      }
+    }
+    const targetId = target.closest('[data-el-id]')?.getAttribute('data-el-id');
+    if (targetId) {
+      const state = useDocStore.getState();
+      if (!state.selected.includes(targetId)) state.select([targetId]);
+      if (state.doc) {
+        const el = state.doc.elements.find((x) => x.id === targetId);
+        if (el?.type === 'note' && editingId !== targetId) setEditingId(null);
+      }
+    }
+    setContextMenu({ x: e.clientX, y: e.clientY });
+  };
+
+  const commitNote = (id: string, text: string, scrollHeight: number) => {
+    const el = useDocStore.getState().doc?.elements.find((x) => x.id === id);
+    if (!el || el.type !== 'note') return;
+    useDocStore.getState().updateElement(id, {
+      text,
+      h: Math.max(el.h, scrollHeight + (el as NoteElement).padding * 2),
+    });
+    setEditingId((current) => (current === id ? null : current));
+  };
+
+  const commitText = (id: string, text: string) => {
+    const el = useDocStore.getState().doc?.elements.find((x) => x.id === id);
+    if (!el) return;
+    if (el.type === 'code') {
+      if (el.code !== text) useDocStore.getState().updateElement(id, { code: text });
+    }
+    setEditingId((current) => (current === id ? null : current));
+  };
+
+  const commitTable = (id: string, rows: string[][]) => {
+    useDocStore.getState().updateElement(id, { rows });
+    setEditingId((current) => (current === id ? null : current));
+  };
+
+  const handleImageFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const src = String(reader.result);
+      const img = new Image();
+      img.onload = () => {
+        const max = 460;
+        const scale = Math.min(1, max / img.width, (max * 0.8) / img.height);
+        const el: ImageElement = {
+          id: uid('i_'),
+          type: 'image',
+          x: Math.round(imagePos.current.x),
+          y: Math.round(imagePos.current.y),
+          w: Math.round(img.width * scale),
+          h: Math.round(img.height * scale),
+          src,
+          radius: 12,
+        };
+        useDocStore.getState().addElement(el);
+        useDocStore.getState().setTool('select');
+      };
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const selectedEls = doc.elements.filter((el) => selected.includes(el.id));
+  const single = selectedEls.length === 1 ? selectedEls[0] : null;
+  const selBounds = (() => {
+    if (!selectedEls.length) return null;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const el of selectedEls) {
+      const b = elementBounds(el);
+      minX = Math.min(minX, b.x);
+      minY = Math.min(minY, b.y);
+      maxX = Math.max(maxX, b.x + b.w);
+      maxY = Math.max(maxY, b.y + b.h);
+    }
+    return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+  })();
+
+  const vectorPreview = (() => {
+    if (!vectorDraft) return null;
+    const points = [...vectorDraft];
+    if (vectorCursor) {
+      const first = points[0];
+      const last = points[points.length - 1];
+      if (
+        points.length >= 3 &&
+        Math.hypot(vectorCursor.x - first.x, vectorCursor.y - first.y) <=
+          12 / Math.max(0.01, view.zoom)
+      ) {
+        points.push(first);
+      } else if (Math.hypot(vectorCursor.x - last.x, vectorCursor.y - last.y) > 1) {
+        points.push(vectorCursor);
+      }
+    }
+    return {
+      points,
+      path: `M ${points.map((point) => `${point.x} ${point.y}`).join(' L ')}`,
+    };
+  })();
+
+  const stageCursor =
+    tool === 'eraser'
+      ? 'none'
+      : tool === 'pen' ||
+          tool === 'marker' ||
+          tool === 'vector' ||
+          tool === 'shape' ||
+          tool === 'laser'
+        ? 'crosshair'
+        : tool === 'note' || tool === 'text'
+          ? 'text'
+          : space
+            ? 'grab'
+            : 'default';
+
+  const fromEl = connectingFrom
+    ? doc.elements.find((el) => el.id === connectingFrom)
+    : null;
+  const fromAnchorPosition =
+    fromEl && connectingAnchor ? anchorPoint(elementBounds(fromEl), connectingAnchor) : null;
+  const fromPoint = fromEl
+    ? (fromAnchorPosition ?? { x: fromEl.x + fromEl.w / 2, y: fromEl.y + fromEl.h / 2 })
+    : null;
+
+  const rulerX = rulers ? rulerTicks(view.x, view.zoom, stageSize.w) : [];
+  const rulerY = rulers ? rulerTicks(view.y, view.zoom, stageSize.h) : [];
+  const lastLaserStroke = laser[laser.length - 1];
+  const laserTip = lastLaserStroke?.points[lastLaserStroke.points.length - 1];
+
+  return (
+    <div className="doc-body">
+      {presenting && (doc.scenes ?? []).some((scene) => !scene.excluded) && (
+        <ScenePresenter
+          doc={doc}
+          startScene={presentFrom}
+          onClose={() => setPresenting(false)}
+        />
+      )}
+      <div
+        className={`canvas-stage grid ${space ? 'panning' : ''}`}
+        ref={stageRef}
+        style={{
+          background: p.background,
+          cursor: stageCursor,
+          ['--doc-ink' as string]: p.ink,
+          ['--doc-accent' as string]: p.accent,
+          ['--doc-bg' as string]: p.background,
+          ['--doc-surface' as string]: p.surface,
+          ['--doc-muted' as string]: p.muted,
+          ['--grid-size' as string]: `${CANVAS_GRID * view.zoom}px`,
+          ['--grid-x' as string]: `${view.x % (CANVAS_GRID * view.zoom)}px`,
+          ['--grid-y' as string]: `${view.y % (CANVAS_GRID * view.zoom)}px`,
+        }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onPointerLeave={() => updateCursor(null)}
+        onDoubleClick={onDoubleClick}
+        onContextMenu={onContextMenu}
+      >
+        {rulers && (
+          <>
+            <div className="canvas-ruler canvas-ruler-top">
+              {rulerX.map((tick) => (
+                <span
+                  key={tick.value}
+                  className={`canvas-ruler-tick ${tick.major ? 'major' : ''}`}
+                  style={{ left: tick.px }}
+                />
+              ))}
+              {rulerX
+                .filter((tick) => tick.major)
+                .map((tick) => (
+                  <span
+                    key={`label-${tick.value}`}
+                    className="canvas-ruler-label"
+                    style={{ left: tick.px + 2 }}
+                  >
+                    {tick.value}
+                  </span>
+                ))}
+              <span
+                ref={rulerMarkTopRef}
+                className="canvas-ruler-mark"
+                style={{ display: 'none' }}
+              />
+            </div>
+            <div className="canvas-ruler canvas-ruler-left">
+              {rulerY.map((tick) => (
+                <span
+                  key={tick.value}
+                  className={`canvas-ruler-tick ${tick.major ? 'major' : ''}`}
+                  style={{ top: tick.px }}
+                />
+              ))}
+              {rulerY
+                .filter((tick) => tick.major)
+                .map((tick) => (
+                  <span
+                    key={`label-${tick.value}`}
+                    className="canvas-ruler-label"
+                    style={{ top: tick.px + 2 }}
+                  >
+                    {tick.value}
+                  </span>
+                ))}
+              <span
+                ref={rulerMarkLeftRef}
+                className="canvas-ruler-mark"
+                style={{ display: 'none' }}
+              />
+            </div>
+            <span className="canvas-ruler-corner mono">0</span>
+            <span
+              ref={rulerGuideXRef}
+              className="canvas-ruler-guide x"
+              style={{ display: 'none' }}
+            />
+            <span
+              ref={rulerGuideYRef}
+              className="canvas-ruler-guide y"
+              style={{ display: 'none' }}
+            />
+          </>
+        )}
+        <div ref={eraserRingRef} className="canvas-eraser-ring" style={{ display: 'none' }} />
+        {laser.length > 0 && laserTip && (
+          <svg
+            className={`canvas-laser ${laserFading ? 'fading' : ''}`}
+            width="100%"
+            height="100%"
+            aria-hidden
+          >
+            {/* SVG transform attributes take bare numbers, not px units. */}
+            <g transform={`translate(${view.x} ${view.y}) scale(${view.zoom})`}>
+              {style.laserMode !== 'point' &&
+                laser.map((stroke) =>
+                  stroke.points.length > 1 ? (
+                    <g key={stroke.id}>
+                      <path className="canvas-laser-glow" d={laserTrail(stroke.points)} />
+                      <path className="canvas-laser-core" d={laserTrail(stroke.points)} />
+                    </g>
+                  ) : null,
+                )}
+              <circle
+                className="canvas-laser-dot"
+                cx={laserTip.x}
+                cy={laserTip.y}
+                r={4 / Math.max(0.2, view.zoom)}
+              />
+            </g>
+          </svg>
+        )}
+        <div
+          className="canvas-world"
+          style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}
+        >
+          {(doc.scenes ?? []).map((scene, index) => (
+            <div
+              key={scene.id}
+              className={`canvas-scene ${selectedScene === scene.id ? 'on' : ''}`}
+              data-scene-id={scene.id}
+              style={{
+                left: scene.x,
+                top: scene.y,
+                width: scene.w,
+                height: scene.h,
+                background: scene.background,
+              }}
+            >
+              <span className="canvas-scene-label mono" data-scene-label>
+                {tx('SZENE')} {String(index + 1).padStart(2, '0')}
+              </span>
+            </div>
+          ))}
+          <svg className="canvas-ink" width="1" height="1">
+            {doc.connections.map((c) => {
+              const a = doc.elements.find((el) => el.id === c.from);
+              const b = doc.elements.find((el) => el.id === c.to);
+              if (!a || !b) return null;
+              const g = connectionGeometry(
+                elementBounds(a),
+                elementBounds(b),
+                c.fromAnchor,
+                c.toAnchor,
+              );
+              return (
+                <g key={c.id}>
+                  <path
+                    d={g.d}
+                    fill="none"
+                    stroke={p.muted}
+                    strokeOpacity="0.65"
+                    strokeWidth={1.4}
+                    strokeDasharray="5 5"
+                  />
+                  <circle cx={g.ax} cy={g.ay} r={3} fill={p.accent} />
+                  <circle cx={g.bx} cy={g.by} r={3} fill={p.accent} />
+                </g>
+              );
+            })}
+
+            {fromPoint && connectCursor && (
+              <path
+                d={`M ${fromPoint.x} ${fromPoint.y} L ${connectCursor.x} ${connectCursor.y}`}
+                stroke={p.accent}
+                strokeWidth={1.4}
+                strokeDasharray="5 5"
+                fill="none"
+              />
+            )}
+
+            {doc.elements.map((el) => {
+              if (el.type === 'stroke') {
+                return <InkStroke key={el.id} element={el} />;
+              }
+              if (el.type === 'line') {
+                if (el.vectorPoint) {
+                  return (
+                    <g key={el.id}>
+                      <circle
+                        cx={el.x}
+                        cy={el.y}
+                        r={
+                          vectorPointRadius(el) +
+                          8 / Math.max(0.01, view.zoom)
+                        }
+                        data-el-id={el.id}
+                        fill="transparent"
+                        style={{
+                          pointerEvents: 'all',
+                          cursor: tool === 'select' ? 'move' : undefined,
+                        }}
+                      />
+                      <circle
+                        cx={el.x}
+                        cy={el.y}
+                        r={vectorPointRadius(el)}
+                        fill={el.color}
+                        style={{ pointerEvents: 'none' }}
+                      />
+                    </g>
+                  );
+                }
+                const g = lineGeometry(el);
+                const visiblePath = lineRenderPath(el);
+                const arrows = lineArrowDirections(el);
+                return (
+                  <g key={el.id} style={{ pointerEvents: 'none' }}>
+                    {/* Transparent hit area so the line itself can be tapped
+                        and selected, not just its bounding-box edges. */}
+                    <path
+                      d={g.path}
+                      data-el-id={el.id}
+                      fill={el.closed ? 'transparent' : 'none'}
+                      stroke="transparent"
+                      strokeWidth={Math.max(el.width + 10, 18 / Math.max(0.01, view.zoom))}
+                      style={{
+                        /* Closed paths are pickable by their area, open ones
+                           only near the drawn line. */
+                        pointerEvents: el.closed ? 'all' : 'stroke',
+                        cursor: tool === 'select' ? 'move' : undefined,
+                      }}
+                    />
+                    <path
+                      d={visiblePath}
+                      fill={
+                        el.closed && el.fill && el.fill !== 'transparent' ? el.fill : 'none'
+                      }
+                      stroke={el.color}
+                      strokeWidth={el.width}
+                      strokeDasharray={dashArray(lineStyleOf(el), el.width)}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    {el.endArrow && (
+                      <LineHead
+                        x={g.x2}
+                        y={g.y2}
+                        angle={arrows.end}
+                        width={el.width}
+                        kind={el.headKind}
+                        color={el.color}
+                      />
+                    )}
+                    {el.startArrow && (
+                      <LineHead
+                        x={g.x1}
+                        y={g.y1}
+                        angle={arrows.start}
+                        width={el.width}
+                        kind={el.headKind}
+                        color={el.color}
+                      />
+                    )}
+                  </g>
+                );
+              }
+              return null;
+            })}
+          </svg>
+
+          {doc.elements.map((el) => {
+            if (el.type === 'shape') {
+              return (
+                <div
+                  key={el.id}
+                  className="el shape"
+                  data-el-id={el.id}
+                  style={{ left: el.x, top: el.y, width: el.w, height: el.h }}
+                >
+                  <svg width="100%" height="100%" viewBox={`0 0 ${el.w} ${el.h}`}>
+                    <path
+                      d={shapePath(
+                        el.shape,
+                        el.w,
+                        el.h,
+                        el.radius,
+                        el.sides,
+                        el.starRatio,
+                        el.cornerRadii,
+                      )}
+                      fill={el.fill === 'transparent' ? 'none' : el.fill}
+                      stroke={el.stroke}
+                      strokeWidth={el.strokeWidth}
+                      strokeDasharray={dashArray(lineStyleOf(el), el.strokeWidth)}
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </div>
+              );
+            }
+            if (el.type === 'note') {
+              return (
+                <NoteView
+                  key={el.id}
+                  el={el}
+                  editing={editingId === el.id}
+                  onCommit={(text, height) => commitNote(el.id, text, height)}
+                />
+              );
+            }
+            if (el.type === 'image') {
+              return (
+                <div
+                  key={el.id}
+                  className={`el image ${el.underlay ? 'underlay' : ''}`}
+                  data-el-id={el.id}
+                  style={{
+                    left: el.x,
+                    top: el.y,
+                    width: el.w,
+                    height: el.h,
+                    borderRadius: el.radius,
+                    overflow: 'hidden',
+                  }}
+                >
+                  <img src={el.src} alt="" draggable={false} />
+                </div>
+              );
+            }
+            if (el.type === 'table') {
+              return (
+                <TableView
+                  key={el.id}
+                  el={el}
+                  editing={editingId === el.id}
+                  background={p.background}
+                  onCommit={(rows) => commitTable(el.id, rows)}
+                />
+              );
+            }
+            if (el.type === 'code') {
+              return (
+                <CodeView
+                  key={el.id}
+                  el={el}
+                  editing={editingId === el.id}
+                  onCommit={(code) => commitText(el.id, code)}
+                />
+              );
+            }
+            if (el.type === 'widget') {
+              /* A widget can change itself, too: the source picker in the
+                 widget needs a way to write the file back. */
+              return (
+                <WidgetView
+                  key={el.id}
+                  el={el}
+                  onPatch={(patch) =>
+                    useDocStore.getState().updateElement(el.id, patch, true)
+                  }
+                />
+              );
+            }
+            return null;
+          })}
+
+          {(tool === 'vector' || tool === 'connect' || single?.type === 'line') &&
+            doc.elements.map((el) => {
+              /* Connectors and ink strokes have no connection nodes. */
+              if (el.type === 'line' || el.type === 'stroke') return null;
+              const bounds = elementBounds(el);
+              return ANCHOR_IDS.map((anchor) => {
+                const point = anchorPoint(bounds, anchor);
+                return (
+                  <span
+                    key={`anchor-${el.id}-${anchor}`}
+                    className={`canvas-anchor${
+                      (connectingFrom === el.id && connectingAnchor === anchor) ||
+                      (linkPreview?.id === el.id && linkPreview.anchor === anchor)
+                        ? ' on'
+                        : ''
+                    }`}
+                    data-el-id={el.id}
+                    data-anchor={anchor}
+                    title={single?.type === 'line' ? tx('Linienende verbinden') : undefined}
+                    style={{ left: point.x, top: point.y }}
+                  />
+                );
+              });
+            })}
+
+          {doc.elements.map((el) => {
+            const bounds = elementBounds(el);
+            return (
+              <div
+                key={`edge-${el.id}`}
+                className="el-edge"
+                data-el-id={el.id}
+                data-el-edge
+                style={{
+                  left: bounds.x,
+                  top: bounds.y,
+                  width: Math.max(2, bounds.w),
+                  height: Math.max(2, bounds.h),
+                }}
+              >
+                <span className="el-edge-t" />
+                <span className="el-edge-r" />
+                <span className="el-edge-b" />
+                <span className="el-edge-l" />
+              </div>
+            );
+          })}
+
+          {selectedScene && (() => {
+            const scene = (doc.scenes ?? []).find((item) => item.id === selectedScene);
+            if (!scene) return null;
+            return (
+              <div
+                className="scene-selection"
+                data-scene-id={scene.id}
+                style={{
+                  left: scene.x,
+                  top: scene.y,
+                  width: scene.w,
+                  height: scene.h,
+                }}
+              >
+                <div
+                  className="scene-resize-handle"
+                  data-scene-handle
+                  title={tx('Größe ändern · Shift hält das Format')}
+                />
+              </div>
+            );
+          })()}
+
+          {snapGuide && (
+            <svg className="canvas-ink canvas-snap" width="1" height="1" aria-hidden="true">
+              {snapGuide.x && (
+                <line
+                  x1={snapGuide.x.at}
+                  y1={snapGuide.x.from}
+                  x2={snapGuide.x.at}
+                  y2={snapGuide.x.to}
+                  stroke={p.accent}
+                  strokeWidth={1.2}
+                  vectorEffect="non-scaling-stroke"
+                />
+              )}
+              {snapGuide.y && (
+                <line
+                  x1={snapGuide.y.from}
+                  y1={snapGuide.y.at}
+                  x2={snapGuide.y.to}
+                  y2={snapGuide.y.at}
+                  stroke={p.accent}
+                  strokeWidth={1.2}
+                  vectorEffect="non-scaling-stroke"
+                />
+              )}
+            </svg>
+          )}
+
+          {selBounds && (
+            <>
+              <div
+                className="move-chip"
+                title={tx('Element verschieben')}
+                style={{
+                  left: selBounds.x + Math.min(8, Math.max(0, selBounds.w - 22)),
+                  /* Never sit inside the selection: only this chip moves the
+                     whole element, so it must not overlap node handles. */
+                  top:
+                    selBounds.y > 32
+                      ? selBounds.y - 29
+                      : selBounds.y + selBounds.h + 9,
+                }}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const state = useDocStore.getState();
+                  const d = state.doc;
+                  if (!d) return;
+                  const positions = new Map<string, Point>();
+                  for (const el of d.elements) {
+                    if (state.selected.includes(el.id)) {
+                      positions.set(el.id, { x: el.x, y: el.y });
+                    }
+                  }
+                  if (!positions.size) return;
+                  stageRef.current?.setPointerCapture(e.pointerId);
+                  gesture.current = {
+                    kind: 'drag',
+                    startWorld: toWorld(e.clientX, e.clientY),
+                    positions,
+                    startBounds: selectionBounds(
+                      d.elements.filter((el) => state.selected.includes(el.id)),
+                    ),
+                    recorded: false,
+                  };
+                }}
+              >
+                <GripVertical size={12} />
+              </div>
+              <div
+                className={`sel-box ${selectedEls.length > 1 ? 'multi' : ''}`}
+                style={{
+                  left: selBounds.x,
+                  top: selBounds.y,
+                  width: selBounds.w,
+                  height: selBounds.h,
+                }}
+              />
+              {single && single.type !== 'line' && (
+                ['nw', 'ne', 'sw', 'se'].map((corner) => (
+                  <div
+                    key={corner}
+                    className="handle"
+                    style={{
+                      left:
+                        selBounds.x +
+                        (corner.includes('e') ? selBounds.w : 0) -
+                        4,
+                      top:
+                        selBounds.y +
+                        (corner.includes('s') ? selBounds.h : 0) -
+                        4,
+                      cursor: `${corner}-resize`,
+                    }}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      const state = useDocStore.getState();
+                      state.pushHistory();
+                      stageRef.current?.setPointerCapture(e.pointerId);
+                      gesture.current = {
+                        kind: 'resize',
+                        id: single.id,
+                        corner,
+                        start: {
+                          x: single.x,
+                          y: single.y,
+                          w: single.w,
+                          h: single.h,
+                        },
+                        startWorld: toWorld(e.clientX, e.clientY),
+                        stroke:
+                          single.type === 'stroke'
+                            ? { points: single.points, size: single.size }
+                            : undefined,
+                      };
+                    }}
+                  />
+                ))
+              )}
+              {single && (() => {
+                const radius = boxRadius(single);
+                const shape = single.type === 'shape' ? single : null;
+                const hasCount = shape?.shape === 'star' || shape?.shape === 'ngon';
+                const cx = selBounds.x + selBounds.w / 2;
+                const cy = selBounds.y + selBounds.h / 2;
+                return (
+                  <>
+                    {radius !== null && (
+                      <div
+                        className={`prop-handle at-right${
+                          activeProp === 'radius' ? ' show-label' : ''
+                        }`}
+                        title={tx('Abrundung ziehen')}
+                        style={{
+                          left: selBounds.x + selBounds.w - 16 - radius,
+                          top: selBounds.y + 14,
+                        }}
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setActiveProp('radius');
+                          const state = useDocStore.getState();
+                          state.pushHistory();
+                          stageRef.current?.setPointerCapture(e.pointerId);
+                          gesture.current = {
+                            kind: 'radius',
+                            id: single.id,
+                            radius,
+                            box: { x: single.x, y: single.y, w: single.w, h: single.h },
+                            startWorld: toWorld(e.clientX, e.clientY),
+                          };
+                        }}
+                      >
+                        <span className="prop-handle-dot" />
+                        <span className="prop-handle-label mono">
+                          {tx('Abrundung')} {Math.round(radius)}
+                        </span>
+                      </div>
+                    )}
+                    {shape?.shape === 'rect' &&
+                      (() => {
+                        const radii = shape.cornerRadii ?? [
+                          shape.radius,
+                          shape.radius,
+                          shape.radius,
+                          shape.radius,
+                        ];
+                        const dots = [
+                          { index: 0, x: selBounds.x + 18, y: selBounds.y + 2 },
+                          { index: 1, x: selBounds.x + selBounds.w - 18, y: selBounds.y + 2 },
+                          { index: 2, x: selBounds.x + selBounds.w - 18, y: selBounds.y + selBounds.h - 2 },
+                          { index: 3, x: selBounds.x + 18, y: selBounds.y + selBounds.h - 2 },
+                        ];
+                        return dots.map((dot) => (
+                          <div
+                            key={`corner-${dot.index}`}
+                            className="prop-handle corner-radius"
+                            title={tx('Ecke abrunden ziehen')}
+                            style={{ left: dot.x, top: dot.y, cursor: 'crosshair' }}
+                            onPointerDown={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              const state = useDocStore.getState();
+                              state.pushHistory();
+                              stageRef.current?.setPointerCapture(e.pointerId);
+                              gesture.current = {
+                                kind: 'corner-radius',
+                                id: shape.id,
+                                index: dot.index,
+                                radii,
+                                box: {
+                                  x: shape.x,
+                                  y: shape.y,
+                                  w: shape.w,
+                                  h: shape.h,
+                                },
+                                startWorld: toWorld(e.clientX, e.clientY),
+                              };
+                            }}
+                          >
+                            <span
+                              className="prop-handle-dot"
+                              style={{ background: radii[dot.index] ? 'var(--doc-accent)' : undefined }}
+                            />
+                          </div>
+                        ));
+                      })()}
+                    {shape?.shape === 'star' && (
+                      <div
+                        className={`prop-handle${activeProp === 'ratio' ? ' show-label' : ''}`}
+                        title={tx('Verhältnis ziehen')}
+                        style={{
+                          left: cx,
+                          top: cy - (selBounds.h / 2) * (shape.starRatio ?? 0.42),
+                        }}
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setActiveProp('ratio');
+                          const state = useDocStore.getState();
+                          state.pushHistory();
+                          stageRef.current?.setPointerCapture(e.pointerId);
+                          gesture.current = { kind: 'star-ratio', id: shape.id, start: shape };
+                        }}
+                      >
+                        <span className="prop-handle-dot" />
+                        <span className="prop-handle-label mono">
+                          {tx('Verhältnis')} {Math.round((shape.starRatio ?? 0.42) * 100)}%
+                        </span>
+                      </div>
+                    )}
+                    {hasCount && shape && (
+                      <div
+                        className={`prop-handle at-right${
+                          activeProp === 'count' ? ' show-label' : ''
+                        }`}
+                        title={tx(shape.shape === 'star' ? 'Spitzen ziehen' : 'Ecken ziehen')}
+                        style={{
+                          left:
+                            selBounds.x +
+                            selBounds.w * (0.5 + ((shape.sides - 3) / 17) * 0.4),
+                          top: cy,
+                        }}
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setActiveProp('count');
+                          const state = useDocStore.getState();
+                          state.pushHistory();
+                          stageRef.current?.setPointerCapture(e.pointerId);
+                          gesture.current = {
+                            kind: 'shape-count',
+                            id: shape.id,
+                            start: shape,
+                            startWorld: toWorld(e.clientX, e.clientY),
+                          };
+                        }}
+                      >
+                        <span className="prop-handle-dot" />
+                        <span className="prop-handle-label mono">
+                          {tx(shape.shape === 'star' ? 'Spitzen' : 'Ecken')} {shape.sides}
+                        </span>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
+              {single?.type === 'line' && (() => {
+                const line = single;
+                if (line.vectorPoint) return null;
+                const g = lineGeometry(line);
+                const nodes = line.nodes ?? [];
+                const showBend = nodes.length === 0;
+                return (
+                  <>
+                    {(['start', 'end'] as const).map((which) => {
+                      const lx = which === 'start' ? line.x : line.x + line.w;
+                      const ly = which === 'start' ? line.y : line.y + line.h;
+                      const link = which === 'start' ? line.startLink : line.endLink;
+                      const linkedElement = link
+                        ? doc.elements.find((item) => item.id === link.id)
+                        : null;
+                      const linkedName = linkedElement
+                        ? linkedElement.type === 'widget'
+                          ? widgetTitle(linkedElement)
+                          : linkedElement.type === 'note'
+                            ? linkedElement.text.trim().slice(0, 24) || tx('Notiz')
+                            : tx(linkedElement.type)
+                        : tx('Element');
+                      return (
+                        <div
+                          key={which}
+                          className={`handle${link ? ' is-linked' : ''}`}
+                          data-line-end={`${line.id}:${which}`}
+                          title={
+                            link
+                              ? `${tx('Verbunden mit')} ${linkedName} · ${tx(
+                                  'Rechtsklick löst die Verbindung',
+                                )}`
+                              : tx('Auf einen Verbindungspunkt ziehen')
+                          }
+                          style={{
+                            left: lx - 4,
+                            top: ly - 4,
+                            zIndex: 26,
+                            borderRadius: '50%',
+                            cursor: 'crosshair',
+                          }}
+                          onPointerDown={(e) => {
+                            if (e.button !== 0) {
+                              e.stopPropagation();
+                              return;
+                            }
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const state = useDocStore.getState();
+                            state.pushHistory();
+                            stageRef.current?.setPointerCapture(e.pointerId);
+                            gesture.current = {
+                              kind: 'endpoint',
+                              id: line.id,
+                              which,
+                              start: line,
+                            };
+                          }}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            useDocStore.getState().select([line.id]);
+                            setContextMenu({
+                              x: e.clientX,
+                              y: e.clientY,
+                              lineEnd: { id: line.id, which },
+                            });
+                          }}
+                        />
+                      );
+                    })}
+                    {showBend && (
+                      <div
+                        className="handle"
+                        title={tx('Biegung ziehen')}
+                        style={{
+                          left: g.bendX - 5,
+                          top: g.bendY - 5,
+                          width: 10,
+                          height: 10,
+                          borderRadius: '50%',
+                          background: 'var(--doc-accent)',
+                          cursor: 'move',
+                        }}
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          const state = useDocStore.getState();
+                          state.pushHistory();
+                          stageRef.current?.setPointerCapture(e.pointerId);
+                          gesture.current = {
+                            kind: 'line-bend',
+                            id: line.id,
+                            start: line,
+                          };
+                        }}
+                      />
+                    )}
+                    {(() => {
+                      const anchors: [number, number][] = [
+                        [0, 0],
+                        ...nodes,
+                        [line.w, line.h],
+                      ];
+                      const chord = Math.hypot(line.w, line.h) || 1;
+                      const nx = -line.h / chord;
+                      const ny = line.w / chord;
+                      const shift = showBend ? 15 * (line.curve > 0 ? -1 : 1) : 0;
+                      return anchors.slice(0, -1).map((a, index) => {
+                        const b = anchors[index + 1];
+                        if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 10) return null;
+                        const wx = line.x + (a[0] + b[0]) / 2 + nx * shift;
+                        const wy = line.y + (a[1] + b[1]) / 2 + ny * shift;
+                        return (
+                          <div
+                            key={`add-${index}`}
+                            className="handle"
+                            title={tx('Knoten hinzufügen')}
+                            style={{
+                              left: wx - 7,
+                              top: wy - 7,
+                              width: 14,
+                              height: 14,
+                              display: 'grid',
+                              placeItems: 'center',
+                              borderRadius: '50%',
+                              borderStyle: 'dashed',
+                              background: 'var(--doc-bg)',
+                              cursor: 'copy',
+                              zIndex: 20,
+                            }}
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              addLineNode(line, index);
+                            }}
+                          >
+                            <Plus size={8} />
+                          </div>
+                        );
+                      });
+                    })()}
+                    {nodes.map(([nodeX, nodeY], index) => {
+                      const isSelectedNode =
+                        selectedNode?.id === line.id && selectedNode.index === index;
+                      return (
+                        <div
+                          key={`node-${index}`}
+                          className="handle"
+                          title={tx(
+                            'Knoten auswählen und ziehen · Doppelklick entfernt · Rechtsklick löst Verbindung',
+                          )}
+                          data-line-node={`${line.id}:${index}`}
+                          style={{
+                            left: line.x + nodeX - (isSelectedNode ? 8 : 7),
+                            top: line.y + nodeY - (isSelectedNode ? 8 : 7),
+                            width: isSelectedNode ? 16 : 14,
+                            height: isSelectedNode ? 16 : 14,
+                            borderRadius: '50%',
+                            background: isSelectedNode
+                              ? 'var(--doc-bg)'
+                              : 'var(--doc-accent)',
+                            borderColor: isSelectedNode
+                              ? 'var(--doc-accent)'
+                              : 'var(--doc-bg)',
+                            borderWidth: isSelectedNode ? 2 : 1,
+                            cursor: 'move',
+                            zIndex: 26,
+                          }}
+                          onPointerDown={(e) => {
+                            if (e.button !== 0) {
+                              e.stopPropagation();
+                              return;
+                            }
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const state = useDocStore.getState();
+                            state.selectNode(line.id, index);
+                            if (!state.inspectorOpen) state.toggleInspector();
+                            state.pushHistory();
+                            stageRef.current?.setPointerCapture(e.pointerId);
+                            gesture.current = {
+                              kind: 'line-node',
+                              id: line.id,
+                              index,
+                              start: line,
+                            };
+                          }}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            useDocStore.getState().selectNode(line.id, index);
+                            setContextMenu({
+                              x: e.clientX,
+                              y: e.clientY,
+                              lineNode: { id: line.id, index },
+                            });
+                          }}
+                          onDoubleClick={(e) => {
+                            e.stopPropagation();
+                            removeLineNode(line, index);
+                          }}
+                        />
+                      );
+                    })}
+                  </>
+                );
+              })()}
+            </>
+          )}
+
+          <svg
+            className="canvas-ink canvas-draft"
+            width="1"
+            height="1"
+            style={{ position: 'absolute', overflow: 'visible' }}
+            aria-hidden
+          >
+            <path
+              ref={draftPathRef}
+              fill="none"
+              strokeLinecap={tool === 'marker' && style.markerTip === 'rect' ? 'square' : 'round'}
+              strokeLinejoin={tool === 'marker' && style.markerTip === 'rect' ? 'miter' : 'round'}
+            />
+          </svg>
+
+          {draftRect && (
+            <div
+              className="el shape"
+              style={{
+                left: draftRect.x,
+                top: draftRect.y,
+                width: Math.max(2, draftRect.w),
+                height: Math.max(2, draftRect.h),
+                opacity: 0.65,
+                pointerEvents: 'none',
+              }}
+            >
+              <svg
+                width="100%"
+                height="100%"
+                viewBox={`0 0 ${Math.max(2, draftRect.w)} ${Math.max(2, draftRect.h)}`}
+              >
+                <path
+                  d={shapePath(
+                    style.shape,
+                    Math.max(2, draftRect.w),
+                    Math.max(2, draftRect.h),
+                    12,
+                    style.shape === 'star' ? 5 : 6,
+                  )}
+                  fill={style.fill}
+                  stroke={style.stroke}
+                  strokeWidth={style.strokeWidth}
+                  strokeDasharray="5 4"
+                />
+              </svg>
+            </div>
+          )}
+
+          {draftLine && (
+            <svg
+              className="canvas-ink"
+              width="1"
+              height="1"
+              style={{ position: 'absolute', overflow: 'visible' }}
+            >
+              <line
+                x1={draftLine.x}
+                y1={draftLine.y}
+                x2={draftLine.x + draftLine.w}
+                y2={draftLine.y + draftLine.h}
+                stroke={style.penColor}
+                strokeWidth={style.strokeWidth}
+                strokeDasharray="6 4"
+              />
+            </svg>
+          )}
+
+          {vectorPreview && (
+            <svg
+              className="canvas-ink"
+              width="1"
+              height="1"
+              style={{ position: 'absolute', overflow: 'visible' }}
+            >
+              <path
+                d={vectorPreview.path}
+                fill="none"
+                stroke={style.penColor}
+                strokeWidth={Math.max(1, style.strokeWidth)}
+                strokeDasharray="5 4"
+                strokeLinejoin="miter"
+              />
+              {vectorDraft?.map((point, index) => (
+                <circle
+                  key={index}
+                  cx={point.x}
+                  cy={point.y}
+                  r={index === 0 && vectorDraft.length > 2 ? 6 : 4}
+                  fill={index === 0 ? p.accent : p.background}
+                  stroke={style.penColor}
+                  strokeWidth={1.4}
+                />
+              ))}
+            </svg>
+          )}
+
+          {lasso && lasso.length > 1 && (
+            <svg className="canvas-ink canvas-lasso" width="1" height="1">
+              <path
+                d={`M ${lasso.map((point) => `${point.x} ${point.y}`).join(' L ')}${
+                  lasso.length > 2 ? ' Z' : ''
+                }`}
+              />
+            </svg>
+          )}
+        </div>
+
+        {tool === 'connect' && fromEl && (
+          <div className="connect-hint">
+            <span style={{ color: 'var(--accent)' }}>{tx('Verbinden:')}</span>{' '}
+            {tx('zweiten Anker anklicken · ESC abbrechen')}
+          </div>
+        )}
+
+        {tool === 'vector' && (
+          <div className="connect-hint">
+            <span style={{ color: 'var(--accent)' }}>{tx('Vektor:')}</span>{' '}
+            {tx('Klicken: Punkt · Ziehen/Gedrückt halten: Linie · Anker ziehen: Verbindung · Erster Punkt schließt · Enter beendet')}
+          </div>
+        )}
+
+        <div className="canvas-zoom zoom-chip">
+          <button
+            className="iconbtn"
+            onClick={() => {
+              const state = useDocStore.getState();
+              state.setView({ zoom: state.doc!.view.zoom / 1.2 });
+            }}
+            title={tx('Herauszoomen')}
+          >
+            <ZoomOut />
+          </button>
+          <span className="zval">{Math.round(view.zoom * 100)}%</span>
+          <button
+            className="iconbtn"
+            onClick={() => {
+              const state = useDocStore.getState();
+              state.setView({ zoom: state.doc!.view.zoom * 1.2 });
+            }}
+            title={tx('Hineinzoomen')}
+          >
+            <ZoomIn />
+          </button>
+          <button className="iconbtn" onClick={fit} title={tx('Einpassen (⌘0)')}>
+            <Maximize />
+          </button>
+          <button
+            className={`iconbtn ${rulers ? 'on' : ''}`}
+            onClick={() => setRulers((value) => !value)}
+            title={tx('Lineale')}
+            aria-pressed={rulers}
+          >
+            <Ruler />
+          </button>
+          <span className="zoom-sep" />
+          <span ref={coordRef} className="zoom-pos mono">
+            x — · y —
+          </span>
+          <span className="zoom-sep" />
+          <button
+            className="iconbtn"
+            disabled={!(doc.scenes ?? []).some((scene) => !scene.excluded)}
+            onClick={() => {
+              setPresentFrom(selectedScene);
+              setPresenting(true);
+            }}
+            title={tx('Szenen präsentieren')}
+          >
+            <Play />
+          </button>
+        </div>
+
+        <div
+          className={`tool-rail dock-${railDock}${railAt ? ' is-dragging' : ''}`}
+          ref={railRef}
+          style={
+            railAt
+              ? {
+                  left: railAt.x,
+                  top: railAt.y,
+                  right: 'auto',
+                  bottom: 'auto',
+                  width: 'max-content',
+                  height: 'auto',
+                  transform: 'none',
+                }
+              : undefined
+          }
+          {...railDrag}
+        >
+          <button
+            className="rail-grip"
+            data-no-drag-scroll
+            title={tx('Leiste verschieben')}
+            aria-label={tx('Leiste verschieben')}
+            onPointerDown={railDown}
+            onPointerMove={railMove}
+            onPointerUp={railUp}
+            onPointerCancel={railUp}
+          >
+            {railDock === 'top' || railDock === 'bottom' ? (
+              <GripHorizontal />
+            ) : (
+              <GripVertical />
+            )}
+          </button>
+          <div className="rail-sep" />
+          <button
+            className="tool"
+            onClick={() => useDocStore.getState().undo()}
+            disabled={!canUndo}
+            title={tx('Rückgängig (⌘Z)')}
+          >
+            <Undo2 />
+          </button>
+          <button
+            className="tool"
+            onClick={() => useDocStore.getState().redo()}
+            disabled={!canRedo}
+            title={tx('Wiederholen (⇧⌘Z)')}
+          >
+            <Redo2 />
+          </button>
+          <div className="rail-sep" />
+          {TOOLS.map((t) => (
+            <div key={t.id} style={{ position: 'relative' }}>
+              <button
+                className={`tool ${tool === t.id ? 'on' : ''}`}
+                onClick={() => {
+                  if (
+                    t.id === 'pen' ||
+                    t.id === 'marker' ||
+                    t.id === 'laser' ||
+                    t.id === 'eraser' ||
+                    t.id === 'vector' ||
+                    t.id === 'text'
+                  ) {
+                    setTool(t.id);
+                    setFlyout(flyout === t.id ? null : t.id);
+                    return;
+                  }
+                  setTool(t.id);
+                  if (t.id === 'shape') setFlyout(flyout === 'shape' ? null : 'shape');
+                  else setFlyout(null);
+                }}
+                title={`${tx(t.label)} (${t.key})`}
+              >
+                {t.icon}
+              </button>
+              {(t.id === 'pen' || t.id === 'marker') && flyout === t.id && (
+                <PenFlyout
+                  style={style}
+                  dock={railDock}
+                  marker={t.id === 'marker'}
+                  onChange={setStyle}
+                />
+              )}
+              {t.id === 'vector' &&
+                (flyout === 'vector' ||
+                  (flyout === null &&
+                    (tool === 'select' || tool === 'vector') &&
+                    objectTargets('vector').length > 0)) && (
+                  <ObjectFlyout
+                    kind="vector"
+                    style={objectStyle('vector')}
+                    dock={railDock}
+                    onChange={(patch) => applyObject('vector', patch)}
+                  />
+                )}
+              {t.id === 'shape' &&
+                (flyout === 'shape' ||
+                  (flyout === null &&
+                    (tool === 'select' || tool === 'shape') &&
+                    objectTargets('shape').length > 0)) && (
+                  <ObjectFlyout
+                    kind="shape"
+                    style={objectStyle('shape')}
+                    dock={railDock}
+                    onChange={(patch) => applyObject('shape', patch)}
+                  />
+                )}
+              {t.id === 'text' &&
+                (flyout === 'text' ||
+                  (flyout === null &&
+                    (tool === 'select' || tool === 'text') &&
+                    objectTargets('text').length > 0)) && (
+                  <ObjectFlyout
+                    kind="text"
+                    style={objectStyle('text')}
+                    dock={railDock}
+                    onChange={(patch) => applyObject('text', patch)}
+                    onList={applyList}
+                    onCase={applyCase}
+                    onIndent={applyIndent}
+                  />
+                )}
+              {t.id === 'laser' && flyout === 'laser' && (
+                <div
+                  className={`pen-flyout dock-${railDock} ${
+                    railDock === 'top' || railDock === 'bottom'
+                      ? 'horizontal'
+                      : 'vertical'
+                  } laser-flyout`}
+                >
+                  {LASER_OPTIONS.map((option) => (
+                    <button
+                      key={option.id}
+                      className={`laser-mode ${style.laserMode === option.id ? 'on' : ''}`}
+                      title={tx(option.label)}
+                      onClick={() => {
+                        setStyle({ laserMode: option.id });
+                        setTool('laser');
+                        setFlyout(null);
+                      }}
+                    >
+                      {option.icon}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {t.id === 'eraser' && flyout === 'eraser' && (
+                <div className={`pen-flyout dock-${railDock} eraser-flyout`}>
+                  <div className="eraser-mode-row">
+                    {/* Mode buttons and radius share one line. */}
+                    {ERASER_OPTIONS.map((option) => (
+                      <button
+                        key={option.id}
+                        className={`laser-mode ${style.eraserMode === option.id ? 'on' : ''}`}
+                        title={tx(option.label)}
+                        onClick={() => {
+                          setStyle({ eraserMode: option.id });
+                          setTool('eraser');
+                          setFlyout(null);
+                        }}
+                      >
+                        {option.icon}
+                      </button>
+                    ))}
+                  </div>
+                  {/* No label: the slider looks like the pen width control. */}
+                  <FlyoutRange
+                    label={tx('Radius')}
+                    min={2}
+                    max={80}
+                    step={1}
+                    value={Math.round(style.eraserSize)}
+                    onChange={(value) => setStyle({ eraserSize: value })}
+                  />
+                </div>
+              )}
+            </div>
+          ))}
+          <div style={{ position: 'relative' }}>
+            <button
+              className="tool"
+              title={tx('Einfügen')}
+              onClick={() => setFlyout(flyout === 'insert' ? null : 'insert')}
+            >
+              <Plus />
+            </button>
+          </div>
+          <button
+            className="tool"
+            onClick={addSceneFromView}
+            title={tx('Neue Szene aus der aktuellen Ansicht')}
+          >
+            <Clapperboard />
+          </button>
+        </div>
+
+        {flyout === 'insert' && (
+          <InsertMenu
+            hideBasic={['note']}
+            onInsert={(kind) => {
+              if (kind === 'note' || kind === 'table' || kind === 'code') {
+                insertAtCenter(kind);
+              } else {
+                insertWidget(kind);
+              }
+            }}
+            onImage={() => {
+              imagePos.current = worldCenter();
+              fileInput.current?.click();
+              setFlyout(null);
+            }}
+          />
+        )}
+
+        <input
+          ref={fileInput}
+          type="file"
+          accept="image/*"
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) handleImageFile(f);
+            e.target.value = '';
+          }}
+        />
+      </div>
+
+      <Inspector />
+
+      {mediaFor && (
+        <MediaSourceDialog
+          kind="image"
+          onClose={() => setMediaFor(null)}
+          onPick={(src) => {
+            useDocStore.getState().updateElement(mediaFor, { src }, true);
+            setMediaFor(null);
+          }}
+        />
+      )}
+
+      {contextMenu && (
+        <div
+          className="ctx-menu"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onMouseDown={(e) => e.stopPropagation()}
+        >
+          {contextMenu.lineNode ? (
+            (() => {
+              const line = doc.elements.find((el) => el.id === contextMenu.lineNode!.id);
+              if (!line || line.type !== 'line') return null;
+              const index = contextMenu.lineNode.index;
+              const linked = !!line.nodeLinks?.[index];
+              return (
+                <>
+                  <div className="ctx-menu-title mono">
+                    {tx('Knoten')} {index + 1}
+                  </div>
+                  {linked && (
+                    <button
+                      className="menu-item"
+                      onClick={() => {
+                        unlinkLineNode(line, index);
+                        setContextMenu(null);
+                      }}
+                    >
+                      <X /> {tx('Knotenverbindung lösen')}
+                    </button>
+                  )}
+                  <button
+                    className="menu-item danger"
+                    onClick={() => {
+                      removeLineNode(line, index);
+                      setContextMenu(null);
+                    }}
+                  >
+                    <Trash2 /> {tx('Knoten entfernen')}
+                  </button>
+                </>
+              );
+            })()
+          ) : contextMenu.lineEnd ? (
+            (() => {
+              const line = doc.elements.find((el) => el.id === contextMenu.lineEnd!.id);
+              if (!line || line.type !== 'line') return null;
+              const { which } = contextMenu.lineEnd;
+              const link = which === 'start' ? line.startLink : line.endLink;
+              if (!link) return null;
+              return (
+                <>
+                  <div className="ctx-menu-title mono">
+                    {which === 'start' ? tx('Start') : tx('Ende')}
+                  </div>
+                  <button
+                    className="menu-item"
+                    onClick={() => {
+                      unlinkLineEnd(line, which);
+                      setContextMenu(null);
+                    }}
+                  >
+                    <X />{' '}
+                    {which === 'start'
+                      ? tx('Startverbindung lösen')
+                      : tx('Endverbindung lösen')}
+                  </button>
+                </>
+              );
+            })()
+          ) : selected.length > 0 ? (
+            <>
+              <button
+                className="menu-item"
+                onClick={() => {
+                  useDocStore.getState().duplicateSelected();
+                  setContextMenu(null);
+                }}
+              >
+                <Copy /> {tx('Duplizieren')}
+              </button>
+              <button
+                className="menu-item"
+                onClick={() => {
+                  useDocStore.getState().reorderSelected('front');
+                  setContextMenu(null);
+                }}
+              >
+                <ArrowUp /> {tx('Nach vorn')}
+              </button>
+              <button
+                className="menu-item"
+                onClick={() => {
+                  useDocStore.getState().reorderSelected('back');
+                  setContextMenu(null);
+                }}
+              >
+                <ArrowDown /> {tx('Nach hinten')}
+              </button>
+              {single?.type === 'table' && (
+                <>
+                  <div className="menu-sep" />
+                  <button
+                    className="menu-item"
+                    onClick={() => {
+                      useDocStore.getState().updateElement(single.id, addTableRow(single), true);
+                      setContextMenu(null);
+                    }}
+                  >
+                    <Table2 /> {tx('Zeile hinzufügen')}
+                  </button>
+                  <button
+                    className="menu-item"
+                    onClick={() => {
+                      useDocStore.getState().updateElement(single.id, addTableColumn(single), true);
+                      setContextMenu(null);
+                    }}
+                  >
+                    <Table2 /> {tx('Spalte hinzufügen')}
+                  </button>
+                </>
+              )}
+              <div className="menu-sep" />
+              <button
+                className="menu-item danger"
+                onClick={() => {
+                  useDocStore.getState().deleteSelected();
+                  setContextMenu(null);
+                }}
+              >
+                <Trash2 /> {tx('Löschen')}
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                className="menu-item"
+                onClick={() => {
+                  useDocStore.getState().selectAll();
+                  setContextMenu(null);
+                }}
+              >
+                {tx('Alles auswählen')}
+              </button>
+              <button
+                className="menu-item"
+                onClick={() => {
+                  fit();
+                  setContextMenu(null);
+                }}
+              >
+                <Maximize /> {tx('Einpassen')}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {flyout && (
+        <div
+          style={{ position: 'fixed', inset: 0, zIndex: 20 }}
+          onClick={() => setFlyout(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function NoteView({
+  el,
+  editing,
+  onCommit,
+}: {
+  el: NoteElement;
+  editing: boolean;
+  onCommit: (text: string, height: number) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || !editing) return;
+    node.textContent = el.text;
+    const focus = () => {
+      if (!ref.current) return;
+      ref.current.focus();
+      const range = document.createRange();
+      range.selectNodeContents(ref.current);
+      range.collapse(false);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+    };
+    focus();
+    const raf = requestAnimationFrame(focus);
+    /* A new element is created on pointerdown; the pointerup can steal focus
+       back to the stage. Retry only if focus was actually lost. */
+    const retry = window.setTimeout(() => {
+      if (ref.current && document.activeElement !== ref.current) focus();
+    }, 60);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(retry);
+    };
+    // Text changes while typing must not reset the caret.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing]);
+
+  return (
+    <div
+      ref={ref}
+      className={`el note ${editing ? 'editing' : ''}`}
+      data-el-id={el.id}
+      contentEditable={editing}
+      suppressContentEditableWarning
+      spellCheck={false}
+      onBlur={(event) =>
+        onCommit(event.currentTarget.innerText, event.currentTarget.scrollHeight)
+      }
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+      }}
+      style={{
+        left: el.x,
+        top: el.y,
+        width: el.w,
+        minHeight: el.h,
+        height: editing ? 'auto' : el.h,
+        padding: el.padding,
+        borderRadius: el.radius,
+        background: el.fill === 'transparent' ? 'transparent' : withAlpha(el.fill, el.fillAlpha),
+        color: withAlpha(el.color, el.colorAlpha),
+        fontFamily: fontStack(el.fontFamily),
+        /* Superscript and subscript shrink the text and shift the whole box. */
+        fontSize: el.script ? el.fontSize * 0.72 : el.fontSize,
+        transform:
+          el.script === 'sub'
+            ? 'translateY(0.28em)'
+            : el.script === 'super'
+              ? 'translateY(-0.45em)'
+              : undefined,
+        lineHeight: el.lineHeight ?? 1.32,
+        fontWeight: el.bold ? 700 : 400,
+        fontStyle: el.italic ? 'italic' : 'normal',
+        textDecoration:
+          [el.underline ? 'underline' : '', el.strike ? 'line-through' : '']
+            .filter(Boolean)
+            .join(' ') || 'none',
+        textAlign: el.align,
+        border: el.border ? `1px solid ${el.color}2e` : 'none',
+        overflow: editing ? 'visible' : 'hidden',
+        zIndex: editing ? 30 : undefined,
+      }}
+    >
+      {editing ? null : el.text}
+    </div>
+  );
+}
+
+function TableView({
+  el,
+  editing,
+  background,
+  onCommit,
+}: {
+  el: TableElement;
+  editing: boolean;
+  background: string;
+  onCommit: (rows: string[][]) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!ref.current || !editing) return;
+    const first = ref.current.querySelector<HTMLElement>('[contenteditable="true"]');
+    first?.focus();
+  }, [editing]);
+
+  const commit = (node: HTMLDivElement) => {
+    const rows = [...node.querySelectorAll('tr')].map((tr) =>
+      [...tr.children].map((cell) => (cell as HTMLElement).innerText),
+    );
+    onCommit(rows);
+  };
+
+  return (
+    <div
+      ref={ref}
+      className={`el table-el ${editing ? 'editing' : ''}`}
+      data-el-id={el.id}
+      style={{
+        left: el.x,
+        top: el.y,
+        width: el.w,
+        height: el.h,
+        color: el.color,
+        fontSize: el.fontSize,
+        background: el.fill === 'transparent' ? background : el.fill,
+        borderRadius: el.radius ?? 8,
+        overflow: 'hidden',
+        zIndex: editing ? 30 : undefined,
+      }}
+      onBlur={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+        commit(event.currentTarget);
+      }}
+    >
+      <table>
+        <tbody>
+          {el.rows.map((row, ri) => (
+            <tr key={ri}>
+              {row.map((cell, ci) => {
+                const Cell = el.header && ri === 0 ? 'th' : 'td';
+                return (
+                  <Cell
+                    key={ci}
+                    style={{ borderColor: `${el.stroke}55` }}
+                    contentEditable={editing}
+                    suppressContentEditableWarning
+                    spellCheck={false}
+                    onKeyDown={(event: React.KeyboardEvent<HTMLElement>) => {
+                      if (event.key === 'Escape') {
+                        event.preventDefault();
+                        event.currentTarget.blur();
+                      }
+                    }}
+                  >
+                    {cell}
+                  </Cell>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function CodeView({
+  el,
+  editing,
+  onCommit,
+}: {
+  el: CodeElement;
+  editing: boolean;
+  onCommit: (code: string) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1400);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || !editing) return;
+    node.textContent = el.code;
+    node.focus();
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    range.collapse(false);
+    const sel = window.getSelection();
+    sel?.removeAllRanges();
+    sel?.addRange(range);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing]);
+
+  return (
+    <div
+      className={`el code-el ${editing ? 'editing' : ''}`}
+      data-el-id={el.id}
+      style={{
+        left: el.x,
+        top: el.y,
+        width: el.w,
+        height: el.h,
+        background: el.fill,
+        color: el.color,
+        fontSize: el.fontSize,
+        borderRadius: el.radius ?? 10,
+        zIndex: editing ? 30 : undefined,
+      }}
+    >
+      <div className="code-head" contentEditable={false}>
+        <span className="code-lang">{el.language?.trim() || 'Code'}</span>
+        <button
+          className={`code-copy ${copied ? 'done' : ''}`}
+          title={copied ? 'Kopiert' : 'Code kopieren'}
+          onClick={async (event) => {
+            event.stopPropagation();
+            if (await copyText(el.code)) setCopied(true);
+          }}
+        >
+          {copied ? <Check size={12} /> : <Copy size={12} />}
+        </button>
+      </div>
+      <div
+        ref={ref}
+        className="code-body"
+        contentEditable={editing}
+        suppressContentEditableWarning
+        spellCheck={false}
+        onBlur={(event) => onCommit(event.currentTarget.innerText)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.currentTarget.blur();
+          }
+          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault();
+            event.currentTarget.blur();
+          }
+        }}
+      >
+        {editing ? null : el.code}
+      </div>
+    </div>
+  );
+}

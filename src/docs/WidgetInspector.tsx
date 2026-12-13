@@ -1,0 +1,1073 @@
+import { tr } from '../lib/i18n';
+import { useEffect, useState } from 'react';
+import { LayoutGrid, Loader2, MapPin, Trash2, Upload } from 'lucide-react';
+import { listFiles, onFilesChanged, type WorkspaceFile } from '../lib/storage';
+import { filePath } from '../lib/fileRoutes';
+import { toast } from '../lib/toast';
+import { uid } from '../lib/utils';
+import { LINE_STYLES, lineStyleOf } from '../lib/lineStyle';
+import { renderPdfPages } from './pdf';
+import { useDocStore } from './store';
+import { DEFAULT_INTERVAL_PLAN, WIDGETS } from './widgets';
+import { toLatex } from './latex';
+import { GlyphPicker, iconGlyphId, QUICK_GLYPHS } from './GlyphPicker';
+import { RecordIcon } from '../lib/recordIcons';
+import { MediaSourceDialog } from './MediaSourceDialog';
+import { reversePlace } from '../lib/weather';
+import { STOCK_RANGES } from '../lib/stocks';
+import { ColorPicker } from './ColorPicker';
+import type { GlyphShape, ImageElement, WidgetElement, WidgetInterval } from './types';
+
+const METERS: [number, number][] = [
+  [2, 4],
+  [3, 4],
+  [4, 4],
+  [5, 4],
+  [6, 8],
+  [7, 8],
+  [9, 8],
+  [12, 8],
+];
+const GLYPH_SHAPES: { value: GlyphShape; label: string }[] = [
+  { value: 'none', label: 'Keine' },
+  { value: 'circle', label: 'Kreis' },
+  { value: 'square', label: 'Quadrat' },
+  { value: 'rounded', label: 'Abgerundet' },
+  { value: 'diamond', label: 'Raute' },
+];
+const MEDIA_ACCEPT: Record<string, string> = {
+  audio: 'audio/*',
+  video: 'video/*',
+};
+
+const FALLBACK_ZONES = [
+  'Europe/Berlin',
+  'Europe/London',
+  'Europe/Paris',
+  'Europe/Madrid',
+  'Europe/Rome',
+  'Europe/Moscow',
+  'America/New_York',
+  'America/Chicago',
+  'America/Denver',
+  'America/Los_Angeles',
+  'America/Sao_Paulo',
+  'Asia/Dubai',
+  'Asia/Kolkata',
+  'Asia/Shanghai',
+  'Asia/Tokyo',
+  'Asia/Singapore',
+  'Australia/Sydney',
+  'Pacific/Auckland',
+  'UTC',
+];
+
+/** Every zone the browser knows, grouped by region for a readable picker. */
+const ZONE_GROUPS: Record<string, string[]> = (() => {
+  const supported = (
+    Intl as unknown as { supportedValuesOf?: (key: string) => string[] }
+  ).supportedValuesOf?.('timeZone');
+  const zones = Array.from(new Set([...FALLBACK_ZONES, ...(supported ?? [])])).sort();
+  const groups: Record<string, string[]> = {};
+  for (const zone of zones) {
+    const region = zone.includes('/') ? zone.split('/')[0] : 'Other';
+    (groups[region] ??= []).push(zone);
+  }
+  return groups;
+})();
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="insp-field">
+      <span>{label}</span>
+      {children}
+    </label>
+  );
+}
+
+function Text({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
+  return (
+    <input
+      className="field"
+      value={value}
+      placeholder={placeholder}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  );
+}
+
+function Area({ value, onChange, rows = 3 }: { value: string; onChange: (v: string) => void; rows?: number }) {
+  return (
+    <textarea
+      className="field"
+      rows={rows}
+      value={value}
+      style={{ resize: 'vertical', fontSize: 11 }}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  );
+}
+
+function Color({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="insp-field">
+      <span>{label}</span>
+      <ColorPicker value={value} onChange={onChange} />
+    </div>
+  );
+}
+
+function FileSelect({ onPick, current }: { onPick: (file: WorkspaceFile) => void; current?: string }) {
+  const [files, setFiles] = useState<WorkspaceFile[]>([]);
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      listFiles().then((rows) => {
+        if (alive) setFiles(rows);
+      });
+    void load();
+    const off = onFilesChanged(() => void load());
+    return () => {
+      alive = false;
+      off();
+    };
+  }, []);
+
+  return (
+    <select
+      className="field"
+      value={current ?? ''}
+      onChange={(event) => {
+        const file = files.find((row) => row.id === event.target.value);
+        if (file) onPick(file);
+      }}
+    >
+      <option value="">{tr('Datei wählen …')}</option>
+      {files.map((file) => (
+        <option key={file.id} value={file.id}>
+          {file.name} · {file.app}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function PdfImport({ el }: { el: WidgetElement }) {
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <>
+      <div className="insp-field" style={{ color: 'var(--muted)', fontSize: 10 }}>
+        {tr('PDF-Seiten werden als einzelne Bildelemente eingefügt.')}
+      </div>
+      <label className="btn sm" style={{ cursor: 'pointer', justifyContent: 'center' }}>
+        {busy ? <Loader2 className="spin" size={12} /> : <Upload size={12} />}
+        {busy ? tr('PDF wird gelesen …') : tr('PDF importieren')}
+        <input
+          type="file"
+          accept="application/pdf"
+          disabled={busy}
+          style={{ display: 'none' }}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (!file) return;
+            setBusy(true);
+            void (async () => {
+              try {
+                const pages = await renderPdfPages(
+                  file,
+                  Math.min(560, Math.max(240, el.w || 420)),
+                );
+                if (!pages.length) {
+                  toast(tr('PDF enthält keine Seiten'), 'error');
+                  return;
+                }
+                const images: ImageElement[] = [];
+                let y = el.y;
+                for (const page of pages) {
+                  images.push({
+                    id: uid('i_'),
+                    type: 'image',
+                    x: el.x,
+                    y,
+                    w: page.width,
+                    h: page.height,
+                    src: page.src,
+                    radius: 8,
+                    underlay: true,
+                  });
+                  y += page.height + 16;
+                }
+                useDocStore.getState().addElements(images, [el.id], 'back');
+                toast(tr('PDF-Seiten eingefügt'));
+              } catch {
+                toast(tr('PDF konnte nicht gelesen werden'), 'error');
+              } finally {
+                setBusy(false);
+              }
+            })();
+          }}
+        />
+      </label>
+    </>
+  );
+}
+
+function MediaFile({
+  accept,
+  onLoad,
+}: {
+  accept: string;
+  onLoad: (src: string, name: string) => void;
+}) {
+  return (
+    <label className="btn sm" style={{ cursor: 'pointer', justifyContent: 'center' }}>
+      <Upload size={12} /> Datei
+      <input
+        type="file"
+        accept={accept}
+        style={{ display: 'none' }}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = '';
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => onLoad(String(reader.result), file.name);
+          reader.readAsDataURL(file);
+        }}
+      />
+    </label>
+  );
+}
+
+export function WidgetControls({
+  el,
+  patch,
+}: {
+  el: WidgetElement;
+  patch: (patch: Partial<WidgetElement>, record?: boolean) => void;
+}) {
+  const meta = WIDGETS.find((item) => item.kind === el.widget);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [mediaOpen, setMediaOpen] = useState(false);
+
+  return (
+    <>
+      <div className="insp-sec">
+        <div className="insp-sec-title">{tr('Element')}</div>
+        <div className="insp-field">
+          <span>{tr('Typ')}</span>
+          <select
+            className="field"
+            value={el.widget}
+            onChange={(event) => patch({ widget: event.target.value as WidgetElement['widget'] }, true)}
+          >
+            {WIDGETS.map((item) => (
+              <option key={item.kind} value={item.kind}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {(el.widget === 'pinned' ||
+          el.widget === 'recent' ||
+          el.widget === 'tasks' ||
+          el.widget === 'mail') && (
+          <>
+            <Row label={tr('Titel')}>
+              <Text value={el.title} onChange={(value) => patch({ title: value })} />
+            </Row>
+            <Row label={tr('Einträge')}>
+              <input
+                className="field"
+                type="number"
+                min={1}
+                max={8}
+                value={el.value}
+                onChange={(event) =>
+                  patch({ value: Math.max(1, Math.min(8, Number(event.target.value) || 4)) }, true)
+                }
+              />
+            </Row>
+          </>
+        )}
+
+        {(el.widget === 'link' || el.widget === 'site') && (
+          <>
+            <Row label={tr('Titel')}>
+              <Text value={el.title} onChange={(value) => patch({ title: value })} />
+            </Row>
+            <Row label={tr('Adresse')}>
+              <Text value={el.url} placeholder="https://…" onChange={(value) => patch({ url: value })} />
+            </Row>
+          </>
+        )}
+
+        {el.widget === 'file' && (
+          <>
+            <FileSelect
+              current={el.fileId}
+              onPick={(file) =>
+                patch({ fileId: file.id, title: file.name, url: filePath(file) ?? '' }, true)
+              }
+            />
+            <div className="insp-field">
+              <span>{tr('Ziel')}</span>
+              <span className="mono truncate" style={{ fontSize: 9.5, color: 'var(--dim)', maxWidth: 130 }}>
+                {el.url || tr('nicht verknüpft')}
+              </span>
+            </div>
+          </>
+        )}
+
+        {(el.widget === 'audio' || el.widget === 'video') && (
+          <>
+            <Row label={tr('Adresse')}>
+              <Text value={el.src} placeholder="https://…" onChange={(value) => patch({ src: value })} />
+            </Row>
+            <div className="row">
+              <button className="btn sm" onClick={() => setMediaOpen(true)}>
+                <Upload size={12} /> {tr('Datei oder Aufnahme')}
+              </button>
+              {el.src && (
+                <button className="btn sm danger" onClick={() => patch({ src: '' }, true)}>
+                  <Trash2 size={12} /> Leeren
+                </button>
+              )}
+            </div>
+            {mediaOpen && (
+              <MediaSourceDialog
+                kind={el.widget}
+                floating
+                onClose={() => setMediaOpen(false)}
+                onPick={(src, name) => {
+                  patch({ src, title: name }, true);
+                  setMediaOpen(false);
+                }}
+              />
+            )}
+          </>
+        )}
+
+        {el.widget === 'weather' && (
+          <>
+            <Row label={tr('Ort')}>
+              <Text
+                value={el.text}
+                placeholder={tr('Stadt oder Adresse')}
+                onChange={(value) => patch({ text: value, lat: undefined, lon: undefined })}
+              />
+            </Row>
+            <div className="row">
+              <button
+                className="btn sm"
+                onClick={() => {
+                  if (!navigator.geolocation) {
+                    toast(tr('Standort nicht verfügbar'), 'error');
+                    return;
+                  }
+                  navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                      const { latitude, longitude } = position.coords;
+                      patch({ lat: latitude, lon: longitude }, true);
+                      void reversePlace(latitude, longitude).then((name) => {
+                        if (name) patch({ text: name }, true);
+                      });
+                    },
+                    () => toast(tr('Standort nicht verfügbar'), 'error'),
+                  );
+                }}
+              >
+                <MapPin size={12} /> {tr('Aktueller Standort')}
+              </button>
+            </div>
+          </>
+        )}
+
+        {el.widget === 'stock' && (
+          <>
+            <Row label={tr('Symbol')}>
+              <Text
+                value={el.text}
+                placeholder="AAPL"
+                onChange={(value) =>
+                  patch({ text: value.toUpperCase().replace(/\s+/g, '').slice(0, 24) })
+                }
+              />
+            </Row>
+            <Row label={tr('Zeitraum')}>
+              <select
+                className="field"
+                value={el.stockRange ?? '1mo'}
+                onChange={(event) =>
+                  patch(
+                    { stockRange: event.target.value as WidgetElement['stockRange'] },
+                    true,
+                  )
+                }
+              >
+                {STOCK_RANGES.map((item) => (
+                  <option key={item.key} value={item.key}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </Row>
+            <div className="insp-field" style={{ color: 'var(--muted)', fontSize: 10 }}>
+              {tr('Kurse von Yahoo Finance, ohne Gewähr.')}
+            </div>
+          </>
+        )}
+
+        {el.widget === 'pdf' && <PdfImport el={el} />}
+
+        {el.widget === 'date' && (
+          <>
+            <Row label={tr('Titel')}>
+              <Text value={el.title} onChange={(value) => patch({ title: value })} />
+            </Row>
+            <Row label={tr('Datum')}>
+              <input
+                className="field"
+                type="date"
+                value={el.date}
+                onChange={(event) => patch({ date: event.target.value }, true)}
+              />
+            </Row>
+            <Row label={tr('Uhrzeit')}>
+              <input
+                className="field"
+                type="time"
+                value={el.time}
+                onChange={(event) => patch({ time: event.target.value }, true)}
+              />
+            </Row>
+          </>
+        )}
+
+        {el.widget === 'contact' && (
+          <>
+            <Row label={tr('Name')}>
+              <Text value={el.title} onChange={(value) => patch({ title: value })} />
+            </Row>
+            <Row label={tr('Rolle')}>
+              <Text value={el.role} onChange={(value) => patch({ role: value })} />
+            </Row>
+            <Row label={tr('E-Mail')}>
+              <Text value={el.email} onChange={(value) => patch({ email: value })} />
+            </Row>
+            <Row label={tr('Telefon')}>
+              <Text value={el.phone} onChange={(value) => patch({ phone: value })} />
+            </Row>
+          </>
+        )}
+
+        {el.widget === 'place' && (
+          <>
+            <Row label={tr('Adresse')}>
+              <Text value={el.text} onChange={(value) => patch({ text: value })} />
+            </Row>
+            <Row label={tr('Kartenlink')}>
+              <Text
+                value={el.url}
+                placeholder="https://www.openstreetmap.org/export/embed.html?…"
+                onChange={(value) => patch({ url: value })}
+              />
+            </Row>
+            <div className="insp-empty" style={{ padding: '0 0 6px' }}>
+              {tr('Ein OSM-Embed-Link überschreibt die Adresssuche.')}
+            </div>
+            <Row label={tr('Zoom')}>
+              <div className="range-row" style={{ width: 126 }}>
+                <input
+                  type="range"
+                  min={2}
+                  max={19}
+                  value={el.mapZoom ?? 15}
+                  onChange={(event) =>
+                    patch({ mapZoom: Number(event.target.value) })
+                  }
+                />
+                <span className="val">{el.mapZoom ?? 15}</span>
+              </div>
+            </Row>
+          </>
+        )}
+
+        {(el.widget === 'quote' || el.widget === 'task' || el.widget === 'flashcard') && (
+          <>
+            <Row label={el.widget === 'flashcard' ? 'Vorne' : 'Text'}>
+              <Area value={el.text} onChange={(value) => patch({ text: value })} />
+            </Row>
+            {el.widget === 'quote' && (
+              <Row label={tr('Autor')}>
+                <Text value={el.author} onChange={(value) => patch({ author: value })} />
+              </Row>
+            )}
+            {el.widget === 'flashcard' && (
+              <Row label={tr('Hinten')}>
+                <Area value={el.back} onChange={(value) => patch({ back: value })} />
+              </Row>
+            )}
+            {el.widget === 'task' && (
+              <Row label={tr('Erledigt')}>
+                <button
+                  className={`btn sm ${el.done ? 'primary' : ''}`}
+                  style={{ height: 25 }}
+                  onClick={() => patch({ done: !el.done }, true)}
+                >
+                  {el.done ? 'Ja' : 'Nein'}
+                </button>
+              </Row>
+            )}
+          </>
+        )}
+
+        {(el.widget === 'minimizable' || el.widget === 'compromised') && (
+          <>
+            <Row label={tr('Titel')}>
+              <Text value={el.title ?? ''} onChange={(value) => patch({ title: value })} />
+            </Row>
+            <Row label={tr('Notiz')}>
+              <button
+                className={`btn sm ${el.collapsed ? '' : 'primary'}`}
+                style={{ height: 25 }}
+                onClick={() =>
+                  patch(
+                    el.collapsed
+                      ? {
+                          collapsed: false,
+                          w: el.openSize?.w ?? 320,
+                          h: el.openSize?.h ?? 240,
+                        }
+                      : {
+                          collapsed: true,
+                          openSize: { w: el.w, h: el.h },
+                          w: 46,
+                          h: 46,
+                        },
+                    true,
+                  )
+                }
+              >
+                {el.collapsed ? tr('Öffnen') : tr('Minimieren')}
+              </button>
+            </Row>
+            <Row label={tr('Zeichnung')}>
+              <button
+                className="btn sm danger"
+                style={{ height: 25 }}
+                disabled={!el.noteStrokes?.length}
+                onClick={() => patch({ noteStrokes: [] }, true)}
+              >
+                <Trash2 size={12} /> {tr('Leeren')}
+              </button>
+            </Row>
+            <div className="insp-field" style={{ color: 'var(--muted)', fontSize: 10 }}>
+              {tr('Auf der Canvas zeichnet die aktive Canvas-Werkzeugleiste in der Notiz. In Dox hat die Notiz ihre eigene Leiste.')}
+            </div>
+          </>
+        )}
+
+        {(el.widget === 'emoji' || el.widget === 'symbol') && (
+          <>
+            <Row label={tr('Form')}>
+              <select
+                className="field"
+                value={el.glyphShape ?? 'none'}
+                onChange={(event) => patch({ glyphShape: event.target.value as GlyphShape }, true)}
+              >
+                {GLYPH_SHAPES.map((shape) => (
+                  <option key={shape.value} value={shape.value}>
+                    {tr(shape.label)}
+                  </option>
+                ))}
+              </select>
+            </Row>
+            <Row label={tr('Zeichen')}>
+              <span className="glyph-current">
+                {iconGlyphId(el.glyph) && (
+                  <RecordIcon icon={iconGlyphId(el.glyph)} size={20} />
+                )}
+                <input
+                  className="field"
+                  value={el.glyph}
+                  style={{ width: 70, fontSize: 16, textAlign: 'center' }}
+                  onChange={(event) => patch({ glyph: event.target.value })}
+                />
+              </span>
+            </Row>
+            <div className="glyph-picks">
+              {QUICK_GLYPHS.map((glyph) => (
+                <button key={glyph} onClick={() => patch({ glyph }, true)}>
+                  {glyph}
+                </button>
+              ))}
+            </div>
+            <button
+              className="btn sm"
+              style={{ width: '100%', justifyContent: 'center' }}
+              onClick={() => setPickerOpen(true)}
+            >
+              <LayoutGrid size={12} />
+              {tr('Symbol auswählen …')}
+            </button>
+            {pickerOpen && (
+              <GlyphPicker
+                icons
+                value={el.glyph}
+                onPick={(glyph) => patch({ glyph }, true)}
+                onClose={() => setPickerOpen(false)}
+              />
+            )}
+          </>
+        )}
+
+        {el.widget === 'timer' && (
+          <>
+            <Row label={tr('Minuten')}>
+              <input
+                className="field"
+                type="number"
+                min={0}
+                max={999}
+                value={Math.floor(el.seconds / 60)}
+                onChange={(event) =>
+                  patch({ seconds: Math.max(0, Number(event.target.value)) * 60 + (el.seconds % 60) })
+                }
+              />
+            </Row>
+            <Row label={tr('Sekunden')}>
+              <input
+                className="field"
+                type="number"
+                min={0}
+                max={59}
+                value={el.seconds % 60}
+                onChange={(event) =>
+                  patch({
+                    seconds: Math.floor(el.seconds / 60) * 60 + Math.max(0, Math.min(59, Number(event.target.value))),
+                  })
+                }
+              />
+            </Row>
+          </>
+        )}
+
+        {el.widget === 'alarm' && (
+          <Row label={tr('Klingelt')}>
+            <input
+              className="field"
+              type="time"
+              value={el.time}
+              onChange={(event) => patch({ time: event.target.value }, true)}
+            />
+          </Row>
+        )}
+
+        {el.widget === 'worldclock' && (
+          <div className="insp-field" style={{ alignItems: 'flex-start' }}>
+            <span>{tr('Zonen')}</span>
+            <div className="interval-rows">
+              {el.zones.map((zone, index) => (
+                <div className="zone-row" key={`${zone}-${index}`}>
+                  <select
+                    className="field"
+                    value={zone}
+                    title={zone}
+                    onChange={(event) =>
+                      patch({
+                        zones: el.zones.map((item, itemIndex) =>
+                          itemIndex === index ? event.target.value : item,
+                        ),
+                      })
+                    }
+                  >
+                    {!Object.values(ZONE_GROUPS).some((list) => list.includes(zone)) && (
+                      <option value={zone}>{zone.replace(/_/g, ' ')}</option>
+                    )}
+                    {Object.entries(ZONE_GROUPS).map(([region, zones]) => (
+                      <optgroup key={region} label={region}>
+                        {zones.map((item) => (
+                          <option key={item} value={item}>
+                            {item.split('/').pop()?.replace(/_/g, ' ')}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                  <button
+                    className="iconbtn"
+                    title={tr('Entfernen')}
+                    disabled={el.zones.length <= 1}
+                    onClick={() =>
+                      patch({ zones: el.zones.filter((_, itemIndex) => itemIndex !== index) })
+                    }
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+              <button
+                className="btn sm"
+                onClick={() => {
+                  const used = new Set(el.zones);
+                  const next =
+                    FALLBACK_ZONES.find((zone) => !used.has(zone)) ??
+                    Object.values(ZONE_GROUPS).flat().find((zone) => !used.has(zone));
+                  if (next) patch({ zones: [...el.zones, next] });
+                }}
+              >
+                + {tr('Zone')}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {el.widget === 'interval' && (() => {
+          const plan = el.intervals?.length ? el.intervals : DEFAULT_INTERVAL_PLAN;
+          const setPlan = (next: WidgetInterval[]) => patch({ intervals: next });
+          return (
+            <>
+              <div className="insp-field" style={{ alignItems: 'flex-start' }}>
+                <span>{tr('Intervalle')}</span>
+                <div className="interval-rows">
+                  <div className="interval-row interval-head mono">
+                    <span>{tr('Name')}</span>
+                    <span>{tr('Sek.')}</span>
+                  </div>
+                  {plan.map((step, index) => (
+                    <div className="interval-row" key={index}>
+                      <input
+                        className="field"
+                        value={step.label}
+                        placeholder={tr('Name')}
+                        onChange={(event) =>
+                          setPlan(
+                            plan.map((item, itemIndex) =>
+                              itemIndex === index ? { ...item, label: event.target.value } : item,
+                            ),
+                          )
+                        }
+                      />
+                      <input
+                        className="field"
+                        type="number"
+                        min={1}
+                        max={86400}
+                        value={step.seconds}
+                        onChange={(event) =>
+                          setPlan(
+                            plan.map((item, itemIndex) =>
+                              itemIndex === index
+                                ? { ...item, seconds: Math.max(1, Number(event.target.value)) }
+                                : item,
+                            ),
+                          )
+                        }
+                      />
+                      <button
+                        className="iconbtn"
+                        title={tr('Entfernen')}
+                        disabled={plan.length <= 1}
+                        onClick={() => setPlan(plan.filter((_, itemIndex) => itemIndex !== index))}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                  <button
+                    className="btn sm"
+                    onClick={() =>
+                      setPlan([...plan, { label: tr('Intervall'), seconds: 60 }])
+                    }
+                  >
+                    + {tr('Intervall')}
+                  </button>
+                </div>
+              </div>
+              <Row label={tr('Runden')}>
+                <input
+                  className="field"
+                  type="number"
+                  min={1}
+                  max={99}
+                  value={el.rounds ?? 3}
+                  onChange={(event) =>
+                    patch({ rounds: Math.max(1, Math.min(99, Number(event.target.value))) }, true)
+                  }
+                />
+              </Row>
+              <Row label={tr('Pause (s)')}>
+                <input
+                  className="field"
+                  type="number"
+                  min={0}
+                  max={3600}
+                  value={el.restSeconds ?? 0}
+                  onChange={(event) =>
+                    patch(
+                      { restSeconds: Math.max(0, Math.min(3600, Number(event.target.value))) },
+                      true,
+                    )
+                  }
+                />
+              </Row>
+            </>
+          );
+        })()}
+
+        {el.widget === 'metronome' && (
+          <>
+            <div className="insp-field">
+              <span>{tr('Tempo')}</span>
+              <div className="range-row" style={{ width: 126 }}>
+                <input
+                  type="range"
+                  min={40}
+                  max={240}
+                  value={el.bpm}
+                  onChange={(event) => patch({ bpm: Number(event.target.value) })}
+                />
+                <span className="val">{el.bpm}</span>
+              </div>
+            </div>
+            <Row label={tr('Taktart')}>
+              <select
+                className="field"
+                value={`${el.beatsPerBar ?? 4}/${el.beatUnit ?? 4}`}
+                onChange={(event) => {
+                  const [beats, unit] = event.target.value.split('/').map(Number);
+                  patch({ beatsPerBar: beats, beatUnit: unit }, true);
+                }}
+              >
+                {METERS.map(([beats, unit]) => (
+                  <option key={`${beats}/${unit}`} value={`${beats}/${unit}`}>
+                    {beats}/{unit}
+                  </option>
+                ))}
+              </select>
+            </Row>
+          </>
+        )}
+
+        {(el.widget === 'calculator' ||
+          el.widget === 'equation' ||
+          el.widget === 'graph' ||
+          el.widget === 'graph3d') && (
+          <>
+            <Row label={el.widget === 'graph3d' ? 'f(x, y)' : el.widget === 'graph' ? 'f(x)' : 'Ausdruck'}>
+              <input
+                className="field mono"
+                value={el.expression}
+                onChange={(event) => patch({ expression: event.target.value })}
+              />
+            </Row>
+            <Row label={tr('LaTeX')}>
+              <div className="insp-latex mono" title={tr('Aus dem Ausdruck erzeugtes LaTeX-Skript')}>
+                {toLatex(el.expression) || '—'}
+              </div>
+            </Row>
+            <Row label={tr('Tasten')}>
+              <input
+                type="checkbox"
+                checked={el.keypad ?? (el.widget === 'calculator' || el.widget === 'equation')}
+                onChange={(event) => patch({ keypad: event.target.checked }, true)}
+              />
+            </Row>
+          </>
+        )}
+
+        {el.widget === 'unit' && (
+          <>
+            <Row label={tr('Wert')}>
+              <input
+                className="field"
+                type="number"
+                value={el.value}
+                onChange={(event) => patch({ value: Number(event.target.value) })}
+              />
+            </Row>
+            <Row label={tr('Kategorie')}>
+              <span className="mono" style={{ fontSize: 9.5, color: 'var(--dim)' }}>
+                {el.fromUnit}
+              </span>
+            </Row>
+          </>
+        )}
+
+        {el.widget === 'chart' && (
+          <>
+            <Row label={tr('Werte')}>
+              <Text value={el.values.join(', ')} onChange={(value) => patch({ values: value.split(/[,\s;]+/).map((n) => Number(n.replace(',', '.'))).filter((n) => Number.isFinite(n)) })} />
+            </Row>
+            <Row label={tr('Labels')}>
+              <Text value={el.labels.join(', ')} onChange={(value) => patch({ labels: value.split(',').map((s) => s.trim()).filter(Boolean) })} />
+            </Row>
+          </>
+        )}
+
+        {(el.widget === 'quiz' || el.widget === 'poll') && (
+          <>
+            <Row label={tr('Frage')}>
+              <Area value={el.text} onChange={(value) => patch({ text: value })} />
+            </Row>
+            <Row label={tr('Optionen')}>
+              <Area
+                value={el.options.join('\n')}
+                onChange={(value) => {
+                  const options = value
+                    .split('\n')
+                    .map((line) => line.trim())
+                    .filter(Boolean);
+                  patch({
+                    options,
+                    ...(el.widget === 'poll'
+                      ? {
+                          pollVotes: options.map((_option, index) => el.pollVotes?.[index] ?? 0),
+                          pollChoice: -1,
+                        }
+                      : {
+                          quizCorrect: Math.min(
+                            el.quizCorrect ?? 0,
+                            Math.max(0, options.length - 1),
+                          ),
+                          quizChoice: -1,
+                        }),
+                  });
+                }}
+                rows={5}
+              />
+            </Row>
+            {el.widget === 'quiz' && (
+              <div className="insp-field">
+                <span>{tr('Richtige Antwort')}</span>
+                <select
+                  className="field"
+                  value={Math.min(
+                    el.quizCorrect ?? 0,
+                    Math.max(0, el.options.length - 1),
+                  )}
+                  onChange={(event) =>
+                    patch({ quizCorrect: Number(event.target.value), quizChoice: -1 })
+                  }
+                >
+                  {el.options.map((option, index) => (
+                    <option key={`${index}-${option}`} value={index}>
+                      {String.fromCharCode(65 + index)} · {option}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </>
+        )}
+
+        {el.widget === 'chess' && (
+          <div className="insp-field">
+            <span>{tr('Zeit')}</span>
+            <select
+              className="field"
+              value={Math.round(
+                (el.chessTimeControl ?? el.chessWhiteTime ?? 300) / 60,
+              )}
+              onChange={(event) => {
+                const seconds = Number(event.target.value) * 60;
+                patch({
+                  chessTimeControl: seconds,
+                  chessWhiteTime: seconds,
+                  chessBlackTime: seconds,
+                  chessClockAt: 0,
+                  chessRunning: false,
+                });
+              }}
+            >
+              {[1, 3, 5, 10, 15, 30].map((minutes) => (
+                <option key={minutes} value={minutes}>
+                  {minutes} min
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {el.widget === 'wheel' && (
+          <Row label={tr('Optionen')}>
+            <Area
+              value={el.options.join('\n')}
+              onChange={(value) => patch({ options: value.split('\n').map((line) => line.trim()).filter(Boolean) })}
+              rows={5}
+            />
+          </Row>
+        )}
+
+        <div className="insp-empty" style={{ padding: '6px 0 0' }}>
+          {tr(meta?.label ?? 'Element')} · X/Y und Größe oben ändern.
+        </div>
+      </div>
+
+      <div className="insp-sec">
+        <div className="insp-sec-title">{tr('Farbe & Form')}</div>
+        <Color label={tr('Fläche')} value={el.fill} onChange={(value) => patch({ fill: value })} />
+        <Color label={tr('Text')} value={el.color} onChange={(value) => patch({ color: value })} />
+        <Color label={tr('Akzent')} value={el.accent} onChange={(value) => patch({ accent: value })} />
+        <div className="insp-field">
+          <span>{tr('Linienstil')}</span>
+          <div className="mini-seg" style={{ width: 126 }}>
+            {LINE_STYLES.map((option) => (
+              <button
+                key={option.value}
+                className={lineStyleOf(el) === option.value ? 'on' : ''}
+                title={tr(option.label)}
+                aria-label={tr(option.label)}
+                onClick={() => patch({ lineStyle: option.value }, true)}
+              >
+                <svg width="22" height="6" aria-hidden="true">
+                  <path
+                    d="M0 3h22"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap={option.value === 'dotted' ? 'round' : 'butt'}
+                    strokeDasharray={
+                      option.value === 'dashed'
+                        ? '4 3'
+                        : option.value === 'dotted'
+                          ? '0.6 3.4'
+                          : undefined
+                    }
+                  />
+                </svg>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="insp-field">
+          <span>{tr('Radius')}</span>
+          <div className="range-row" style={{ width: 126 }}>
+            <input
+              type="range"
+              min={0}
+              max={40}
+              value={el.radius}
+              onChange={(event) => patch({ radius: Number(event.target.value) })}
+            />
+            <span className="val">{el.radius}</span>
+          </div>
+        </div>
+        <Row label={tr('Schriftgröße')}>
+          <input
+            className="field"
+            type="number"
+            min={8}
+            max={48}
+            value={el.fontSize}
+            style={{ width: 64 }}
+            onChange={(event) => patch({ fontSize: Number(event.target.value) })}
+          />
+        </Row>
+      </div>
+    </>
+  );
+}
