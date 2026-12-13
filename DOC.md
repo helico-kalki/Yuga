@@ -1,6 +1,6 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 13. Dezember 2026 · Version 0.11.1
+Stand: 13. Dezember 2026 · Version 0.11.32
 
 ## 1. Was gebaut wurde
 
@@ -346,6 +346,221 @@ jetzt ein **Plus** für einen neuen Chat. `/open`, `/new` und `/files`
 ersetzen den Terminal-Tab nicht mehr: Im Desk bittet der Chat den Elternframe
 per `postMessage` um einen neuen Tab (`yuga:open-tab`), sodass das Terminal
 offen bleibt und die Datei daneben aufklappt.
+
+0.11.32 entfernt **Text** und **Autor** aus dem Overlay des Zitat-Widgets; der
+Text bleibt direkt in der Karte editierbar. Das **Umfrage-Widget** startet mit
+neutralen Beispieldaten (Essensfrage) ohne Yuga-Bezug.
+
+0.11.31 bringt **File integration** in die Grundformen des Einfüge-Menüs:
+eine Karte für eine Workspace-Datei mit Typ-Plakette und Sprung ins Ziel. Sie
+ersetzt Datum/Termin, Kontakt und Aufgabe, die als Dateien in Yuga gelten und
+im Menü nicht mehr angeboten werden; gespeicherte Dokumente mit diesen drei
+Widgets bleiben gültig.
+
+0.11.30 sortiert das erweiterte **Einfüge-Menü** als Grundformen, Live,
+Rechnen, Yuga und zeigt jedes Element nur einmal. Timer, Wetter,
+Taschenrechner und Einheiten stehen nur noch in ihrer eigenen Gruppe, nicht
+mehr zusätzlich bei den Grundformen.
+
+0.11.29 misst im **Einfüge-Menü** die Höhe der Taskleiste und hält diesen
+Platz frei. Das Menü endet auch dann über der Taskbar, wenn diese ausgeklappt
+ist und die Taskbar-Zone das Menü sonst überdeckt.
+
+0.11.28 zeigt im **Einfüge-Menü** erst Yuga, dann Math, dann Live. Das Menü
+endet über der Taskbar, damit die Taskbar-Zone das Menü nicht überdeckt.
+
+0.11.27 stellt die **Yuga-Gruppe** im Einfüge-Menü nach oben, damit Pinned,
+Zuletzt geöffnet, Offene Tasks und E-Mail ohne Scrollen sichtbar sind.
+
+0.11.26 hält das **Einfüge-Menü** in der Werkzeugleiste immer im Fenster:
+Es rückt nach oben, wenn unten der Platz fehlt, und bleibt scrollbar.
+
+0.11.25 nutzt im **Aktien-Widget** Cloudflare (NET) als Standardwert.
+
+0.11.24 zeigt die **Animations-Sektion** wieder in der Seitenleiste eines Widgets.
+Die Anordnung bleibt dort ausgeblendet.
+
+0.11.23 erlaubt in der **Mathe-Tabelle** das Auswählen von Zeilen und Spalten
+über die Kopfleiste. Die gewählten Zellen sind markiert, und ein Knopf in der
+Fußleiste löscht die Zeile oder Spalte.
+
+0.11.22 gibt dem **Zahlenformat** in der Mathe-Tabelle einen Icon-Picker:
+zehn Symbole für Auto, Zahl, Ganzzahl, Prozent, €, $, Datum, Uhrzeit,
+Datum + Zeit und Text, im Stil der Ausrichtungswahl des Text-Overlays.
+
+0.11.21 zeigt im **Pinned-Widget** immer alle angepinnten Dateien. Titelfeld und
+Einträge-Regler entfallen; die Karte heißt immer „Pinned“.
+
+0.11.20 trennt **Widget und Seitenleiste**: Ein Widget zeigt in der Seitenleiste
+nur noch die Geometrie; Widget-Regler, Animation und Anordnung fehlen dort.
+Ein Klick auf ein Widget öffnet die Seitenleiste nicht mehr, nur das Overlay.
+Im Wetter-Overlay entfällt das Label „Ort“.
+
+0.11.19 räumt die **minimierbare Notiz** auf: Titelfeld, Minimieren- und
+Leeren-Knopf sowie der Erklärtext fehlen im Overlay. Auf der Canvas sitzt der
+Leeren-Knopf jetzt neben dem Minimieren-Knopf.
+
+0.11.18 lässt das **Element-Overlay** nur so groß werden, wie sein Inhalt ist.
+Die Bereiche stehen untereinander, jeder Bereich bleibt waagerecht.
+
+0.11.17 gleicht das **Element-Overlay** an die Werkzeug-Overlays an: Farben sind
+Swatch-Knöpfe ohne Label, der Linienstil nutzt die Stift-Leiste, die
+Schriftgröße das Größenfeld des Text-Overlays. Radius fehlt im Overlay.
+
+0.11.16 entfernt die ** „Element“-Sektion** aus der Canvas-Seitenleiste. Der
+Widget-Typ lässt sich dort nicht mehr umstellen; alle übrigen Regler bleiben.
+
+0.11.15 macht das **Element-Overlay kompakt**:
+
+- Section-Titel wie „Element“ und „Farbe & Form“ fehlen im Overlay; im
+  Inspektor bleiben sie.
+- Der Widget-Typ lässt sich im Overlay nicht mehr umstellen.
+- Die Farbzeilen zeigen nur noch den Farbknopf, ohne Labels wie „Fläche“
+  oder „Text“.
+- Das Overlay reiht seine Bereiche waagerecht auf und umbricht erst bei
+  Platzmangel; es wird breit statt hoch.
+
+0.11.14 hängt das **Element-Overlay an die Werkzeugleiste**:
+
+- Die Einstellungen eines ausgewählten Elements erscheinen nicht mehr über
+  seiner Box, sondern als Flyout am +-Knopf der Aktionsleiste — im selben
+  Stil wie Stift- und Marker-Overlay. Auswahl aufheben schließt es.
+- Für Form, Linie und Text bleibt das jeweilige Werkzeug-Overlay zuständig.
+
+0.11.13 bringt **Nähe und Sichtbarkeit**:
+
+- Das Einfügen-Menü hängt jetzt am +-Knopf der Werkzeugleiste und öffnet
+  je nach Andockseite rechts, links, unter oder über ihm.
+- Die kompakte Ansicht enthält zusätzlich Timer, Wetter, Taschenrechner und
+  Einheiten als Symbole.
+- Pix zeigt bei aktivem Klon-Werkzeug die Klonquelle als Fadenkreuz auf der
+  Leinwand; es verschwindet beim Werkzeugwechsel.
+
+0.11.12 rundet **Einfügen und Auswahl ab**:
+
+- Das Einfügen-Menü hat keine „Insert“-Überschrift mehr; nur der Umschalter
+  bleibt oben rechts.
+- Die kompakte Ansicht zeigt jetzt alle Einträge der Gruppe „Grundformen“
+  als Symbole, nicht nur die ersten fünf.
+- **Element-Overlay:** Ist genau ein Element ausgewählt, erscheint über seiner
+  Box ein schwebendes Einstellungsfenster. Es enthält dieselben Regler wie der
+  Inspektor, scrollt bei viel Inhalt und lässt sich über das X schließen.
+
+0.11.11 gibt dem **Einfügen-Menü zwei Größen**:
+
+- Kompakt: eine Reihe mit den Basis-Symbolen (Notiz, Tabelle, Code, Bild und
+  die minimierbare Notiz), ohne Beschriftung; nur der Tooltip nennt den Namen.
+- Erweitert: das bekannte Menü mit allen Gruppen. Der Knopf oben rechts
+  wechselt zwischen beiden; die Wahl bleibt gespeichert
+  (`docInsertCompact`). Gilt für Canvas und Text.
+
+0.11.10 macht **Umbenennen direkt im Overlay**:
+
+- „Umbenennen“ im Profilmenü ersetzt den Profil-Chip durch ein Eingabefeld
+  an derselben Stelle. Enter oder Klick daneben speichert, Esc bricht ab.
+  Kein Browser-Dialog mehr.
+
+0.11.9 zeigt **Text-Profile mit Buchstabe**:
+
+- Jedes Profil im Text-Overlay trägt statt des Farbpunkts den Anfangsbuchstaben
+  seines Namens. Der Buchstabe erscheint in Schriftart, Schriftschnitt und
+  Farbe des Profils.
+
+0.11.8 erlaubt **größere Werte als der Regler**:
+
+- In den Eingabefeldern für Textgröße, Marker, Radierer, Vektor und
+  Konturstärke darf ein Wert über dem Regler-Maximum stehen. Nur die
+  Untergrenze wird geprüft; der Regler selbst bleibt im alten Bereich.
+
+0.11.7 feilt am **Laserpointer**:
+
+- Die Symbole im Laser-Overlay passen jetzt zur Form: die unendliche Linie
+  trägt ein Unendlich-Zeichen, der Punkt einen einzelnen Punkt.
+- Der Laserstrahl verblasst nach dem Loslassen in einer Sekunde (vorher zwei).
+
+0.11.6 macht die **Größenfelder tippbar**:
+
+- Die Zahlen neben den Reglern für Konturstärke, Stift, Marker, Radierer
+  und Vektor sind Eingabefelder. Klick wählt die Zahl, Enter übernimmt,
+  Esc verwirft; Werte werden auf den erlaubten Bereich begrenzt.
+- Der Kontur-Knopf zeigt die Füllfarbe jetzt ohne schwarzen Zwischenring:
+  Kreis und Ring berühren sich.
+
+0.11.5 macht **Verläufe und Farben direkter**:
+
+- **Verlauf bleibt offen für Änderungen**: Solange die zwei Knoten eines
+  platzierten Verlaufs sichtbar sind, ändern Farbfelder und Stil-Picker den
+  Verlauf sofort. Erst Enter (oder ein Werkzeugwechsel) backt ihn ein.
+- **Aufräumen in Pix**: Der Hinweistext unter dem Werkzeug ist weg. Formen
+  füllen nur noch vollton; der Verlauf gehört allein dem Verlauf-Werkzeug,
+  und der Vollton-Stil fehlt dort (alte Werte wandern auf Linear).
+- **Highlight-Variable**: Jede Palette hat jetzt eine `highlight`-Farbe
+  (heller Marker-Ton). Sie ist die Standardfarbe des Textmarkers, steht in
+  den Farbvariablen und wird beim Palettenwechsel mit umgefärbt.
+
+0.11.4 räumt die **Canvas-Overlays auf**:
+
+- **Palette raus aus der Seitenleiste**: Der Canvas-Inspektor zeigt keine
+  Palette-Kacheln mehr; Farben wählt man in den Farbfeldern der Werkzeuge.
+- **Formfarben mit Deckkraft und Variablen**: Füllung und Kontur der Form
+  haben jetzt einen Deckkraft-Regler und die Palette-Variablen. Die Kontur
+  bekommt zusätzlich einen Transparent-Knopf. Die Werte liegen als
+  `fillAlpha`/`strokeAlpha` am Element und werden in Editor, Präsentation
+  und Export gleich gezeichnet. Stift, Marker und Vektor zeigen die
+  Palette-Variablen; der Vektor hat zusätzlich einen Deckkraft-Regler
+  (`vectorAlpha`, gespeichert als `colorAlpha` an der Linie).
+- **Profile für Vektor, Form und Text**: Die drei Overlays haben dieselbe
+  Profilleiste wie Stift und Marker: Plus speichert die aktuellen
+  Einstellungen, Klick wendet sie an, Ziehen sortiert, Rechtsklick öffnet das
+  Menü. Gespeichert wird in `canvasObjectProfiles`.
+- **Profilmenü am Profil**: Das Kontextmenü sitzt jetzt direkt unter dem
+  angetippten Profil, ohne Titelzeile, mit kleineren Zeilen und Symbolen für
+  Overwrite (Speichern), Umbenennen und Löschen.
+- **Pfeilspitzen als Menü**: Der Vektor-Overlay zeigt statt einer
+  Auswahlliste einen Knopf mit gezeichneter Linien-Vorschau; das Menü listet
+  alle Spitzen mit eigenem Symbol und Name, im Stil der Ausrichtungs-Auswahl.
+- **Werkzeugleiste**: Text steht jetzt rechts von Form.
+- **Übersetzungen**: Zeilenhöhe, Checkliste, Profil-Tooltips und weitere
+  Canvas-Tooltips haben englische Texte in `uiEn`.
+
+0.11.3 lässt **platzierte Formen und Verläufe in Pix weiter bearbeiten**:
+
+- **Formen behalten Griffe**: Nach dem Aufziehen bleibt die Form als Vorschau
+  über dem Bild. Vier Eckgriffe skalieren sie (der gegenüberliegende Eckpunkt
+  bleibt fest), ein runder Griff über der Oberkante dreht sie (Shift rastet
+  auf 15°). Die Vorschau liegt über den Pixeln; erst Enter backt sie ein.
+- **Verlauf mit zwei Knoten**: Start- und Endpunkt bleiben als Kreise
+  sichtbar und lassen sich ziehen (Shift rastet auf 45°).
+- **Abschluss**: Enter übernimmt, ein Werkzeugwechsel übernimmt ebenfalls,
+  Esc verwirft. Auch ein Klick auf die Leinwand neben den Griffen übernimmt
+  die alte Form und startet eine neue. Undo/Redo verwerfen die Vorschau.
+- **Sieben Verlauf-Stile** wie in der Vorlage: Vollton, Linear, Gespiegelt,
+  Radial, Raute (vierzackiger Stern), Spirale und Spirale rückwärts. Die
+  Knöpfe zeigen echte Miniatur-Vorschauen (`src/pics/GradientStyles.tsx`),
+  die Stile zeichnet `src/pics/gradients.ts`. Sie gelten für die Formfüllung
+  und für das Verlauf-Werkzeug; `gradientStyle` steht in den Datei-Einstellungen
+  (alte `shapeFill`-Werte wandern auf Linear). Raute und Spiralen rechnen
+  pixelweise, große Flächen in halber Auflösung für eine flüssige Vorschau.
+- **AA bleibt sichtbar**: Der Knopf für die Kantenglättung trägt jetzt ein
+  Symbol; bei schmalen Fenstern wird nur die Beschriftung „AA“ ausgeblendet.
+
+0.11.2 gibt **Formen im Canvas eine Beschriftung**. Ein Doppelklick oder Enter
+öffnet auf einer Form ein Textfeld; der Text steht mittig in der Form, bricht
+um und verlässt die Form nie:
+
+- **Sicherer Kasten pro Form**: `shapeTextBox` in `src/docs/shapeText.ts`
+  berechnet für Rechteck, Ellipse, Dreieck, Raute, Stern und Vieleck einen
+  mittigen Kasten, der ganz in der Silhouette liegt. Der Text sitzt dort mit
+  `overflow: hidden`; `.shape-label` in `src/styles/doc.css` zentriert ihn.
+- **Automatische Größe**: Lange Texte werden kleiner gesetzt, bis ihre
+  geschätzten Zeilen in den Kasten passen (`fitShapeLabelSize`, mindestens
+  8 px). Kurze Texte behalten 16 px.
+- **Überall gleich**: Canvas, eingebettete Canvas-Blöcke, Präsentation und der
+  SVG-Export zeichnen dieselbe Beschriftung.
+- **Gespeichert und per KI änderbar**: `text`, `fontSize`, `fontFamily` und
+  `color` stehen am Form-Element. `[[add-shape … text="Label"]]` legt eine
+  beschriftete Form an, `[[set-element id="…" property="text" value="…"]]`
+  ändert die Beschriftung.
 
 0.11.1 verlegt den lokalen Server nach **Rust**. Das neue Crate `server-rs/`
 ersetzt die beiden Vite-Plugins `server/mailBridge.mjs` und

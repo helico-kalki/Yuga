@@ -50,7 +50,11 @@ export interface ShapeElement extends BaseElement {
   type: 'shape';
   shape: ShapeKind;
   fill: string;
+  /** 0–1 opacity of the fill; older shapes are fully opaque. */
+  fillAlpha?: number;
   stroke: string;
+  /** 0–1 opacity of the outline; older shapes are fully opaque. */
+  strokeAlpha?: number;
   strokeWidth: number;
   dashed: boolean;
   /** Solid, dashed or dotted outline; `dashed` stays for older documents. */
@@ -61,6 +65,14 @@ export interface ShapeElement extends BaseElement {
   sides: number;
   /** Inner radius of a star as a fraction of the outer radius (0–1). */
   starRatio?: number;
+  /** Centered label inside the shape; older shapes have none. */
+  text?: string;
+  /** Font size of the label; 16 when missing. */
+  fontSize?: number;
+  /** Font family of the label; the document font when missing. */
+  fontFamily?: string;
+  /** Colour of the label; the stroke colour when missing. */
+  color?: string;
 }
 
 export interface StrokeElement extends BaseElement {
@@ -88,6 +100,8 @@ export interface LineLink {
 export interface LineElement extends BaseElement {
   type: 'line';
   color: string;
+  /** 0–1 opacity of the line colour; older lines are fully opaque. */
+  colorAlpha?: number;
   width: number;
   dashed: boolean;
   lineStyle?: LineStyle;
@@ -147,6 +161,7 @@ export interface CodeElement extends BaseElement {
 export type WidgetKind =
   | 'link'
   | 'file'
+  | 'filecard'
   | 'site'
   | 'pdf'
   | 'date'
@@ -475,4 +490,4 @@ export interface Doc {
 }
 
 export const isTextual = (el: DocElement) =>
-  el.type === 'note' || el.type === 'table' || el.type === 'code';
+  el.type === 'note' || el.type === 'table' || el.type === 'code' || el.type === 'shape';

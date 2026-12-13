@@ -954,6 +954,34 @@
   font-size: 9px;
   color: var(--muted);
 }
+/* Gradient samples: a flat chip first, then the six gradients. */
+.pics-gradients {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.pics-gradient-chip {
+  width: 30px;
+  height: 22px;
+  padding: 1px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: transparent;
+}
+.pics-gradient-chip canvas {
+  display: block;
+  width: 24px;
+  height: 16px;
+}
+.pics-gradient-chip:hover {
+  border-color: var(--dim);
+}
+.pics-gradient-chip.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
 .pics-font-trigger {
   width: 100%;
   justify-content: flex-start;

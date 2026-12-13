@@ -19,7 +19,6 @@ import {
 } from 'lucide-react';
 import { FONTS, FONT_SIZES, normalizeFont } from '../lib/fonts';
 import { useUiText } from '../lib/i18n';
-import { paletteById, usePalettes } from '../lib/palettes';
 import { useDocStore } from './store';
 import { docPages } from './model';
 import { elementBounds, type AnchorId } from './geometry';
@@ -32,7 +31,6 @@ import {
 } from './types';
 import { addTableColumn, addTableRow } from './tableOps';
 import { ScenesPanel } from './ScenesPanel';
-import { PaletteManager } from './PaletteManager';
 import { ColorPicker } from './ColorPicker';
 import { WidgetControls } from './WidgetInspector';
 import { widgetMeta, widgetPreview, widgetTitle } from './widgets';
@@ -331,12 +329,9 @@ export function Inspector({
     updateElement,
     style,
     setStyle,
-    setPalette,
     setPageSetup,
     inspectorOpen,
   } = useDocStore();
-  const palettes = usePalettes();
-  const [paletteManagerOpen, setPaletteManagerOpen] = useState(false);
   const [dragLayer, setDragLayer] = useState<string | null>(null);
   const [overLayer, setOverLayer] = useState<string | null>(null);
   /* Collapse runs of ink strokes into one layer row so the drawing does not
@@ -352,7 +347,6 @@ export function Inspector({
     ? [pageElement]
     : doc.elements.filter((e) => selected.includes(e.id));
   const el = pageElement ?? (els.length === 1 ? els[0] : null);
-  const p = paletteById(doc.palette);
 
   const reorderLayer = (sourceId: string, targetId: string) => {
     if (sourceId === targetId) return;
@@ -458,7 +452,7 @@ export function Inspector({
             </div>
             <SizeFields el={el} onChange={(patch) => patchEl(patch, true)} />
           </div>
-          <ElementControls el={el} patchEl={patchEl} />
+          {el.type !== 'widget' && <ElementControls el={el} patchEl={patchEl} />}
           <div className="insp-sec">
             <div className="insp-sec-title">{tx('Animation')}</div>
             <div className="row">
@@ -492,6 +486,7 @@ export function Inspector({
               />
             </div>
           </div>
+          {el.type !== 'widget' && (
           <div className="insp-sec">
             <div className="insp-sec-title">{tx('Anordnung')}</div>
             <div className="row">
@@ -542,46 +537,10 @@ export function Inspector({
               </button>
             </div>
           </div>
+          )}
         </>
       ) : (
         <>
-          <div className="insp-sec">
-            <div className="insp-sec-title">
-              <span>{tx('Palette')}</span>
-              <button
-                className="insp-link"
-                onClick={() => setPaletteManagerOpen(true)}
-              >
-                {tx('Verwalten')}
-              </button>
-            </div>
-            <div className="palette-grid">
-              {palettes.map((pal) => (
-                <button
-                  key={pal.id}
-                  className={`palette-chip ${doc.palette === pal.id ? 'on' : ''}`}
-                  title={pal.name}
-                  onClick={() => setPalette(pal.id)}
-                >
-                  <span className="p-bg" style={{ background: pal.background }} />
-                  <span className="p-ink" style={{ color: pal.ink }} />
-                  <span
-                    style={{
-                      position: 'absolute',
-                      right: 4,
-                      bottom: 4,
-                      width: 5,
-                      height: 5,
-                      borderRadius: '50%',
-                      background: pal.accent,
-                    }}
-                  />
-                </button>
-              ))}
-            </div>
-            <div className="palette-name">{p.name} · {tx(p.dark ? 'dunkel' : 'hell')}</div>
-          </div>
-
           {doc.mode === 'page' && (
             <div className="insp-sec">
               <div className="insp-sec-title">
@@ -757,16 +716,6 @@ export function Inspector({
         </>
       )}
 
-      {paletteManagerOpen && (
-        <PaletteManager
-          currentId={doc.palette}
-          onSelect={(id) => setPalette(id)}
-          onEdited={(before, after) =>
-            useDocStore.getState().recolorPalette(before, after)
-          }
-          onClose={() => setPaletteManagerOpen(false)}
-        />
-      )}
     </aside>
   );
 }
@@ -775,9 +724,12 @@ export function Inspector({
 export function ElementControls({
   el,
   patchEl,
+  bare = false,
 }: {
   el: DocElement;
   patchEl: (patch: Partial<DocElement>, record?: boolean) => void;
+  /** Compact overlay mode: no section titles, no widget type picker. */
+  bare?: boolean;
 }) {
   const tx = useUiText();
   const activeNode = useDocStore((s) => s.selectedNode);
@@ -1495,6 +1447,7 @@ export function ElementControls({
     return (
       <WidgetControls
         el={el as WidgetElement}
+        bare={bare}
         patch={(patch, record) => patchEl(patch as Partial<DocElement>, record)}
       />
     );

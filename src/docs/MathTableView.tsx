@@ -5,7 +5,23 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { Plus, Search, X } from 'lucide-react';
+import {
+  Binary,
+  Calendar,
+  CalendarClock,
+  ChevronDown,
+  Clock,
+  DollarSign,
+  Euro,
+  Hash,
+  Percent,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+  Type,
+  X,
+} from 'lucide-react';
 import { tr } from '../lib/i18n';
 import {
   evaluateSheet,
@@ -20,6 +36,25 @@ import type { WidgetElement } from './types';
 
 const MIN_ROWS = 8;
 const MIN_COLS = 5;
+
+/* One icon per number format, like the alignment picker of the text overlay. */
+const FORMAT_ICONS: Record<SheetFormat, typeof Hash> = {
+  auto: Sparkles,
+  number: Hash,
+  integer: Binary,
+  percent: Percent,
+  currencyEUR: Euro,
+  currencyUSD: DollarSign,
+  date: Calendar,
+  time: Clock,
+  datetime: CalendarClock,
+  text: Type,
+};
+
+function ActiveFormatIcon({ format }: { format: SheetFormat }) {
+  const Icon = FORMAT_ICONS[format];
+  return <Icon size={12} />;
+}
 
 const normalise = (cells: string[][] | undefined): string[][] => {
   const width = Math.max(MIN_COLS, ...(cells ?? []).map((row) => row.length));
@@ -66,6 +101,9 @@ export function MathTableView({
   const [caret, setCaret] = useState(0);
   const [suggestionsHidden, setSuggestionsHidden] = useState(false);
   const [fnOpen, setFnOpen] = useState(false);
+  const [formatOpen, setFormatOpen] = useState(false);
+  /* Selected row or column band, for removal. */
+  const [band, setBand] = useState<{ kind: 'row' | 'col'; index: number } | null>(null);
   const [fnQuery, setFnQuery] = useState('');
   const [fnIndex, setFnIndex] = useState(0);
   const fillRef = useRef<FillDrag | null>(null);
@@ -102,6 +140,7 @@ export function MathTableView({
 
   const selectCell = (row: number, col: number) => {
     setFnOpen(false);
+    setBand(null);
     if (row === active.row && col === active.col) return;
     setActive({ row, col });
     setDraft(cells[row]?.[col] ?? '');
@@ -119,6 +158,36 @@ export function MathTableView({
     const nextCol = Math.max(0, Math.min(cells[0].length - 1, active.col + colDelta));
     selectCell(nextRow, nextCol);
     inputRef.current?.focus();
+  };
+
+  const selectBand = (kind: 'row' | 'col', index: number) => {
+    setBand({ kind, index });
+    selectCell(kind === 'row' ? index : active.row, kind === 'col' ? index : active.col);
+    setBand({ kind, index });
+  };
+
+  const removeBand = () => {
+    if (!band) return;
+    const next = cells.map((row) => [...row]);
+    const nextFormats = formats.map((row) => [...row]);
+    if (band.kind === 'row') {
+      if (next.length <= MIN_ROWS) return;
+      next.splice(band.index, 1);
+      nextFormats.splice(band.index, 1);
+    } else {
+      if ((next[0]?.length ?? 0) <= MIN_COLS) return;
+      next.forEach((row) => row.splice(band.index, 1));
+      nextFormats.forEach((row) => row.splice(band.index, 1));
+    }
+    const row = Math.min(band.kind === 'row' ? band.index : active.row, next.length - 1);
+    const col = Math.min(
+      band.kind === 'col' ? band.index : active.col,
+      (next[0]?.length ?? 1) - 1,
+    );
+    setBand(null);
+    setActive({ row, col });
+    setDraft(next[row]?.[col] ?? '');
+    patchSheet(next, nextFormats);
   };
 
   const addRow = () => {
@@ -471,20 +540,44 @@ export function MathTableView({
             }
           }}
         />
-        <select
-          className="w-sheet-format"
-          value={activeFormat}
-          title={tr('Zahlenformat')}
-          aria-label={tr('Zahlenformat')}
-          data-widget-hit
-          onChange={(event) => setActiveFormat(event.target.value as SheetFormat)}
-        >
-          {SHEET_FORMATS.map((format) => (
-            <option key={format.value} value={format.value}>
-              {format.label}
-            </option>
-          ))}
-        </select>
+        <span className="w-sheet-format-wrap" data-widget-hit>
+          <button
+            type="button"
+            className="w-sheet-format"
+            title={tr('Zahlenformat')}
+            aria-label={tr('Zahlenformat')}
+            aria-expanded={formatOpen}
+            onClick={() => setFormatOpen((open) => !open)}
+          >
+            <ActiveFormatIcon format={activeFormat} />
+            <ChevronDown size={9} />
+          </button>
+          {formatOpen && (
+            <div
+              className="w-sheet-format-menu"
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              {SHEET_FORMATS.map((format) => {
+                const Icon = FORMAT_ICONS[format.value];
+                return (
+                  <button
+                    key={format.value}
+                    type="button"
+                    className={activeFormat === format.value ? 'on' : ''}
+                    title={tr(format.label)}
+                    aria-label={tr(format.label)}
+                    onClick={() => {
+                      setActiveFormat(format.value);
+                      setFormatOpen(false);
+                    }}
+                  >
+                    <Icon size={13} />
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </span>
       </div>
 
       {suggestions.length > 0 && !fnOpen && (
@@ -567,13 +660,32 @@ export function MathTableView({
         >
           <span className="w-sheet-corner" />
           {cells[0].map((_, col) => (
-            <span key={`col-${col}`} className="w-sheet-head mono">
+            <button
+              key={`col-${col}`}
+              type="button"
+              className={`w-sheet-head mono${
+                band?.kind === 'col' && band.index === col ? ' on' : ''
+              }`}
+              title={tr('Spalte auswählen')}
+              data-widget-hit
+              onClick={() => selectBand('col', col)}
+            >
               {sheetColumnName(col)}
-            </span>
+            </button>
           ))}
           {cells.map((row, rowIndex) => (
             <div key={`row-${rowIndex}`} className="w-sheet-row">
-              <span className="w-sheet-head mono">{rowIndex + 1}</span>
+              <button
+                type="button"
+                className={`w-sheet-head mono${
+                  band?.kind === 'row' && band.index === rowIndex ? ' on' : ''
+                }`}
+                title={tr('Zeile auswählen')}
+                data-widget-hit
+                onClick={() => selectBand('row', rowIndex)}
+              >
+                {rowIndex + 1}
+              </button>
               {row.map((_raw, colIndex) => {
                 const cell = computed[rowIndex]?.[colIndex];
                 const selected = active.row === rowIndex && active.col === colIndex;
@@ -583,7 +695,13 @@ export function MathTableView({
                     type="button"
                     className={`w-sheet-cell${selected ? ' on' : ''}${
                       inFill(rowIndex, colIndex) ? ' fill' : ''
-                    }${cell?.error ? ' error' : ''}`}
+                    }${cell?.error ? ' error' : ''}${
+                      band &&
+                      ((band.kind === 'row' && band.index === rowIndex) ||
+                        (band.kind === 'col' && band.index === colIndex))
+                        ? ' band'
+                        : ''
+                    }`}
                     title={cell?.raw || undefined}
                     data-widget-hit
                     data-sheet-cell={`${rowIndex}:${colIndex}`}
@@ -623,6 +741,19 @@ export function MathTableView({
         <button type="button" onClick={addColumn} data-widget-hit>
           <Plus size={10} /> {tr('Spalte')}
         </button>
+        {band && (
+          <button
+            type="button"
+            className="w-sheet-del"
+            onClick={removeBand}
+            disabled={band.kind === 'row' ? cells.length <= MIN_ROWS : cells[0].length <= MIN_COLS}
+            data-widget-hit
+            title={band.kind === 'row' ? tr('Zeile löschen') : tr('Spalte löschen')}
+          >
+            <Trash2 size={10} />{' '}
+            {band.kind === 'row' ? tr('Zeile löschen') : tr('Spalte löschen')}
+          </button>
+        )}
       </div>
     </div>
   );

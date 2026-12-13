@@ -29,6 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import { shapePath, strokeOutline, strokePath, strokeWidths } from './geometry';
+import { SHAPE_LABEL_SIZE, fitShapeLabelSize, shapeTextBox } from './shapeText';
 import { dashArray, lineStyleOf } from '../lib/lineStyle';
 import { LineHead } from './LineHead';
 import { WidgetView } from './WidgetView';
@@ -1071,28 +1072,63 @@ export function CanvasBlockView({
                 <GripVertical size={11} />
               </span>
               {element.type === 'shape' && (
-                <svg
-                  viewBox={`0 0 ${Math.max(1, element.w)} ${Math.max(1, element.h)}`}
-                  preserveAspectRatio="none"
-                  aria-hidden="true"
-                >
-                  <path
-                    d={shapePath(
-                      element.shape,
-                      element.w,
-                      element.h,
-                      element.radius,
-                      element.sides,
-                      element.starRatio,
-                      element.cornerRadii,
-                    )}
-                    fill={element.fill}
-                    stroke={element.stroke}
-                    strokeWidth={element.strokeWidth}
-                    strokeDasharray={dashArray(lineStyleOf(element), element.strokeWidth)}
-                    strokeLinejoin="round"
-                  />
-                </svg>
+                <>
+                  <svg
+                    viewBox={`0 0 ${Math.max(1, element.w)} ${Math.max(1, element.h)}`}
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d={shapePath(
+                        element.shape,
+                        element.w,
+                        element.h,
+                        element.radius,
+                        element.sides,
+                        element.starRatio,
+                        element.cornerRadii,
+                      )}
+                      fill={element.fill}
+                      stroke={element.stroke}
+                      strokeWidth={element.strokeWidth}
+                      strokeDasharray={dashArray(lineStyleOf(element), element.strokeWidth)}
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  {element.text
+                    ? (() => {
+                        const box = shapeTextBox(
+                          element.shape,
+                          element.w,
+                          element.h,
+                          element.sides,
+                          element.starRatio,
+                        );
+                        const size = fitShapeLabelSize(
+                          element.text ?? '',
+                          box.width - 8,
+                          box.height - 4,
+                          element.fontSize ?? SHAPE_LABEL_SIZE,
+                        );
+                        return (
+                          <div
+                            className="canvas-block-shape-label"
+                            style={{
+                              ...box,
+                              color:
+                                element.color ??
+                                (element.stroke && element.stroke !== 'transparent'
+                                  ? element.stroke
+                                  : '#1B1712'),
+                              fontSize: size,
+                            }}
+                          >
+                            {element.text}
+                          </div>
+                        );
+                      })()
+                    : null}
+                </>
               )}
               {element.type === 'line' && (
                 <svg

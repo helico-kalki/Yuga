@@ -91,15 +91,15 @@ function Sparkline({
 }
 
 export function StockView({ el }: { el: WidgetElement }) {
-  const symbol = cleanSymbol(el.text || 'AAPL') || 'AAPL';
+  const symbol = cleanSymbol(el.text || 'NET') || 'NET';
   const range: StockRange = el.stockRange ?? '1mo';
-  const [draft, setDraft] = useState(el.text || 'AAPL');
+  const [draft, setDraft] = useState(el.text || 'NET');
   const [quote, setQuote] = useState<StockQuote | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [tick, setTick] = useState(0);
 
-  useEffect(() => setDraft(el.text || 'AAPL'), [el.text]);
+  useEffect(() => setDraft(el.text || 'NET'), [el.text]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setTick((value) => value + 1), 60_000);
@@ -131,7 +131,7 @@ export function StockView({ el }: { el: WidgetElement }) {
   const commit = () => {
     const next = cleanSymbol(draft);
     if (!next) {
-      setDraft(el.text || 'AAPL');
+      setDraft(el.text || 'NET');
       return;
     }
     setDraft(next);
@@ -169,7 +169,7 @@ export function StockView({ el }: { el: WidgetElement }) {
               event.currentTarget.blur();
             }
             if (event.key === 'Escape') {
-              setDraft(el.text || 'AAPL');
+              setDraft(el.text || 'NET');
               event.currentTarget.blur();
             }
           }}

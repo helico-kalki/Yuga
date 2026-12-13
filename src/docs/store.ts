@@ -52,6 +52,8 @@ export interface CanvasStyle {
   penSize: number;
   /** Ink opacity for new pen strokes, 0–1. */
   penAlpha: number;
+  /** Opacity of vector lines, 0–1; separate from the pen ink. */
+  vectorAlpha: number;
   /** The highlighter keeps its own colour, base width and opacity. */
   markerColor: string;
   markerSize: number;
@@ -61,7 +63,11 @@ export interface CanvasStyle {
   /** Pattern for new pen strokes and shapes. */
   lineStyle: LineStyle;
   fill: string;
+  /** 0–1 opacity of the shape fill. */
+  fillAlpha: number;
   stroke: string;
+  /** 0–1 opacity of the shape outline. */
+  strokeAlpha: number;
   strokeWidth: number;
   dashed: boolean;
   shape: ShapeKind;
@@ -185,13 +191,16 @@ const defaultStyle: CanvasStyle = {
   penColor: '#B4472A',
   penSize: 1,
   penAlpha: 1,
+  vectorAlpha: 1,
   markerColor: '#FFE66D',
   markerSize: 4,
   markerAlpha: 0.5,
   markerTip: 'round',
   lineStyle: 'solid',
   fill: '#E8DFD0',
+  fillAlpha: 1,
   stroke: '#1B1712',
+  strokeAlpha: 1,
   strokeWidth: 1.5,
   dashed: false,
   shape: 'rect',
@@ -217,8 +226,15 @@ const defaultStyle: CanvasStyle = {
   eraserSize: 13,
 };
 
-type PaletteRole = 'background' | 'surface' | 'ink' | 'muted' | 'accent';
-const PALETTE_ROLES: PaletteRole[] = ['background', 'surface', 'ink', 'muted', 'accent'];
+type PaletteRole = 'background' | 'surface' | 'ink' | 'muted' | 'accent' | 'highlight';
+const PALETTE_ROLES: PaletteRole[] = [
+  'background',
+  'surface',
+  'ink',
+  'muted',
+  'accent',
+  'highlight',
+];
 
 type ColorRemap = (color: string, preferred?: PaletteRole[]) => string;
 
@@ -250,6 +266,7 @@ const recolorStyle = (style: CanvasStyle, remap: ColorRemap): CanvasStyle => ({
   stroke: remap(style.stroke, ['ink', 'accent']),
   textColor: remap(style.textColor, ['ink']),
   penColor: remap(style.penColor, ['accent']),
+  markerColor: remap(style.markerColor, ['highlight']),
 });
 
 const recolorElement = (el: DocElement, remap: ColorRemap): DocElement => {
@@ -267,6 +284,10 @@ const recolorElement = (el: DocElement, remap: ColorRemap): DocElement => {
         stroke: remap(el.stroke, ['ink', 'accent']),
       };
     case 'stroke':
+      return {
+        ...el,
+        color: remap(el.color, el.mode === 'marker' ? ['highlight', 'accent'] : ['accent', 'ink']),
+      };
     case 'line':
       return { ...el, color: remap(el.color, ['accent', 'ink']) };
     case 'table':
@@ -437,6 +458,7 @@ export const useDocStore = create<DocStore>((set, get) => ({
         stroke: paletteById(file.data.palette).ink,
         textColor: paletteById(file.data.palette).ink,
         penColor: paletteById(file.data.palette).accent,
+        markerColor: paletteById(file.data.palette).highlight,
         fontFamily: normalizeFont(file.data.defaultFont),
         fontSize: Math.max(14, file.data.defaultFontSize),
       },

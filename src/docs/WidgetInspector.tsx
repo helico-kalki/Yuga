@@ -1,6 +1,7 @@
 import { tr } from '../lib/i18n';
 import { useEffect, useState } from 'react';
-import { LayoutGrid, Loader2, MapPin, Trash2, Upload } from 'lucide-react';
+import { LayoutGrid, Loader2, MapPin, Trash2, Type, Upload } from 'lucide-react';
+import { FlyoutSwatch } from './FlyoutSwatch';
 import { listFiles, onFilesChanged, type WorkspaceFile } from '../lib/storage';
 import { filePath } from '../lib/fileRoutes';
 import { toast } from '../lib/toast';
@@ -76,10 +77,10 @@ const ZONE_GROUPS: Record<string, string[]> = (() => {
   return groups;
 })();
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+function Row({ label, children }: { label?: string; children: React.ReactNode }) {
   return (
     <label className="insp-field">
-      <span>{label}</span>
+      {label && <span>{label}</span>}
       {children}
     </label>
   );
@@ -244,9 +245,12 @@ function MediaFile({
 export function WidgetControls({
   el,
   patch,
+  bare = false,
 }: {
   el: WidgetElement;
   patch: (patch: Partial<WidgetElement>, record?: boolean) => void;
+  /** Overlay mode: no section titles and no widget type picker. */
+  bare?: boolean;
 }) {
   const meta = WIDGETS.find((item) => item.kind === el.widget);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -255,26 +259,8 @@ export function WidgetControls({
   return (
     <>
       <div className="insp-sec">
-        <div className="insp-sec-title">{tr('Element')}</div>
-        <div className="insp-field">
-          <span>{tr('Typ')}</span>
-          <select
-            className="field"
-            value={el.widget}
-            onChange={(event) => patch({ widget: event.target.value as WidgetElement['widget'] }, true)}
-          >
-            {WIDGETS.map((item) => (
-              <option key={item.kind} value={item.kind}>
-                {item.label}
-              </option>
-            ))}
-          </select>
-        </div>
 
-        {(el.widget === 'pinned' ||
-          el.widget === 'recent' ||
-          el.widget === 'tasks' ||
-          el.widget === 'mail') && (
+        {(el.widget === 'recent' || el.widget === 'tasks' || el.widget === 'mail') && (
           <>
             <Row label={tr('Titel')}>
               <Text value={el.title} onChange={(value) => patch({ title: value })} />
@@ -305,7 +291,7 @@ export function WidgetControls({
           </>
         )}
 
-        {el.widget === 'file' && (
+        {(el.widget === 'file' || el.widget === 'filecard') && (
           <>
             <FileSelect
               current={el.fileId}
@@ -353,7 +339,7 @@ export function WidgetControls({
 
         {el.widget === 'weather' && (
           <>
-            <Row label={tr('Ort')}>
+            <Row label={bare ? undefined : tr('Ort')}>
               <Text
                 value={el.text}
                 placeholder={tr('Stadt oder Adresse')}
@@ -391,7 +377,7 @@ export function WidgetControls({
             <Row label={tr('Symbol')}>
               <Text
                 value={el.text}
-                placeholder="AAPL"
+                placeholder="NET"
                 onChange={(value) =>
                   patch({ text: value.toUpperCase().replace(/\s+/g, '').slice(0, 24) })
                 }
@@ -496,16 +482,11 @@ export function WidgetControls({
           </>
         )}
 
-        {(el.widget === 'quote' || el.widget === 'task' || el.widget === 'flashcard') && (
+        {(el.widget === 'task' || el.widget === 'flashcard') && (
           <>
             <Row label={el.widget === 'flashcard' ? 'Vorne' : 'Text'}>
               <Area value={el.text} onChange={(value) => patch({ text: value })} />
             </Row>
-            {el.widget === 'quote' && (
-              <Row label={tr('Autor')}>
-                <Text value={el.author} onChange={(value) => patch({ author: value })} />
-              </Row>
-            )}
             {el.widget === 'flashcard' && (
               <Row label={tr('Hinten')}>
                 <Area value={el.back} onChange={(value) => patch({ back: value })} />
@@ -527,9 +508,7 @@ export function WidgetControls({
 
         {(el.widget === 'minimizable' || el.widget === 'compromised') && (
           <>
-            <Row label={tr('Titel')}>
-              <Text value={el.title ?? ''} onChange={(value) => patch({ title: value })} />
-            </Row>
+            {!bare && (
             <Row label={tr('Notiz')}>
               <button
                 className={`btn sm ${el.collapsed ? '' : 'primary'}`}
@@ -555,6 +534,9 @@ export function WidgetControls({
                 {el.collapsed ? tr('Öffnen') : tr('Minimieren')}
               </button>
             </Row>
+            )}
+            {!bare && (
+            <>
             <Row label={tr('Zeichnung')}>
               <button
                 className="btn sm danger"
@@ -568,6 +550,8 @@ export function WidgetControls({
             <div className="insp-field" style={{ color: 'var(--muted)', fontSize: 10 }}>
               {tr('Auf der Canvas zeichnet die aktive Canvas-Werkzeugleiste in der Notiz. In Dox hat die Notiz ihre eigene Leiste.')}
             </div>
+            </>
+            )}
           </>
         )}
 
@@ -1009,13 +993,23 @@ export function WidgetControls({
       </div>
 
       <div className="insp-sec">
-        <div className="insp-sec-title">{tr('Farbe & Form')}</div>
-        <Color label={tr('Fläche')} value={el.fill} onChange={(value) => patch({ fill: value })} />
-        <Color label={tr('Text')} value={el.color} onChange={(value) => patch({ color: value })} />
-        <Color label={tr('Akzent')} value={el.accent} onChange={(value) => patch({ accent: value })} />
+        {!bare && <div className="insp-sec-title">{tr('Farbe & Form')}</div>}
+        {bare ? (
+          <>
+            <FlyoutSwatch value={el.fill} onChange={(value) => patch({ fill: value })} title={tr('Fläche')} />
+            <FlyoutSwatch value={el.color} onChange={(value) => patch({ color: value })} title={tr('Text')} />
+            <FlyoutSwatch value={el.accent} onChange={(value) => patch({ accent: value })} title={tr('Akzent')} />
+          </>
+        ) : (
+          <>
+            <Color label={tr('Fläche')} value={el.fill} onChange={(value) => patch({ fill: value })} />
+            <Color label={tr('Text')} value={el.color} onChange={(value) => patch({ color: value })} />
+            <Color label={tr('Akzent')} value={el.accent} onChange={(value) => patch({ accent: value })} />
+          </>
+        )}
         <div className="insp-field">
-          <span>{tr('Linienstil')}</span>
-          <div className="mini-seg" style={{ width: 126 }}>
+          {!bare && <span>{tr('Linienstil')}</span>}
+          <div className={`mini-seg${bare ? ' pen-lines' : ''}`} style={{ width: 126 }}>
             {LINE_STYLES.map((option) => (
               <button
                 key={option.value}
@@ -1043,30 +1037,46 @@ export function WidgetControls({
             ))}
           </div>
         </div>
-        <div className="insp-field">
-          <span>{tr('Radius')}</span>
-          <div className="range-row" style={{ width: 126 }}>
-            <input
-              type="range"
-              min={0}
-              max={40}
-              value={el.radius}
-              onChange={(event) => patch({ radius: Number(event.target.value) })}
-            />
-            <span className="val">{el.radius}</span>
+        {!bare && (
+          <div className="insp-field">
+            <span>{tr('Radius')}</span>
+            <div className="range-row" style={{ width: 126 }}>
+              <input
+                type="range"
+                min={0}
+                max={40}
+                value={el.radius}
+                onChange={(event) => patch({ radius: Number(event.target.value) })}
+              />
+              <span className="val">{el.radius}</span>
+            </div>
           </div>
-        </div>
-        <Row label={tr('Schriftgröße')}>
-          <input
-            className="field"
-            type="number"
-            min={8}
-            max={48}
-            value={el.fontSize}
-            style={{ width: 64 }}
-            onChange={(event) => patch({ fontSize: Number(event.target.value) })}
-          />
-        </Row>
+        )}
+        {bare ? (
+          <label className="object-line" title={tr('Schriftgröße')}>
+            <Type aria-hidden="true" />
+            <input
+              type="number"
+              min={8}
+              max={48}
+              aria-label={tr('Schriftgröße')}
+              value={el.fontSize}
+              onChange={(event) => patch({ fontSize: Number(event.target.value) })}
+            />
+          </label>
+        ) : (
+          <Row label={tr('Schriftgröße')}>
+            <input
+              className="field"
+              type="number"
+              min={8}
+              max={48}
+              value={el.fontSize}
+              style={{ width: 64 }}
+              onChange={(event) => patch({ fontSize: Number(event.target.value) })}
+            />
+          </Row>
+        )}
       </div>
     </>
   );

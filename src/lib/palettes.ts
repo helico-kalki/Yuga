@@ -8,6 +8,8 @@ export interface Palette {
   ink: string;
   muted: string;
   accent: string;
+  /** Bright ink for the highlighter tool. */
+  highlight: string;
   dark: boolean;
   /** User-created palettes can be edited and removed. */
   custom?: boolean;
@@ -15,7 +17,7 @@ export interface Palette {
 
 export type PaletteInput = Pick<
   Palette,
-  'name' | 'background' | 'surface' | 'ink' | 'muted' | 'accent'
+  'name' | 'background' | 'surface' | 'ink' | 'muted' | 'accent' | 'highlight'
 >;
 
 export const PALETTES: Palette[] = [
@@ -27,6 +29,7 @@ export const PALETTES: Palette[] = [
     ink: '#0A0A0A',
     muted: '#6E6E6E',
     accent: '#0A0A0A',
+    highlight: '#FFF176',
     dark: false,
   },
   {
@@ -37,6 +40,7 @@ export const PALETTES: Palette[] = [
     ink: '#FAFAFA',
     muted: '#8C8C8C',
     accent: '#FFFFFF',
+    highlight: '#FFE66D',
     dark: true,
   },
   {
@@ -47,6 +51,7 @@ export const PALETTES: Palette[] = [
     ink: '#1B1712',
     muted: '#7A7063',
     accent: '#B4472A',
+    highlight: '#FFD54F',
     dark: false,
   },
   {
@@ -57,6 +62,7 @@ export const PALETTES: Palette[] = [
     ink: '#F1F6FF',
     muted: '#8DA0BE',
     accent: '#5B8CFF',
+    highlight: '#7FE0FF',
     dark: true,
   },
   {
@@ -67,6 +73,7 @@ export const PALETTES: Palette[] = [
     ink: '#EDF6F0',
     muted: '#88A899',
     accent: '#5FE0A0',
+    highlight: '#A5F5C0',
     dark: true,
   },
   {
@@ -77,6 +84,7 @@ export const PALETTES: Palette[] = [
     ink: '#291F18',
     muted: '#7C6A5A',
     accent: '#9A4B2F',
+    highlight: '#FFC56B',
     dark: false,
   },
   {
@@ -87,6 +95,7 @@ export const PALETTES: Palette[] = [
     ink: '#F6F6F8',
     muted: '#8B8B94',
     accent: '#FF5C38',
+    highlight: '#FFD166',
     dark: true,
   },
   {
@@ -97,6 +106,7 @@ export const PALETTES: Palette[] = [
     ink: '#1F141A',
     muted: '#8B6C74',
     accent: '#C4244E',
+    highlight: '#FF9EC4',
     dark: false,
   },
   {
@@ -107,6 +117,7 @@ export const PALETTES: Palette[] = [
     ink: '#101720',
     muted: '#657687',
     accent: '#1F6FEB',
+    highlight: '#8FD3FF',
     dark: false,
   },
   {
@@ -117,6 +128,7 @@ export const PALETTES: Palette[] = [
     ink: '#F5F7F9',
     muted: '#A8AFB9',
     accent: '#FFC24B',
+    highlight: '#FFE27A',
     dark: true,
   },
 ];
@@ -131,6 +143,7 @@ const FALLBACK: PaletteInput = {
   ink: '#1B1712',
   muted: '#7A7063',
   accent: '#B4472A',
+  highlight: '#FFD54F',
 };
 
 let customCache: Palette[] | null = null;
@@ -162,6 +175,7 @@ const normalizePalette = (
     ink: hex(input.ink, FALLBACK.ink),
     muted: hex(input.muted, FALLBACK.muted),
     accent: hex(input.accent, FALLBACK.accent),
+    highlight: hex(input.highlight, FALLBACK.highlight),
     dark: brightness(background) < 0.42,
     custom: true,
   };

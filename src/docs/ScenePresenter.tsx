@@ -18,6 +18,7 @@ import {
   vectorPointRadius,
 } from './geometry';
 import { LineHead } from './LineHead';
+import { SHAPE_LABEL_SIZE, fitShapeLabelSize, shapeTextBox } from './shapeText';
 import { sceneElements, sceneSteps } from './scenes';
 import { WidgetView } from './WidgetView';
 import type { CanvasScene, Doc, DocElement } from './types';
@@ -64,6 +65,13 @@ function SceneElement({ el, scene }: { el: DocElement; scene: CanvasScene }) {
   if (el.type === 'widget')
     return <WidgetView el={el} offset={{ x: scene.x, y: scene.y }} />;
   if (el.type === 'shape') {
+    const box = shapeTextBox(el.shape, el.w, el.h, el.sides, el.starRatio);
+    const labelSize = fitShapeLabelSize(
+      el.text ?? '',
+      box.width - 8,
+      box.height - 4,
+      el.fontSize ?? SHAPE_LABEL_SIZE,
+    );
     return (
       <div
         className="scene-el"
@@ -85,13 +93,31 @@ function SceneElement({ el, scene }: { el: DocElement; scene: CanvasScene }) {
               el.starRatio,
               el.cornerRadii,
             )}
-            fill={el.fill === 'transparent' ? 'none' : el.fill}
-            stroke={el.stroke}
+            fill={el.fill === 'transparent' ? 'none' : withAlpha(el.fill, el.fillAlpha)}
+            stroke={el.stroke === 'transparent' ? 'none' : withAlpha(el.stroke, el.strokeAlpha)}
             strokeWidth={el.strokeWidth}
             strokeDasharray={dashArray(lineStyleOf(el), el.strokeWidth)}
             strokeLinejoin="round"
           />
         </svg>
+        {el.text ? (
+          <div
+            className="scene-shape-label"
+            style={{
+              left: box.x,
+              top: box.y,
+              width: box.width,
+              height: box.height,
+              color:
+                el.color ??
+                (el.stroke && el.stroke !== 'transparent' ? el.stroke : '#1B1712'),
+              fontFamily: fontStack(el.fontFamily ?? 'Geist'),
+              fontSize: labelSize,
+            }}
+          >
+            {el.text}
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -247,13 +273,18 @@ function SceneShellContent({
                         cy={el.y - scene.y}
                         r={vectorPointRadius(el)}
                         fill={el.color}
+                        fillOpacity={el.colorAlpha ?? 1}
                       />
                     );
                   }
                   const g = lineGeometry(el);
                   const arrows = lineArrowDirections(el);
                   return (
-                    <g key={el.id} transform={`translate(${-scene.x} ${-scene.y})`}>
+                    <g
+                      key={el.id}
+                      transform={`translate(${-scene.x} ${-scene.y})`}
+                      opacity={el.colorAlpha ?? 1}
+                    >
                       <path
                         d={lineRenderPath(el)}
                         fill={

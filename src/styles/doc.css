@@ -1200,6 +1200,21 @@
   height: 100%;
   overflow: visible;
 }
+.canvas-block-shape-label {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  box-sizing: border-box;
+  padding: 2px 4px;
+  overflow: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.25;
+  pointer-events: none;
+  user-select: none;
+}
 .canvas-block-el.is-selected {
   outline: 1px solid var(--doc-accent);
   outline-offset: 2px;
@@ -1907,6 +1922,30 @@
   /* A thick outline reaches past the box; keep it whole. */
   overflow: visible;
 }
+/* Centered label inside a shape. The box fits the silhouette and clips the
+   text, so no word leaves the outline. */
+.el.shape .shape-label {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  box-sizing: border-box;
+  padding: 2px 4px;
+  overflow: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+  outline: none;
+  cursor: default;
+  user-select: none;
+  pointer-events: none;
+}
+.el.shape .shape-label[contenteditable='true'] {
+  cursor: text;
+  user-select: text;
+  pointer-events: auto;
+  z-index: 2;
+}
 .el.shape > svg {
   overflow: visible;
 }
@@ -2132,6 +2171,56 @@
   pointer-events: none;
   white-space: nowrap;
 }
+/* Element settings use the pen-flyout shell and flow horizontally. */
+.pen-flyout.element-flyout {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  width: max-content;
+  max-width: min(620px, calc(100vw / var(--ui) - 80px));
+  max-height: min(300px, 62vh);
+  overflow-y: auto;
+  padding: 7px 8px;
+  scrollbar-width: thin;
+}
+.element-flyout .insp-sec {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  max-width: 100%;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.element-flyout .insp-sec + .insp-sec {
+  padding: 0;
+  border: 0;
+}
+.element-flyout .insp-sec-title,
+.element-flyout .insp-empty {
+  display: none;
+}
+.element-flyout .insp-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+}
+/* Colour rows keep only their chip; other labels stay readable. */
+.element-flyout .insp-field:has(.color-trigger) > span:first-child {
+  display: none;
+}
+.element-flyout .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.element-flyout .row + .row {
+  margin-top: 0;
+}
 .canvas-zoom {
   position: absolute;
   left: 14px;
@@ -2209,7 +2298,7 @@
 .tool-rail.dock-bottom::-webkit-scrollbar {
   display: none;
 }
-.tool-rail:has(.popover, .pen-flyout, .shape-flyout, .laser-flyout, .eraser-flyout) {
+.tool-rail:has(.popover, .pen-flyout, .shape-flyout, .laser-flyout, .eraser-flyout, .insert-flyout) {
   overflow: visible;
   max-height: none;
 }
@@ -2420,6 +2509,25 @@
   height: 24px;
   font-size: 10px;
 }
+/* Arrowhead picker: a small line preview that opens a menu like alignment. */
+.object-flyout .object-groups.object-head-btn {
+  flex: none;
+  width: auto;
+  min-width: 32px;
+  height: 26px;
+  padding: 0 4px;
+}
+.object-flyout .object-groups.object-head-btn > svg.head-preview,
+.object-flyout .object-menu button svg.head-preview {
+  width: 26px;
+  height: 12px;
+  color: inherit;
+}
+.object-flyout .object-head-btn .lucide {
+  width: 10px;
+  height: 10px;
+  color: var(--muted);
+}
 .object-flyout .pen-lines {
   flex: 0 0 auto;
   width: auto;
@@ -2438,7 +2546,7 @@
   width: auto;
   min-width: 150px;
 }
-.object-flyout .object-line {
+.object-flyout .object-line, .element-flyout .object-line {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2451,11 +2559,13 @@
   background: #060606;
   color: var(--muted);
 }
-.object-flyout .object-line svg {
+.object-flyout .object-line svg,
+.element-flyout .object-line svg {
   width: 12px;
   height: 12px;
 }
-.object-flyout .object-line input {
+.object-flyout .object-line input,
+.element-flyout .object-line input {
   width: 34px;
   height: 22px;
   /* Room for the number inside the field. */
@@ -2467,7 +2577,9 @@
   font-size: 10px;
 }
 .object-flyout .object-line input::-webkit-outer-spin-button,
-.object-flyout .object-line input::-webkit-inner-spin-button {
+.object-flyout .object-line input::-webkit-inner-spin-button,
+.element-flyout .object-line input::-webkit-outer-spin-button,
+.element-flyout .object-line input::-webkit-inner-spin-button {
   -webkit-appearance: none;
   margin: 0;
 }
@@ -2835,6 +2947,18 @@
   font-size: 8.5px;
   color: var(--dim);
   background: var(--field);
+}
+/* The same chip, but the number can be typed over. */
+.pen-range .val-input {
+  width: 19px;
+  border: 0;
+  font-family: var(--mono);
+  outline: none;
+  cursor: text;
+}
+.pen-range .val-input:focus {
+  color: var(--fg);
+  background: var(--hover);
   border: 1px solid var(--line);
 }
 .pen-flyout .pen-lines {
@@ -2984,6 +3108,31 @@
   border: 1px solid rgba(255, 255, 255, 0.24);
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
 }
+.pen-profile-rename {
+  width: 84px;
+  height: 26px;
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--fg);
+  font-family: var(--mono);
+  font-size: 9px;
+  outline: none;
+}
+.pen-profile-letter {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fg) 9%, transparent);
+  font-size: 10px;
+  line-height: 1;
+  overflow: hidden;
+}
 .pen-profile-name {
   min-width: 0;
   overflow: hidden;
@@ -2993,36 +3142,23 @@
   color: inherit;
 }
 .pen-profile-menu {
-  width: 204px;
-  padding: 4px;
+  position: absolute;
+  width: 138px;
+  padding: 3px;
   z-index: 90;
 }
-.pen-flyout.horizontal .pen-profile-menu {
-  bottom: calc(100% + 8px);
-  left: 0;
+.pen-profile-menu .menu-item {
+  gap: 7px;
+  padding: 4px 7px;
+  border-radius: 5px;
+  font-size: 11px;
 }
-.pen-flyout.dock-top .pen-profile-menu {
-  top: calc(100% + 8px);
-  bottom: auto;
+.pen-profile-menu .menu-item .lucide {
+  width: 12px;
+  height: 12px;
 }
-.pen-flyout.vertical .pen-profile-menu {
-  top: 0;
-  left: calc(100% + 10px);
-}
-.pen-flyout.dock-right .pen-profile-menu {
-  right: calc(100% + 10px);
-  left: auto;
-}
-.pen-profile-menu-title {
-  display: block;
-  padding: 4px 7px 5px;
-  margin-bottom: 3px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 9px;
-  color: var(--dim);
-  border-bottom: 1px solid var(--line);
+.pen-profiles.has-menu {
+  overflow: visible;
 }
 
 /* inspector ------------------------------------------------ */
@@ -3221,10 +3357,11 @@
   text-transform: uppercase;
   color: var(--muted);
 }
+/* All palette variables share one row, so the chips stay narrow. */
 .color-pop-vars {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 5px;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
   padding: 0 2px;
 }
 .color-var {
@@ -3236,7 +3373,7 @@
   cursor: pointer;
 }
 .color-var > span {
-  height: 25px;
+  height: 20px;
   border: 1px solid var(--line-strong);
   border-radius: 5px;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
@@ -4447,6 +4584,21 @@
 }
 .scene-el.underlay { z-index: 0; }
 .scene-el img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scene-shape-label {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  box-sizing: border-box;
+  padding: 2px 4px;
+  overflow: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.25;
+  pointer-events: none;
+  user-select: none;
+}
 .scene-table table { width: 100%; border-collapse: collapse; font-size: inherit; }
 .scene-table th,
 .scene-table td { border: 1px solid; padding: 7px 9px; text-align: left; }
@@ -5584,6 +5736,62 @@
   opacity: 0.45;
 }
 
+/* File integration: one card for a workspace file of any type. */
+.w-filecard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  border-left: 2px solid var(--w-accent);
+}
+.w-filecard:hover {
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.w-filecard-icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  background: color-mix(in srgb, var(--w-accent) 16%, transparent);
+}
+.w-filecard-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.w-filecard-title {
+  font-weight: var(--fw-semibold);
+  font-size: 0.95em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.w-filecard-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.78em;
+}
+.w-filecard-tag {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 0.9em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: color-mix(in srgb, var(--w-accent) 15%, transparent);
+  color: var(--w-accent);
+}
+
 .w-date {
   display: flex;
   align-items: center;
@@ -6111,6 +6319,81 @@
   background: var(--line-strong);
   border-radius: 4px;
 }
+.insert-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 2px 4px;
+}
+.insert-toggle {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  color: var(--muted);
+}
+.insert-toggle:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+/* Inside the tool rail the element menu opens at the + button. */
+.tool-rail .insert-flyout {
+  left: calc(100% + 14px);
+  top: 50%;
+  /* --flyout-shift comes from InsertMenu, so the menu stays in the window. */
+  transform: translateY(calc(-50% + var(--flyout-shift, 0px)));
+  width: 252px;
+  max-height: calc(100vh / var(--ui) - 28px);
+}
+/* The compact row needs its full width; the rail would shrink it. */
+.tool-rail .insert-flyout.is-compact {
+  width: 312px;
+}
+.tool-rail.dock-right .insert-flyout {
+  left: auto;
+  right: calc(100% + 14px);
+}
+.tool-rail.dock-top .insert-flyout {
+  left: 50%;
+  top: calc(100% + 14px);
+  transform: translateX(-50%);
+}
+.tool-rail.dock-bottom .insert-flyout {
+  left: 50%;
+  bottom: calc(100% + 14px);
+  top: auto;
+  transform: translateX(-50%);
+}
+/* Compact insert menu: one row of basic icons, no labels. */
+.insert-flyout.is-compact {
+  width: auto;
+}
+.insert-flyout .insert-grid.insert-grid-compact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  max-width: 300px;
+}
+/* Extra basics keep their icon; their label hides in the compact row. */
+.insert-compact-extra {
+  display: contents;
+}
+.insert-grid-compact .insert-compact-extra button {
+  font-size: 0;
+}
+.insert-grid-compact button {
+  width: 26px;
+  height: 26px;
+  justify-content: center;
+  gap: 0;
+  padding: 0;
+}
+.insert-grid-compact .insert-glyph {
+  width: 15px;
+}
 .insert-group + .insert-group {
   margin-top: 6px;
   border-top: 1px solid var(--line);
@@ -6600,18 +6883,23 @@
 .w-sheet-input::placeholder {
   opacity: 0.4;
 }
-.w-sheet-format {
+.w-sheet-format-wrap {
+  position: relative;
   flex: none;
-  width: 84px;
+}
+.w-sheet-format {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 34px;
   height: 20px;
-  padding: 0 2px;
+  padding: 0 3px;
   border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
   border-radius: 4px;
   outline: none;
   background: transparent;
   color: inherit;
-  font: inherit;
-  font-size: 0.72em;
   opacity: 0.72;
   cursor: pointer;
 }
@@ -6620,9 +6908,41 @@
   opacity: 1;
   border-color: color-mix(in srgb, var(--w-accent, currentColor) 55%, currentColor);
 }
-.w-sheet-format option {
+.w-sheet-format-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 8;
+  display: grid;
+  grid-template-columns: repeat(5, 20px);
+  gap: 2px;
+  padding: 4px;
   background: var(--w-bg, #fff);
-  color: var(--w-ink, #111);
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 6px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.25);
+}
+.w-sheet-format-menu button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.65;
+}
+.w-sheet-format-menu button:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.w-sheet-format-menu button.on {
+  opacity: 1;
+  color: var(--w-accent, currentColor);
+  background: color-mix(in srgb, var(--w-accent, currentColor) 18%, transparent);
 }
 .w-sheet-scroll {
   flex: 1;
@@ -6663,6 +6983,34 @@
 .w-sheet-head:not(:first-child) {
   position: static;
   z-index: auto;
+}
+button.w-sheet-head {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button.w-sheet-head:hover,
+button.w-sheet-head.on {
+  opacity: 1;
+  color: var(--w-accent, currentColor);
+  background: color-mix(in srgb, var(--w-accent, currentColor) 20%, transparent);
+}
+.w-sheet-cell.band {
+  background: color-mix(in srgb, var(--w-accent, currentColor) 10%, transparent);
+}
+.w-sheet-del {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: #e2533f;
+}
+.w-sheet-del:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 .w-sheet-cell {
   position: relative;
@@ -7235,6 +7583,15 @@
   color: currentColor;
   cursor: pointer;
   opacity: 0.35;
+}
+
+.w-note-mini-clear {
+  right: 22px;
+}
+
+.w-note-mini:disabled {
+  opacity: 0.2;
+  cursor: default;
 }
 
 .w-note-mini:hover {

@@ -5,6 +5,12 @@ import { paletteById, withAlpha } from '../lib/palettes';
 import { escapeHtml } from '../lib/utils';
 import { docPages } from './model';
 import { sceneElements } from './scenes';
+import {
+  SHAPE_LABEL_SIZE,
+  fitShapeLabelSize,
+  shapeTextBox,
+  wrapShapeLabel,
+} from './shapeText';
 import { DEFAULT_PAGE_SETUP, pageMetrics } from './types';
 import {
   connectionGeometry,
@@ -300,7 +306,28 @@ function elementSvg(el: DocElement): string {
         el.cornerRadii,
       );
       const dash = dashArray(lineStyleOf(el), el.strokeWidth) ?? 'none';
-      return `<g transform="translate(${el.x} ${el.y})"><path d="${d}" fill="${el.fill}" stroke="${el.stroke}" stroke-width="${el.strokeWidth}" stroke-dasharray="${dash}" stroke-linejoin="round" /></g>`;
+      const clipId = `shape-label-${el.id}`;
+      let label = '';
+      if (el.text) {
+        const box = shapeTextBox(el.shape, el.w, el.h, el.sides, el.starRatio);
+        const size = fitShapeLabelSize(
+          el.text,
+          box.width - 8,
+          box.height - 4,
+          el.fontSize ?? SHAPE_LABEL_SIZE,
+        );
+        const lines = wrapShapeLabel(el.text, box.width - 8, size);
+        const lineHeight = size * 1.25;
+        const top = box.y + (box.height - lines.length * lineHeight) / 2;
+        const tspans = lines
+          .map(
+            (line, index) =>
+              `<tspan x="${box.x + box.width / 2}" y="${top + size * 0.95 + index * lineHeight}">${escapeHtml(line) || ' '}</tspan>`,
+          )
+          .join('');
+        label = `<g clip-path="url(#${clipId})"><text text-anchor="middle" fill="${el.color ?? el.stroke}" font-family="${fontStack(el.fontFamily ?? 'Geist').replace(/"/g, "'")}" font-size="${size}" font-weight="400">${tspans}</text></g>`;
+      }
+      return `<g transform="translate(${el.x} ${el.y})"><defs><clipPath id="${clipId}"><path d="${d}" /></clipPath></defs><path d="${d}" fill="${el.fill === 'transparent' ? 'none' : withAlpha(el.fill, el.fillAlpha)}" stroke="${el.stroke === 'transparent' ? 'none' : withAlpha(el.stroke, el.strokeAlpha)}" stroke-width="${el.strokeWidth}" stroke-dasharray="${dash}" stroke-linejoin="round" />${label}</g>`;
     }
     case 'stroke': {
       const pts = el.points.map(([x, y]) => [x + el.x, y + el.y] as [number, number]);
@@ -311,7 +338,7 @@ function elementSvg(el: DocElement): string {
     }
     case 'line': {
       if (el.vectorPoint) {
-        return `<circle cx="${el.x}" cy="${el.y}" r="${vectorPointRadius(el)}" fill="${el.color}" />`;
+        return `<circle cx="${el.x}" cy="${el.y}" r="${vectorPointRadius(el)}" fill="${el.color}" fill-opacity="${el.colorAlpha ?? 1}" />`;
       }
       const g = lineGeometry(el);
       const arrows = lineArrowDirections(el);
@@ -320,7 +347,9 @@ function elementSvg(el: DocElement): string {
       let out = `<path d="${lineRenderPath(el)}" fill="${fill}" stroke="${el.color}" stroke-width="${el.width}" ${dash ? `stroke-dasharray="${dash}"` : ''} stroke-linecap="round" stroke-linejoin="round" />`;
       if (el.endArrow) out += lineHeadSvg(el, g.x2, g.y2, arrows.end);
       if (el.startArrow) out += lineHeadSvg(el, g.x1, g.y1, arrows.start);
-      return out;
+      const opacity =
+        el.colorAlpha !== undefined && el.colorAlpha < 1 ? ` opacity="${el.colorAlpha}"` : '';
+      return `<g${opacity}>${out}</g>`;
     }
     case 'image':
       return `<image href="${el.src}" x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" preserveAspectRatio="xMidYMid slice" />`;

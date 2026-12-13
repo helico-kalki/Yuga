@@ -1401,16 +1401,15 @@ const workspaceLimit = (el: WidgetElement) =>
 function PinnedWidget({ el }: { el: WidgetElement }) {
   const data = useWorkspaceData();
   const navigate = useNavigate();
-  const pinned = data.pins
-    .flatMap((id) => {
-      const file = data.files.find((row) => row.id === id);
-      return file ? [file] : [];
-    })
-    .slice(0, workspaceLimit(el));
+  /* Every pinned file shows, whatever the old value field says. */
+  const pinned = data.pins.flatMap((id) => {
+    const file = data.files.find((row) => row.id === id);
+    return file ? [file] : [];
+  });
 
   return (
     <WorkspaceCard
-      title={el.title?.trim() || tr('Angepinnt')}
+      title={tr('Angepinnt')}
       icon={<Pin size={12} />}
       badge={pinned.length || undefined}
     >
@@ -2230,6 +2229,18 @@ function MinimizableNote({
           />
         )}
         {mode === 'canvas' ? (
+          <>
+          <button
+            type="button"
+            className="w-note-mini w-note-mini-clear"
+            title={tr('Notiz leeren')}
+            aria-label={tr('Notiz leeren')}
+            disabled={!strokes.length}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => patchNote(el.id, { noteStrokes: [] }, true)}
+          >
+            <Trash2 size={11} />
+          </button>
           <button
             type="button"
             className="w-note-mini"
@@ -2251,6 +2262,7 @@ function MinimizableNote({
           >
             <Minus size={11} />
           </button>
+          </>
         ) : null}
       </div>
     </div>
@@ -2484,6 +2496,32 @@ function WidgetBody({
           <span className="w-link-arrow">→</span>
         </a>
       );
+    case 'filecard': {
+      const target = el.url || '';
+      const ext =
+        target.split(/[?#]/)[0].match(/\.([a-z0-9]{1,5})$/i)?.[1]?.toUpperCase() ?? '';
+      return (
+        <a className="w-filecard" href={target || undefined} data-widget-hit>
+          <span className="w-filecard-icon">🗂</span>
+          <span className="w-filecard-main">
+            <span className="w-filecard-title">
+              <EditableText
+                value={el.title}
+                placeholder={tr('Datei wählen')}
+                onCommit={(next) => writeWidget(el.id, { title: next }, true)}
+              />
+            </span>
+            <span className="w-filecard-meta">
+              <span className="w-filecard-tag">{ext || tr('Yuga-Datei')}</span>
+              <span className="w-muted truncate">
+                {target ? tr('im Workspace öffnen') : tr('noch nicht verknüpft')}
+              </span>
+            </span>
+          </span>
+          <span className="w-link-arrow">→</span>
+        </a>
+      );
+    }
     case 'date': {
       const language = getSettings().language;
       const when = new Date(`${el.date}T${el.time || '00:00'}`);

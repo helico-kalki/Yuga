@@ -126,6 +126,7 @@ export function ColorPanel({
     { label: tx('Text'), color: palette.ink },
     { label: tx('Gedämpft'), color: palette.muted },
     { label: tx('Akzent'), color: palette.accent },
+    { label: tx('Highlight'), color: palette.highlight },
   ];
 
   const apply = (color: string) => {

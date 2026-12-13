@@ -12,6 +12,7 @@ import {
   CaseUpper,
   Circle,
   Clapperboard,
+  Dot,
   Copy,
   Eraser,
   Flashlight,
@@ -21,6 +22,7 @@ import {
   ChevronDown,
   Highlighter,
   IndentDecrease,
+  Infinity as InfinityIcon,
   IndentIncrease,
   Italic,
   List,
@@ -45,6 +47,8 @@ import {
   Type,
   Underline,
   Undo2,
+  Pencil,
+  Save,
   X,
   ZoomIn,
   ZoomOut,
@@ -64,7 +68,8 @@ import {
   publishLaserEnd,
 } from '../lib/collab';
 import { ColorPanel, ColorPicker } from './ColorPicker';
-import { Inspector } from './Inspector';
+import { FlyoutSwatch } from './FlyoutSwatch';
+import { ElementControls, Inspector } from './Inspector';
 import { InsertMenu } from './InsertMenu';
 import { ScenePresenter } from './ScenePresenter';
 import { WidgetView } from './WidgetView';
@@ -104,6 +109,7 @@ import {
   type AnchorId,
 } from './geometry';
 import { LineHead } from './LineHead';
+import { SHAPE_LABEL_SIZE, fitShapeLabelSize, shapeTextBox } from './shapeText';
 
 /** #root is scaled with zoom: var(--ui); pointer coords share that space. */
 const uiScale = () => {
@@ -380,9 +386,6 @@ function PenFlyout({
   const setColor = (value: string) =>
     onChange(marker ? { markerColor: value } : { penColor: value });
   const [profiles, setProfiles] = useState<PenProfile[]>([]);
-  const [profileMenu, setProfileMenu] = useState<{ id: string } | null>(null);
-  const [draggingProfile, setDraggingProfile] = useState<string | null>(null);
-  const [dropProfile, setDropProfile] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -396,9 +399,6 @@ function PenFlyout({
   }, []);
 
   const visibleProfiles = profiles.filter((profile) => profile.marker === marker);
-  const menuProfile = profileMenu
-    ? profiles.find((profile) => profile.id === profileMenu.id) ?? null
-    : null;
   const storeProfiles = (next: PenProfile[]) => {
     setProfiles(next);
     void setPref('canvasPenProfiles', next);
@@ -416,7 +416,6 @@ function PenFlyout({
       tip: marker ? style.markerTip : undefined,
     };
     storeProfiles([...profiles, profile].slice(-40));
-    setProfileMenu(null);
   };
   const applyProfile = (profile: PenProfile) => {
     onChange(
@@ -437,7 +436,6 @@ function PenFlyout({
             dashed: profile.lineStyle !== 'solid',
           },
     );
-    setProfileMenu(null);
   };
   const updateProfile = (profile: PenProfile) => {
     storeProfiles(
@@ -454,20 +452,14 @@ function PenFlyout({
           : item,
       ),
     );
-    setProfileMenu(null);
   };
-  const renameProfile = (profile: PenProfile) => {
-    const name = window.prompt(tx('Profilname'), profile.name)?.trim();
-    if (name) {
-      storeProfiles(
-        profiles.map((item) => (item.id === profile.id ? { ...item, name } : item)),
-      );
-    }
-    setProfileMenu(null);
+  const renameProfile = (profile: PenProfile, name: string) => {
+    storeProfiles(
+      profiles.map((item) => (item.id === profile.id ? { ...item, name } : item)),
+    );
   };
   const deleteProfile = (profile: PenProfile) => {
     storeProfiles(profiles.filter((item) => item.id !== profile.id));
-    setProfileMenu(null);
   };
   const moveProfile = (from: string, to: string, after: boolean) => {
     if (from === to) return;
@@ -508,7 +500,6 @@ function PenFlyout({
           <ColorPanel
             value={color}
             onChange={setColor}
-            showVariables={false}
             alpha={opacity}
             onAlpha={setOpacity}
             swatches={marker ? HIGHLIGHTER_SWATCHES : undefined}
@@ -535,7 +526,18 @@ function PenFlyout({
             );
           }}
         />
-        <span className="val mono">{width}</span>
+        <EditableVal
+          value={width}
+          min={widthMin}
+          label={tx('Stiftstärke')}
+          onChange={(next) =>
+            onChange(
+              marker
+                ? { markerSize: Math.max(1, Math.round(next / 3)) }
+                : { penSize: next },
+            )
+          }
+        />
       </div>
       <div className="mini-seg pen-lines">
         {LINE_STYLES.map((option) => (
@@ -600,92 +602,291 @@ function PenFlyout({
           </button>
         </div>
       )}
-      <div className="pen-profiles" onPointerDown={(e) => e.stopPropagation()}>
-        <button
-          className="pen-profile-add"
-          title={tx('Aktuelle Einstellung als Profil speichern')}
-          aria-label={tx('Aktuelle Einstellung als Profil speichern')}
-          onClick={saveProfile}
-        >
-          <Plus size={12} />
-        </button>
-        {visibleProfiles.map((profile) => (
-          <button
+      <ProfileStrip
+        addTitle={tx('Aktuelle Einstellung als Profil speichern')}
+        profiles={visibleProfiles.map((profile) => ({
+          id: profile.id,
+          name: profile.name,
+          color: profile.color,
+        }))}
+        onSave={saveProfile}
+        onApply={(id) => {
+          const profile = profiles.find((item) => item.id === id);
+          if (profile) applyProfile(profile);
+        }}
+        onOverwrite={(id) => {
+          const profile = profiles.find((item) => item.id === id);
+          if (profile) updateProfile(profile);
+        }}
+        onRename={(id, name) => {
+          const profile = profiles.find((item) => item.id === id);
+          if (profile) renameProfile(profile, name);
+        }}
+        onDelete={(id) => {
+          const profile = profiles.find((item) => item.id === id);
+          if (profile) deleteProfile(profile);
+        }}
+        onMove={moveProfile}
+      />
+    </div>
+  );
+}
+
+/** One saved style, shown as a dot and a name in a profile strip. */
+type StripProfile = {
+  id: string;
+  name: string;
+  color: string;
+  /** Text profiles show their initial in the saved type style. */
+  letter?: {
+    glyph: string;
+    fontFamily: string;
+    bold: boolean;
+    italic: boolean;
+  };
+};
+
+/**
+ * Add button, profile chips and the right-click menu shared by the pen,
+ * vector, shape and text overlays. The menu opens at the chip it belongs to.
+ */
+function ProfileStrip({
+  profiles,
+  addTitle,
+  onSave,
+  onApply,
+  onOverwrite,
+  onRename,
+  onDelete,
+  onMove,
+}: {
+  profiles: StripProfile[];
+  addTitle: string;
+  onSave: () => void;
+  onApply: (id: string) => void;
+  onOverwrite: (id: string) => void;
+  onRename: (id: string, name: string) => void;
+  onDelete: (id: string) => void;
+  onMove: (from: string, to: string, after: boolean) => void;
+}) {
+  const tx = useUiText();
+  const stripRef = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<{ id: string; left: number; top: number } | null>(null);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [drop, setDrop] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; value: string } | null>(null);
+  const cancelRename = useRef(false);
+  const horizontal = true;
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (!target?.closest?.('.pen-profile-menu, .pen-profile-chip')) setMenu(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenu(null);
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [menu]);
+  return (
+    <div
+      className={`pen-profiles${menu ? ' has-menu' : ''}`}
+      ref={stripRef}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      <button
+        className="pen-profile-add"
+        title={addTitle}
+        aria-label={addTitle}
+        onClick={onSave}
+      >
+        <Plus size={12} />
+      </button>
+      {profiles.map((profile) =>
+        renaming?.id === profile.id ? (
+          <input
             key={profile.id}
-            className={`pen-profile-chip${
-              draggingProfile === profile.id ? ' is-dragging' : ''
-            }${dropProfile === profile.id ? ' drop-target' : ''}`}
-            draggable
-            title={`${profile.name} · ${tx('Ziehen zum Sortieren')} · ${tx(
-              'Rechtsklick zum Bearbeiten',
-            )}`}
-            onClick={() => applyProfile(profile)}
-            onDragStart={(event) => {
-              event.dataTransfer.effectAllowed = 'move';
-              event.dataTransfer.setData('text/plain', profile.id);
-              setDraggingProfile(profile.id);
-              setProfileMenu(null);
+            className="pen-profile-rename"
+            autoFocus
+            value={renaming.value}
+            aria-label={tx('Profilname')}
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={(event) =>
+              setRenaming({ id: profile.id, value: event.target.value })
+            }
+            onBlur={() => {
+              if (!cancelRename.current) {
+                const name = renaming.value.trim();
+                if (name) onRename(profile.id, name);
+              }
+              cancelRename.current = false;
+              setRenaming(null);
             }}
-            onDragOver={(event) => {
-              if (!draggingProfile || draggingProfile === profile.id) return;
-              event.preventDefault();
-              event.dataTransfer.dropEffect = 'move';
-              setDropProfile(profile.id);
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                event.currentTarget.blur();
+              } else if (event.key === 'Escape') {
+                event.preventDefault();
+                cancelRename.current = true;
+                event.currentTarget.blur();
+              }
             }}
-            onDragLeave={() => {
-              setDropProfile((current) => (current === profile.id ? null : current));
-            }}
-            onDrop={(event) => {
-              event.preventDefault();
-              const from = event.dataTransfer.getData('text/plain') || draggingProfile;
-              if (!from) return;
-              const rect = event.currentTarget.getBoundingClientRect();
-              const after = horizontal
-                ? event.clientX > rect.left + rect.width / 2
-                : event.clientY > rect.top + rect.height / 2;
-              moveProfile(from, profile.id, after);
-              setDraggingProfile(null);
-              setDropProfile(null);
-            }}
-            onDragEnd={() => {
-              setDraggingProfile(null);
-              setDropProfile(null);
-            }}
-            onContextMenu={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              setProfileMenu({ id: profile.id });
-            }}
-          >
+          />
+        ) : (
+        <button
+          key={profile.id}
+          className={`pen-profile-chip${dragging === profile.id ? ' is-dragging' : ''}${
+            drop === profile.id ? ' drop-target' : ''
+          }`}
+          draggable
+          title={`${profile.name} · ${tx('Ziehen zum Sortieren')} · ${tx(
+            'Rechtsklick zum Bearbeiten',
+          )}`}
+          onClick={() => {
+            onApply(profile.id);
+            setMenu(null);
+          }}
+          onDragStart={(event) => {
+            event.dataTransfer.effectAllowed = 'move';
+            event.dataTransfer.setData('text/plain', profile.id);
+            setDragging(profile.id);
+            setMenu(null);
+          }}
+          onDragOver={(event) => {
+            if (!dragging || dragging === profile.id) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'move';
+            setDrop(profile.id);
+          }}
+          onDragLeave={() => {
+            setDrop((current) => (current === profile.id ? null : current));
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            const from = event.dataTransfer.getData('text/plain') || dragging;
+            if (!from) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            const after = horizontal
+              ? event.clientX > rect.left + rect.width / 2
+              : event.clientY > rect.top + rect.height / 2;
+            onMove(from, profile.id, after);
+            setDragging(null);
+            setDrop(null);
+          }}
+          onDragEnd={() => {
+            setDragging(null);
+            setDrop(null);
+          }}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const rect = event.currentTarget.getBoundingClientRect();
+            const host = stripRef.current?.getBoundingClientRect();
+            if (!host) return;
+            const zoom = uiScale();
+            setMenu({
+              id: profile.id,
+              left: (rect.left - host.left) / zoom + (stripRef.current?.scrollLeft ?? 0),
+              top:
+                (rect.bottom - host.top) / zoom + (stripRef.current?.scrollTop ?? 0) + 4,
+            });
+          }}
+        >
+          {profile.letter ? (
+            <span
+              className="pen-profile-letter"
+              style={{
+                color: profile.color,
+                fontFamily: fontStack(profile.letter.fontFamily),
+                fontWeight: profile.letter.bold ? 700 : 400,
+                fontStyle: profile.letter.italic ? 'italic' : 'normal',
+              }}
+            >
+              {profile.letter.glyph}
+            </span>
+          ) : (
             <span
               className="pen-profile-dot"
-              style={{
-                background: profile.color,
-                opacity: Math.max(0.3, profile.alpha),
-              }}
+              style={{ background: profile.color, opacity: 1 }}
             />
-            <span className="pen-profile-name">{profile.name}</span>
-          </button>
-        ))}
-      </div>
-      {menuProfile && (
+          )}
+          <span className="pen-profile-name">{profile.name}</span>
+        </button>
+        ),
+      )}
+      {menu && (
         <div
           className="popover pen-profile-menu"
+          style={{ left: menu.left, top: menu.top }}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <span className="pen-profile-menu-title">{menuProfile.name}</span>
-          <button className="menu-item" onClick={() => updateProfile(menuProfile)}>
-            {tx('Overwrite')}
+          <button
+            className="menu-item"
+            onClick={() => {
+              onOverwrite(menu.id);
+              setMenu(null);
+            }}
+          >
+            <Save /> {tx('Overwrite')}
           </button>
-          <button className="menu-item" onClick={() => renameProfile(menuProfile)}>
-            {tx('Umbenennen')}
+          <button
+            className="menu-item"
+            onClick={() => {
+              const profile = profiles.find((item) => item.id === menu.id);
+              if (profile) setRenaming({ id: profile.id, value: profile.name });
+              setMenu(null);
+            }}
+          >
+            <Pencil /> {tx('Umbenennen')}
           </button>
-          <button className="menu-item danger" onClick={() => deleteProfile(menuProfile)}>
+          <button
+            className="menu-item danger"
+            onClick={() => {
+              onDelete(menu.id);
+              setMenu(null);
+            }}
+          >
             <Trash2 /> {tx('Löschen')}
           </button>
         </div>
       )}
     </div>
+  );
+}
+
+/** Small sample of the line end, used by the arrowhead picker. */
+function HeadPreview({ kind }: { kind: LineHeadKind }) {
+  return (
+    <svg
+      className="head-preview"
+      width="26"
+      height="12"
+      viewBox="0 0 26 12"
+      aria-hidden="true"
+    >
+      <path d="M1 6h15" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+      {kind === 'triangle' && <path d="M16 1.8 24 6l-8 4.2Z" fill="currentColor" />}
+      {kind === 'chevron' && (
+        <path
+          d="m17 2.2 6 3.8-6 3.8"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+      {kind === 'round' && <circle cx="21" cy="6" r="3.2" fill="currentColor" />}
+      {kind === 'edge' && (
+        <path d="M21 2v8" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+      )}
+    </svg>
   );
 }
 
@@ -696,84 +897,6 @@ const LINE_HEAD_OPTIONS: { id: LineHeadKind; label: string }[] = [
   { id: 'round', label: 'Rund' },
   { id: 'edge', label: 'Kante' },
 ];
-
-/** A colour chip that opens the palette panel, like the pen overlay. */
-function FlyoutSwatch({
-  value,
-  onChange,
-  title,
-  ring = false,
-  allowTransparent = false,
-  showVariables = false,
-  alpha,
-  onAlpha,
-  swatches,
-  swatchAlpha,
-  popup,
-  open,
-  onToggle,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  title: string;
-  /** Draw a ring instead of a solid chip, for outline colours. */
-  ring?: boolean;
-  allowTransparent?: boolean;
-  /** The panel lists the document palette's variables. */
-  showVariables?: boolean;
-  alpha?: number;
-  onAlpha?: (value: number) => void;
-  /** Other standard colours, e.g. the highlighter inks. */
-  swatches?: string[];
-  /** Opacity used when a standard swatch is picked. */
-  swatchAlpha?: number;
-  /** Name shared with the overlay, so only one panel is open at a time. */
-  popup?: string;
-  open?: boolean;
-  onToggle?: () => void;
-}) {
-  /* Also works alone, with its own open state. */
-  const [own, setOwn] = useState(false);
-  const isOpen = open ?? own;
-  const toggle = () => (onToggle ? onToggle() : setOwn((current) => !current));
-  const solid = value !== 'transparent';
-  return (
-    <span className="pen-swatch-wrap" data-popup={popup}>
-      <button
-        type="button"
-        className={`pen-swatch${isOpen ? ' on' : ''}${ring ? ' is-ring' : ''}`}
-        style={{
-          /* A plain colour is a background colour; only the ring is an image. */
-          backgroundColor: solid && !ring ? value : undefined,
-          backgroundImage: solid
-            ? ring
-              ? `radial-gradient(circle, transparent 52%, ${value} 54%)`
-              : undefined
-            : 'repeating-conic-gradient(#2a2a2a 0% 25%, #1c1c1c 0% 50%)',
-          backgroundSize: solid ? '100% 100%' : '8px 8px',
-        }}
-        title={title}
-        aria-label={title}
-        aria-expanded={isOpen}
-        onClick={toggle}
-      />
-      {isOpen && (
-        <div className="popover pen-color-panel" onPointerDown={(e) => e.stopPropagation()}>
-          <ColorPanel
-            value={value}
-            onChange={onChange}
-            allowTransparent={allowTransparent}
-            showVariables={showVariables}
-            alpha={alpha}
-            onAlpha={onAlpha}
-            swatches={swatches}
-            swatchAlpha={swatchAlpha}
-          />
-        </div>
-      )}
-    </span>
-  );
-}
 
 /** Compact slider with the accent fill of the pen width control. */
 function FlyoutRange({
@@ -805,8 +928,56 @@ function FlyoutRange({
         }}
         onChange={(event) => onChange(Number(event.target.value))}
       />
-      <span className="val mono">{value}</span>
+      <EditableVal value={value} min={min} label={label} onChange={onChange} />
     </div>
+  );
+}
+
+/** The small number next to a slider; click it to type an exact value. */
+function EditableVal({
+  value,
+  min,
+  label,
+  onChange,
+}: {
+  value: number;
+  min: number;
+  /** Slider top; a typed value may go above it. */
+  label: string;
+  onChange: (value: number) => void;
+}) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const commit = () => {
+    const next = Number(text.replace(',', '.'));
+    if (!Number.isFinite(next)) {
+      setText(String(value));
+      return;
+    }
+    const clamped = Math.max(min, next);
+    setText(String(clamped));
+    onChange(clamped);
+  };
+  return (
+    <input
+      className="val mono val-input"
+      type="text"
+      inputMode="decimal"
+      value={text}
+      aria-label={label}
+      onFocus={(event) => event.currentTarget.select()}
+      onChange={(event) => setText(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          commit();
+          event.currentTarget.blur();
+        } else if (event.key === 'Escape') {
+          setText(String(value));
+          event.currentTarget.blur();
+        }
+      }}
+    />
   );
 }
 
@@ -902,6 +1073,160 @@ const TEXT_LISTS: { id: 'bullet' | 'ordered' | 'check'; label: string; icon: Rea
   { id: 'check', label: 'Checkliste', icon: <ListChecks /> },
 ];
 
+/** Style keys a profile stores for each object tool. */
+const OBJECT_PROFILE_KEYS: Record<'vector' | 'shape' | 'text', (keyof CanvasStyle)[]> = {
+  vector: [
+    'penColor',
+    'vectorAlpha',
+    'strokeWidth',
+    'lineStyle',
+    'arrowStart',
+    'arrowEnd',
+    'headKind',
+  ],
+  shape: ['shape', 'fill', 'fillAlpha', 'stroke', 'strokeAlpha', 'strokeWidth', 'lineStyle'],
+  text: [
+    'fontFamily',
+    'fontSize',
+    'textBold',
+    'textItalic',
+    'textUnderline',
+    'textStrike',
+    'textColor',
+    'textColorAlpha',
+    'textAlign',
+    'textLineHeight',
+    'textHighlight',
+    'textHighlightAlpha',
+  ],
+};
+
+interface ObjectProfile {
+  id: string;
+  name: string;
+  kind: 'vector' | 'shape' | 'text';
+  patch: Partial<CanvasStyle>;
+  /** Dot colour on the chip. */
+  color: string;
+}
+
+const isObjectProfile = (value: unknown): value is ObjectProfile => {
+  if (!value || typeof value !== 'object') return false;
+  const profile = value as Partial<ObjectProfile>;
+  return (
+    typeof profile.id === 'string' &&
+    typeof profile.name === 'string' &&
+    (profile.kind === 'vector' || profile.kind === 'shape' || profile.kind === 'text') &&
+    typeof profile.color === 'string' &&
+    !!profile.patch &&
+    typeof profile.patch === 'object'
+  );
+};
+
+/** Saved styles for the vector, shape and text overlays. */
+function ObjectProfiles({
+  kind,
+  style,
+  onChange,
+}: {
+  kind: 'vector' | 'shape' | 'text';
+  style: CanvasStyle;
+  onChange: (patch: Partial<CanvasStyle>) => void;
+}) {
+  const tx = useUiText();
+  const [profiles, setProfiles] = useState<ObjectProfile[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void getPref<unknown>('canvasObjectProfiles', []).then((value) => {
+      if (!alive || !Array.isArray(value)) return;
+      setProfiles(value.filter(isObjectProfile).slice(-60));
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const store = (next: ObjectProfile[]) => {
+    setProfiles(next);
+    void setPref('canvasObjectProfiles', next);
+  };
+  const visible = profiles.filter((profile) => profile.kind === kind);
+  const patchOf = (source: CanvasStyle): Partial<CanvasStyle> => {
+    const patch: Partial<CanvasStyle> = {};
+    for (const key of OBJECT_PROFILE_KEYS[kind]) {
+      (patch as Record<string, unknown>)[key] = source[key];
+    }
+    return patch;
+  };
+  const colorOf = (patch: Partial<CanvasStyle>) =>
+    patch.fill && patch.fill !== 'transparent'
+      ? patch.fill
+      : patch.penColor ?? patch.textColor ?? patch.stroke ?? '#888888';
+  const saveProfile = () => {
+    const patch = patchOf(style);
+    const profile: ObjectProfile = {
+      id: uid(),
+      name: `${tx('Profil')} ${visible.length + 1}`,
+      kind,
+      patch,
+      color: colorOf(patch),
+    };
+    store([...profiles, profile].slice(-60));
+  };
+  const overwriteProfile = (id: string) => {
+    const patch = patchOf(style);
+    store(
+      profiles.map((profile) =>
+        profile.id === id ? { ...profile, patch, color: colorOf(patch) } : profile,
+      ),
+    );
+  };
+  const renameProfile = (id: string, name: string) => {
+    store(profiles.map((item) => (item.id === id ? { ...item, name } : item)));
+  };
+  const moveProfile = (from: string, to: string, after: boolean) => {
+    if (from === to) return;
+    const next = profiles.slice();
+    const fromIndex = next.findIndex((profile) => profile.id === from);
+    if (fromIndex < 0) return;
+    const [moved] = next.splice(fromIndex, 1);
+    const targetIndex = next.findIndex((profile) => profile.id === to);
+    if (targetIndex < 0) return;
+    next.splice(after ? targetIndex + 1 : targetIndex, 0, moved);
+    store(next);
+  };
+  return (
+    <ProfileStrip
+      addTitle={tx('Aktuelle Einstellung als Profil speichern')}
+      profiles={visible.map((profile) => ({
+        id: profile.id,
+        name: profile.name,
+        color:
+          kind === 'text'
+            ? profile.patch.textColor ?? profile.color
+            : profile.color,
+        letter:
+          kind === 'text'
+            ? {
+                glyph: (profile.name.trim()[0] ?? '?').toUpperCase(),
+                fontFamily: profile.patch.fontFamily ?? style.fontFamily,
+                bold: !!profile.patch.textBold,
+                italic: !!profile.patch.textItalic,
+              }
+            : undefined,
+      }))}
+      onSave={saveProfile}
+      onApply={(id) => {
+        const profile = profiles.find((item) => item.id === id);
+        if (profile) onChange(profile.patch);
+      }}
+      onOverwrite={overwriteProfile}
+      onRename={renameProfile}
+      onDelete={(id) => store(profiles.filter((profile) => profile.id !== id))}
+      onMove={moveProfile}
+    />
+  );
+}
+
 function ObjectFlyout({
   kind,
   style,
@@ -929,6 +1254,7 @@ function ObjectFlyout({
   const more = popup === 'more';
   const alignOpen = popup === 'align';
   const listsOpen = popup === 'lists';
+  const headOpen = popup === 'head';
   /* A click outside the open popup, or Escape, closes it. */
   useEffect(() => {
     if (!popup) return;
@@ -979,6 +1305,9 @@ function ObjectFlyout({
             <FlyoutSwatch
               value={style.penColor}
               onChange={(v) => onChange({ penColor: v })}
+              showVariables
+              alpha={style.vectorAlpha ?? 1}
+              onAlpha={(v) => onChange({ vectorAlpha: v })}
               title={tx('Farbe')}
               popup="pen-color"
               open={popup === 'pen-color'}
@@ -990,6 +1319,9 @@ function ObjectFlyout({
               <FlyoutSwatch
                 value={style.fill}
                 allowTransparent
+                showVariables
+                alpha={style.fillAlpha ?? 1}
+                onAlpha={(v) => onChange({ fillAlpha: v })}
                 onChange={(v) => onChange({ fill: v })}
                 title={tx('Füllung')}
                 popup="fill"
@@ -999,6 +1331,12 @@ function ObjectFlyout({
               <FlyoutSwatch
                 value={style.stroke}
                 ring
+                allowTransparent
+                showVariables
+                center={style.fill}
+                centerAlpha={style.fillAlpha ?? 1}
+                alpha={style.strokeAlpha ?? 1}
+                onAlpha={(v) => onChange({ strokeAlpha: v })}
                 onChange={(v) => onChange({ stroke: v })}
                 title={tx('Kontur')}
                 popup="stroke"
@@ -1040,14 +1378,13 @@ function ObjectFlyout({
             <input
               type="number"
               min={10}
-              max={96}
               step={1}
               aria-label={tx('Größe')}
               value={Math.round(style.fontSize)}
               onChange={(event) => {
                 const next = Number(event.target.value);
                 if (!Number.isFinite(next)) return;
-                onChange({ fontSize: Math.min(96, Math.max(10, next)) });
+                onChange({ fontSize: Math.max(10, next) });
               }}
             />
           </label>
@@ -1238,19 +1575,34 @@ function ObjectFlyout({
               →
             </button>
           </div>
-          <select
-            className="field object-head"
-            value={style.headKind}
-            aria-label={tx('Pfeilspitze')}
-            title={tx('Pfeilspitze')}
-            onChange={(event) => onChange({ headKind: event.target.value as LineHeadKind })}
-          >
-            {LINE_HEAD_OPTIONS.map((option) => (
-              <option key={option.id} value={option.id}>
-                {tx(option.label)}
-              </option>
-            ))}
-          </select>
+          <div className="object-more-wrap" data-popup="head">
+            <button
+              className={`object-groups object-head-btn${headOpen ? ' on' : ''}`}
+              title={tx('Pfeilspitze')}
+              aria-label={tx('Pfeilspitze')}
+              aria-expanded={headOpen}
+              onClick={() => togglePopup('head')}
+            >
+              <HeadPreview kind={style.headKind} />
+            </button>
+            {headOpen && (
+              <div className="object-menu">
+                {LINE_HEAD_OPTIONS.map((option) => (
+                  <button
+                    key={option.id}
+                    className={style.headKind === option.id ? 'on' : ''}
+                    onClick={() => {
+                      onChange({ headKind: option.id });
+                      setPopup(null);
+                    }}
+                  >
+                    <HeadPreview kind={option.id} />
+                    <span>{tx(option.label)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </>
       )}
       {kind !== 'text' && (
@@ -1277,14 +1629,18 @@ function ObjectFlyout({
                         : undefined
                   }
                 />
-              </svg>
+                            </svg>
             </button>
           ))}
         </div>
       )}
+      <ObjectProfiles kind={kind} style={style} onChange={onChange} />
     </div>
   );
 }
+
+
+
 
 const RULER_STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000];
 
@@ -1545,8 +1901,8 @@ const TOOLS: { id: Tool; label: string; icon: React.ReactNode; key: string }[] =
   { id: 'marker', label: 'Marker', icon: <Highlighter />, key: 'M' },
   { id: 'eraser', label: 'Radierer', icon: <Eraser />, key: 'E' },
   { id: 'vector', label: 'Vektor / Linie', icon: <Spline />, key: 'G / L' },
-  { id: 'text', label: 'Text', icon: <Type />, key: 'T' },
   { id: 'shape', label: 'Form', icon: <Shapes />, key: 'R' },
+  { id: 'text', label: 'Text', icon: <Type />, key: 'T' },
   { id: 'laser', label: 'Laserpointer', icon: <Flashlight />, key: 'K' },
 ];
 
@@ -1555,9 +1911,9 @@ const LASER_OPTIONS: {
   label: string;
   icon: React.ReactNode;
 }[] = [
-  { id: 'infinite', label: 'Unendliche Linie', icon: <MoveHorizontal /> },
+  { id: 'infinite', label: 'Unendliche Linie', icon: <InfinityIcon /> },
   { id: 'capped', label: 'Begrenzte Linie', icon: <Minus /> },
-  { id: 'point', label: 'Punkt', icon: <Circle /> },
+  { id: 'point', label: 'Punkt', icon: <Dot /> },
 ];
 
 const ERASER_OPTIONS: {
@@ -1825,6 +2181,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       return {
         ...style,
         penColor: el.color,
+        vectorAlpha: el.colorAlpha ?? 1,
         strokeWidth: el.width,
         arrowStart: el.startArrow,
         arrowEnd: el.endArrow,
@@ -1837,7 +2194,9 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         ...style,
         shape: el.shape,
         fill: el.fill,
+        fillAlpha: el.fillAlpha ?? 1,
         stroke: el.stroke,
+        strokeAlpha: el.strokeAlpha ?? 1,
         strokeWidth: el.strokeWidth,
         lineStyle: el.lineStyle ?? (el.dashed ? 'dashed' : 'solid'),
       };
@@ -1885,6 +2244,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       if (el.type === 'line') {
         const next: Partial<LineElement> = {};
         if (patch.penColor !== undefined) next.color = patch.penColor;
+        if (patch.vectorAlpha !== undefined) next.colorAlpha = patch.vectorAlpha;
         if (patch.strokeWidth !== undefined) next.width = Math.max(1, patch.strokeWidth);
         if (patch.arrowStart !== undefined) next.startArrow = patch.arrowStart;
         if (patch.arrowEnd !== undefined) next.endArrow = patch.arrowEnd;
@@ -1898,7 +2258,9 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         const next: Partial<ShapeElement> = {};
         if (patch.shape !== undefined) next.shape = patch.shape;
         if (patch.fill !== undefined) next.fill = patch.fill;
+        if (patch.fillAlpha !== undefined) next.fillAlpha = patch.fillAlpha;
         if (patch.stroke !== undefined) next.stroke = patch.stroke;
+        if (patch.strokeAlpha !== undefined) next.strokeAlpha = patch.strokeAlpha;
         if (patch.strokeWidth !== undefined) next.strokeWidth = patch.strokeWidth;
         if (patch.lineStyle !== undefined) {
           next.lineStyle = patch.lineStyle;
@@ -2414,7 +2776,9 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       h: Math.abs(rect.h) < 4 ? 120 : Math.abs(rect.h),
       shape: style.shape,
       fill: style.fill,
+      fillAlpha: style.fillAlpha ?? 1,
       stroke: style.stroke,
+      strokeAlpha: style.strokeAlpha ?? 1,
       strokeWidth: style.strokeWidth,
       dashed: style.lineStyle !== 'solid',
       lineStyle: style.lineStyle,
@@ -2439,6 +2803,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       w: Math.round(current.x - start.x),
       h: Math.round(current.y - start.y),
       color: style.penColor,
+      colorAlpha: style.vectorAlpha ?? 1,
       width: Math.max(1, style.strokeWidth),
       dashed: style.lineStyle !== 'solid',
       lineStyle: style.lineStyle,
@@ -2480,6 +2845,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         w: 0,
         h: 0,
         color: style.penColor,
+        colorAlpha: style.vectorAlpha ?? 1,
         width: Math.max(1.5, style.strokeWidth),
         dashed: style.lineStyle !== 'solid',
         lineStyle: style.lineStyle,
@@ -2515,6 +2881,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       w: Math.round(last.x) - x,
       h: Math.round(last.y) - y,
       color: style.penColor,
+      colorAlpha: style.vectorAlpha ?? 1,
       width: Math.max(1, style.strokeWidth),
       dashed: style.lineStyle !== 'solid',
       lineStyle: style.lineStyle,
@@ -2871,7 +3238,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         ids = [hit.id];
       }
       state.select(ids);
-      if (!state.inspectorOpen) state.toggleInspector();
+      /* A widget opens its flyout, not the sidebar. */
       return;
     }
     const edgeHit = !!target.closest('[data-el-edge]');
@@ -2932,7 +3299,8 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         /* Edge clicks always reveal the inspector. Plain shapes and media
            have no inner controls, so their whole body can do the same. */
         const openOnBody = hit.type !== 'widget';
-        if ((edgeHit || openOnBody) && !state.inspectorOpen) state.toggleInspector();
+        if ((edgeHit || openOnBody) && hit.type !== 'widget' && !state.inspectorOpen)
+          state.toggleInspector();
         const positions = new Map<string, Point>();
         for (const el of d.elements) {
           if (ids.includes(el.id)) positions.set(el.id, { x: el.x, y: el.y });
@@ -3660,7 +4028,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         break;
       }
       case 'laser': {
-        /* Fade the drawing for two seconds after the pointer is released,
+        /* Fade the drawing for one second after the pointer is released,
            while another stroke can still be added during the fade. */
         window.clearTimeout(laserTimer.current);
         setLaserFading(true);
@@ -3669,7 +4037,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           setLaser([]);
           setLaserFading(false);
           if (collabFile) publishLaserClear(collabFile);
-        }, 2000);
+        }, 1000);
         break;
       }
     }
@@ -3743,6 +4111,13 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     setEditingId((current) => (current === id ? null : current));
   };
 
+  const commitShapeText = (id: string, text: string) => {
+    const el = useDocStore.getState().doc?.elements.find((x) => x.id === id);
+    if (!el || el.type !== 'shape') return;
+    if ((el.text ?? '') !== text) useDocStore.getState().updateElement(id, { text });
+    setEditingId((current) => (current === id ? null : current));
+  };
+
   const commitText = (id: string, text: string) => {
     const el = useDocStore.getState().doc?.elements.find((x) => x.id === id);
     if (!el) return;
@@ -3785,6 +4160,18 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
 
   const selectedEls = doc.elements.filter((el) => selected.includes(el.id));
   const single = selectedEls.length === 1 ? selectedEls[0] : null;
+  /* Settings flyout for element types that have no tool overlay of their own. */
+  const overlayEl =
+    single &&
+    single.type !== 'code' &&
+    single.type !== 'line' &&
+    single.type !== 'shape' &&
+    single.type !== 'note' &&
+    tool === 'select' &&
+    !editingId &&
+    flyout !== 'insert'
+      ? single
+      : null;
   const selBounds = (() => {
     if (!selectedEls.length) return null;
     let minX = Infinity;
@@ -4063,6 +4450,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                         cy={el.y}
                         r={vectorPointRadius(el)}
                         fill={el.color}
+                        opacity={el.colorAlpha ?? 1}
                         style={{ pointerEvents: 'none' }}
                       />
                     </g>
@@ -4072,7 +4460,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                 const visiblePath = lineRenderPath(el);
                 const arrows = lineArrowDirections(el);
                 return (
-                  <g key={el.id} style={{ pointerEvents: 'none' }}>
+                  <g key={el.id} style={{ pointerEvents: 'none' }} opacity={el.colorAlpha ?? 1}>
                     {/* Transparent hit area so the line itself can be tapped
                         and selected, not just its bounding-box edges. */}
                     <path
@@ -4129,31 +4517,13 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           {doc.elements.map((el) => {
             if (el.type === 'shape') {
               return (
-                <div
+                <ShapeView
                   key={el.id}
-                  className="el shape"
-                  data-el-id={el.id}
-                  style={{ left: el.x, top: el.y, width: el.w, height: el.h }}
-                >
-                  <svg width="100%" height="100%" viewBox={`0 0 ${el.w} ${el.h}`}>
-                    <path
-                      d={shapePath(
-                        el.shape,
-                        el.w,
-                        el.h,
-                        el.radius,
-                        el.sides,
-                        el.starRatio,
-                        el.cornerRadii,
-                      )}
-                      fill={el.fill === 'transparent' ? 'none' : el.fill}
-                      stroke={el.stroke}
-                      strokeWidth={el.strokeWidth}
-                      strokeDasharray={dashArray(lineStyleOf(el), el.strokeWidth)}
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </div>
+                  el={el}
+                  editing={editingId === el.id}
+                  defaultFont={doc.defaultFont}
+                  onCommit={(text) => commitShapeText(el.id, text)}
+                />
               );
             }
             if (el.type === 'note') {
@@ -4831,6 +5201,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                 x2={draftLine.x + draftLine.w}
                 y2={draftLine.y + draftLine.h}
                 stroke={style.penColor}
+                strokeOpacity={style.vectorAlpha ?? 1}
                 strokeWidth={style.strokeWidth}
                 strokeDasharray="6 4"
               />
@@ -4848,6 +5219,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                 d={vectorPreview.path}
                 fill="none"
                 stroke={style.penColor}
+                strokeOpacity={style.vectorAlpha ?? 1}
                 strokeWidth={Math.max(1, style.strokeWidth)}
                 strokeDasharray="5 4"
                 strokeLinejoin="miter"
@@ -5130,6 +5502,39 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
             >
               <Plus />
             </button>
+            {/* Settings of the selected element, in the same style as the pen overlay. */}
+            {overlayEl && (
+              <div
+                className={`pen-flyout element-flyout dock-${railDock}`}
+                onPointerDown={(event) => event.stopPropagation()}
+              >
+                <ElementControls
+                  el={overlayEl}
+                  bare
+                  patchEl={(patch, record) =>
+                    useDocStore.getState().updateElement(overlayEl.id, patch, record)
+                  }
+                />
+              </div>
+            )}
+            {/* The element menu hangs off the + button, like the other overlays. */}
+            {flyout === 'insert' && (
+              <InsertMenu
+                hideBasic={['note']}
+                onInsert={(kind) => {
+                  if (kind === 'note' || kind === 'table' || kind === 'code') {
+                    insertAtCenter(kind);
+                  } else {
+                    insertWidget(kind);
+                  }
+                }}
+                onImage={() => {
+                  imagePos.current = worldCenter();
+                  fileInput.current?.click();
+                  setFlyout(null);
+                }}
+              />
+            )}
           </div>
           <button
             className="tool"
@@ -5139,24 +5544,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
             <Clapperboard />
           </button>
         </div>
-
-        {flyout === 'insert' && (
-          <InsertMenu
-            hideBasic={['note']}
-            onInsert={(kind) => {
-              if (kind === 'note' || kind === 'table' || kind === 'code') {
-                insertAtCenter(kind);
-              } else {
-                insertWidget(kind);
-              }
-            }}
-            onImage={() => {
-              imagePos.current = worldCenter();
-              fileInput.current?.click();
-              setFlyout(null);
-            }}
-          />
-        )}
 
         <input
           ref={fileInput}
@@ -5344,6 +5731,118 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           style={{ position: 'fixed', inset: 0, zIndex: 20 }}
           onClick={() => setFlyout(null)}
         />
+      )}
+    </div>
+  );
+}
+
+function ShapeView({
+  el,
+  editing,
+  defaultFont,
+  onCommit,
+}: {
+  el: ShapeElement;
+  editing: boolean;
+  defaultFont: string;
+  onCommit: (text: string) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const box = shapeTextBox(el.shape, el.w, el.h, el.sides, el.starRatio);
+  const text = el.text ?? '';
+  /* Shrink long labels until their estimated lines fit the shape box. */
+  const size = fitShapeLabelSize(text, box.width - 8, box.height - 4, el.fontSize ?? SHAPE_LABEL_SIZE);
+
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || !editing) return;
+    node.textContent = text;
+    const focus = () => {
+      if (!ref.current) return;
+      ref.current.focus();
+      const range = document.createRange();
+      range.selectNodeContents(ref.current);
+      range.collapse(false);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+    };
+    focus();
+    const raf = requestAnimationFrame(focus);
+    const retry = window.setTimeout(() => {
+      if (ref.current && document.activeElement !== ref.current) focus();
+    }, 60);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(retry);
+    };
+    // The caret must not jump while typing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing]);
+
+  const ink =
+    el.color ??
+    (el.stroke && el.stroke !== 'transparent' ? el.stroke : 'var(--doc-ink, #1B1712)');
+
+  return (
+    <div
+      className={`el shape${editing ? ' is-editing' : ''}`}
+      data-el-id={el.id}
+      style={{ left: el.x, top: el.y, width: el.w, height: el.h }}
+    >
+      <svg width="100%" height="100%" viewBox={`0 0 ${el.w} ${el.h}`}>
+        <path
+          d={shapePath(
+            el.shape,
+            el.w,
+            el.h,
+            el.radius,
+            el.sides,
+            el.starRatio,
+            el.cornerRadii,
+          )}
+          fill={el.fill === 'transparent' ? 'none' : withAlpha(el.fill, el.fillAlpha)}
+          stroke={el.stroke === 'transparent' ? 'none' : withAlpha(el.stroke, el.strokeAlpha)}
+          strokeWidth={el.strokeWidth}
+          strokeDasharray={dashArray(lineStyleOf(el), el.strokeWidth)}
+          strokeLinejoin="round"
+        />
+      </svg>
+      {(text || editing) && (
+        <div
+          ref={ref}
+          className="shape-label"
+          data-el-id={el.id}
+          contentEditable={editing}
+          suppressContentEditableWarning
+          spellCheck={false}
+          onBlur={(event) => onCommit(event.currentTarget.innerText)}
+          onPointerDown={(event) => {
+            if (editing) event.stopPropagation();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              event.currentTarget.blur();
+            }
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault();
+              event.currentTarget.blur();
+            }
+          }}
+          style={{
+            left: box.x,
+            top: box.y,
+            width: box.width,
+            height: box.height,
+            color: ink,
+            fontFamily: fontStack(el.fontFamily ?? defaultFont),
+            fontSize: size,
+            lineHeight: 1.25,
+          }}
+        >
+          {editing ? null : text}
+        </div>
       )}
     </div>
   );

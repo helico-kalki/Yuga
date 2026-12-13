@@ -20,6 +20,7 @@ import {
   FileStack,
   FileText,
   Film,
+  FolderOpen,
   StickyNote,
   GalleryHorizontalEnd,
   Globe2,
@@ -56,6 +57,7 @@ import type { DocElement, ShapeKind, WidgetKind } from './types';
 const WIDGET_ICONS: Record<WidgetKind, LucideIcon> = {
   link: Link2,
   file: FileText,
+  filecard: FolderOpen,
   site: Globe2,
   pdf: FileStack,
   date: CalendarDays,

@@ -1,5 +1,6 @@
 import type { ShadowOptions } from './shadow';
 import type { OutlineOptions } from './OutlineDialog';
+import type { GradientStyle } from './gradients';
 
 /** Canvas blend modes offered for each layer. */
 export type LayerBlendMode =
@@ -46,7 +47,9 @@ export interface PicsToolSettings {
   opacity?: number;
   lineStyle?: 'solid' | 'dashed' | 'dotted';
   shapeKind?: 'rect' | 'ellipse' | 'triangle' | 'rightTriangle' | 'line';
+  /** Older documents only knew a solid or linear shape fill. */
   shapeFill?: 'solid' | 'gradient';
+  gradientStyle?: GradientStyle;
   capStyle?: 'round' | 'flat';
   pressure?: boolean;
   filled?: boolean;

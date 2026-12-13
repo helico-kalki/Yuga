@@ -409,8 +409,10 @@ export function describeAiAction(action: AiAction): string {
       return `Remove page ${attrOf(action, 'index') || '?'}`;
     case 'set-font':
       return `Font: ${describeValue(action)}`;
-    case 'add-shape':
-      return `Shape: ${attrOf(action, 'shape') || 'rect'}`;
+    case 'add-shape': {
+      const label = attrOf(action, 'text', 'label');
+      return `Shape: ${attrOf(action, 'shape') || 'rect'}${label ? ` — ${label}` : ''}`;
+    }
     case 'connect-elements':
       return 'Connect elements';
     case 'add-scene':
@@ -538,7 +540,7 @@ export function appActionHelp(app: AppId): string[] | null {
           .map((palette) => palette.name)
           .join(', ')}.`,
         '[[add-note text="..."]] — add a sticky note (optional x, y, w, h).',
-        '[[add-shape shape="ellipse" fill="#E8DFD0" x="80" y="80" w="240" h="160"]] — add a shape; shape is rect, ellipse, triangle, diamond, star or ngon.',
+        '[[add-shape shape="ellipse" fill="#E8DFD0" x="80" y="80" w="240" h="160" text="Label"]] — add a shape with a centered label; shape is rect, ellipse, triangle, diamond, star or ngon. [[set-element id="..." property="text" value="Label"]] changes the label of a shape.',
         '[[remove-element id="..."]] / [[set-element id="..." property="fill" value="#ff0000"]] — delete or change one element. match="some text" works instead of id.',
         '[[connect-elements from="id1" to="id2"]] — draw a connection between two elements.',
         '[[add-scene name="Intro" x="0" y="0" w="1280" h="720"]] — add a presentation frame.',
@@ -1707,6 +1709,9 @@ export async function applyAiAction(
       dashed: false,
       radius: 8,
       sides: 5,
+      ...(attrOf(action, 'text', 'label')
+        ? { text: attrOf(action, 'text', 'label') as string }
+        : {}),
     };
     const done = await patchData(file.id, (data) => ({
       ...data,

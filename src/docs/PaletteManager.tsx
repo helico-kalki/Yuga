@@ -25,6 +25,7 @@ const COLOR_FIELDS: {
   { key: 'ink', label: 'Schriftfarbe' },
   { key: 'muted', label: 'Gedämpft' },
   { key: 'accent', label: 'Akzent' },
+  { key: 'highlight', label: 'Highlight' },
 ];
 
 const inputOf = (palette: Palette): PaletteInput => ({
@@ -34,6 +35,7 @@ const inputOf = (palette: Palette): PaletteInput => ({
   ink: palette.ink,
   muted: palette.muted,
   accent: palette.accent,
+  highlight: palette.highlight,
 });
 
 export function PaletteManager({

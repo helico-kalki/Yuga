@@ -151,6 +151,8 @@ import {
   type Point,
   type Selection,
 } from '../pics/ops';
+import { fillGradient, type GradientStyle } from '../pics/gradients';
+import { GradientStyles } from '../pics/GradientStyles';
 
 type SaveState = 'saved' | 'saving' | 'dirty';
 /** One undo step: the pixels of the base image or of a single layer. */
@@ -172,6 +174,45 @@ type SelKind = Selection['kind'];
 type SelectionMove = 'selection' | 'pixels';
 type LineStyle = 'solid' | 'dashed' | 'dotted';
 type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+
+/** A shape that is placed but not yet baked into the pixels. */
+type PendingShape = {
+  kind: 'shape';
+  shape: ShapeKind;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Rotation in radians around the shape center. */
+  angle: number;
+  filled: boolean;
+  style: GradientStyle;
+  color: string;
+  altColor: string;
+  strokeWidth: number;
+  lineStyle: LineStyle;
+  corner: number;
+  arrowEnd: boolean;
+  /** A line drawn from bottom-right to top-left keeps its direction. */
+  lineReverse: boolean;
+};
+
+/** A gradient that is placed but not yet baked into the pixels. */
+type PendingGradient = {
+  kind: 'gradient';
+  style: GradientStyle;
+  start: Point;
+  end: Point;
+  from: string;
+  to: string;
+};
+
+type PendingObject = PendingShape | PendingGradient;
+type PendingNode =
+  | { kind: 'corner'; index: number }
+  | { kind: 'rotate' }
+  | { kind: 'start' }
+  | { kind: 'end' };
 
 const LAYER_BLENDS: { value: LayerBlendMode; label: string }[] = [
   { value: 'source-over', label: 'Normal' },
@@ -246,8 +287,11 @@ const scaledBounds = (
 type Gesture =
   | { kind: 'pan'; startClient: Point; startView: { x: number; y: number; zoom: number } }
   | { kind: 'brush'; last: Point }
-  | { kind: 'shape'; start: Point; tool: ShapeKind; snapshot: ImageData }
-  | { kind: 'gradient'; start: Point; snapshot: ImageData }
+  | { kind: 'shape'; start: Point; tool: ShapeKind }
+  | { kind: 'gradient'; start: Point }
+  | { kind: 'pendingScale'; index: number; origin: PendingShape }
+  | { kind: 'pendingRotate'; origin: PendingShape; startAngle: number }
+  | { kind: 'pendingGradient'; which: 'start' | 'end' }
   | {
       kind: 'select';
       start: Point;
@@ -596,7 +640,10 @@ export function PicsPage() {
   const [opacity, setOpacity] = useState(1);
   const [lineStyle, setLineStyle] = useState<LineStyle>('solid');
   const [shapeKind, setShapeKind] = useState<ShapeKind>('rect');
-  const [shapeFill, setShapeFill] = useState<'solid' | 'gradient'>('solid');
+  const [gradientStyle, setGradientStyle] = useState<GradientStyle>('linear');
+  /* Placed shape or gradient; it keeps its handles until Enter or a tool change. */
+  const [pending, setPending] = useState<PendingObject | null>(null);
+  const pendingRef = useRef<PendingObject | null>(null);
   const [capStyle, setCapStyle] = useState<'round' | 'flat'>('round');
   /* Graphic-tablet pressure thins brush/eraser strokes; toggleable. */
   const [pressure, setPressure] = useState(true);
@@ -779,7 +826,7 @@ export function PicsPage() {
         opacity,
         lineStyle,
         shapeKind,
-        shapeFill,
+        gradientStyle,
         capStyle,
         pressure,
         filled,
@@ -808,7 +855,7 @@ export function PicsPage() {
       opacity,
       lineStyle,
       shapeKind,
-      shapeFill,
+      gradientStyle,
       capStyle,
       pressure,
       filled,
@@ -867,7 +914,9 @@ export function PicsPage() {
         if (saved.opacity !== undefined) setOpacity(saved.opacity);
         if (saved.lineStyle !== undefined) setLineStyle(saved.lineStyle);
         if (saved.shapeKind !== undefined) setShapeKind(saved.shapeKind);
-        if (saved.shapeFill !== undefined) setShapeFill(saved.shapeFill);
+        if (saved.gradientStyle !== undefined && saved.gradientStyle !== 'solid') {
+          setGradientStyle(saved.gradientStyle);
+        } else if (saved.shapeFill === 'gradient') setGradientStyle('linear');
         if (saved.capStyle !== undefined) setCapStyle(saved.capStyle);
         if (saved.pressure !== undefined) setPressure(saved.pressure);
         if (saved.filled !== undefined) setFilled(saved.filled);
@@ -916,6 +965,72 @@ export function PicsPage() {
     return { scale };
   };
 
+  /** Handles of the placed shape (corners, rotate knob) or gradient (two nodes). */
+  const drawPendingNodes = (
+    ctx: CanvasRenderingContext2D,
+    obj: PendingObject,
+    zoom: number,
+  ) => {
+    const accent = accentRef.current;
+    const size = 7 / zoom;
+    ctx.setLineDash([]);
+    ctx.lineWidth = 1.4 / zoom;
+    if (obj.kind === 'shape') {
+      const center = pendingCenter(obj);
+      ctx.save();
+      ctx.translate(center.x, center.y);
+      ctx.rotate(obj.angle);
+      ctx.setLineDash([6 / zoom, 5 / zoom]);
+      ctx.strokeStyle = accent;
+      ctx.strokeRect(-obj.w / 2, -obj.h / 2, obj.w, obj.h);
+      ctx.restore();
+      for (const corner of pendingCorners(obj)) {
+        ctx.fillStyle = accent;
+        ctx.fillRect(corner.x - size / 2, corner.y - size / 2, size, size);
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 1 / zoom;
+        ctx.strokeRect(corner.x - size / 2, corner.y - size / 2, size, size);
+      }
+      const top = rotatePoint({ x: center.x, y: obj.y }, center, obj.angle);
+      const knob = pendingRotateSpot(obj, zoom);
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.2 / zoom;
+      ctx.beginPath();
+      ctx.moveTo(top.x, top.y);
+      ctx.lineTo(knob.x, knob.y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(knob.x, knob.y, 4.5 / zoom, 0, Math.PI * 2);
+      ctx.fillStyle = accent;
+      ctx.fill();
+      ctx.strokeStyle = '#111111';
+      ctx.lineWidth = 1.2 / zoom;
+      ctx.stroke();
+      return;
+    }
+    ctx.setLineDash([6 / zoom, 5 / zoom]);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.2 / zoom;
+    ctx.beginPath();
+    ctx.moveTo(obj.start.x, obj.start.y);
+    ctx.lineTo(obj.end.x, obj.end.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (const spot of [obj.start, obj.end]) {
+      ctx.beginPath();
+      ctx.arc(spot.x, spot.y, 5.5 / zoom, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.6 / zoom;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(spot.x, spot.y, 2 / zoom, 0, Math.PI * 2);
+      ctx.fillStyle = accent;
+      ctx.fill();
+    }
+  };
+
   const drawOverlay = () => {
     const overlay = overlayRef.current;
     const base = baseRef.current;
@@ -936,7 +1051,9 @@ export function PicsPage() {
     ctx.clearRect(0, 0, overlay.width, overlay.height);
     const sel = selRef.current;
     const remote = remoteSelectionRef.current;
-    if (!sel && !remote) return;
+    const pendingObj = pendingRef.current;
+    const cloneMark = tool === 'clone' && cloneSource;
+    if (!sel && !remote && !pendingObj && !cloneMark) return;
     const view = viewRef.current;
     const zoom = view.zoom;
     const width = 1.6 / zoom;
@@ -944,6 +1061,26 @@ export function PicsPage() {
     ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
     ctx.translate(view.x, view.y);
     ctx.scale(zoom, zoom);
+    /* The clone tool keeps a visible anchor while it is the active tool. */
+    if (cloneMark) {
+      const mark = cloneSource!;
+      const radius = 10 / zoom;
+      const arm = 16 / zoom;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(mark.x, mark.y, radius, 0, Math.PI * 2);
+      ctx.moveTo(mark.x - arm, mark.y);
+      ctx.lineTo(mark.x + arm, mark.y);
+      ctx.moveTo(mark.x, mark.y - arm);
+      ctx.lineTo(mark.x, mark.y + arm);
+      ctx.lineWidth = 3.4 / zoom;
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
+      ctx.stroke();
+      ctx.lineWidth = 1.6 / zoom;
+      ctx.strokeStyle = accentRef.current;
+      ctx.stroke();
+      ctx.restore();
+    }
     if (remote) {
       const shape = remote.selection;
       ctx.save();
@@ -975,6 +1112,7 @@ export function PicsPage() {
       ctx.restore();
     }
     if (!sel) {
+      if (pendingObj) drawPendingNodes(ctx, pendingObj, zoom);
       ctx.restore();
       return;
     }
@@ -1105,6 +1243,7 @@ export function PicsPage() {
         ctx.fill();
       }
     }
+    if (pendingObj) drawPendingNodes(ctx, pendingObj, zoom);
     ctx.restore();
   };
 
@@ -1239,6 +1378,12 @@ export function PicsPage() {
       ctx.globalAlpha = hard.eraser ? opacity : 1;
       ctx.drawImage(hard.canvas, 0, 0);
       ctx.restore();
+    }
+    /* A placed shape or gradient keeps showing until Enter or a tool change. */
+    const visualPending = pendingRef.current;
+    if (visualPending) {
+      if (visualPending.kind === 'shape') drawPendingShape(ctx, visualPending);
+      else drawPendingGradient(ctx, visualPending);
     }
     ctx.restore();
     drawOverlay();
@@ -1641,6 +1786,7 @@ export function PicsPage() {
   };
 
   const undo = () => {
+    cancelPending();
     const d = docRef.current;
     if (!d || !past.current.length) return;
     const previous = past.current.pop()!;
@@ -1650,6 +1796,7 @@ export function PicsPage() {
   };
 
   const redo = () => {
+    cancelPending();
     const d = docRef.current;
     if (!d || !future.current.length) return;
     const next = future.current.pop()!;
@@ -1902,41 +2049,24 @@ export function PicsPage() {
     }
   };
 
-  const drawShape = (
+  /** Traces one shape into the current path. */
+  const traceShape = (
     ctx: CanvasRenderingContext2D,
     shape: ShapeKind,
-    a: Point,
-    b: Point,
-    alpha: number,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    corner: number,
   ) => {
-    const x = Math.min(a.x, b.x);
-    const y = Math.min(a.y, b.y);
-    const w = Math.abs(b.x - a.x);
-    const h = Math.abs(b.y - a.y);
-    ctx.save();
-    clipToSelection(ctx);
-    ctx.globalAlpha = alpha;
-    ctx.strokeStyle = paintColor.current;
-    let fill: string | CanvasGradient = paintColor.current;
-    if (filled && shape !== 'line' && shapeFill === 'gradient') {
-      const gradient = ctx.createLinearGradient(x, y, x + w, y + h);
-      gradient.addColorStop(0, paintColor.current);
-      gradient.addColorStop(1, paintSecondary.current ? color1 : color2);
-      fill = gradient;
-    }
-    ctx.fillStyle = fill;
-    ctx.lineWidth = Math.max(1, size);
-    ctx.lineJoin = capStyle === 'flat' ? 'miter' : 'round';
-    ctx.lineCap = capStyle === 'flat' ? 'butt' : 'round';
-    ctx.setLineDash(dashFor(lineStyle));
-    ctx.beginPath();
     if (shape === 'rect') {
       if (corner > 0) {
         const r = Math.min(corner, w / 2, h / 2);
         ctx.roundRect(x, y, w, h, r);
       } else ctx.rect(x, y, w, h);
-    } else if (shape === 'ellipse') ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
-    else if (shape === 'triangle') {
+    } else if (shape === 'ellipse') {
+      ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+    } else if (shape === 'triangle') {
       ctx.moveTo(x + w / 2, y);
       ctx.lineTo(x + w, y + h);
       ctx.lineTo(x, y + h);
@@ -1947,51 +2077,213 @@ export function PicsPage() {
       ctx.lineTo(x + w, y + h);
       ctx.closePath();
     } else {
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + w, y + h);
     }
-    if (shape === 'line') {
+  };
+
+  /** Paints a placed shape, including its rotation and gradient fill. */
+  const drawPendingShape = (ctx: CanvasRenderingContext2D, obj: PendingShape) => {
+    const { x, y, w, h } = obj;
+    ctx.save();
+    clipToSelection(ctx);
+    if (obj.angle) {
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      ctx.translate(cx, cy);
+      ctx.rotate(obj.angle);
+      ctx.translate(-cx, -cy);
+    }
+    ctx.strokeStyle = obj.color;
+    ctx.lineWidth = Math.max(1, obj.strokeWidth);
+    ctx.lineJoin = capStyle === 'flat' ? 'miter' : 'round';
+    ctx.lineCap = capStyle === 'flat' ? 'butt' : 'round';
+    ctx.setLineDash(dashFor(obj.lineStyle));
+    ctx.beginPath();
+    if (obj.shape !== 'line') traceShape(ctx, obj.shape, x, y, w, h, obj.corner);
+    if (obj.shape === 'line') {
+      const endX = obj.lineReverse ? x : x + w;
+      const endY = obj.lineReverse ? y : y + h;
+      const startX = obj.lineReverse ? x + w : x;
+      const startY = obj.lineReverse ? y + h : y;
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(endX, endY);
       ctx.stroke();
-      if (arrowEnd) {
-        const angle = Math.atan2(b.y - a.y, b.x - a.x);
-        const head = Math.max(8, size * 3);
+      if (obj.arrowEnd) {
+        const angle = Math.atan2(endY - startY, endX - startX);
+        const head = Math.max(8, obj.strokeWidth * 3);
         ctx.setLineDash([]);
-        ctx.fillStyle = paintColor.current;
+        ctx.fillStyle = obj.color;
         ctx.beginPath();
-        ctx.moveTo(b.x, b.y);
+        ctx.moveTo(endX, endY);
         ctx.lineTo(
-          b.x - Math.cos(angle - Math.PI / 7) * head,
-          b.y - Math.sin(angle - Math.PI / 7) * head,
+          endX - Math.cos(angle - Math.PI / 7) * head,
+          endY - Math.sin(angle - Math.PI / 7) * head,
         );
         ctx.lineTo(
-          b.x - Math.cos(angle + Math.PI / 7) * head,
-          b.y - Math.sin(angle + Math.PI / 7) * head,
+          endX - Math.cos(angle + Math.PI / 7) * head,
+          endY - Math.sin(angle + Math.PI / 7) * head,
         );
         ctx.closePath();
         ctx.fill();
       }
     } else {
-      if (filled) ctx.fill();
-      if (size > 0) ctx.stroke();
+      if (obj.filled) {
+        if (obj.style === 'solid') {
+          ctx.fillStyle = obj.color;
+          ctx.fill();
+        } else {
+          ctx.save();
+          ctx.clip();
+          const cx = x + w / 2;
+          const cy = y + h / 2;
+          const diagonal = Math.hypot(w, h) / 2;
+          const pixelStyle =
+            obj.style === 'radial' ||
+            obj.style === 'diamond' ||
+            obj.style === 'spiral' ||
+            obj.style === 'spiral-reverse';
+          fillGradient(
+            ctx,
+            obj.style,
+            pixelStyle ? { x: cx, y: cy } : { x, y },
+            pixelStyle ? { x: cx + diagonal, y: cy } : { x: x + w, y: y + h },
+            obj.color,
+            obj.altColor,
+            x,
+            y,
+            w,
+            h,
+          );
+          ctx.restore();
+        }
+      }
+      if (obj.strokeWidth > 0) ctx.stroke();
     }
     ctx.restore();
   };
 
-  const paintShape = (
-    ctx: CanvasRenderingContext2D,
-    shape: ShapeKind,
-    a: Point,
-    b: Point,
-  ) => {
+  /** Paints a placed gradient over the whole canvas (clipped to a selection). */
+  const drawPendingGradient = (ctx: CanvasRenderingContext2D, obj: PendingGradient) => {
+    const base = baseRef.current;
+    if (!base) return;
+    ctx.save();
+    clipToSelection(ctx);
+    fillGradient(
+      ctx,
+      obj.style,
+      obj.start,
+      obj.end,
+      obj.from,
+      obj.to,
+      0,
+      0,
+      base.width,
+      base.height,
+    );
+    ctx.restore();
+  };
+
+  const setPendingObject = (obj: PendingObject | null) => {
+    pendingRef.current = obj;
+    setPending(obj);
+  };
+
+  /* A placed gradient still follows the colour and style controls, so its
+     nodes and its look can be changed before Enter bakes it. */
+  useEffect(() => {
+    const obj = pendingRef.current;
+    if (!obj || obj.kind !== 'gradient') return;
+    if (obj.style === gradientStyle && obj.from === color1 && obj.to === color2) return;
+    setPendingObject({ ...obj, style: gradientStyle, from: color1, to: color2 });
+    drawDisplay();
+  }, [color1, color2, gradientStyle]);
+
+  /** Bakes the placed shape or gradient into the active surface. */
+  const commitPending = () => {
+    const obj = pendingRef.current;
+    const base = baseRef.current;
+    if (!obj || !base) return;
+    pushHistory();
+    const target = surface();
+    const ctx = target.getContext('2d')!;
+    const render = (context: CanvasRenderingContext2D) => {
+      if (obj.kind === 'shape') drawPendingShape(context, obj);
+      else drawPendingGradient(context, obj);
+    };
     if (toolSmoothRef.current) {
-      drawShape(ctx, shape, a, b, 1);
-      return;
+      render(ctx);
+    } else {
+      const layer = createCanvas(base.width, base.height);
+      render(layer.getContext('2d')!);
+      hardenAlpha(layer);
+      ctx.save();
+      clipToSelection(ctx);
+      ctx.drawImage(layer, 0, 0);
+      ctx.restore();
     }
-    const base = baseRef.current!;
-    const layer = createCanvas(base.width, base.height);
-    drawShape(layer.getContext('2d')!, shape, a, b, 1);
-    hardenAlpha(layer);
-    ctx.drawImage(layer, 0, 0);
+    setPendingObject(null);
+    commitSurface();
+    drawDisplay();
+  };
+
+  const cancelPending = () => {
+    if (!pendingRef.current) return;
+    setPendingObject(null);
+    drawDisplay();
+  };
+
+  const rotatePoint = (point: Point, center: Point, angle: number): Point => ({
+    x: center.x + Math.cos(angle) * (point.x - center.x) - Math.sin(angle) * (point.y - center.y),
+    y: center.y + Math.sin(angle) * (point.x - center.x) + Math.cos(angle) * (point.y - center.y),
+  });
+
+  const pendingCenter = (obj: PendingShape): Point => ({
+    x: obj.x + obj.w / 2,
+    y: obj.y + obj.h / 2,
+  });
+
+  const pendingCorners = (obj: PendingShape): Point[] => {
+    const center = pendingCenter(obj);
+    return [
+      { x: obj.x, y: obj.y },
+      { x: obj.x + obj.w, y: obj.y },
+      { x: obj.x + obj.w, y: obj.y + obj.h },
+      { x: obj.x, y: obj.y + obj.h },
+    ].map((point) => rotatePoint(point, center, obj.angle));
+  };
+
+  /** Round knob above the shape that turns it. */
+  const pendingRotateSpot = (obj: PendingShape, zoom: number): Point => {
+    const center = pendingCenter(obj);
+    const top = rotatePoint({ x: center.x, y: obj.y }, center, obj.angle);
+    const offset = 22 / Math.max(0.05, zoom);
+    return {
+      x: top.x + Math.sin(obj.angle) * offset,
+      y: top.y - Math.cos(obj.angle) * offset,
+    };
+  };
+
+  /** Which handle of the placed object sits under a point in image space. */
+  const pendingNodeAt = (point: Point): PendingNode | null => {
+    const obj = pendingRef.current;
+    if (!obj) return null;
+    const hit = 11 / Math.max(0.05, viewRef.current.zoom);
+    if (obj.kind === 'gradient') {
+      if (Math.hypot(point.x - obj.start.x, point.y - obj.start.y) <= hit)
+        return { kind: 'start' };
+      if (Math.hypot(point.x - obj.end.x, point.y - obj.end.y) <= hit) return { kind: 'end' };
+      return null;
+    }
+    const knob = pendingRotateSpot(obj, viewRef.current.zoom);
+    if (Math.hypot(point.x - knob.x, point.y - knob.y) <= hit) return { kind: 'rotate' };
+    const corners = pendingCorners(obj);
+    for (let index = 0; index < corners.length; index += 1) {
+      if (Math.hypot(point.x - corners[index].x, point.y - corners[index].y) <= hit)
+        return { kind: 'corner', index };
+    }
+    return null;
   };
 
   const stampClone = (
@@ -2049,6 +2341,38 @@ export function PicsPage() {
       e.preventDefault();
       setContextAt({ x: e.clientX, y: e.clientY });
       return;
+    }
+
+    /* Handles of a placed shape or gradient win over starting something new. */
+    if (pendingRef.current && e.button === 0) {
+      const pendingKind = pendingRef.current.kind;
+      if ((pendingKind === 'shape' && tool === 'shape') || (pendingKind === 'gradient' && tool === 'gradient')) {
+        const node = pendingNodeAt(point);
+        if (node) {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          if (node.kind === 'corner' && pendingRef.current.kind === 'shape') {
+            gesture.current = {
+              kind: 'pendingScale',
+              index: node.index,
+              origin: { ...pendingRef.current },
+            };
+          } else if (node.kind === 'rotate' && pendingRef.current.kind === 'shape') {
+            const origin = { ...pendingRef.current };
+            const center = pendingCenter(origin);
+            gesture.current = {
+              kind: 'pendingRotate',
+              origin,
+              startAngle:
+                Math.atan2(point.y - center.y, point.x - center.x) - origin.angle,
+            };
+          } else if (node.kind === 'start' || node.kind === 'end') {
+            gesture.current = { kind: 'pendingGradient', which: node.kind };
+          }
+          if (gesture.current) return;
+        }
+      }
+      /* Any other click finishes the placed object first. */
+      commitPending();
     }
 
     if (tool === 'node') {
@@ -2288,27 +2612,42 @@ export function PicsPage() {
     }
 
     if (tool === 'gradient') {
-      pushHistory();
-      paintingRef.current = true;
       e.currentTarget.setPointerCapture(e.pointerId);
-      gesture.current = {
+      setPendingObject({
         kind: 'gradient',
+        style: gradientStyle,
         start: point,
-        snapshot: ctx.getImageData(0, 0, base.width, base.height),
-      };
+        end: point,
+        from: paintSecondary.current ? color2 : color1,
+        to: paintSecondary.current ? color1 : color2,
+      });
+      gesture.current = { kind: 'gradient', start: point };
+      drawDisplay();
       return;
     }
 
     if (tool === 'shape') {
-      pushHistory();
-      paintingRef.current = true;
       e.currentTarget.setPointerCapture(e.pointerId);
-      gesture.current = {
+      setPendingObject({
         kind: 'shape',
-        start: point,
-        tool: shapeKind,
-        snapshot: ctx.getImageData(0, 0, base.width, base.height),
-      };
+        shape: shapeKind,
+        x: point.x,
+        y: point.y,
+        w: 0,
+        h: 0,
+        angle: 0,
+        filled: filled && shapeKind !== 'line',
+        style: 'solid',
+        color: paintColor.current,
+        altColor: paintSecondary.current ? color1 : color2,
+        strokeWidth: Math.max(1, size),
+        lineStyle,
+        corner,
+        arrowEnd,
+        lineReverse: false,
+      });
+      gesture.current = { kind: 'shape', start: point, tool: shapeKind };
+      drawDisplay();
       return;
     }
 
@@ -2497,44 +2836,123 @@ export function PicsPage() {
       return;
     }
     if (g.kind === 'shape') {
-      ctx.putImageData(g.snapshot, 0, 0);
-      let end = point;
-      if (e.shiftKey) {
-        /* Shift snaps squares/circles and lines to 45° steps. */
-        if (g.tool === 'line') {
-          const angle = Math.round(Math.atan2(point.y - g.start.y, point.x - g.start.x) / (Math.PI / 4)) * (Math.PI / 4);
+      const obj = pendingRef.current;
+      if (obj?.kind === 'shape') {
+        let end = point;
+        if (e.shiftKey) {
+          /* Shift snaps squares/circles and lines to 45° steps. */
+          if (g.tool === 'line') {
+            const angle =
+              Math.round(
+                Math.atan2(point.y - g.start.y, point.x - g.start.x) / (Math.PI / 4),
+              ) * (Math.PI / 4);
+            const length = Math.hypot(point.x - g.start.x, point.y - g.start.y);
+            end = {
+              x: g.start.x + Math.cos(angle) * length,
+              y: g.start.y + Math.sin(angle) * length,
+            };
+          } else {
+            const dx = point.x - g.start.x;
+            const dy = point.y - g.start.y;
+            const side = Math.max(Math.abs(dx), Math.abs(dy));
+            end = {
+              x: g.start.x + (dx < 0 ? -side : side),
+              y: g.start.y + (dy < 0 ? -side : side),
+            };
+          }
+        }
+        pendingRef.current = {
+          ...obj,
+          x: Math.min(g.start.x, end.x),
+          y: Math.min(g.start.y, end.y),
+          w: Math.abs(end.x - g.start.x),
+          h: Math.abs(end.y - g.start.y),
+          lineReverse: g.tool === 'line' ? end.x < g.start.x : obj.lineReverse,
+        };
+        drawDisplay();
+      }
+      return;
+    }
+    if (g.kind === 'gradient') {
+      const obj = pendingRef.current;
+      if (obj?.kind === 'gradient') {
+        let end = point;
+        if (e.shiftKey) {
+          const angle =
+            Math.round(
+              Math.atan2(point.y - g.start.y, point.x - g.start.x) / (Math.PI / 4),
+            ) * (Math.PI / 4);
           const length = Math.hypot(point.x - g.start.x, point.y - g.start.y);
           end = {
             x: g.start.x + Math.cos(angle) * length,
             y: g.start.y + Math.sin(angle) * length,
           };
-        } else {
-          const dx = point.x - g.start.x;
-          const dy = point.y - g.start.y;
-          const side = Math.max(Math.abs(dx), Math.abs(dy));
-          end = {
-            x: g.start.x + (dx < 0 ? -side : side),
-            y: g.start.y + (dy < 0 ? -side : side),
-          };
         }
+        pendingRef.current = { ...obj, end };
+        drawDisplay();
       }
-      paintShape(ctx, g.tool, g.start, end);
+      return;
+    }
+    if (g.kind === 'pendingScale') {
+      const origin = g.origin;
+      const center = pendingCenter(origin);
+      const corners = [
+        { x: origin.x, y: origin.y },
+        { x: origin.x + origin.w, y: origin.y },
+        { x: origin.x + origin.w, y: origin.y + origin.h },
+        { x: origin.x, y: origin.y + origin.h },
+      ];
+      const opposite = rotatePoint(corners[(g.index + 2) % 4], center, origin.angle);
+      const local = rotatePoint(point, opposite, -origin.angle);
+      const dx = local.x - opposite.x;
+      const dy = local.y - opposite.y;
+      const w = Math.max(2, Math.abs(dx));
+      const h = Math.max(2, Math.abs(dy));
+      /* Keep the opposite corner fixed on screen. */
+      const middle = rotatePoint(
+        { x: opposite.x + dx / 2, y: opposite.y + dy / 2 },
+        opposite,
+        origin.angle,
+      );
+      pendingRef.current = {
+        ...origin,
+        x: middle.x - w / 2,
+        y: middle.y - h / 2,
+        w,
+        h,
+      };
       drawDisplay();
       return;
     }
-    if (g.kind === 'gradient') {
-      ctx.putImageData(g.snapshot, 0, 0);
-      const gradient = ctx.createLinearGradient(g.start.x, g.start.y, point.x, point.y);
-      const from = paintSecondary.current ? color2 : color1;
-      const to = paintSecondary.current ? color1 : color2;
-      gradient.addColorStop(0, from);
-      gradient.addColorStop(1, to);
-      ctx.save();
-      clipToSelection(ctx);
-      ctx.fillStyle = gradient;
-      ctx.fillRect(0, 0, base.width, base.height);
-      ctx.restore();
+    if (g.kind === 'pendingRotate') {
+      const origin = g.origin;
+      const center = pendingCenter(origin);
+      let angle =
+        Math.atan2(point.y - center.y, point.x - center.x) - g.startAngle;
+      if (e.shiftKey) angle = Math.round(angle / (Math.PI / 12)) * (Math.PI / 12);
+      pendingRef.current = { ...origin, angle };
       drawDisplay();
+      return;
+    }
+    if (g.kind === 'pendingGradient') {
+      const obj = pendingRef.current;
+      if (obj?.kind === 'gradient') {
+        let end = point;
+        if (e.shiftKey) {
+          const anchor = g.which === 'start' ? obj.end : obj.start;
+          const angle =
+            Math.round(Math.atan2(point.y - anchor.y, point.x - anchor.x) / (Math.PI / 4)) *
+            (Math.PI / 4);
+          const length = Math.hypot(point.x - anchor.x, point.y - anchor.y);
+          end = {
+            x: anchor.x + Math.cos(angle) * length,
+            y: anchor.y + Math.sin(angle) * length,
+          };
+        }
+        pendingRef.current =
+          g.which === 'start' ? { ...obj, start: end } : { ...obj, end };
+        drawDisplay();
+      }
       return;
     }
     if (g.kind === 'select') {
@@ -2696,7 +3114,21 @@ export function PicsPage() {
     }
     if (g.kind === 'shape' || g.kind === 'gradient') {
       paintingRef.current = false;
-      commitSurface();
+      const obj = pendingRef.current;
+      if (obj?.kind === 'shape') {
+        if (obj.w < 3 && obj.h < 3) cancelPending();
+        else {
+          setPendingObject({ ...obj });
+          drawDisplay();
+        }
+      } else if (obj?.kind === 'gradient') {
+        if (Math.hypot(obj.end.x - obj.start.x, obj.end.y - obj.start.y) < 2) {
+          cancelPending();
+        } else {
+          setPendingObject({ ...obj });
+          drawDisplay();
+        }
+      }
     }
     if (g.kind === 'moveSel' || g.kind === 'scaleSel') {
       paintingRef.current = false;
@@ -2762,6 +3194,11 @@ export function PicsPage() {
     // Re-attach once the editor (and therefore the stage) is mounted.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, notFound]);
+
+  /* Show or hide the clone anchor as soon as the tool or source changes. */
+  useEffect(() => {
+    drawOverlayRef.current();
+  }, [tool, cloneSource]);
 
   /* Marching ants: repaint only the overlay, at display refresh rate. */
   useEffect(() => {
@@ -3677,6 +4114,8 @@ export function PicsPage() {
   };
 
   const changeTool = (next: Tool) => {
+    /* A placed shape or gradient is baked before the tool changes. */
+    if (pendingRef.current) commitPending();
     setTool(next);
     if (DEFAULT_SIZE[next] !== undefined) setSize(DEFAULT_SIZE[next]);
     setTextDraft(null);
@@ -3800,12 +4239,21 @@ export function PicsPage() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === ' ') setSpace(true);
       if (e.key === 'Escape') {
+        if (pendingRef.current) {
+          e.preventDefault();
+          cancelPending();
+        }
         setMenu(null);
         setDialog(null);
         setTextDraft(null);
         if (selRef.current) updateSelection(null);
       }
       if (isTyping(e.target)) return;
+      if (e.key === 'Enter' && pendingRef.current && !textDraft) {
+        e.preventDefault();
+        commitPending();
+        return;
+      }
       const mod = e.metaKey || e.ctrlKey;
       const key = e.key.toLowerCase();
       if (mod && key === 'z') {
@@ -4053,6 +4501,7 @@ export function PicsPage() {
               }
               aria-pressed={toolSmooth}
             >
+              <Waves size={13} />
               <span className="pics-top-label mono">AA</span>
             </button>
             <button
@@ -4782,17 +5231,10 @@ export function PicsPage() {
             />
           )}
 
-          {tool === 'shape' && filled && shapeKind !== 'line' && (
+          {tool === 'gradient' && (
             <div className="pics-field">
               <span className="pics-field-label">{tr('Verlauf')}</span>
-              <div className="mini-seg">
-                <button className={shapeFill === 'solid' ? 'on' : ''} onClick={() => setShapeFill('solid')}>
-                  {tr('Vollton')}
-                </button>
-                <button className={shapeFill === 'gradient' ? 'on' : ''} onClick={() => setShapeFill('gradient')}>
-                  {tr('Primär → Sekundär')}
-                </button>
-              </div>
+              <GradientStyles value={gradientStyle} onChange={setGradientStyle} />
             </div>
           )}
 

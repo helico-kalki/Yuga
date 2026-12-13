@@ -15,6 +15,8 @@ export interface WidgetMeta {
   glyph: string;
   w: number;
   h: number;
+  /** Kept for saved documents, no longer offered in the insert menu. */
+  menu?: false;
 }
 
 /* `Inhalt` widgets share the Basics grid in the insert menu; only the
@@ -29,13 +31,14 @@ export const DEFAULT_INTERVAL_PLAN = [
 export const WIDGETS: WidgetMeta[] = [
   { kind: 'link', label: 'Link-Chip', group: 'Inhalt', glyph: '🔗', w: 300, h: 74 },
   { kind: 'file', label: 'Datei-Link', group: 'Inhalt', glyph: '📄', w: 300, h: 74 },
+  { kind: 'filecard', label: 'File integration', group: 'Inhalt', glyph: '🗂', w: 320, h: 92 },
   { kind: 'site', label: 'Website', group: 'Inhalt', glyph: '🌐', w: 460, h: 300 },
   { kind: 'pdf', label: 'Datei-Ausdruck', group: 'Inhalt', glyph: '📑', w: 420, h: 520 },
-  { kind: 'date', label: 'Datum / Termin', group: 'Inhalt', glyph: '📅', w: 260, h: 118 },
-  { kind: 'contact', label: 'Kontakt', group: 'Inhalt', glyph: '👤', w: 300, h: 128 },
+  { kind: 'date', label: 'Datum / Termin', group: 'Inhalt', glyph: '📅', w: 260, h: 118, menu: false },
+  { kind: 'contact', label: 'Kontakt', group: 'Inhalt', glyph: '👤', w: 300, h: 128, menu: false },
   { kind: 'place', label: 'Ort', group: 'Inhalt', glyph: '📍', w: 360, h: 260 },
   { kind: 'quote', label: 'Zitat', group: 'Inhalt', glyph: '❝', w: 340, h: 150 },
-  { kind: 'task', label: 'Aufgabe', group: 'Inhalt', glyph: '☑', w: 300, h: 62 },
+  { kind: 'task', label: 'Aufgabe', group: 'Inhalt', glyph: '☑', w: 300, h: 62, menu: false },
   { kind: 'symbol', label: 'Symbol & Emoji', group: 'Inhalt', glyph: '😀', w: 120, h: 120 },
   { kind: 'timer', label: 'Timer', group: 'Live', glyph: '⏲', w: 240, h: 148 },
   { kind: 'interval', label: 'Intervall-Timer', group: 'Live', glyph: '⏳', w: 300, h: 196 },
@@ -175,13 +178,13 @@ export function createWidget(
             : kind === 'quiz'
               ? 'Was ist die Hauptstadt von Frankreich?'
               : kind === 'poll'
-                ? 'Was sollen wir als Nächstes bauen?'
+                ? 'Where should we eat on Friday?'
                 : kind === 'place'
                   ? 'Alexanderplatz, Berlin'
                   : kind === 'weather'
                     ? 'Berlin'
                     : kind === 'stock'
-                      ? 'AAPL'
+                      ? 'NET'
                       : '',
     url: kind === 'site' ? 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' : '',
     fileId: '',
@@ -227,7 +230,7 @@ export function createWidget(
         : kind === 'quiz'
           ? ['Paris', 'Berlin', 'Madrid', 'Rom']
           : kind === 'poll'
-            ? ['Canvas', 'Text', 'Pix', 'Vid']
+            ? ['Pizza', 'Sushi', 'Tacos', 'Salad']
             : [],
     src: '',
     chessMoves: [],
