@@ -147,7 +147,16 @@ export function trimSketch(points: SketchPoint[], click: SketchPoint): SketchPoi
   return polylineLength(firstHalf) >= polylineLength(secondHalf) ? firstHalf : secondHalf;
 }
 
-export function splineProfile(controls: SketchPoint[], perSegment = 12): SketchPoint[] {
+/**
+ * Catmull-Rom spline through the control points, sampled to a profile.
+ * A closed spline runs back into its first point, so the seam is a curve and
+ * not a corner.
+ */
+export function splineProfile(
+  controls: SketchPoint[],
+  perSegment = 12,
+  closed = false,
+): SketchPoint[] {
   const points: SketchPoint[] = [];
   for (const point of controls) {
     const last = points[points.length - 1];
@@ -155,9 +164,26 @@ export function splineProfile(controls: SketchPoint[], perSegment = 12): SketchP
     points.push({ x: point.x, y: point.y });
   }
   if (points.length < 2) return points;
+  const out: SketchPoint[] = [];
+
+  if (closed && points.length > 2) {
+    const count = points.length;
+    const ring = (index: number) => points[((index % count) + count) % count];
+    for (let index = 0; index < count; index += 1) {
+      const p0 = ring(index - 1);
+      const p1 = ring(index);
+      const p2 = ring(index + 1);
+      const p3 = ring(index + 2);
+      for (let step = 0; step < perSegment; step += 1) {
+        out.push(catmull(p0, p1, p2, p3, step / perSegment));
+      }
+    }
+    out.push({ x: points[0].x, y: points[0].y });
+    return out;
+  }
+
   const at = (index: number) =>
     points[Math.max(0, Math.min(points.length - 1, index))];
-  const out: SketchPoint[] = [];
   for (let index = 0; index < points.length - 1; index += 1) {
     const p0 = at(index - 1);
     const p1 = at(index);

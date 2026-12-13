@@ -637,7 +637,7 @@ export function drawSlicePreview(
     ctx.fillStyle = dim;
     ctx.font = '10px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('Keine Schicht', width / 2, height / 2);
+    ctx.fillText('No layer', width / 2, height / 2);
     return;
   }
   ctx.strokeStyle = accent;

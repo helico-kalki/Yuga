@@ -1,7 +1,13 @@
 /**
  * Pixel operations behind the Pics editor (Kalki-inspired).
  * Everything works on plain 2D canvases so it stays dependency free.
+ *
+ * The heavy effects (blur, convolution, unsharp, edges) run in Rust compiled
+ * to WebAssembly (`pix-rs`). The JavaScript versions below stay as the
+ * fallback while the module loads or when it cannot load.
  */
+
+import { wasmBoxBlur, wasmConvolve, wasmEdges, wasmUnsharp } from './wasm';
 
 export type Point = { x: number; y: number };
 
@@ -912,6 +918,7 @@ function convolve(
 /** Fast separable box blur (3 passes approximate a Gaussian). */
 function boxBlur(image: ImageData, radius: number) {
   if (radius < 1) return;
+  if (wasmBoxBlur(image, radius)) return;
   const { width, height, data } = image;
   const temp = new Float32Array(data.length);
   for (let i = 0; i < data.length; i += 1) temp[i] = data[i];
@@ -1040,11 +1047,11 @@ export const EFFECT_PARAMS: Partial<Record<EffectId, EffectParamSpec[]>> = {
       ],
     },
     { key: 'monochrome', label: 'Monochrom', min: 0, max: 1, step: 1, value: 0, kind: 'toggle' },
-    { key: 'cell', label: 'Zellengröße', min: 2, max: 40, step: 1, value: 8 },
+    { key: 'cell', label: 'Cell size', min: 2, max: 40, step: 1, value: 8 },
     { key: 'angle', label: 'Winkel', min: 0, max: 180, step: 1, value: 45 },
     { key: 'buildup', label: 'Schwarzbau', min: 0, max: 100, step: 1, value: 50 },
     { key: 'softness', label: 'Weichheit', min: 0, max: 10, step: 1, value: 1 },
-    { key: 'quality', label: 'Qualität', min: 1, max: 4, step: 1, value: 2 },
+    { key: 'quality', label: 'Quality', min: 1, max: 4, step: 1, value: 2 },
   ],
 };
 
@@ -1193,25 +1200,33 @@ export function applyEffect(
       break;
     case 'sharpen':
     case 'edgeEnhance': {
+      const amount = num('amount', 1);
+      const kernel = [0, -1, 0, -1, 5, -1, 0, -1, 0];
+      if (wasmConvolve(image, kernel, 1, 0, amount)) break;
       const original = new Uint8ClampedArray(image.data);
-      convolve(image, [0, -1, 0, -1, 5, -1, 0, -1, 0]);
-      blendOriginal(image, original, num('amount', 1));
+      convolve(image, kernel);
+      blendOriginal(image, original, amount);
       break;
     }
     case 'detail': {
+      const amount = num('amount', 1);
+      const kernel = [0, -1, 0, -1, 10, -1, 0, -1, 0];
+      if (wasmConvolve(image, kernel, 6, 0, amount)) break;
       const original = new Uint8ClampedArray(image.data);
-      convolve(image, [0, -1, 0, -1, 10, -1, 0, -1, 0], 6);
-      blendOriginal(image, original, num('amount', 1));
+      convolve(image, kernel, 6);
+      blendOriginal(image, original, amount);
       break;
     }
     case 'unsharp': {
+      const radius = Math.max(1, Math.round(num('radius', 2)));
+      const amount = num('amount', 1.1);
+      if (wasmUnsharp(image, radius, amount)) break;
       const blurred = new ImageData(
         new Uint8ClampedArray(image.data),
         image.width,
         image.height,
       );
-      boxBlur(blurred, Math.max(1, Math.round(num('radius', 2))));
-      const amount = num('amount', 1.1);
+      boxBlur(blurred, radius);
       const data = image.data;
       for (let i = 0; i < data.length; i += 4) {
         for (let c = 0; c < 3; c += 1) {
@@ -1223,15 +1238,18 @@ export function applyEffect(
       break;
     }
     case 'emboss': {
+      const amount = num('amount', 1);
+      const kernel = [-2, -1, 0, -1, 1, 1, 0, 1, 2];
+      if (wasmConvolve(image, kernel, 1, 128, amount)) break;
       const original = new Uint8ClampedArray(image.data);
-      convolve(image, [-2, -1, 0, -1, 1, 1, 0, 1, 2], 1, 0);
+      convolve(image, kernel, 1, 0);
       eachPixel(image, (r, g, b, a) => [
         clamp255(r + 128),
         clamp255(g + 128),
         clamp255(b + 128),
         a,
       ]);
-      blendOriginal(image, original, num('amount', 1));
+      blendOriginal(image, original, amount);
       break;
     }
     case 'halftone': {
@@ -1241,6 +1259,7 @@ export function applyEffect(
     }
     case 'findEdges':
     case 'contour': {
+      if (wasmEdges(image, effect === 'findEdges' ? 0 : 1, num('threshold', 60))) break;
       const edges = sobel(image);
       const data = image.data;
       const threshold = num('threshold', 60);

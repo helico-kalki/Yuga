@@ -1301,7 +1301,7 @@ export function DeskPage() {
                   })}
                   <button
                     className="desk-tab-add"
-                    title="Neuer Tab · Dateien"
+                    title="New tab · Files"
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={(event) => {
                       event.stopPropagation();

@@ -1922,7 +1922,7 @@ const ERASER_OPTIONS: {
   icon: React.ReactNode;
 }[] = [
   { id: 'partial', label: 'Teilweise radieren', icon: <Circle /> },
-  { id: 'whole', label: 'Ganze Linien radieren', icon: <Eraser /> },
+  { id: 'whole', label: 'Erase whole lines', icon: <Eraser /> },
 ];
 
 const SHAPE_OPTIONS: { id: ShapeKind; path: string; label: string }[] = [

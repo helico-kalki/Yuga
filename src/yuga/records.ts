@@ -214,7 +214,7 @@ export async function removeCalendarFolder(id: string, fallbackId: string): Prom
 /* ------------------------------------------------------------------ */
 
 const DEFAULT_CALENDARS: YugaCalendar[] = [
-  { id: 'cal_personal', name: 'Persönlich', color: '#4a7bd0' },
+  { id: 'cal_personal', name: 'Personal', color: '#4a7bd0' },
   { id: 'cal_work', name: 'Arbeit', color: '#c9694a' },
 ];
 

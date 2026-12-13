@@ -122,7 +122,7 @@ export function vectorDocToCanvas(data: unknown): Doc | null {
   const height = Math.max(90, num(source.height, 800));
   const scene: CanvasScene = {
     id: uid('sc_'),
-    name: 'Seite 1',
+    name: 'Page 1',
     x: 0,
     y: 0,
     w: width,

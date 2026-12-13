@@ -169,8 +169,8 @@ export function ScenesPanel() {
                 className="scene-mini"
                 title={tx(
                   item.excluded
-                    ? 'Szene in die Präsentation aufnehmen'
-                    : 'Szene von der Präsentation ausschließen',
+                    ? 'Include the scene in the presentation'
+                    : 'Exclude the scene from the presentation',
                 )}
                 onClick={(event) => {
                   event.stopPropagation();
@@ -181,7 +181,7 @@ export function ScenesPanel() {
               </button>
               <button
                 className="scene-mini danger"
-                title={tx('Szene löschen')}
+                title={tx('Delete scene')}
                 onClick={(event) => {
                   event.stopPropagation();
                   deleteScene(item.id);
@@ -287,7 +287,7 @@ export function ScenesPanel() {
             </div>
           </div>
           <div className="insp-field">
-            <span>{tx('Präsentation')}</span>
+            <span>{tx('Presentation')}</span>
             <button
               className={`btn sm ${scene.excluded ? '' : 'primary'}`}
               style={{ height: 25, padding: '0 9px' }}
@@ -352,7 +352,7 @@ export function ScenesPanel() {
                   <button
                     className="scene-mini"
                     disabled={index === steps.length - 1}
-                    title={tx('Mit dem nächsten Schritt zusammenfassen')}
+                    title={tx('Merge with the next step')}
                     onClick={() => mergeStep(index)}
                   >
                     <span className="scene-merge-glyph">↧</span>
@@ -383,7 +383,7 @@ export function ScenesPanel() {
                 steps.length === elements.length && steps.every((group) => group.length === 1)
               }
               onClick={() => setSequence(elements.map((el) => [el.id]))}
-              title={tx('Alle Elemente nacheinander einblenden')}
+              title={tx('Reveal all elements one after another')}
             >
               {tx('Sequenz erzeugen')}
             </button>
@@ -404,7 +404,7 @@ export function ScenesPanel() {
                   useDocStore.getState().updateElement(el.id, { anim }, true);
                 }
               }}
-              title={tx('Optionale Einblend-Animation für diese Szene')}
+              title={tx('Optional fade-in animation for this scene')}
             >
               {elements.length > 0 && elements.every((el) => (el.anim ?? 'none') !== 'none')
                 ? tx('Animation aus')

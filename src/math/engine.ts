@@ -177,7 +177,7 @@ class Parser {
   ) {}
 
   parse(): Parsed {
-    if (this.tokens.length === 0) throw new MathError('Leerer Ausdruck');
+    if (this.tokens.length === 0) throw new MathError('Empty expression');
 
     // Top-level assignment: name = expression
     if (this.tokens[0].type === 'ident' && this.tokens[1]?.type === 'eq') {
@@ -354,7 +354,7 @@ export function evaluate(raw: string, ctx: EvalContext): EvalResult {
   const parsed = new Parser(tokens, ctx).parse();
   if (!Number.isFinite(parsed.value)) {
     throw new MathError(
-      Number.isNaN(parsed.value) ? 'Ergebnis ist nicht definiert' : 'Ergebnis ist unendlich',
+      Number.isNaN(parsed.value) ? 'Ergebnis ist nicht definiert' : 'The result is infinite',
     );
   }
   return parsed;

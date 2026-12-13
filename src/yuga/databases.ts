@@ -144,7 +144,7 @@ export const TABLE_TEMPLATES: TableTemplate[] = [
   {
     id: 'tags',
     name: 'Tag-Sammlung',
-    description: 'Freie Tags mit Symbol und Farbe, ideal als Sortierkategorie.',
+    description: 'Free tags with icon and color, ideal as a sort category.',
     icon: 'tag',
     color: '#8a6bc0',
     fields: [],
@@ -160,7 +160,7 @@ export const TABLE_TEMPLATES: TableTemplate[] = [
   {
     id: 'contacts',
     name: 'Kontaktbuch',
-    description: 'Kontakte mit rundem Profilbild, E-Mail und Telefonnummer.',
+    description: 'Contacts with a round avatar, email and phone number.',
     icon: 'user',
     color: '#4a8fa8',
     fields: [
@@ -175,21 +175,21 @@ export const TABLE_TEMPLATES: TableTemplate[] = [
   },
   {
     id: 'dictionary',
-    name: 'Wörterbuch',
-    description: 'Begriff, Definition und Übersetzung als Einträge.',
+    name: 'Dictionary',
+    description: 'Term, definition and translation as entries.',
     icon: 'book-open',
     color: '#c99b2e',
     fields: [
       { name: 'Definition', type: 'multiline' },
-      { name: 'Übersetzung', type: 'text' },
+      { name: 'Translation', type: 'text' },
     ],
     defaults: { icon: 'book-open', color: '#c99b2e', values: {} },
     entries: [],
   },
   {
     id: 'priorities',
-    name: 'Task-Prioritäten',
-    description: 'Prioritätsstufen für die Kanban-Ansicht der Aufgaben.',
+    name: 'Task priorities',
+    description: 'Priority levels for the Kanban view of tasks.',
     icon: 'target',
     color: '#c9694a',
     fields: [],
@@ -204,7 +204,7 @@ export const TABLE_TEMPLATES: TableTemplate[] = [
   {
     id: 'cookbook',
     name: 'Kochbuch',
-    description: 'Rezepte mit Zutaten, Zubereitung und Bild.',
+    description: 'Recipes with ingredients, steps and a photo.',
     icon: 'utensils',
     color: '#c0507a',
     fields: [

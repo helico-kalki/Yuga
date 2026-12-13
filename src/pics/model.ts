@@ -25,4 +25,4 @@ export async function createPicsFile(name = 'Pic'): Promise<WorkspaceFile<PicsDo
 }
 
 export const picsExcerpt = (doc: PicsDoc) =>
-  doc.src ? `${doc.width} × ${doc.height}` : 'Noch kein Bild';
+  doc.src ? `${doc.width} × ${doc.height}` : 'No image yet';

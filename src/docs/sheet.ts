@@ -61,145 +61,145 @@ export interface SheetFunctionInfo {
 
 /** Searchable catalog of functions the sheet engine actually implements. */
 export const SHEET_FUNCTIONS: SheetFunctionInfo[] = [
-  { name: 'SUM', signature: 'SUM(Zahl1; …)', category: 'Mathematik', description: 'Addiert Zahlen und Bereiche.' },
-  { name: 'SUMIF', signature: 'SUMIF(Bereich; Kriterium; [Summenbereich])', category: 'Mathematik', description: 'Summiert Werte, die ein Kriterium erfüllen.' },
+  { name: 'SUM', signature: 'SUM(Zahl1; …)', category: 'Mathematik', description: 'Adds numbers and ranges.' },
+  { name: 'SUMIF', signature: 'SUMIF(Bereich; Kriterium; [Summenbereich])', category: 'Mathematik', description: 'Sums values that meet a criterion.' },
   { name: 'SUMIFS', signature: 'SUMIFS(Summenbereich; Bereich1; Kriterium1; …)', category: 'Mathematik', description: 'Summiert mit mehreren Kriterien.' },
-  { name: 'SUMPRODUCT', signature: 'SUMPRODUCT(Bereich1; Bereich2; …)', category: 'Mathematik', description: 'Summiert die Produkte passender Werte.' },
-  { name: 'SUMSQ', signature: 'SUMSQ(Zahl1; …)', category: 'Mathematik', description: 'Summiert die Quadrate der Werte.' },
+  { name: 'SUMPRODUCT', signature: 'SUMPRODUCT(Bereich1; Bereich2; …)', category: 'Mathematik', description: 'Sums the products of matching values.' },
+  { name: 'SUMSQ', signature: 'SUMSQ(Zahl1; …)', category: 'Mathematik', description: 'Sums the squares of the values.' },
   { name: 'PRODUCT', signature: 'PRODUCT(Zahl1; …)', category: 'Mathematik', description: 'Multipliziert alle Zahlen.' },
   { name: 'ABS', signature: 'ABS(Zahl)', category: 'Mathematik', description: 'Betrag einer Zahl.' },
   { name: 'SQRT', signature: 'SQRT(Zahl)', category: 'Mathematik', description: 'Quadratwurzel.' },
-  { name: 'POWER', signature: 'POWER(Zahl; Exponent)', category: 'Mathematik', description: 'Potenziert eine Zahl.' },
+  { name: 'POWER', signature: 'POWER(Zahl; Exponent)', category: 'Mathematik', description: 'Raises a number to a power.' },
   { name: 'MOD', signature: 'MOD(Zahl; Divisor)', category: 'Mathematik', description: 'Rest einer Division.' },
-  { name: 'ROUND', signature: 'ROUND(Zahl; [Stellen])', category: 'Mathematik', description: 'Rundet kaufmännisch.' },
+  { name: 'ROUND', signature: 'ROUND(Zahl; [Stellen])', category: 'Mathematik', description: 'Rounds commercially.' },
   { name: 'ROUNDUP', signature: 'ROUNDUP(Zahl; [Stellen])', category: 'Mathematik', description: 'Rundet immer auf.' },
   { name: 'ROUNDDOWN', signature: 'ROUNDDOWN(Zahl; [Stellen])', category: 'Mathematik', description: 'Rundet immer ab.' },
   { name: 'INT', signature: 'INT(Zahl)', category: 'Mathematik', description: 'Ganzzahliger Anteil (abgerundet).' },
-  { name: 'TRUNC', signature: 'TRUNC(Zahl)', category: 'Mathematik', description: 'Schneidet Nachkommastellen ab.' },
-  { name: 'SIGN', signature: 'SIGN(Zahl)', category: 'Mathematik', description: 'Vorzeichen: -1, 0 oder 1.' },
+  { name: 'TRUNC', signature: 'TRUNC(Zahl)', category: 'Mathematik', description: 'Cuts off decimals.' },
+  { name: 'SIGN', signature: 'SIGN(Zahl)', category: 'Mathematik', description: 'Sign: -1, 0 or 1.' },
   { name: 'EXP', signature: 'EXP(Zahl)', category: 'Mathematik', description: 'e hoch Zahl.' },
   { name: 'LN', signature: 'LN(Zahl)', category: 'Mathematik', description: 'Natürlicher Logarithmus.' },
   { name: 'LOG', signature: 'LOG(Zahl; [Basis])', category: 'Mathematik', description: 'Logarithmus zu einer Basis.' },
   { name: 'LOG10', signature: 'LOG10(Zahl)', category: 'Mathematik', description: 'Zehnerlogarithmus.' },
-  { name: 'CEILING', signature: 'CEILING(Zahl; [Vielfaches])', category: 'Mathematik', description: 'Rundet auf ein Vielfaches auf.' },
-  { name: 'FLOOR', signature: 'FLOOR(Zahl; [Vielfaches])', category: 'Mathematik', description: 'Rundet auf ein Vielfaches ab.' },
-  { name: 'MROUND', signature: 'MROUND(Zahl; Vielfaches)', category: 'Mathematik', description: 'Rundet auf das nächste Vielfache.' },
-  { name: 'RAND', signature: 'RAND()', category: 'Mathematik', description: 'Zufallszahl zwischen 0 und 1.' },
+  { name: 'CEILING', signature: 'CEILING(Zahl; [Vielfaches])', category: 'Mathematik', description: 'Rounds up to a multiple.' },
+  { name: 'FLOOR', signature: 'FLOOR(Zahl; [Vielfaches])', category: 'Mathematik', description: 'Rounds down to a multiple.' },
+  { name: 'MROUND', signature: 'MROUND(Zahl; Vielfaches)', category: 'Mathematik', description: 'Rounds to the next multiple.' },
+  { name: 'RAND', signature: 'RAND()', category: 'Mathematik', description: 'Random number between 0 and 1.' },
   { name: 'RANDBETWEEN', signature: 'RANDBETWEEN(Min; Max)', category: 'Mathematik', description: 'Ganzzahlige Zufallszahl im Bereich.' },
-  { name: 'GCD', signature: 'GCD(Zahl1; …)', category: 'Mathematik', description: 'Größter gemeinsamer Teiler.' },
+  { name: 'GCD', signature: 'GCD(Zahl1; …)', category: 'Mathematik', description: 'Greatest common divisor.' },
   { name: 'LCM', signature: 'LCM(Zahl1; …)', category: 'Mathematik', description: 'Kleinstes gemeinsames Vielfaches.' },
-  { name: 'FACT', signature: 'FACT(Zahl)', category: 'Mathematik', description: 'Fakultät.' },
+  { name: 'FACT', signature: 'FACT(Zahl)', category: 'Mathematik', description: 'Factorial.' },
   { name: 'COMBIN', signature: 'COMBIN(n; k)', category: 'Mathematik', description: 'Binomialkoeffizient.' },
-  { name: 'SIN', signature: 'SIN(Winkel)', category: 'Mathematik', description: 'Sinus im Bogenmaß.' },
-  { name: 'COS', signature: 'COS(Winkel)', category: 'Mathematik', description: 'Kosinus im Bogenmaß.' },
-  { name: 'TAN', signature: 'TAN(Winkel)', category: 'Mathematik', description: 'Tangens im Bogenmaß.' },
-  { name: 'ASIN', signature: 'ASIN(Zahl)', category: 'Mathematik', description: 'Arkussinus im Bogenmaß.' },
-  { name: 'ACOS', signature: 'ACOS(Zahl)', category: 'Mathematik', description: 'Arkuskosinus im Bogenmaß.' },
-  { name: 'ATAN', signature: 'ATAN(Zahl)', category: 'Mathematik', description: 'Arkustangens im Bogenmaß.' },
-  { name: 'DEGREES', signature: 'DEGREES(Bogenmaß)', category: 'Mathematik', description: 'Rechnet Bogenmaß in Grad um.' },
-  { name: 'RADIANS', signature: 'RADIANS(Grad)', category: 'Mathematik', description: 'Rechnet Grad in Bogenmaß um.' },
+  { name: 'SIN', signature: 'SIN(Winkel)', category: 'Mathematik', description: 'Sine in radians.' },
+  { name: 'COS', signature: 'COS(Winkel)', category: 'Mathematik', description: 'Cosine in radians.' },
+  { name: 'TAN', signature: 'TAN(Winkel)', category: 'Mathematik', description: 'Tangent in radians.' },
+  { name: 'ASIN', signature: 'ASIN(Zahl)', category: 'Mathematik', description: 'Arcsine in radians.' },
+  { name: 'ACOS', signature: 'ACOS(Zahl)', category: 'Mathematik', description: 'Arccosine in radians.' },
+  { name: 'ATAN', signature: 'ATAN(Zahl)', category: 'Mathematik', description: 'Arctangent in radians.' },
+  { name: 'DEGREES', signature: 'DEGREES(radians)', category: 'Mathematik', description: 'Converts radians to degrees.' },
+  { name: 'RADIANS', signature: 'RADIANS(Grad)', category: 'Mathematik', description: 'Converts degrees to radians.' },
   { name: 'PI', signature: 'PI()', category: 'Mathematik', description: 'Kreiszahl π.' },
   { name: 'AVERAGE', signature: 'AVERAGE(Zahl1; …)', category: 'Statistik', description: 'Arithmetisches Mittel.' },
   { name: 'AVERAGEIF', signature: 'AVERAGEIF(Bereich; Kriterium; [Mittelbereich])', category: 'Statistik', description: 'Mittelwert gefilterter Werte.' },
-  { name: 'COUNT', signature: 'COUNT(Wert1; …)', category: 'Statistik', description: 'Zählt Zahlen.' },
-  { name: 'COUNTA', signature: 'COUNTA(Wert1; …)', category: 'Statistik', description: 'Zählt nicht leere Werte.' },
-  { name: 'COUNTBLANK', signature: 'COUNTBLANK(Bereich)', category: 'Statistik', description: 'Zählt leere Zellen.' },
-  { name: 'COUNTIF', signature: 'COUNTIF(Bereich; Kriterium)', category: 'Statistik', description: 'Zählt passende Werte.' },
-  { name: 'COUNTIFS', signature: 'COUNTIFS(Bereich1; Kriterium1; …)', category: 'Statistik', description: 'Zählt mit mehreren Kriterien.' },
+  { name: 'COUNT', signature: 'COUNT(Wert1; …)', category: 'Statistik', description: 'Counts numbers.' },
+  { name: 'COUNTA', signature: 'COUNTA(Wert1; …)', category: 'Statistik', description: 'Counts non-empty values.' },
+  { name: 'COUNTBLANK', signature: 'COUNTBLANK(Bereich)', category: 'Statistik', description: 'Counts empty cells.' },
+  { name: 'COUNTIF', signature: 'COUNTIF(Bereich; Kriterium)', category: 'Statistik', description: 'Counts matching values.' },
+  { name: 'COUNTIFS', signature: 'COUNTIFS(Bereich1; Kriterium1; …)', category: 'Statistik', description: 'Counts with several criteria.' },
   { name: 'MIN', signature: 'MIN(Zahl1; …)', category: 'Statistik', description: 'Kleinster Wert.' },
-  { name: 'MAX', signature: 'MAX(Zahl1; …)', category: 'Statistik', description: 'Größter Wert.' },
-  { name: 'MEDIAN', signature: 'MEDIAN(Zahl1; …)', category: 'Statistik', description: 'Median der Werte.' },
-  { name: 'MODE', signature: 'MODE(Wert1; …)', category: 'Statistik', description: 'Häufigster Wert.' },
-  { name: 'STDEV', signature: 'STDEV(Wert1; …)', category: 'Statistik', description: 'Standardabweichung der Stichprobe.' },
-  { name: 'STDEVP', signature: 'STDEVP(Wert1; …)', category: 'Statistik', description: 'Standardabweichung der Grundgesamtheit.' },
-  { name: 'VAR', signature: 'VAR(Wert1; …)', category: 'Statistik', description: 'Varianz der Stichprobe.' },
-  { name: 'VARP', signature: 'VARP(Wert1; …)', category: 'Statistik', description: 'Varianz der Grundgesamtheit.' },
-  { name: 'LARGE', signature: 'LARGE(Bereich; k)', category: 'Statistik', description: 'k-größter Wert.' },
+  { name: 'MAX', signature: 'MAX(Zahl1; …)', category: 'Statistik', description: 'Largest value.' },
+  { name: 'MEDIAN', signature: 'MEDIAN(Zahl1; …)', category: 'Statistik', description: 'Median of the values.' },
+  { name: 'MODE', signature: 'MODE(Wert1; …)', category: 'Statistik', description: 'Most frequent value.' },
+  { name: 'STDEV', signature: 'STDEV(Wert1; …)', category: 'Statistik', description: 'Standard deviation of the sample.' },
+  { name: 'STDEVP', signature: 'STDEVP(Wert1; …)', category: 'Statistik', description: 'Standard deviation of the population.' },
+  { name: 'VAR', signature: 'VAR(Wert1; …)', category: 'Statistik', description: 'Variance of the sample.' },
+  { name: 'VARP', signature: 'VARP(Wert1; …)', category: 'Statistik', description: 'Variance of the population.' },
+  { name: 'LARGE', signature: 'LARGE(Bereich; k)', category: 'Statistik', description: 'k-th largest value.' },
   { name: 'SMALL', signature: 'SMALL(Bereich; k)', category: 'Statistik', description: 'k-kleinster Wert.' },
   { name: 'RANK', signature: 'RANK(Zahl; Bereich; [Reihenfolge])', category: 'Statistik', description: 'Rang einer Zahl im Bereich.' },
-  { name: 'PERCENTILE', signature: 'PERCENTILE(Bereich; Perzentil)', category: 'Statistik', description: 'Perzentil der Werte.' },
-  { name: 'QUARTILE', signature: 'QUARTILE(Bereich; Quartil)', category: 'Statistik', description: 'Quartil der Werte (0–4).' },
-  { name: 'CONCAT', signature: 'CONCAT(Wert1; …)', category: 'Text', description: 'Verkettet Werte und Bereiche.' },
+  { name: 'PERCENTILE', signature: 'PERCENTILE(Bereich; Perzentil)', category: 'Statistik', description: 'Percentile of the values.' },
+  { name: 'QUARTILE', signature: 'QUARTILE(Bereich; Quartil)', category: 'Statistik', description: 'Quartile of the values (0–4).' },
+  { name: 'CONCAT', signature: 'CONCAT(Wert1; …)', category: 'Text', description: 'Joins values and ranges.' },
   { name: 'CONCATENATE', signature: 'CONCATENATE(Text1; …)', category: 'Text', description: 'Verkettet Texte.' },
   { name: 'TEXTJOIN', signature: 'TEXTJOIN(Trennzeichen; Leere ignorieren; …)', category: 'Text', description: 'Verkettet mit Trennzeichen.' },
-  { name: 'LEN', signature: 'LEN(Text)', category: 'Text', description: 'Textlänge.' },
+  { name: 'LEN', signature: 'LEN(Text)', category: 'Text', description: 'Text length.' },
   { name: 'LEFT', signature: 'LEFT(Text; [Anzahl])', category: 'Text', description: 'Linke Zeichen.' },
   { name: 'RIGHT', signature: 'RIGHT(Text; [Anzahl])', category: 'Text', description: 'Rechte Zeichen.' },
-  { name: 'MID', signature: 'MID(Text; Start; Anzahl)', category: 'Text', description: 'Zeichen aus der Mitte.' },
-  { name: 'UPPER', signature: 'UPPER(Text)', category: 'Text', description: 'Großbuchstaben.' },
+  { name: 'MID', signature: 'MID(Text; Start; Anzahl)', category: 'Text', description: 'Characters from the middle.' },
+  { name: 'UPPER', signature: 'UPPER(Text)', category: 'Text', description: 'Uppercase.' },
   { name: 'LOWER', signature: 'LOWER(Text)', category: 'Text', description: 'Kleinbuchstaben.' },
-  { name: 'PROPER', signature: 'PROPER(Text)', category: 'Text', description: 'Wortanfänge groß schreiben.' },
+  { name: 'PROPER', signature: 'PROPER(Text)', category: 'Text', description: 'Capitalize word starts.' },
   { name: 'TRIM', signature: 'TRIM(Text)', category: 'Text', description: 'Leerzeichen am Rand entfernen.' },
   { name: 'SUBSTITUTE', signature: 'SUBSTITUTE(Text; Alt; Neu; [Vorkommen])', category: 'Text', description: 'Textteile ersetzen.' },
-  { name: 'REPLACE', signature: 'REPLACE(Text; Start; Länge; Neu)', category: 'Text', description: 'Zeichenbereich ersetzen.' },
-  { name: 'FIND', signature: 'FIND(Suchen; Text; [Start])', category: 'Text', description: 'Position, Groß-/Kleinschreibung beachten.' },
-  { name: 'SEARCH', signature: 'SEARCH(Suchen; Text; [Start])', category: 'Text', description: 'Position, ohne Groß-/Kleinschreibung.' },
+  { name: 'REPLACE', signature: 'REPLACE(text; start; length; new)', category: 'Text', description: 'Zeichenbereich ersetzen.' },
+  { name: 'FIND', signature: 'FIND(Suchen; Text; [Start])', category: 'Text', description: 'Case-sensitive position.' },
+  { name: 'SEARCH', signature: 'SEARCH(Suchen; Text; [Start])', category: 'Text', description: 'Case-insensitive position.' },
   { name: 'REPT', signature: 'REPT(Text; Anzahl)', category: 'Text', description: 'Text mehrfach wiederholen.' },
   { name: 'EXACT', signature: 'EXACT(Text1; Text2)', category: 'Text', description: 'Exakter Textvergleich.' },
-  { name: 'VALUE', signature: 'VALUE(Text)', category: 'Text', description: 'Text in eine Zahl umwandeln.' },
+  { name: 'VALUE', signature: 'VALUE(Text)', category: 'Text', description: 'Turn text into a number.' },
   { name: 'CHAR', signature: 'CHAR(Code)', category: 'Text', description: 'Zeichen aus einem Zeichencode.' },
-  { name: 'CODE', signature: 'CODE(Text)', category: 'Text', description: 'Zeichencode des ersten Zeichens.' },
+  { name: 'CODE', signature: 'CODE(Text)', category: 'Text', description: 'Character code of the first character.' },
   { name: 'T', signature: 'T(Wert)', category: 'Text', description: 'Gibt Text zurück, sonst leer.' },
   { name: 'IF', signature: 'IF(Bedingung; Dann; [Sonst])', category: 'Logik', description: 'Bedingte Auswahl.' },
-  { name: 'IFERROR', signature: 'IFERROR(Wert; Ersatz)', category: 'Logik', description: 'Ersatzwert bei jedem Fehler.' },
+  { name: 'IFERROR', signature: 'IFERROR(Wert; Ersatz)', category: 'Logik', description: 'Replacement value for any error.' },
   { name: 'IFNA', signature: 'IFNA(Wert; Ersatz)', category: 'Logik', description: 'Ersatzwert nur bei #N/A.' },
-  { name: 'IFS', signature: 'IFS(Bedingung1; Wert1; …)', category: 'Logik', description: 'Mehrere Bedingungen der Reihe nach.' },
+  { name: 'IFS', signature: 'IFS(Bedingung1; Wert1; …)', category: 'Logik', description: 'Several conditions in a row.' },
   { name: 'AND', signature: 'AND(Bedingung1; …)', category: 'Logik', description: 'Wahr, wenn alle Bedingungen wahr sind.' },
   { name: 'OR', signature: 'OR(Bedingung1; …)', category: 'Logik', description: 'Wahr, wenn eine Bedingung wahr ist.' },
-  { name: 'NOT', signature: 'NOT(Bedingung)', category: 'Logik', description: 'Negiert eine Bedingung.' },
-  { name: 'XOR', signature: 'XOR(Bedingung1; …)', category: 'Logik', description: 'Wahr bei ungerader Anzahl wahrer Bedingungen.' },
-  { name: 'SWITCH', signature: 'SWITCH(Ausdruck; Fall1; Wert1; …; [Standard])', category: 'Logik', description: 'Vergleicht einen Ausdruck mit Fällen.' },
-  { name: 'VLOOKUP', signature: 'VLOOKUP(Suchwert; Bereich; Spalte; [Näherung])', category: 'Nachschlagen', description: 'Sucht vertikal in der ersten Spalte.' },
-  { name: 'HLOOKUP', signature: 'HLOOKUP(Suchwert; Bereich; Zeile; [Näherung])', category: 'Nachschlagen', description: 'Sucht horizontal in der ersten Zeile.' },
-  { name: 'INDEX', signature: 'INDEX(Bereich; Zeile; [Spalte])', category: 'Nachschlagen', description: 'Wert an einer Position im Bereich.' },
+  { name: 'NOT', signature: 'NOT(Bedingung)', category: 'Logik', description: 'Negates a condition.' },
+  { name: 'XOR', signature: 'XOR(Bedingung1; …)', category: 'Logik', description: 'True when an odd number of conditions is true.' },
+  { name: 'SWITCH', signature: 'SWITCH(expression; case1; value1; …; [default])', category: 'Logik', description: 'Compares an expression with cases.' },
+  { name: 'VLOOKUP', signature: 'VLOOKUP(lookup; range; column; [approximate])', category: 'Nachschlagen', description: 'Looks vertically in the first column.' },
+  { name: 'HLOOKUP', signature: 'HLOOKUP(lookup; range; row; [approximate])', category: 'Nachschlagen', description: 'Looks horizontally in the first row.' },
+  { name: 'INDEX', signature: 'INDEX(range; row; [column])', category: 'Nachschlagen', description: 'Wert an einer Position im Bereich.' },
   { name: 'MATCH', signature: 'MATCH(Suchwert; Bereich; [Typ])', category: 'Nachschlagen', description: 'Position eines Werts im Bereich.' },
-  { name: 'CHOOSE', signature: 'CHOOSE(Index; Wert1; …)', category: 'Nachschlagen', description: 'Wählt einen Wert nach Index.' },
-  { name: 'PMT', signature: 'PMT(Zins; Perioden; Barwert; [Endwert]; [Typ])', category: 'Finanzen', description: 'Regelmäßige Zahlung eines Darlehens.' },
+  { name: 'CHOOSE', signature: 'CHOOSE(Index; Wert1; …)', category: 'Nachschlagen', description: 'Picks a value by index.' },
+  { name: 'PMT', signature: 'PMT(Zins; Perioden; Barwert; [Endwert]; [Typ])', category: 'Finanzen', description: 'Regular payment of a loan.' },
   { name: 'FV', signature: 'FV(Zins; Perioden; Zahlung; [Barwert]; [Typ])', category: 'Finanzen', description: 'Endwert einer Investition.' },
   { name: 'PV', signature: 'PV(Zins; Perioden; Zahlung; [Endwert]; [Typ])', category: 'Finanzen', description: 'Barwert einer Investition.' },
-  { name: 'QUOTIENT', signature: 'QUOTIENT(Zähler; Nenner)', category: 'Mathematik', description: 'Ganzzahliger Anteil einer Division.' },
-  { name: 'EVEN', signature: 'EVEN(Zahl)', category: 'Mathematik', description: 'Rundet auf die nächste gerade Zahl.' },
-  { name: 'ODD', signature: 'ODD(Zahl)', category: 'Mathematik', description: 'Rundet auf die nächste ungerade Zahl.' },
+  { name: 'QUOTIENT', signature: 'QUOTIENT(numerator; denominator)', category: 'Mathematik', description: 'Ganzzahliger Anteil einer Division.' },
+  { name: 'EVEN', signature: 'EVEN(Zahl)', category: 'Mathematik', description: 'Rounds to the next even number.' },
+  { name: 'ODD', signature: 'ODD(Zahl)', category: 'Mathematik', description: 'Rounds to the next odd number.' },
   { name: 'GEOMEAN', signature: 'GEOMEAN(Zahl1; …)', category: 'Statistik', description: 'Geometrisches Mittel.' },
   { name: 'HARMEAN', signature: 'HARMEAN(Zahl1; …)', category: 'Statistik', description: 'Harmonisches Mittel.' },
-  { name: 'DEVSQ', signature: 'DEVSQ(Zahl1; …)', category: 'Statistik', description: 'Summe der quadrierten Abweichungen.' },
+  { name: 'DEVSQ', signature: 'DEVSQ(Zahl1; …)', category: 'Statistik', description: 'Sum of squared deviations.' },
   { name: 'AVEDEV', signature: 'AVEDEV(Zahl1; …)', category: 'Statistik', description: 'Mittlere absolute Abweichung.' },
   { name: 'CORREL', signature: 'CORREL(Bereich1; Bereich2)', category: 'Statistik', description: 'Korrelationskoeffizient zweier Reihen.' },
   { name: 'SLOPE', signature: 'SLOPE(Y-Werte; X-Werte)', category: 'Statistik', description: 'Steigung einer linearen Regression.' },
   { name: 'INTERCEPT', signature: 'INTERCEPT(Y-Werte; X-Werte)', category: 'Statistik', description: 'Achsenabschnitt einer Regression.' },
   { name: 'FORECAST', signature: 'FORECAST(X; Y-Werte; X-Werte)', category: 'Statistik', description: 'Prognostizierter Wert einer Regression.' },
-  { name: 'RSQ', signature: 'RSQ(Y-Werte; X-Werte)', category: 'Statistik', description: 'Bestimmtheitsmaß einer Regression.' },
+  { name: 'RSQ', signature: 'RSQ(Y-Werte; X-Werte)', category: 'Statistik', description: 'R-squared of a regression.' },
   { name: 'CLEAN', signature: 'CLEAN(Text)', category: 'Text', description: 'Entfernt Steuerzeichen.' },
-  { name: 'UNICHAR', signature: 'UNICHAR(Code)', category: 'Text', description: 'Unicode-Zeichen aus einem Codepunkt.' },
-  { name: 'UNICODE', signature: 'UNICODE(Text)', category: 'Text', description: 'Unicode-Codepunkt des ersten Zeichens.' },
+  { name: 'UNICHAR', signature: 'UNICHAR(Code)', category: 'Text', description: 'Unicode character from a code point.' },
+  { name: 'UNICODE', signature: 'UNICODE(Text)', category: 'Text', description: 'Unicode code point of the first character.' },
   { name: 'TEXTBEFORE', signature: 'TEXTBEFORE(Text; Trennzeichen; [Vorkommen])', category: 'Text', description: 'Text vor einem Trennzeichen.' },
   { name: 'TEXTAFTER', signature: 'TEXTAFTER(Text; Trennzeichen; [Vorkommen])', category: 'Text', description: 'Text nach einem Trennzeichen.' },
-  { name: 'NUMBERVALUE', signature: 'NUMBERVALUE(Text; [Dezimaltrennzeichen]; [Gruppentrennzeichen])', category: 'Text', description: 'Wandelt lokalisierten Text in eine Zahl um.' },
-  { name: 'FIXED', signature: 'FIXED(Zahl; [Stellen]; [Ohne Tausenderpunkte])', category: 'Text', description: 'Formatiert eine Zahl mit festen Nachkommastellen.' },
-  { name: 'ISBLANK', signature: 'ISBLANK(Wert)', category: 'Information', description: 'Prüft auf eine leere Zelle.' },
-  { name: 'ISNUMBER', signature: 'ISNUMBER(Wert)', category: 'Information', description: 'Prüft auf eine Zahl.' },
-  { name: 'ISTEXT', signature: 'ISTEXT(Wert)', category: 'Information', description: 'Prüft auf Text.' },
-  { name: 'ISLOGICAL', signature: 'ISLOGICAL(Wert)', category: 'Information', description: 'Prüft auf WAHR/FALSCH.' },
-  { name: 'ISEVEN', signature: 'ISEVEN(Zahl)', category: 'Information', description: 'Prüft auf eine gerade Zahl.' },
-  { name: 'ISODD', signature: 'ISODD(Zahl)', category: 'Information', description: 'Prüft auf eine ungerade Zahl.' },
+  { name: 'NUMBERVALUE', signature: 'NUMBERVALUE(Text; [Dezimaltrennzeichen]; [Gruppentrennzeichen])', category: 'Text', description: 'Turns localized text into a number.' },
+  { name: 'FIXED', signature: 'FIXED(number; [places]; [without thousands separators])', category: 'Text', description: 'Formats a number with fixed decimals.' },
+  { name: 'ISBLANK', signature: 'ISBLANK(Wert)', category: 'Information', description: 'Checks for an empty cell.' },
+  { name: 'ISNUMBER', signature: 'ISNUMBER(Wert)', category: 'Information', description: 'Checks for a number.' },
+  { name: 'ISTEXT', signature: 'ISTEXT(Wert)', category: 'Information', description: 'Checks for text.' },
+  { name: 'ISLOGICAL', signature: 'ISLOGICAL(Wert)', category: 'Information', description: 'Checks for TRUE/FALSE.' },
+  { name: 'ISEVEN', signature: 'ISEVEN(Zahl)', category: 'Information', description: 'Checks for an even number.' },
+  { name: 'ISODD', signature: 'ISODD(Zahl)', category: 'Information', description: 'Checks for an odd number.' },
   { name: 'NA', signature: 'NA()', category: 'Information', description: 'Erzeugt den Fehler #N/A.' },
-  { name: 'XLOOKUP', signature: 'XLOOKUP(Suchwert; Suchbereich; Rückgabe; [Nicht gefunden])', category: 'Nachschlagen', description: 'Sucht flexibel in einem Bereich.' },
+  { name: 'XLOOKUP', signature: 'XLOOKUP(lookup; lookup range; return; [not found])', category: 'Nachschlagen', description: 'Sucht flexibel in einem Bereich.' },
   { name: 'XMATCH', signature: 'XMATCH(Suchwert; Bereich; [Modus])', category: 'Nachschlagen', description: 'Position eines Werts, flexibel.' },
-  { name: 'LOOKUP', signature: 'LOOKUP(Suchwert; Suchvektor; [Ergebnisvektor])', category: 'Nachschlagen', description: 'Sucht den letzten passenden Wert.' },
-  { name: 'COLUMNS', signature: 'COLUMNS(Bereich)', category: 'Nachschlagen', description: 'Anzahl der Spalten.' },
-  { name: 'ROWS', signature: 'ROWS(Bereich)', category: 'Nachschlagen', description: 'Anzahl der Zeilen.' },
-  { name: 'ADDRESS', signature: 'ADDRESS(Zeile; Spalte; [Bezug])', category: 'Nachschlagen', description: 'Adresse als Text, z. B. $A$1.' },
+  { name: 'LOOKUP', signature: 'LOOKUP(Suchwert; Suchvektor; [Ergebnisvektor])', category: 'Nachschlagen', description: 'Looks up the last matching value.' },
+  { name: 'COLUMNS', signature: 'COLUMNS(Bereich)', category: 'Nachschlagen', description: 'Number of columns.' },
+  { name: 'ROWS', signature: 'ROWS(Bereich)', category: 'Nachschlagen', description: 'Number of rows.' },
+  { name: 'ADDRESS', signature: 'ADDRESS(Row; Column; [Ref])', category: 'Nachschlagen', description: 'Adresse als Text, z. B. $A$1.' },
   { name: 'TODAY', signature: 'TODAY()', category: 'Datum', description: 'Aktuelles Datum als Zahl.' },
-  { name: 'NOW', signature: 'NOW()', category: 'Datum', description: 'Aktuelles Datum und Uhrzeit.' },
-  { name: 'DATE', signature: 'DATE(Jahr; Monat; Tag)', category: 'Datum', description: 'Erzeugt eine Datumszahl.' },
+  { name: 'NOW', signature: 'NOW()', category: 'Datum', description: 'Current date and time.' },
+  { name: 'DATE', signature: 'DATE(Jahr; Monat; Tag)', category: 'Datum', description: 'Creates a date number.' },
   { name: 'YEAR', signature: 'YEAR(Datum)', category: 'Datum', description: 'Jahr einer Datumszahl.' },
   { name: 'MONTH', signature: 'MONTH(Datum)', category: 'Datum', description: 'Monat einer Datumszahl.' },
   { name: 'DAY', signature: 'DAY(Datum)', category: 'Datum', description: 'Tag einer Datumszahl.' },
-  { name: 'WEEKDAY', signature: 'WEEKDAY(Datum; [Typ])', category: 'Datum', description: 'Wochentag einer Datumszahl.' },
+  { name: 'WEEKDAY', signature: 'WEEKDAY(Datum; [Typ])', category: 'Datum', description: 'Weekday of a date number.' },
   { name: 'DAYS', signature: 'DAYS(Enddatum; Startdatum)', category: 'Datum', description: 'Anzahl Tage zwischen zwei Daten.' },
   { name: 'EDATE', signature: 'EDATE(Startdatum; Monate)', category: 'Datum', description: 'Datum um Monate verschoben.' },
-  { name: 'EOMONTH', signature: 'EOMONTH(Startdatum; Monate)', category: 'Datum', description: 'Letzter Tag eines Monats.' },
-  { name: 'NPER', signature: 'NPER(Zins; Zahlung; Barwert; [Endwert]; [Typ])', category: 'Finanzen', description: 'Anzahl der Zahlungsperioden.' },
+  { name: 'EOMONTH', signature: 'EOMONTH(Startdatum; Monate)', category: 'Datum', description: 'Last day of a month.' },
+  { name: 'NPER', signature: 'NPER(Zins; Zahlung; Barwert; [Endwert]; [Typ])', category: 'Finanzen', description: 'Number of payment periods.' },
   { name: 'NPV', signature: 'NPV(Zins; Zahlung1; …)', category: 'Finanzen', description: 'Kapitalwert einer Zahlungsreihe.' },
   { name: 'SLN', signature: 'SLN(Anschaffung; Restwert; Nutzungsdauer)', category: 'Finanzen', description: 'Lineare Abschreibung pro Periode.' },
   { name: 'SYD', signature: 'SYD(Anschaffung; Restwert; Dauer; Periode)', category: 'Finanzen', description: 'Abschreibung nach Sum-of-Years.' },
@@ -257,8 +257,8 @@ const isRange = (value: Value): value is RangeValue =>
 
 const textOf = (value: Value): string => {
   if (value === null) return '';
-  if (Array.isArray(value)) throw new SheetError('Bereich nicht erlaubt', '#WERT!');
-  if (isRange(value)) throw new SheetError('Bereich nicht erlaubt', '#WERT!');
+  if (Array.isArray(value)) throw new SheetError('Range not allowed', '#WERT!');
+  if (isRange(value)) throw new SheetError('Range not allowed', '#WERT!');
   if (typeof value === 'boolean') return value ? 'WAHR' : 'FALSCH';
   return String(value);
 };
@@ -266,12 +266,12 @@ const textOf = (value: Value): string => {
 const numberOf = (value: Value): number => {
   if (value === null || value === '') return 0;
   if (typeof value === 'number') {
-    if (!Number.isFinite(value)) throw new SheetError('Ungültige Zahl', '#ZAHL!');
+    if (!Number.isFinite(value)) throw new SheetError('Invalid number', '#ZAHL!');
     return value;
   }
   if (typeof value === 'boolean') return value ? 1 : 0;
   if (Array.isArray(value) || isRange(value)) {
-    throw new SheetError('Bereich nicht erlaubt', '#WERT!');
+    throw new SheetError('Range not allowed', '#WERT!');
   }
   const number = Number(String(value).replace(',', '.').trim());
   if (!Number.isFinite(number)) throw new SheetError('Text statt Zahl', '#WERT!');
@@ -377,7 +377,7 @@ function tokenize(source: string): Token[] {
       let dot = false;
       while (index < source.length && /[0-9.]/.test(source[index])) {
         if (source[index] === '.') {
-          if (dot) throw new SheetError('Ungültige Zahl', '#ZAHL!');
+          if (dot) throw new SheetError('Invalid number', '#ZAHL!');
           dot = true;
         }
         index += 1;
@@ -388,7 +388,7 @@ function tokenize(source: string): Token[] {
         while (/[0-9]/.test(source[index] ?? '')) index += 1;
       }
       const value = Number(source.slice(start, index));
-      if (!Number.isFinite(value)) throw new SheetError('Ungültige Zahl', '#ZAHL!');
+      if (!Number.isFinite(value)) throw new SheetError('Invalid number', '#ZAHL!');
       tokens.push({ type: 'num', value });
       continue;
     }
@@ -444,7 +444,7 @@ class FormulaParser {
 
   parse(): Value {
     const value = this.comparison();
-    if (this.index < this.tokens.length) throw new SheetError('Formel unvollständig');
+    if (this.index < this.tokens.length) throw new SheetError('Formula incomplete');
     return value;
   }
 
@@ -580,7 +580,7 @@ class FormulaParser {
 
   private primary(): Value {
     const token = this.peek();
-    if (!token) throw new SheetError('Ausdruck fehlt');
+    if (!token) throw new SheetError('Expression missing');
     if (token.type === 'num' || token.type === 'str') {
       this.index += 1;
       return token.value;
@@ -647,7 +647,7 @@ class FormulaParser {
           this.index += 1;
           const end = this.eat('ident');
           if (end.type !== 'ident' || !parseRef(end.value)) {
-            throw new SheetError('Ungültiger Bereich', '#BEZUG!');
+            throw new SheetError('Invalid range', '#BEZUG!');
           }
           return { range: [name, end.value] };
         }
@@ -671,7 +671,7 @@ export class SheetEngine {
 
   reference(ref: string): SheetValue {
     const parsed = parseRef(ref);
-    if (!parsed) throw new SheetError('Ungültige Zelladresse', '#BEZUG!');
+    if (!parsed) throw new SheetError('Invalid cell address', '#BEZUG!');
     return this.cell(parsed.row, parsed.col);
   }
 
@@ -690,7 +690,7 @@ export class SheetEngine {
       try {
         const parsed = new FormulaParser(tokenize(raw.trim().slice(1)), this).parse();
         if (Array.isArray(parsed) || isRange(parsed)) {
-          throw new SheetError('Bereich nicht erlaubt', '#WERT!');
+          throw new SheetError('Range not allowed', '#WERT!');
         }
         value = parsed;
       } finally {
@@ -724,7 +724,7 @@ export class SheetEngine {
           const [from, to] = value.range;
           const a = parseRef(from);
           const b = parseRef(to);
-          if (!a || !b) throw new SheetError('Ungültiger Bereich', '#BEZUG!');
+          if (!a || !b) throw new SheetError('Invalid range', '#BEZUG!');
           const result: Value[] = [];
           for (let row = Math.min(a.row, b.row); row <= Math.max(a.row, b.row); row += 1) {
             for (let col = Math.min(a.col, b.col); col <= Math.max(a.col, b.col); col += 1) {
@@ -749,7 +749,7 @@ export class SheetEngine {
       if (isRange(value)) {
         const from = parseRef(value.range[0]);
         const to = parseRef(value.range[1]);
-        if (!from || !to) throw new SheetError('Ungültiger Bereich', '#BEZUG!');
+        if (!from || !to) throw new SheetError('Invalid range', '#BEZUG!');
         return Array.from(
           { length: Math.abs(to.row - from.row) + 1 },
           (_, rowOffset) => {
@@ -819,7 +819,7 @@ export class SheetEngine {
       [...numbersOf(value)].sort((a, b) => a - b);
     const factorial = (value: number) => {
       const n = Math.trunc(value);
-      if (n < 0) throw new SheetError('Fakultät nur ab 0', '#ZAHL!');
+      if (n < 0) throw new SheetError('Factorial only from 0', '#ZAHL!');
       let result = 1;
       for (let index = 2; index <= n; index += 1) result *= index;
       return result;
@@ -1076,7 +1076,7 @@ export class SheetEngine {
       case 'SMALL': {
         const list = [...numbersOf(args[0])].sort((a, b) => a - b);
         const k = Math.trunc(numeric(1));
-        if (k < 1 || k > list.length) throw new SheetError('k außerhalb', '#ZAHL!');
+        if (k < 1 || k > list.length) throw new SheetError('k out of range', '#ZAHL!');
         return upper === 'LARGE' ? list[list.length - k] : list[k - 1];
       }
       case 'RANK': {
@@ -1134,7 +1134,7 @@ export class SheetEngine {
           upper === 'FIND'
             ? haystack.indexOf(needle, start - 1)
             : haystack.toLowerCase().indexOf(needle.toLowerCase(), start - 1);
-        if (index < 0) throw new SheetError('Nicht gefunden', '#WERT!');
+        if (index < 0) throw new SheetError('Not found', '#WERT!');
         return index + 1;
       }
       case 'REPT':
@@ -1143,7 +1143,7 @@ export class SheetEngine {
         return textOf(args[0] ?? null) === textOf(args[1] ?? null);
       case 'VALUE': {
         const value = numericOf(args[0] ?? null);
-        if (value === null) throw new SheetError('Keine Zahl', '#WERT!');
+        if (value === null) throw new SheetError('Not a number', '#WERT!');
         return value;
       }
       case 'CHAR':
@@ -1161,7 +1161,7 @@ export class SheetEngine {
         for (let index = 0; index + 1 < args.length; index += 2) {
           if (boolOf(args[index] ?? null)) return args[index + 1] ?? null;
         }
-        throw new SheetError('Kein Treffer', '#N/A');
+        throw new SheetError('No match', '#N/A');
       }
       case 'XOR':
         return values.filter(boolOf).length % 2 === 1;
@@ -1179,7 +1179,7 @@ export class SheetEngine {
         const index = Math.trunc(numeric(2, 1));
         const approximate = args[3] === undefined ? true : boolOf(args[3]);
         if (upper === 'VLOOKUP') {
-          if (index < 1) throw new SheetError('Spalte außerhalb', '#BEZUG!');
+          if (index < 1) throw new SheetError('Column out of range', '#BEZUG!');
           let result: Value | null = null;
           for (const row of rows) {
             const candidate = row[0] ?? null;
@@ -1196,10 +1196,10 @@ export class SheetEngine {
               break;
             }
           }
-          if (result === null) throw new SheetError('Nicht gefunden', '#N/A');
+          if (result === null) throw new SheetError('Not found', '#N/A');
           return result;
         }
-        if (index < 1) throw new SheetError('Zeile außerhalb', '#BEZUG!');
+        if (index < 1) throw new SheetError('Row out of range', '#BEZUG!');
         const header = rows[0] ?? [];
         let result: Value | null = null;
         for (let col = 0; col < header.length; col += 1) {
@@ -1217,7 +1217,7 @@ export class SheetEngine {
             break;
           }
         }
-        if (result === null) throw new SheetError('Nicht gefunden', '#N/A');
+        if (result === null) throw new SheetError('Not found', '#N/A');
         return result;
       }
       case 'INDEX': {
@@ -1225,7 +1225,7 @@ export class SheetEngine {
         const row = Math.trunc(numeric(1, 1));
         const col = Math.trunc(numeric(2, 1));
         if (row < 1 || col < 1 || row > rows.length || col > (rows[0]?.length ?? 0)) {
-          throw new SheetError('Position außerhalb', '#BEZUG!');
+          throw new SheetError('Position out of range', '#BEZUG!');
         }
         return rows[row - 1]?.[col - 1] ?? null;
       }
@@ -1235,7 +1235,7 @@ export class SheetEngine {
         const type = Math.trunc(numeric(2, 1));
         if (type === 0) {
           const index = list.findIndex((value) => sameValue(value, lookup));
-          if (index < 0) throw new SheetError('Nicht gefunden', '#N/A');
+          if (index < 0) throw new SheetError('Not found', '#N/A');
           return index + 1;
         }
         let result = -1;
@@ -1249,12 +1249,12 @@ export class SheetEngine {
               : textOf(candidate).toLowerCase().localeCompare(textOf(lookup).toLowerCase());
           if ((type > 0 ? compare <= 0 : compare >= 0)) result = index;
         }
-        if (result < 0) throw new SheetError('Nicht gefunden', '#N/A');
+        if (result < 0) throw new SheetError('Not found', '#N/A');
         return result + 1;
       }
       case 'CHOOSE': {
         const index = Math.trunc(numeric(0));
-        if (index < 1 || index >= args.length) throw new SheetError('Index außerhalb', '#WERT!');
+        if (index < 1 || index >= args.length) throw new SheetError('Index out of range', '#WERT!');
         return args[index] ?? null;
       }
       case 'CEILING':
@@ -1271,7 +1271,7 @@ export class SheetEngine {
       case 'RANDBETWEEN': {
         const low = Math.ceil(numeric(0));
         const high = Math.floor(numeric(1));
-        if (high < low) throw new SheetError('Bereich ungültig', '#ZAHL!');
+        if (high < low) throw new SheetError('Invalid range', '#ZAHL!');
         return low + Math.floor(Math.random() * (high - low + 1));
       }
       case 'GCD':
@@ -1289,7 +1289,7 @@ export class SheetEngine {
       case 'COMBIN': {
         const n = Math.trunc(numeric(0));
         const k = Math.trunc(numeric(1));
-        if (n < 0 || k < 0 || k > n) throw new SheetError('Werte ungültig', '#ZAHL!');
+        if (n < 0 || k < 0 || k > n) throw new SheetError('Invalid values', '#ZAHL!');
         return factorial(n) / (factorial(k) * factorial(n - k));
       }
       case 'SIN':
@@ -1316,7 +1316,7 @@ export class SheetEngine {
         const present = numeric(2);
         const future = numeric(3, 0);
         const type = numeric(4, 0);
-        if (periods === 0) throw new SheetError('Perioden dürfen nicht 0 sein', '#ZAHL!');
+        if (periods === 0) throw new SheetError('Periods must not be 0', '#ZAHL!');
         if (rate === 0) return -(present + future) / periods;
         const factor = (1 + rate) ** periods;
         return -(rate * (present * factor + future)) / ((1 + rate * type) * (factor - 1));
@@ -1424,7 +1424,7 @@ export class SheetEngine {
         let index = -1;
         for (let found = 0; found < occurrence; found += 1) {
           index = source.indexOf(delimiter, index + 1);
-          if (index < 0) throw new SheetError('Trennzeichen nicht gefunden', '#N/A');
+          if (index < 0) throw new SheetError('Separator not found', '#N/A');
         }
         return upper === 'TEXTBEFORE'
           ? source.slice(0, index)
@@ -1437,7 +1437,7 @@ export class SheetEngine {
         if (group) value = value.split(group).join('');
         if (decimal) value = value.split(decimal).join('.');
         const number = Number(value);
-        if (!Number.isFinite(number)) throw new SheetError('Keine Zahl', '#WERT!');
+        if (!Number.isFinite(number)) throw new SheetError('Not a number', '#WERT!');
         return number;
       }
       case 'FIXED': {
@@ -1465,7 +1465,7 @@ export class SheetEngine {
         return upper === 'ISEVEN' ? Math.trunc(value) % 2 === 0 : Math.abs(Math.trunc(value) % 2) === 1;
       }
       case 'NA':
-        throw new SheetError('Nicht verfügbar', '#N/A');
+        throw new SheetError('Not available', '#N/A');
       case 'XLOOKUP':
       case 'XMATCH': {
         const lookup = args[0] ?? null;
@@ -1491,7 +1491,7 @@ export class SheetEngine {
         }
         if (match < 0) {
           if (notFound !== undefined) return notFound;
-          throw new SheetError('Nicht gefunden', '#N/A');
+          throw new SheetError('Not found', '#N/A');
         }
         return upper === 'XMATCH' ? match + 1 : returnList[match] ?? null;
       }
@@ -1510,7 +1510,7 @@ export class SheetEngine {
               : textOf(candidate).toLowerCase() <= textOf(lookup).toLowerCase();
           if (less) found = index;
         }
-        if (found < 0) throw new SheetError('Nicht gefunden', '#N/A');
+        if (found < 0) throw new SheetError('Not found', '#N/A');
         return result[found] ?? null;
       }
       case 'COLUMNS':
@@ -1521,7 +1521,7 @@ export class SheetEngine {
         const row = Math.trunc(numeric(0));
         const col = Math.trunc(numeric(1));
         const mode = Math.trunc(numeric(2, 1));
-        if (row < 1 || col < 1) throw new SheetError('Adresse ungültig', '#WERT!');
+        if (row < 1 || col < 1) throw new SheetError('Invalid address', '#WERT!');
         const rowPart = mode === 1 || mode === 2 ? `$${row}` : `${row}`;
         const colPart = mode === 1 || mode === 3 ? `$${sheetColumnName(col - 1)}` : sheetColumnName(col - 1);
         return `${colPart}${rowPart}`;
@@ -1562,7 +1562,7 @@ export class SheetEngine {
         const future = numeric(3, 0);
         const type = numeric(4, 0);
         if (rate === 0) {
-          if (payment === 0) throw new SheetError('Zahlung darf nicht 0 sein', '#ZAHL!');
+          if (payment === 0) throw new SheetError('Payment must not be 0', '#ZAHL!');
           return -(present + future) / payment;
         }
         const adjusted = payment * (1 + rate * type);
@@ -1580,14 +1580,14 @@ export class SheetEngine {
       }
       case 'SLN': {
         const life = numeric(2);
-        if (life === 0) throw new SheetError('Nutzungsdauer darf nicht 0 sein', '#ZAHL!');
+        if (life === 0) throw new SheetError('Useful life must not be 0', '#ZAHL!');
         return (numeric(0) - numeric(1)) / life;
       }
       case 'SYD': {
         const life = numeric(2);
         const period = numeric(3);
         if (life <= 0 || period < 1 || period > life) {
-          throw new SheetError('Periode ungültig', '#ZAHL!');
+          throw new SheetError('Invalid period', '#ZAHL!');
         }
         return ((numeric(0) - numeric(1)) * (life - period + 1) * 2) / (life * (life + 1));
       }

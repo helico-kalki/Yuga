@@ -44,6 +44,8 @@ export type FormOp = 'new' | 'join' | 'cut';
 /** A 2D profile drawn on a construction plane, ready for a 3D action. */
 export interface FormSketch {
   points: SketchPoint[];
+  /** Clicked points of a spline; only these are drawn as nodes. */
+  controls?: SketchPoint[];
   /** Plane the points live on; defaults to the build plate. */
   plane?: SketchPlane;
   /** Distance of the plane from the origin along its normal. */
@@ -52,6 +54,14 @@ export interface FormSketch {
   frame?: FormPlaneFrame;
   /** Closed profiles become a single face; open ones stay as sketch lines. */
   closed?: boolean;
+}
+
+/** A sketch is a container; points, lines and shapes live inside it. */
+export interface SketchGroup {
+  id: string;
+  name: string;
+  /** Hidden sketches do not draw their points, lines and shapes. */
+  hidden?: boolean;
 }
 
 export interface FormObject {
@@ -75,6 +85,8 @@ export interface FormObject {
   profile?: SketchPoint[];
   /** Sketch profile: true when the points form one closed shape. */
   closed?: boolean;
+  /** Sketch that holds this point, line or shape. */
+  sketchId?: string;
   /** Plane the extrusion grows out of; defaults to the build plate. */
   plane?: SketchPlane;
   /** Arbitrary face frame the extrusion grows out of. */
@@ -154,6 +166,8 @@ export interface FormDoc {
   workFrame?: FormPlaneFrame | null;
   /** Profiles kept for loft, revolve and repeated extrudes. */
   sketches?: FormSketch[];
+  /** Sketches that hold points, lines and shapes in the scene. */
+  sketchGroups?: SketchGroup[];
   camera: FormCamera;
   grid: boolean;
   wireframe: boolean;

@@ -1128,7 +1128,7 @@ export function ElementControls({
           {!hasLinks && (
             <div className="line-links-hint">
               {tx(
-                'Endpunkt auf einen Verbindungspunkt ziehen oder bei ausgewählter Linie einen Verbindungspunkt anklicken.',
+                'Drag the end point onto a connection point, or click a connection point with a line selected.',
               )}
             </div>
           )}
@@ -1384,10 +1384,10 @@ export function ElementControls({
           </span>
           <div style={{ display: 'flex', gap: 5 }}>
             <button className="btn sm" style={{ height: 25 }} onClick={addRow}>
-              <Plus /> Zeile
+              <Plus /> Row
             </button>
             <button className="btn sm" style={{ height: 25 }} onClick={addColumn}>
-              <Plus /> Spalte
+              <Plus /> Column
             </button>
           </div>
         </div>

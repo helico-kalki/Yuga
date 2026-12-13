@@ -139,7 +139,7 @@ export function ImapMailClient({ initial }: { initial: ImapStatus }) {
         );
       }
     } catch (cause) {
-      toast(cause instanceof Error ? cause.message : 'Nachricht konnte nicht geladen werden', 'error');
+      toast(cause instanceof Error ? cause.message : 'The message could not be loaded', 'error');
     }
   };
 
@@ -210,7 +210,7 @@ export function ImapMailClient({ initial }: { initial: ImapStatus }) {
       toast(tr('Nachricht gesendet'));
       setFolder('sent');
     } catch (cause) {
-      toast(cause instanceof Error ? cause.message : 'Senden fehlgeschlagen', 'error');
+      toast(cause instanceof Error ? cause.message : 'Sending failed', 'error');
     } finally {
       setBusy(false);
     }

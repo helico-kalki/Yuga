@@ -30,9 +30,9 @@ export const APPS: AppMeta[] = [
     id: 'text',
     slug: 'text',
     name: 'Dox',
-    tagline: 'Schreiben und formatieren',
+    tagline: 'Write and format',
     description:
-      'Rich-Text-Dokumente mit Formatierung, Tabellen, Bildern, Aufgabenlisten und lokalem Autosave.',
+      'Rich text documents with formatting, tables, images, task lists and local autosave.',
     accent: '#F5B23D',
     accentSoft: 'rgba(245, 178, 61, 0.14)',
     path: '/text',
@@ -44,9 +44,9 @@ export const APPS: AppMeta[] = [
     id: 'canvas',
     slug: 'canvas',
     name: 'Canvas',
-    tagline: 'Denken auf der Fläche',
+    tagline: 'Thinking on the canvas',
     description:
-      'Canvas mit Notizen, Formen, Strichen, Verbindungen und frei verschiebbaren Elementen.',
+      'Canvas with notes, shapes, strokes, connections and freely movable elements.',
     accent: '#8B9DFF',
     accentSoft: 'rgba(139, 157, 255, 0.14)',
     path: '/canvas',
@@ -60,7 +60,7 @@ export const APPS: AppMeta[] = [
     name: 'Trax',
     tagline: 'Video und Audio schneiden',
     description:
-      'Einfache Timeline für Video, Audio und Bilder: Clips anordnen, Vorschau abspielen und das Ergebnis als WebM rendern.',
+      'A simple timeline for video, audio and images: arrange clips, play the preview and render the result as WebM.',
     accent: '#C084FC',
     accentSoft: 'rgba(192, 132, 252, 0.14)',
     path: '/vid',
@@ -72,9 +72,9 @@ export const APPS: AppMeta[] = [
     id: 'files',
     slug: 'files',
     name: 'Files',
-    tagline: 'Deine Dateien',
+    tagline: 'Your files',
     description:
-      'Der gemeinsame Speicher der Suite: Dateien anlegen, suchen, öffnen, importieren und exportieren.',
+      'The shared storage of the suite: create, find, open, import and export files.',
     accent: '#5FE0A0',
     accentSoft: 'rgba(95, 224, 160, 0.14)',
     path: '/',
@@ -86,9 +86,9 @@ export const APPS: AppMeta[] = [
     id: 'pics',
     slug: 'pix',
     name: 'Pix',
-    tagline: 'Bilder bearbeiten',
+    tagline: 'Edit images',
     description:
-      'Rasterbilder lokal bearbeiten: malen, Formen, Text, Auswahl und Zuschnitt, Effekte, Verlauf sowie PNG/JPG-Export.',
+      'Edit bitmaps locally: paint, shapes, text, selection and crop, effects, gradient and PNG/JPG export.',
     accent: '#E0679A',
     accentSoft: 'rgba(224, 103, 154, 0.14)',
     path: '/pix',
@@ -100,9 +100,9 @@ export const APPS: AppMeta[] = [
     id: 'map',
     slug: 'map',
     name: 'Map',
-    tagline: 'Karten und Routen',
+    tagline: 'Maps and routes',
     description:
-      'OpenStreetMap mit Suche und Routing: Marker setzen, Strecken planen und mit dem Lasso einen Kartenausschnitt im Dokument speichern.',
+      'OpenStreetMap with search and routing: set markers, plan routes and save a map area into the document with the lasso.',
     accent: '#5CC8A1',
     accentSoft: 'rgba(92, 200, 161, 0.14)',
     path: '/map',
@@ -116,7 +116,7 @@ export const APPS: AppMeta[] = [
     name: '3D',
     tagline: 'Skizzieren, extrudieren, slicen',
     description:
-      '2D-Skizze auf die Platte zeichnen und per Extrusion zum Körper machen: drehen, bemaßen, als STL exportieren und für den 3D-Druck in Schichten und G-code zerlegen.',
+      'Draw a 2D sketch on the plate and extrude it into a body: rotate, dimension, export as STL and slice it into layers and G-code for 3D printing.',
     accent: '#66C8E8',
     accentSoft: 'rgba(102, 200, 232, 0.14)',
     path: '/form',
@@ -130,7 +130,7 @@ export const APPS: AppMeta[] = [
     name: 'Code',
     tagline: 'Code schreiben',
     description:
-      'Code-Editor mit Sprachpaketen, Syntax-Hervorhebung, Suche und lokalem KI-Assistenten für Dateien wie main.py oder app.dart.',
+      'Code editor with language packs, syntax highlighting, search and a local AI assistant for files like main.py or app.dart.',
     accent: '#7CC5FF',
     accentSoft: 'rgba(124, 197, 255, 0.14)',
     path: '/code',
@@ -144,7 +144,7 @@ export const APPS: AppMeta[] = [
     name: 'Terminal',
     tagline: 'Workspace im Prompt',
     description:
-      'Kleines Workspace-Terminal: Dateien auflisten, öffnen und lesen, neue Dokumente anlegen und die wichtigsten Shell-Befehle nutzen.',
+      'A small workspace terminal: list, open and read files, create new documents and use the main shell commands.',
     accent: '#8FE3A8',
     accentSoft: 'rgba(143, 227, 168, 0.14)',
     path: '/terminal',
@@ -158,7 +158,7 @@ export const APPS: AppMeta[] = [
     name: 'Einstellungen',
     tagline: 'Suite anpassen',
     description:
-      'Farbschema, UI-Größe und globale Tastenkürzel der Suite an einer Stelle ändern.',
+      'Change the color scheme, UI size and global shortcuts of the suite in one place.',
     accent: '#E4B96A',
     accentSoft: 'rgba(228, 185, 106, 0.14)',
     path: '/settings',
@@ -172,7 +172,7 @@ export const APPS: AppMeta[] = [
     name: 'Yuga',
     tagline: 'Alltag organisieren',
     description:
-      'Kalender, Tasks, Datenbankansicht, lokale Mail und der Graph aller Workspace-Inhalte – der ruhige Mittelpunkt der Suite.',
+      'Calendar, Tasks, database view, local mail and the graph of all workspace content – the quiet center of the suite.',
     accent: '#B08CFF',
     accentSoft: 'rgba(176, 140, 255, 0.14)',
     path: '/yuga',

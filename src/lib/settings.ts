@@ -56,15 +56,15 @@ export interface Settings {
 }
 
 export const SHORTCUT_LABELS: Record<ShortcutId, string> = {
-  palette: 'Befehlspalette öffnen',
-  taskbar: 'Taskleiste umschalten',
+  palette: 'Open the command palette',
+  taskbar: 'Toggle the taskbar',
   layout1: 'Desk · 1 Fenster',
   layout2: 'Desk · 2 Fenster',
   layout3: 'Desk · 3 Fenster',
   layout4: 'Desk · 4 Fenster',
   layout0: 'Dateien öffnen',
   tabLast: 'Zuletzt aktiven Tab zeigen',
-  tabReopen: 'Letzten geschlossenen Tab wieder öffnen',
+  tabReopen: 'Reopen the last closed tab',
 };
 
 export const SHORTCUT_IDS: ShortcutId[] = [

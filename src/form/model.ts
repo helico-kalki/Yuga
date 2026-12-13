@@ -83,7 +83,11 @@ export function sketchIsClosed(points: SketchPoint[], explicit?: boolean): boole
 }
 
 /** Turn a drawn sketch into a scene object: one face when closed, lines when open. */
-export function createSketchObject(sketch: FormSketch, index: number): FormObject {
+export function createSketchObject(
+  sketch: FormSketch,
+  index: number,
+  sketchId?: string,
+): FormObject {
   const cleaned = cleanSketchPoints(sketch.points);
   const closed = sketchIsClosed(cleaned, sketch.closed);
   const lastPoint = cleaned[cleaned.length - 1];
@@ -102,7 +106,13 @@ export function createSketchObject(sketch: FormSketch, index: number): FormObjec
   return {
     id: `obj-${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-4)}`,
     kind: 'sketch',
-    name: `${tr('Skizze')} ${index}`,
+    /* Stored names stay English: a point, a line or a closed shape. */
+    name:
+      points.length === 1
+        ? `Point ${index}`
+        : closed
+          ? `Shape ${index}`
+          : `Line ${index}`,
     x: Math.round(base.x * 100) / 100,
     y: Math.round(base.y * 100) / 100,
     z: Math.round(base.z * 100) / 100,
@@ -120,6 +130,7 @@ export function createSketchObject(sketch: FormSketch, index: number): FormObjec
     plane: sketch.plane ?? 'xy',
     frame: sketch.frame,
     closed,
+    sketchId,
   };
 }
 
@@ -148,6 +159,7 @@ export function createFormDoc(): FormDoc {
     objects: [],
     sketch: null,
     sketches: [],
+    sketchGroups: [],
     planes: { xy: true, xz: true, yz: true },
     sketchPlane: 'xy',
     sketchOffset: 0,
@@ -167,11 +179,11 @@ export async function createFormFile(
     name,
     kind: 'form.model',
     data: createFormDoc(),
-    meta: { excerpt: '1 Objekt' },
+    meta: { excerpt: '1 object' },
   });
 }
 
 export const formExcerpt = (doc: FormDoc) =>
   doc.sketch?.points.length
-    ? `${tr('Skizze')} · ${doc.sketch.points.length} ${tr('Punkte')}`
-    : `${doc.objects.length} ${doc.objects.length === 1 ? tr('Objekt') : tr('Objekte')}`;
+    ? `Sketch · ${doc.sketch.points.length} points`
+    : `${doc.objects.length} ${doc.objects.length === 1 ? 'object' : 'objects'}`;

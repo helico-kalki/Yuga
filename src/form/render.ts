@@ -17,6 +17,7 @@ import type {
   SketchPoint,
 } from './types';
 import type { SliceLayer } from './slice';
+import { drawScene } from './scene';
 
 const NEAR = 0.6;
 const FOV = (42 * Math.PI) / 180;
@@ -62,6 +63,8 @@ const norm = (a: Vec3): Vec3 => {
 
 export interface CameraBasis {
   eye: Vec3;
+  /** Point the camera looks at; the face light uses it as the view origin. */
+  target: Vec3;
   right: Vec3;
   up: Vec3;
   forward: Vec3;
@@ -104,6 +107,7 @@ export function cameraBasis(camera: FormCamera, width: number, height: number): 
   const focal = height / 2 / Math.tan(FOV / 2);
   return {
     eye,
+    target: v3(camera.tx, camera.ty, camera.tz),
     right,
     up,
     forward,
@@ -409,6 +413,63 @@ export function renderScene({
   const sketchFrame = doc.sketch?.frame ?? doc.workFrame ?? null;
   const onPlane = (point: SketchPoint) =>
     pointOnPlane(sketchPlane, sketchOffset, point, sketchFrame);
+  // The wasm raster keeps a depth buffer: bodies and their edges are hidden
+  // behind whatever stands in front of them.
+  const drewBodies = drawScene({
+    ctx,
+    width,
+    height,
+    devicePixelRatio: window.devicePixelRatio || 1,
+    camera: cam,
+    tris,
+    wireframe: Boolean(doc.wireframe),
+    light: LIGHT,
+  });
+  if (!drewBodies) drawBodiesCanvas(ctx, tris, cam, doc);
+  // Finished sketches are scene objects; outline them above the bodies so a
+  // profile lying on the build plate stays readable.
+  drawSketchObjects(ctx, cam, doc.objects, selectedIds, colors);
+  // The sketch is a construction overlay: draw it after the bodies so a
+  // profile on a face stays visible instead of being covered by that face.
+  drawSketchOverlay(
+    ctx,
+    cam,
+    colors,
+    sketch,
+    onPlane,
+    sketchCursor,
+    sketchPreview,
+    doc.sketch?.controls ?? null,
+  );
+
+  // Join and cut bodies are not part of the result mesh; show them as ghosts
+  // so the silhouette of a cut is still visible and readable.
+  const bodyIds = new Set(
+    doc.objects
+      .filter((object) => !object.op || object.op === 'new' || !object.target)
+      .map((object) => object.id),
+  );
+  for (const object of doc.objects) {
+    if (object.op !== 'join' && object.op !== 'cut') continue;
+    if (!object.target || !bodyIds.has(object.target)) continue;
+    drawGhost(ctx, objectMesh(object), cam, object.color);
+  }
+
+  for (const object of doc.objects) {
+    if (selectedIds.includes(object.id)) drawSelection(ctx, object, cam, colors.accent);
+  }
+}
+
+/**
+ * Canvas fallback while the wasm raster loads: sorted fills, then the edges.
+ * Without a depth buffer an outline can show through a body in front of it.
+ */
+function drawBodiesCanvas(
+  ctx: CanvasRenderingContext2D,
+  tris: Tri[],
+  cam: CameraBasis,
+  doc: FormDoc,
+) {
   type Face = { tri: Tri; depth: number; a: Projected; b: Projected; c: Projected };
   const faces: Face[] = [];
   for (const tri of tris) {
@@ -430,7 +491,7 @@ export function renderScene({
     return cache[Math.max(0, Math.min(SHADE_STEPS, Math.round(value * SHADE_STEPS)))];
   };
 
-  const view = norm(sub(cam.eye, v3(camera.tx, camera.ty, camera.tz)));
+  const view = norm(sub(cam.eye, cam.target));
   for (const face of faces) {
     const normal = face.tri.normal;
     // Two-sided lighting: interior winding should never turn a face black.
@@ -453,37 +514,13 @@ export function renderScene({
   }
 
   if (!doc.wireframe) drawEdges(ctx, tris, cam);
-  // Finished sketches are scene objects; outline them above the bodies so a
-  // profile lying on the build plate stays readable.
-  drawSketchObjects(ctx, cam, doc.objects, selectedIds, colors);
-  // The sketch is a construction overlay: draw it after the bodies so a
-  // profile on a face stays visible instead of being covered by that face.
-  drawSketchOverlay(ctx, cam, colors, sketch, onPlane, sketchCursor, sketchPreview);
-
-  // Join and cut bodies are not part of the result mesh; show them as ghosts
-  // so the silhouette of a cut is still visible and readable.
-  const bodyIds = new Set(
-    doc.objects
-      .filter((object) => !object.op || object.op === 'new' || !object.target)
-      .map((object) => object.id),
-  );
-  for (const object of doc.objects) {
-    if (object.op !== 'join' && object.op !== 'cut') continue;
-    if (!object.target || !bodyIds.has(object.target)) continue;
-    drawGhost(ctx, objectMesh(object), cam, object.color);
-  }
-
-  for (const object of doc.objects) {
-    if (selectedIds.includes(object.id)) drawSelection(ctx, object, cam, colors.accent);
-  }
 }
 
-/** World position of one local sketch point, including object rotation. */
-function sketchWorldPoint(object: FormObject, point: SketchPoint): Vec3 {
-  const basis = basisFor(object.plane, object.frame);
-  let x = basis.u.x * point.x + basis.v.x * point.y;
-  let y = basis.u.y * point.x + basis.v.y * point.y;
-  let z = basis.u.z * point.x + basis.v.z * point.y;
+/** Turns a vector by the object rotation (X, then Y, then Z). */
+function rotateByObject(object: FormObject, x0: number, y0: number, z0: number): Vec3 {
+  let x = x0;
+  let y = y0;
+  let z = z0;
   const [ax, ay, az] = [object.rx, object.ry, object.rz].map(
     (degrees) => (degrees * Math.PI) / 180,
   );
@@ -508,7 +545,89 @@ function sketchWorldPoint(object: FormObject, point: SketchPoint): Vec3 {
     y = x * s + y * c;
     x = nx;
   }
-  return v3(x + object.x, y + object.y, z + object.z);
+  return v3(x, y, z);
+}
+
+/** World position of one local sketch point, including object rotation. */
+export function sketchWorldPoint(object: FormObject, point: SketchPoint): Vec3 {
+  const basis = basisFor(object.plane, object.frame);
+  const local = rotateByObject(
+    object,
+    basis.u.x * point.x + basis.v.x * point.y,
+    basis.u.y * point.x + basis.v.y * point.y,
+    basis.u.z * point.x + basis.v.z * point.y,
+  );
+  return v3(local.x + object.x, local.y + object.y, local.z + object.z);
+}
+
+/** Local profile point of a scene sketch under a pointer position. */
+export function sketchLocalPointAt(
+  object: FormObject,
+  camera: FormCamera,
+  width: number,
+  height: number,
+  x: number,
+  y: number,
+): SketchPoint | null {
+  const cam = cameraBasis(camera, width, height);
+  let origin = cam.eye;
+  let dir = cam.forward;
+  if (cam.ortho) {
+    const dx = (x - cam.cx) / cam.scale;
+    const dy = -(y - cam.cy) / cam.scale;
+    origin = v3(
+      cam.eye.x + cam.right.x * dx + cam.up.x * dy,
+      cam.eye.y + cam.right.y * dx + cam.up.y * dy,
+      cam.eye.z + cam.right.z * dx + cam.up.z * dy,
+    );
+  } else {
+    const dx = (x - cam.cx) / cam.focal;
+    const dy = -(y - cam.cy) / cam.focal;
+    dir = v3(
+      cam.forward.x + cam.right.x * dx + cam.up.x * dy,
+      cam.forward.y + cam.right.y * dx + cam.up.y * dy,
+      cam.forward.z + cam.right.z * dx + cam.up.z * dy,
+    );
+  }
+  const basis = basisFor(object.plane, object.frame);
+  /* The object rotation also tilts the plane its sketch lies on. */
+  const normal = rotateByObject(object, basis.n.x, basis.n.y, basis.n.z);
+  const denominator = dot(dir, normal);
+  if (Math.abs(denominator) < 1e-5) return null;
+  const anchor = v3(object.x, object.y, object.z);
+  const t = dot(sub(anchor, origin), normal) / denominator;
+  if (t <= 0) return null;
+  const hit = v3(origin.x + dir.x * t, origin.y + dir.y * t, origin.z + dir.z * t);
+  /* Undo the object rotation, then read the point on the plane basis. */
+  let lx = hit.x - object.x;
+  let ly = hit.y - object.y;
+  let lz = hit.z - object.z;
+  const [ax, ay, az] = [object.rx, object.ry, object.rz].map(
+    (degrees) => (-degrees * Math.PI) / 180,
+  );
+  if (az) {
+    const c = Math.cos(az);
+    const s = Math.sin(az);
+    const nx = lx * c - ly * s;
+    ly = lx * s + ly * c;
+    lx = nx;
+  }
+  if (ay) {
+    const c = Math.cos(ay);
+    const s = Math.sin(ay);
+    const nx = lx * c + lz * s;
+    lz = -lx * s + lz * c;
+    lx = nx;
+  }
+  if (ax) {
+    const c = Math.cos(ax);
+    const s = Math.sin(ax);
+    const ny = ly * c - lz * s;
+    lz = ly * s + lz * c;
+    ly = ny;
+  }
+  const local = v3(lx, ly, lz);
+  return { x: dot(local, basis.u), y: dot(local, basis.v) };
 }
 
 function drawSketchObjects(
@@ -519,12 +638,24 @@ function drawSketchObjects(
   colors: { accent: string },
 ) {
   for (const object of objects) {
-    if (object.kind !== 'sketch' || !object.profile || object.profile.length < 2) continue;
+    if (object.kind !== 'sketch' || !object.profile || object.profile.length < 1) continue;
     const at = (point: SketchPoint) => sketchWorldPoint(object, point);
     const active = selectedIds.includes(object.id);
     ctx.save();
     ctx.strokeStyle = active ? colors.accent : object.color;
     ctx.lineWidth = active ? 2 : 1.4;
+    /* A sketch with one point is a point in the scene: draw it as a dot. */
+    if (object.profile.length === 1) {
+      const only = projectPoint(at(object.profile[0]), cam);
+      if (only) {
+        ctx.fillStyle = active ? colors.accent : object.color;
+        ctx.beginPath();
+        ctx.arc(only.x, only.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      continue;
+    }
     ctx.beginPath();
     object.profile.forEach((point, index) => {
       const projected = projectPoint(at(point), cam);
@@ -577,7 +708,7 @@ export function pickSketchObject(
   };
   let best: { id: string; priority: number; distance: number; order: number } | null = null;
   objects.forEach((object, order) => {
-    if (object.kind !== 'sketch' || !object.profile || object.profile.length < 2) return;
+    if (object.kind !== 'sketch' || !object.profile || object.profile.length < 1) return;
     const projected = object.profile.map((point) =>
       projectPoint(sketchWorldPoint(object, point), cam),
     );
@@ -618,6 +749,8 @@ function drawSketchOverlay(
   onPlane: (point: SketchPoint) => Vec3,
   sketchCursor?: SketchPoint | null,
   sketchPreview?: SketchPoint[] | null,
+  /** Points drawn as nodes; a spline has far more samples than clicks. */
+  nodes?: SketchPoint[] | null,
 ) {
   if (sketch.length) {
     ctx.save();
@@ -650,7 +783,7 @@ function drawSketchOverlay(
         ctx.globalAlpha = 1;
       }
     }
-    for (const point of sketch) {
+    for (const point of nodes && nodes.length ? nodes : sketch) {
       const p = projectPoint(onPlane(point), cam);
       if (!p) continue;
       ctx.beginPath();

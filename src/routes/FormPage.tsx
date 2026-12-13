@@ -13,21 +13,24 @@ import {
   Boxes,
   Check,
   Circle,
+  CircleDot,
   ClipboardPaste,
   Combine,
   Cone,
   Copy,
   Cylinder,
   Download,
+  Eye,
+  EyeOff,
   FileCode2,
   FlipHorizontal2,
   Grid3x3,
   GripHorizontal,
-  Home,
   Info,
   Layers,
   Maximize2,
   Minus,
+  Move,
   MousePointer2,
   MousePointerSquareDashed,
   Move3D,
@@ -66,6 +69,7 @@ import {
   meshToStl,
   objectBounds,
   objectBoxEdges,
+  pointOnPlane,
   roundProfile,
   sceneBounds,
   type Tri,
@@ -113,6 +117,7 @@ import {
 import {
   combineObjects,
   loftObjects,
+  sketchFromObject,
   meshObjectFromTris,
   mirrorObject,
   nextObjectId,
@@ -329,7 +334,17 @@ export function FormPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [planesOpen, setPlanesOpen] = useState(false);
   const [tool, setTool] = useState<'select' | 'sketch' | 'face'>('sketch');
-  const [sketchShape, setSketchShape] = useState<'poly' | 'circle' | 'spline' | 'trim'>('poly');
+  const [sketchShape, setSketchShape] = useState<
+    'poly' | 'circle' | 'spline' | 'trim' | 'point' | 'line'
+  >('poly');
+  /** First clicked point while the line tool waits for its second click. */
+  const [lineDraft, setLineDraft] = useState<SketchPoint | null>(null);
+  /** Sketch object that is open in the editor; finish updates it in place. */
+  const [editingSketchId, setEditingSketchId] = useState<string | null>(null);
+  /** Sketch that new points, lines and shapes join. */
+  const [activeSketchId, setActiveSketchId] = useState<string | null>(null);
+  /** Right-click menu of a sketch row. */
+  const [sketchMenu, setSketchMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [sketchOffsetAmount, setSketchOffsetAmount] = useState(2);
   const [sketchText, setSketchText] = useState('');
   const [sketchTextSize, setSketchTextSize] = useState(10);
@@ -411,7 +426,18 @@ export function FormPage() {
   } | null>(null);
   const previewTimer = useRef<number | undefined>(undefined);
 
-  const tris = useMemo(() => (doc ? buildMesh(doc.objects) : []), [doc?.objects]);
+  /* Objects of hidden sketches stay in the document but leave the scene. */
+  const visibleObjects = useMemo(() => {
+    const hidden = new Set(
+      (doc?.sketchGroups ?? []).filter((group) => group.hidden).map((group) => group.id),
+    );
+    return (doc?.objects ?? []).filter(
+      (object) => object.kind !== 'sketch' || !hidden.has(object.sketchId ?? ''),
+    );
+  }, [doc?.objects, doc?.sketchGroups]);
+  const visibleObjectsRef = useRef<FormObject[]>([]);
+  visibleObjectsRef.current = visibleObjects;
+  const tris = useMemo(() => (doc ? buildMesh(visibleObjects) : []), [doc, visibleObjects]);
   trisRef.current = tris;
   /* Flat sketch profiles stay pickable but never enter slicing or STL export. */
   const solidTris = useMemo(() => {
@@ -586,7 +612,7 @@ export function FormPage() {
       ctx,
       width: rect.width,
       height: rect.height,
-      doc: current,
+      doc: { ...current, objects: visibleObjectsRef.current },
       tris: sliced ? [] : trisRef.current,
       camera,
       selectedIds: sliced ? [] : toolSelectedIds,
@@ -1005,6 +1031,132 @@ export function FormPage() {
     y: Math.round(point.y / 5) * 5,
   });
 
+  /** Adds a point, line or shape to the active sketch, opening one if needed. */
+  const addSketchEntity = (object: FormObject) => {
+    const current = docRef.current;
+    if (!current) return;
+    const groups = [...(current.sketchGroups ?? [])];
+    let id = activeSketchId ?? '';
+    if (!id || !groups.some((group) => group.id === id)) {
+      id = `sk-${Math.random().toString(36).slice(2, 8)}`;
+      groups.push({ id, name: `Sketch ${groups.length + 1}` });
+    }
+    setActiveSketchId(id);
+    patch({
+      objects: [...current.objects, { ...object, sketchId: id }],
+      sketchGroups: groups,
+    });
+  };
+
+  /** Hides a sketch and, with it, the points, lines and shapes inside it. */
+  const toggleSketch = (id: string) => {
+    const current = docRef.current;
+    if (!current) return;
+    /* Loose objects get a real sketch first, so they can be hidden too. */
+    if (!id) {
+      const group = {
+        id: `sk-${Math.random().toString(36).slice(2, 8)}`,
+        name: 'Sketch',
+        hidden: true,
+      };
+      patch({
+        objects: current.objects.map((object) =>
+          object.kind === 'sketch' && !object.sketchId
+            ? { ...object, sketchId: group.id }
+            : object,
+        ),
+        sketchGroups: [...(current.sketchGroups ?? []), group],
+      });
+      return;
+    }
+    const hidden = (current.sketchGroups ?? []).find((group) => group.id === id)?.hidden;
+    patch({
+      sketchGroups: (current.sketchGroups ?? []).map((group) =>
+        group.id === id ? { ...group, hidden: !hidden } : group,
+      ),
+    });
+  };
+
+  /** Opens a sketch: new points, lines and shapes go into it. */
+  const enterSketch = (id: string) => {
+    setActiveSketchId(id || null);
+    setTool('sketch');
+    toast(tr('Skizze geöffnet'));
+  };
+
+  /* Points of the drawn sketch: the clicked ones of a spline, else the outline. */
+  const sketchNodes = (sketch: FormSketch) =>
+    sketch.controls && sketch.controls.length ? sketch.controls : sketch.points;
+
+  /** Same sketch with new node positions; a spline is sampled again. */
+  const withSketchNodes = (sketch: FormSketch, nodes: SketchPoint[]): FormSketch => {
+    if (sketch.controls && sketch.controls.length) {
+      if (nodes.length < 2) return { ...sketch, points: nodes, controls: undefined };
+      return { ...sketch, controls: nodes, points: splineProfile(nodes, 12, Boolean(sketch.closed)) };
+    }
+    return { ...sketch, points: nodes };
+  };
+
+  /** Screen position of every sketch node. */
+  const sketchNodeScreens = (camera: FormCamera, rect: DOMRect) => {
+    const current = docRef.current;
+    const sketch = current?.sketch;
+    if (!sketch) return [];
+    const cam = cameraBasis(camera, rect.width, rect.height);
+    const planeName = sketch.plane ?? current.sketchPlane ?? 'xy';
+    const offset = sketch.offset ?? current.sketchOffset ?? 0;
+    const frame = sketch.frame ?? current.workFrame ?? null;
+    return sketchNodes(sketch).map((point) =>
+      projectPoint(pointOnPlane(planeName, offset, point, frame), cam),
+    );
+  };
+
+  const nodeDistance = (
+    screens: ReturnType<typeof sketchNodeScreens>,
+    x: number,
+    y: number,
+    limit: number,
+  ) => {
+    let best = -1;
+    let closest = limit;
+    screens.forEach((screen, index) => {
+      if (!screen) return;
+      const distance = Math.hypot(screen.x - x, screen.y - y);
+      if (distance < closest) {
+        closest = distance;
+        best = index;
+      }
+    });
+    return best;
+  };
+
+  const sketchNodeDrag = useRef<{ index: number } | null>(null);
+
+  /**
+   * In the sketch: a press on a node drags it, Alt-click removes it. Returns
+   * true when the press was used, so no new point is added.
+   */
+  const sketchNodePress = (clientX: number, clientY: number, remove: boolean) => {
+    const camera = cameraRef.current;
+    const canvas = canvasRef.current;
+    const current = docRef.current;
+    const sketch = current?.sketch;
+    if (!camera || !canvas || !sketch) return false;
+    const rect = canvas.getBoundingClientRect();
+    const screens = sketchNodeScreens(camera, rect);
+    const index = nodeDistance(screens, clientX - rect.left, clientY - rect.top, 9);
+    if (index < 0) return false;
+    pushUndo();
+    if (remove) {
+      const next = sketchNodes(sketch).filter((_, slot) => slot !== index);
+      patch({ sketch: withSketchNodes(sketch, next) });
+      setSliceStale(true);
+      return true;
+    }
+    sketchNodeDrag.current = { index };
+    return true;
+  };
+
   const addSketchPoint = (raw: SketchPoint) => {
     const current = docRef.current;
     if (!current) return;
@@ -1030,6 +1182,31 @@ export function FormPage() {
     const sketchPlane = current.sketchPlane ?? 'xy';
     const offset = current.sketchOffset ?? 0;
     const frame = current.workFrame ?? current.sketch?.frame;
+    const nextIndex = current.objects.filter((item) => item.kind === 'sketch').length + 1;
+    /* A single point straight into the scene. */
+    if (sketchShape === 'point') {
+      const object = createSketchObject({ points: [point], plane: sketchPlane, offset, frame }, nextIndex);
+      addSketchEntity(object);
+      setSelectedId(object.id);
+      setSliceStale(true);
+      return;
+    }
+    /* A line: the first click sets the start, the second one the end. */
+    if (sketchShape === 'line') {
+      if (!lineDraft) {
+        setLineDraft(point);
+        return;
+      }
+      const object = createSketchObject(
+        { points: [lineDraft, point], plane: sketchPlane, offset, frame, closed: false },
+        nextIndex,
+      );
+      setLineDraft(null);
+      addSketchEntity(object);
+      setSelectedId(object.id);
+      setSliceStale(true);
+      return;
+    }
     if (sketchShape === 'circle') {
       if (!circleDraft) {
         setCircleDraft(point);
@@ -1060,20 +1237,39 @@ export function FormPage() {
       return;
     }
     if (sketchShape === 'spline') {
-      const next = [...splineDraft, point];
-      setSplineDraft(next);
+      // A click back on the first point closes the spline; it then runs into
+      // its start as a curve instead of a straight, sharp chord.
+      const first = splineDraft[0];
+      const closes =
+        Boolean(first) &&
+        splineDraft.length >= 3 &&
+        Math.hypot(first.x - point.x, first.y - point.y) <= 5;
+      const next = closes ? splineDraft : [...splineDraft, point];
+      setSplineDraft(closes ? [] : next);
       if (next.length >= 2) {
-        patch({ sketch: { points: splineProfile(next), plane: sketchPlane, offset, frame } });
+        patch({
+          sketch: {
+            points: splineProfile(next, 12, closes),
+            controls: next,
+            closed: closes || undefined,
+            plane: sketchPlane,
+            offset,
+            frame,
+          },
+        });
       }
       return;
     }
     addSketchPoint(raw);
   };
 
-  const chooseSketchShape = (shape: 'poly' | 'circle' | 'spline' | 'trim') => {
+  const chooseSketchShape = (
+    shape: 'poly' | 'circle' | 'spline' | 'trim' | 'point' | 'line',
+  ) => {
     setSketchShape(shape);
     setCircleDraft(null);
     setSplineDraft([]);
+    setLineDraft(null);
     setSketchCursor(null);
     setTool('sketch');
   };
@@ -1178,44 +1374,133 @@ export function FormPage() {
   const clearSketch = () => {
     setCircleDraft(null);
     setSplineDraft([]);
+    setLineDraft(null);
+    setEditingSketchId(null);
     if (docRef.current?.sketch) patch({ sketch: null });
   };
 
-  /** Close the drawing and turn it into a selectable scene object. */
-  const finishSketch = () => {
+  /** Enter closes the current drawing; the sketch stays open for the next one. */
+  const finishDrawing = () => {
     const current = docRef.current;
     const sketch = current?.sketch;
-    if (!current || !sketch || sketch.points.length < 2) return;
+    if (!current || !sketch || sketch.points.length === 0) {
+      setSplineDraft([]);
+      setLineDraft(null);
+      setSketchCursor(null);
+      return;
+    }
     const object = createSketchObject(
       sketch,
       current.objects.filter((item) => item.kind === 'sketch').length + 1,
     );
-    patch({ objects: [...current.objects, object], sketch: null });
-    setSelectedId(object.id);
+    const editing = editingSketchId;
+    if (editing) {
+      patch({
+        objects: current.objects.map((item) =>
+          item.id === editing
+            ? { ...object, id: item.id, name: item.name, color: item.color, sketchId: item.sketchId }
+            : item,
+        ),
+        sketch: null,
+      });
+      setSelectedId(editing);
+      setEditingSketchId(null);
+    } else {
+      addSketchEntity(object);
+      setSelectedId(object.id);
+    }
     setCircleDraft(null);
     setSplineDraft([]);
+    setLineDraft(null);
+    setSketchCursor(null);
+    setSliceStale(true);
+  };
+
+  /** Store the drawing in the scene; an opened sketch is updated in place. */
+  const finishSketch = () => {
+    const current = docRef.current;
+    const sketch = current?.sketch;
+    if (!current || !sketch || sketch.points.length < 1) {
+      setCircleDraft(null);
+      setSplineDraft([]);
+      setLineDraft(null);
+      setSketchCursor(null);
+      setEditingSketchId(null);
+      setActiveSketchId(null);
+      setTool('select');
+      return;
+    }
+    const object = createSketchObject(
+      sketch,
+      current.objects.filter((item) => item.kind === 'sketch').length + 1,
+    );
+    const editing = editingSketchId;
+    if (!editing) {
+      addSketchEntity(object);
+      setEditingSketchId(null);
+      setActiveSketchId(null);
+      setCircleDraft(null);
+      setSplineDraft([]);
+      setLineDraft(null);
+      setSketchCursor(null);
+      setTool('select');
+      setSliceStale(true);
+      toast(
+        tr(
+          (object.profile?.length ?? 0) === 1
+            ? 'Punkt in die Szene gelegt'
+            : object.closed
+              ? 'Geschlossene Skizze als Fläche erstellt'
+              : 'Offene Skizze als Linien erstellt',
+        ),
+      );
+      return;
+    }
+    const objects = current.objects.map((item) =>
+      item.id === editing
+        ? { ...object, id: item.id, name: item.name, color: item.color, sketchId: item.sketchId }
+        : item,
+    );
+    patch({ objects, sketch: null });
+    setSelectedId(editing);
+    setEditingSketchId(null);
+    setCircleDraft(null);
+    setSplineDraft([]);
+    setLineDraft(null);
     setSketchCursor(null);
     setTool('select');
     setSliceStale(true);
-    toast(
-      tr(
-        object.closed
-          ? 'Geschlossene Skizze als Fläche erstellt'
-          : 'Offene Skizze als Linien erstellt',
-      ),
-    );
+    toast(tr('Skizze aktualisiert'));
+  };
+
+  /** Open a sketch of the scene in the editor; finishing writes it back. */
+  const editSketch = () => {
+    const current = docRef.current;
+    const target = selected && selected.kind === 'sketch' ? selected : null;
+    if (!current || !target) return;
+    const loaded = sketchFromObject(target, 1);
+    if (!loaded) return;
+    patch({ sketch: { ...loaded, controls: undefined }, workFrame: null });
+    setEditingSketchId(target.id);
+    setSketchShape('poly');
+    setCircleDraft(null);
+    setSplineDraft([]);
+    setLineDraft(null);
+    setSketchCursor(null);
+    setTool('sketch');
+    toast(tr('Skizze zum Bearbeiten geöffnet'));
   };
 
   /** Drop the drawing on the offset sketch layer into the scene so tools can pick it. */
   const addSketchLayerToScene = () => {
     const current = docRef.current;
     const sketch = current?.sketch;
-    if (!current || !sketch || sketch.points.length < 2) return;
+    if (!current || !sketch || sketch.points.length < 1) return;
     const object = createSketchObject(
       sketch,
       current.objects.filter((item) => item.kind === 'sketch').length + 1,
     );
-    patch({ objects: [...current.objects, object] });
+    addSketchEntity(object);
     setSelectedId(object.id);
     setSliceStale(true);
     toast(tr('Skizzenebene in die Szene gelegt'));
@@ -1282,7 +1567,7 @@ export function FormPage() {
       color: OBJECT_COLORS[current.objects.length % OBJECT_COLORS.length],
     });
     if (!loft) {
-      toast(tr('Für einen Loft brauchst du zwei geschlossene Skizzen.'));
+      toast(tr('Für einen Loft brauchst du zwei geschlossene Skizzen oder eine Skizze und einen Punkt.'));
       return;
     }
     patch({ objects: [...current.objects, loft] });
@@ -1292,12 +1577,18 @@ export function FormPage() {
     setSliceStale(true);
   };
 
-  const canFinishSketch = (doc?.sketch?.points.length ?? 0) >= 2;
+  const canFinishSketch = (doc?.sketch?.points.length ?? 0) >= 1;
   const sketching = tool === 'sketch';
   const sketchObjects = doc?.objects.filter((object) => object.kind === 'sketch') ?? [];
   const closedSketchObjects = sketchObjects.filter(
     (object) => object.closed !== false && (object.profile?.length ?? 0) >= 3,
   );
+  /* A sketch with one point works as the tip of a loft (a cone). */
+  const pointSketchObjects = sketchObjects.filter((object) => (object.profile?.length ?? 0) === 1);
+  const loftSketchObjects = [...closedSketchObjects, ...pointSketchObjects];
+  const canLoft =
+    closedSketchObjects.length >= 2 ||
+    (closedSketchObjects.length >= 1 && pointSketchObjects.length >= 1);
   const bodyObjects =
     doc?.objects.filter(
       (object) => object.kind !== 'sketch' && (!object.op || object.op === 'new'),
@@ -1363,12 +1654,6 @@ export function FormPage() {
     cameraRef.current = next;
     drawRef.current();
     if (save) patch({ camera: next }, false);
-  };
-
-  const presetView = (yaw: number, pitch: number) => {
-    const current = cameraRef.current;
-    if (!current) return;
-    applyCamera({ ...current, yaw, pitch }, true);
   };
 
   const frame = (object?: FormObject | null) => {
@@ -1441,6 +1726,17 @@ export function FormPage() {
       }
     }
 
+    /* Dragging or removing a point of the sketch comes before drawing. */
+    if (
+      event.button === 0 &&
+      tool === 'sketch' &&
+      sketchShape !== 'point' &&
+      sketchShape !== 'line' &&
+      canvas
+    ) {
+      if (sketchNodePress(event.clientX, event.clientY, event.altKey)) return;
+    }
+
     /* Left drag in the select tool draws a marquee around objects. */
     if (event.button === 0 && tool === 'select' && !event.shiftKey && canvas) {
       const rect = canvas.getBoundingClientRect();
@@ -1470,6 +1766,17 @@ export function FormPage() {
     const camera = cameraRef.current;
     const canvas = canvasRef.current;
     if (!camera || !canvas) return;
+    if (sketchNodeDrag.current) {
+      const current = docRef.current;
+      const rect = canvas.getBoundingClientRect();
+      const point = sketchPoint(camera, rect, event.clientX, event.clientY);
+      if (current?.sketch && point) {
+        const nodes = [...sketchNodes(current.sketch)];
+        nodes[sketchNodeDrag.current.index] = snapPoint(point);
+        patch({ sketch: withSketchNodes(current.sketch, nodes) });
+      }
+      return;
+    }
     const active = gizmoDrag.current;
     if (active) {
       const rect = canvas.getBoundingClientRect();
@@ -1665,12 +1972,13 @@ export function FormPage() {
     }
 
     if (formTool === 'loft') {
-      if (!sketchId) {
-        toast(tr('Klicke zwei geschlossene Profile im 3D-Fenster an.'));
+      if (!sketchId || !sketch) {
+        toast(tr('Klicke zwei geschlossene Profile oder ein Profil und einen Punkt an.'));
         return;
       }
-      if (!closed) {
-        toast(tr('Loft braucht geschlossene Profile.'));
+      const isPoint = (sketch.profile?.length ?? 0) === 1;
+      if (!closed && !isPoint) {
+        toast(tr('Loft braucht geschlossene Profile oder einen Punkt.'));
         return;
       }
       if (loftAId === sketchId) setLoftAId(null);
@@ -1707,6 +2015,12 @@ export function FormPage() {
   };
 
   const finishDrag = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (sketchNodeDrag.current) {
+      sketchNodeDrag.current = null;
+      setSliceStale(true);
+      drawRef.current();
+      return;
+    }
     if (gizmoDrag.current) {
       gizmoDrag.current = null;
       /* Moving, rotating or scaling changes the mesh: the old slices are stale. */
@@ -1983,15 +2297,13 @@ export function FormPage() {
       }
       if (event.key === 'Enter' && tool === 'sketch') {
         event.preventDefault();
+        /* Enter finishes the current drawing; the sketch stays open. */
         if (sketchShape === 'circle' && circleDraft && sketchCursor) {
           handleSketchClick(sketchCursor);
           setSketchCursor(null);
-        } else if ((docRef.current?.sketch?.points.length ?? 0) >= 2) {
-          finishSketch();
-        } else {
-          setSketchCursor(null);
-          setTool('select');
+          return;
         }
+        finishDrawing();
         return;
       }
       if (!event.ctrlKey && !event.metaKey && key === 'v') {
@@ -2136,6 +2448,31 @@ export function FormPage() {
 
   const zoomPercent = Math.max(1, Math.round((175 / doc.camera.distance) * 100));
 
+  const sketchItems: ContextMenuItem[] = sketchMenu
+    ? [
+        {
+          id: 'edit-sketch',
+          label: tr('Skizze bearbeiten'),
+          icon: <Move size={12} />,
+          onSelect: () => enterSketch(sketchMenu.id),
+        },
+        {
+          id: 'hide-sketch',
+          label:
+            (doc?.sketchGroups ?? []).find((group) => group.id === sketchMenu.id)?.hidden
+              ? tr('Skizze einblenden')
+              : tr('Skizze ausblenden'),
+          icon:
+            (doc?.sketchGroups ?? []).find((group) => group.id === sketchMenu.id)?.hidden ? (
+              <Eye size={12} />
+            ) : (
+              <EyeOff size={12} />
+            ),
+          onSelect: () => toggleSketch(sketchMenu.id),
+        },
+      ]
+    : [];
+
   const contextItems: ContextMenuItem[] = selected
     ? selected.kind === 'sketch'
       ? [
@@ -2174,7 +2511,7 @@ export function FormPage() {
             id: 'loft',
             label: tr('Loft …'),
             icon: <Combine size={12} />,
-            disabled: closedSketchObjects.length < 2,
+            disabled: !canLoft,
             onSelect: () => openFormTool('loft'),
           },
           {
@@ -2281,7 +2618,10 @@ export function FormPage() {
           id: 'new-sketch',
           label: tr('Neue Skizze'),
           icon: <PenTool size={12} />,
-          onSelect: () => setTool('sketch'),
+          onSelect: () => {
+            setActiveSketchId(null);
+            setTool('sketch');
+          },
         },
         {
           id: 'finish-sketch',
@@ -2294,12 +2634,89 @@ export function FormPage() {
           id: 'loft',
           label: tr('Loft …'),
           icon: <Combine size={12} />,
-          disabled: closedSketchObjects.length < 2,
+          disabled: !canLoft,
           onSelect: () => openFormTool('loft'),
         },
       ];
 
   const slice = doc.slice;
+
+  /** Sketches in the scene, each with its own points, lines and shapes. */
+  const sketchEntities = (doc?.objects ?? []).filter((object) => object.kind === 'sketch');
+  const sketchGroups = (() => {
+    const groups = [...(doc?.sketchGroups ?? [])];
+    const known = new Set(groups.map((group) => group.id));
+    const loose = sketchEntities.some(
+      (object) => !object.sketchId || !known.has(object.sketchId),
+    );
+    if (loose) groups.push({ id: '', name: tr('Skizze') });
+    return groups;
+  })();
+  const entitiesOf = (id: string) =>
+    sketchEntities.filter((object) => (object.sketchId ?? '') === id);
+  const hiddenSketches = new Set(
+    (doc?.sketchGroups ?? []).filter((group) => group.hidden).map((group) => group.id),
+  );
+
+  /** One row of a scene list. */
+  const sceneRow = (object: FormObject) => {
+    const Icon = KIND_ICON[object.kind];
+    return (
+      <div
+        key={object.id}
+        role="button"
+        tabIndex={0}
+        className={`form-object ${
+          object.kind === 'sketch' && hiddenSketches.has(object.sketchId ?? '') ? 'is-hidden' : ''
+        } ${selection.includes(object.id) ? 'active' : ''}`}
+        onClick={(event) => {
+          if (event.ctrlKey || event.metaKey) toggleSelected(object.id);
+          else setSelectedId(object.id);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          setSelectedId(object.id);
+        }}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!selection.includes(object.id)) setSelectedId(object.id);
+          setContextMenu({ x: event.clientX, y: event.clientY });
+        }}
+      >
+        <Icon size={13} style={{ color: object.color }} />
+        <span>{object.name}</span>
+        <label
+          className="form-object-color"
+          style={{ background: object.color }}
+          title={tr('Farbe ändern')}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <input
+            type="color"
+            value={object.color}
+            aria-label={tr('Farbe ändern')}
+            onChange={(event) => updateObject(object.id, { color: event.target.value }, false)}
+          />
+        </label>
+        {object.op && object.op !== 'new' && (
+          <i className="form-op mono">
+            {tr(object.op === 'join' ? 'Vereinigen' : 'Subtrahieren')}
+          </i>
+        )}
+        <em className="mono">
+          {object.kind === 'sketch'
+            ? (object.profile?.length ?? 0) === 1
+              ? tr('Punkt')
+              : `${object.profile?.length ?? 0} ${tr('Punkte')} · ${
+                  object.closed ? tr('geschlossen') : tr('offen')
+                }`
+            : `${Math.round(object.w)}×${Math.round(object.d)}×${Math.round(object.h)}`}
+        </em>
+      </div>
+    );
+  };
 
   return (
     <div className="form-page">
@@ -2648,7 +3065,7 @@ export function FormPage() {
                     <div className="form-field wide" key={label}>
                       <span>{tr('Profil')} {label}</span>
                       <span className="form-picked">
-                        {closedSketchObjects.find((object) => object.id === id)?.name ??
+                        {loftSketchObjects.find((object) => object.id === id)?.name ??
                           tr('Im 3D-Fenster anklicken')}
                       </span>
                       {id && (
@@ -2663,7 +3080,9 @@ export function FormPage() {
                     </div>
                   ))}
                   <p className="form-empty mono">
-                    {tr('Klicke zwei geschlossene Profile im 3D-Fenster an.')}
+                    {tr(
+                      'Klicke zwei geschlossene Profile an, oder ein Profil und einen Punkt (Punkt = Spitze, z. B. für einen Kegel).',
+                    )}
                   </p>
                   <button
                     className="form-slice-btn"
@@ -2961,7 +3380,10 @@ export function FormPage() {
             <span className="form-sep" />
             <button
               className={`form-top-btn ${tool === 'sketch' ? 'on' : ''}`}
-              onClick={() => setTool('sketch')}
+              onClick={() => {
+                setActiveSketchId(null);
+                setTool('sketch');
+              }}
               title={tr('Skizze starten')}
               aria-pressed={tool === 'sketch'}
             >
@@ -3002,6 +3424,22 @@ export function FormPage() {
                   <Scissors size={14} />
                 </button>
                 <button
+                  className={`form-top-btn ${sketchShape === 'point' ? 'on' : ''}`}
+                  onClick={() => chooseSketchShape('point')}
+                  title={tr('Punkt als Objekt in die Szene legen')}
+                  aria-pressed={sketchShape === 'point'}
+                >
+                  <CircleDot size={14} />
+                </button>
+                <button
+                  className={`form-top-btn ${sketchShape === 'line' ? 'on' : ''}`}
+                  onClick={() => chooseSketchShape('line')}
+                  title={tr('Linie als Objekt in die Szene legen: zwei Klicks')}
+                  aria-pressed={sketchShape === 'line'}
+                >
+                  <Minus size={14} />
+                </button>
+                <button
                   className="form-top-btn"
                   onClick={() => roundSketchCorners('round')}
                   disabled={(doc.sketch?.points.length ?? 0) < 3}
@@ -3039,7 +3477,7 @@ export function FormPage() {
                 <button
                   className="form-top-btn"
                   onClick={() => openFormTool('loft')}
-                  disabled={closedSketchObjects.length < 2}
+                  disabled={!canLoft}
                   title={tr('Loft')}
                 >
                   <Combine size={14} />
@@ -3100,14 +3538,6 @@ export function FormPage() {
             )}
           </div>
           <div className="form-cube">
-            <button
-              className="form-cube-home"
-              onClick={() => presetView(0.72, 0.55)}
-              title={tr('Isometrie')}
-              aria-label={tr('Isometrie')}
-            >
-              <Home size={10} />
-            </button>
             <canvas
               ref={cubeRef}
               className="form-cube-canvas"
@@ -3579,8 +4009,8 @@ export function FormPage() {
                 </section>
 
                 <section className="form-section">
-                  <span className="form-section-title mono">{tr('Szene')}</span>
-                  {doc.objects.length === 0 ? (
+                  <span className="form-section-title mono">{tr('Objekte')}</span>
+                  {bodyObjects.length === 0 ? (
                     <p className="form-empty">{tr('Noch kein Objekt. Füge oben über + eine Form hinzu.')}</p>
                   ) : (
                     <div
@@ -3592,40 +4022,7 @@ export function FormPage() {
                         setContextMenu({ x: event.clientX, y: event.clientY });
                       }}
                     >
-                      {doc.objects.map((object) => {
-                        const Icon = KIND_ICON[object.kind];
-                        return (
-                          <button
-                            key={object.id}
-                            className={`form-object ${selection.includes(object.id) ? 'active' : ''}`}
-                            onClick={(event) => {
-                              if (event.ctrlKey || event.metaKey) toggleSelected(object.id);
-                              else setSelectedId(object.id);
-                            }}
-                            onContextMenu={(event) => {
-                              event.preventDefault();
-                              event.stopPropagation();
-                              if (!selection.includes(object.id)) setSelectedId(object.id);
-                              setContextMenu({ x: event.clientX, y: event.clientY });
-                            }}
-                          >
-                            <Icon size={13} style={{ color: object.color }} />
-                            <span>{object.name}</span>
-                            {object.op && object.op !== 'new' && (
-                              <i className="form-op mono">
-                                {tr(object.op === 'join' ? 'Vereinigen' : 'Subtrahieren')}
-                              </i>
-                            )}
-                            <em className="mono">
-                              {object.kind === 'sketch'
-                                ? `${object.profile?.length ?? 0} ${tr('Punkte')} · ${
-                                    object.closed ? tr('geschlossen') : tr('offen')
-                                  }`
-                                : `${Math.round(object.w)}×${Math.round(object.d)}×${Math.round(object.h)}`}
-                            </em>
-                          </button>
-                        );
-                      })}
+                      {bodyObjects.map((object) => sceneRow(object))}
                     </div>
                   )}
                   {sketching && (
@@ -3641,6 +4038,78 @@ export function FormPage() {
                           >
                             <Icon size={14} />
                           </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+
+                <section className="form-section">
+                  <span className="form-section-title mono">{tr('Formen')}</span>
+                  {sketchEntities.length === 0 ? (
+                    <p className="form-empty">
+                      {tr('Noch keine Form. Zeichne oben mit dem Stift einen Punkt, eine Linie oder eine Form.')}
+                    </p>
+                  ) : (
+                    <div
+                      className="form-objects"
+                      onContextMenu={(event) => {
+                        if (event.target !== event.currentTarget) return;
+                        event.preventDefault();
+                        setSelectedId(null);
+                        setContextMenu({ x: event.clientX, y: event.clientY });
+                      }}
+                    >
+                      {sketchEntities.map((object) => sceneRow(object))}
+                    </div>
+                  )}
+                </section>
+
+                <section className="form-section">
+                  <span className="form-section-title mono">{tr('Skizzen')}</span>
+                  {sketchGroups.length === 0 ? (
+                    <p className="form-empty">{tr('Noch keine Skizze.')}</p>
+                  ) : (
+                    <div className="form-objects">
+                      {sketchGroups.map((group) => {
+                        const hidden = group.hidden === true;
+                        return (
+                          <div
+                            key={group.id || 'loose'}
+                            role="button"
+                            tabIndex={0}
+                            className={`form-object ${hidden ? 'is-hidden' : ''}`}
+                            onClick={() => {
+                              const entities = entitiesOf(group.id);
+                              if (entities.length) setSelectedId(entities[0].id);
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.key !== 'Enter' && event.key !== ' ') return;
+                              event.preventDefault();
+                              enterSketch(group.id);
+                            }}
+                            onContextMenu={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              setSketchMenu({ x: event.clientX, y: event.clientY, id: group.id });
+                            }}
+                          >
+                            <Spline size={13} style={{ color: hidden ? 'var(--muted)' : undefined }} />
+                            <span>{group.name}</span>
+                            <em className="mono">{entitiesOf(group.id).length}</em>
+                            <button
+                              type="button"
+                              className="form-icon-btn"
+                              title={hidden ? tr('Skizze einblenden') : tr('Skizze ausblenden')}
+                              aria-label={hidden ? tr('Skizze einblenden') : tr('Skizze ausblenden')}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                toggleSketch(group.id);
+                              }}
+                            >
+                              {hidden ? <EyeOff size={12} /> : <Eye size={12} />}
+                            </button>
+                          </div>
                         );
                       })}
                     </div>
@@ -3766,8 +4235,19 @@ export function FormPage() {
                           <div className="form-actions">
                             <button
                               className="form-action"
+                              onClick={editSketch}
+                              title={tr(
+                                'Skizze im Zeichenmodus öffnen; Fertigstellen schreibt sie zurück',
+                              )}
+                            >
+                              <Move size={13} /> {tr('Skizze bearbeiten')}
+                            </button>
+                          </div>
+                          <div className="form-actions">
+                            <button
+                              className="form-action"
                               onClick={() => openFormTool('loft')}
-                              disabled={closedSketchObjects.length < 2}
+                              disabled={!canLoft}
                             >
                               <Combine size={13} /> {tr('Loft')}
                             </button>
@@ -3951,6 +4431,14 @@ export function FormPage() {
         )}
       </div>
 
+      {sketchMenu && (
+        <ContextMenu
+          x={sketchMenu.x}
+          y={sketchMenu.y}
+          onClose={() => setSketchMenu(null)}
+          items={sketchItems}
+        />
+      )}
       {contextMenu && (
         <ContextMenu
           x={contextMenu.x}

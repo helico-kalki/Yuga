@@ -66,7 +66,7 @@ const normalise = (payload: unknown, symbol: string): StockQuote => {
     };
   })?.chart;
   const result = chart?.result?.[0];
-  if (!result?.meta) throw new Error(chart?.error?.description || 'Keine Kursdaten');
+  if (!result?.meta) throw new Error(chart?.error?.description || 'No price data');
   const meta = result.meta as {
     symbol?: string;
     longName?: string;
@@ -146,7 +146,7 @@ const load = async (symbol: string, range: StockRange): Promise<StockQuote> => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return normalise(await response.json(), symbol);
     } catch {
-      throw new Error(proxyError || 'Kurs nicht erreichbar');
+      throw new Error(proxyError || 'Price data unavailable');
     }
   }
 };

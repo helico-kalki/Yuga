@@ -136,7 +136,7 @@ export async function createMapFile(name = 'Map'): Promise<WorkspaceFile<MapDoc>
 
 export const mapExcerpt = (doc: MapDoc) => {
   const tracks = doc.tracks ?? [];
-  if (doc.area) return 'Gespeicherter Bereich';
+  if (doc.area) return 'Saved area';
   if (tracks.length) return `${tracks.length} ${tracks.length === 1 ? 'Tour' : 'Touren'}`;
   return `Zoom ${doc.zoom}`;
 };

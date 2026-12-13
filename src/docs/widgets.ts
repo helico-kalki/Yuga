@@ -46,7 +46,7 @@ export const WIDGETS: WidgetMeta[] = [
   { kind: 'alarm', label: 'Wecker', group: 'Live', glyph: '⏰', w: 240, h: 138 },
   { kind: 'worldclock', label: 'Weltuhr', group: 'Live', glyph: '🌍', w: 260, h: 190 },
   { kind: 'metronome', label: 'Metronom', group: 'Live', glyph: '🎵', w: 230, h: 168 },
-  { kind: 'tuner', label: 'Stimmgerät', group: 'Live', glyph: '🎸', w: 260, h: 168 },
+  { kind: 'tuner', label: 'Tuner', group: 'Live', glyph: '🎸', w: 260, h: 168 },
   { kind: 'weather', label: 'Wetter', group: 'Live', glyph: '🌤', w: 300, h: 210 },
   { kind: 'stock', label: 'Aktie', group: 'Live', glyph: '📈', w: 320, h: 214 },
   { kind: 'calculator', label: 'Taschenrechner', group: 'Rechnen', glyph: '🖩', w: 280, h: 132 },
@@ -176,7 +176,7 @@ export function createWidget(
           : kind === 'flashcard'
             ? 'Frage'
             : kind === 'quiz'
-              ? 'Was ist die Hauptstadt von Frankreich?'
+              ? 'What is the capital of France?'
               : kind === 'poll'
                 ? 'Where should we eat on Friday?'
                 : kind === 'place'
@@ -226,7 +226,7 @@ export function createWidget(
     back: kind === 'flashcard' ? 'Antwort' : '',
     options:
       kind === 'wheel'
-        ? ['Ja', 'Nein', 'Vielleicht', 'Später']
+        ? ['Ja', 'Nein', 'Vielleicht', 'Later']
         : kind === 'quiz'
           ? ['Paris', 'Berlin', 'Madrid', 'Rom']
           : kind === 'poll'
@@ -329,16 +329,16 @@ export interface EquationResult {
  */
 export function solveEquation(input: string): EquationResult {
   const cleaned = input.trim();
-  if (!cleaned) return { solutions: [], degree: 0, error: 'Keine Gleichung' };
+  if (!cleaned) return { solutions: [], degree: 0, error: 'No equation' };
   const parts = cleaned.split('=');
-  if (parts.length > 2) return { solutions: [], degree: 0, error: 'Zu viele Gleichheitszeichen' };
+  if (parts.length > 2) return { solutions: [], degree: 0, error: 'Too many equals signs' };
   const expr = parts.length === 2 ? `(${parts[0]}) - (${parts[1]})` : `(${parts[0]})`;
   const f = (x: number) => evaluateQuiet(expr, { vars: { x } });
   const f0 = f(0);
   const f1 = f(1);
   const f2 = f(2);
   if (f0 === null || f1 === null || f2 === null) {
-    return { solutions: [], degree: 0, error: 'Ausdruck ist nicht lesbar' };
+    return { solutions: [], degree: 0, error: 'Expression cannot be read' };
   }
   const a = (f2 - 2 * f1 + f0) / 2;
   const b = f1 - f0 - a;
@@ -350,14 +350,14 @@ export function solveEquation(input: string): EquationResult {
       return {
         solutions: [],
         degree: 0,
-        error: small(c) ? 'Immer erfüllt (unendlich viele Lösungen)' : 'Keine Lösung',
+        error: small(c) ? 'Always true (infinitely many solutions)' : 'No solution',
       };
     }
     return { solutions: [-c / b], degree: 1 };
   }
 
   const disc = b * b - 4 * a * c;
-  if (disc < -1e-9) return { solutions: [], degree: 2, error: 'Keine reelle Lösung' };
+  if (disc < -1e-9) return { solutions: [], degree: 2, error: 'No real solution' };
   const root = Math.sqrt(Math.max(0, disc));
   const solutions = [(-b + root) / (2 * a), (-b - root) / (2 * a)]
     .sort((l, r) => l - r)
@@ -384,7 +384,7 @@ export interface GraphData {
 
 /** Sample a function into SVG path segments for a `w × h` box. */
 export function graphData(expression: string, w: number, h: number, samples = 240): GraphData {
-  if (!expression.trim()) return { segments: [], yMin: -1, yMax: 1, error: 'Kein Term' };
+  if (!expression.trim()) return { segments: [], yMin: -1, yMax: 1, error: 'No expression' };
   const xMin = -10;
   const xMax = 10;
   const points: { x: number; y: number }[] = [];
@@ -405,7 +405,7 @@ export function graphData(expression: string, w: number, h: number, samples = 24
     yMax = Math.max(yMax, p.y);
   }
   if (!Number.isFinite(yMin) || !Number.isFinite(yMax)) {
-    return { segments: [], yMin: -1, yMax: 1, error: 'Wertebereich zu groß' };
+    return { segments: [], yMin: -1, yMax: 1, error: 'Range too large' };
   }
   if (yMax - yMin < 1e-6) {
     yMin -= 1;

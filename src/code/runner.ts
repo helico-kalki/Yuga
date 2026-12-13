@@ -140,7 +140,7 @@ export interface PythonHooks {
 const askLine = (readLine?: () => string | null) => {
   if (readLine) return readLine;
   return () => {
-    const value = window.prompt('Eingabe für das Programm:');
+    const value = window.prompt('Input for the program:');
     return value === null ? null : value;
   };
 };

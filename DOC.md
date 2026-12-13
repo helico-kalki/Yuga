@@ -1,6 +1,6 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 13. Dezember 2026 · Version 0.11.32
+Stand: 13. Dezember 2026 · Version 0.11.46
 
 ## 1. Was gebaut wurde
 
@@ -346,6 +346,119 @@ jetzt ein **Plus** für einen neuen Chat. `/open`, `/new` und `/files`
 ersetzen den Terminal-Tab nicht mehr: Im Desk bittet der Chat den Elternframe
 per `postMessage` um einen neuen Tab (`yuga:open-tab`), sodass das Terminal
 offen bleibt und die Datei daneben aufklappt.
+
+0.11.46 trennt in **Form** drei Listen sauber: **Objekte** (Körper), **Formen**
+(alle Punkte, Linien und Formen flach, unabhängig von ihrer Skizze) und
+**Skizzen** (die Skizzen selbst). **Enter** schließt nur die aktuelle Zeichnung
+und legt sie als Form ab; die Skizze bleibt offen, und die nächste Zeichnung
+beginnt von vorn. Im Rechtsklick-Menü einer Skizze steht **Skizze bearbeiten**
+und **Skizze ausblenden**; ausgeblendete Skizzen verschwinden aus der Szene und
+zählen nicht mehr für Slicer und STL. Die KI kann das per
+`[[set-sketch name="Sketch 1" hidden="true"]]`.
+
+0.11.45 gibt **Form** eine echte Skizzen-Struktur: Eine Skizze ist ein Behälter,
+und darin liegen ihre Objekte — Punkte, Linien und Formen. Das Panel zeigt
+wieder zwei Abschnitte: **Objekte** (Körper) und **Skizzen**. Jede Skizze hat
+einen Namen und zählt ihre Objekte; darunter stehen sie eingerückt. Was du in
+einer Zeichensitzung anlegst, landet in derselben Skizze. Alte Objekte ohne
+Zuordnung erscheinen gesammelt unter „Sketch“.
+
+0.11.44 macht in **Form** Schluss mit der getrennten Skizzen-Liste: Punkte,
+Linien und Formen sind Objekte und stehen jetzt in der Liste **Objekte**, wie
+jeder Körper. Nur die Abschnitts-Überschrift bleibt, die zweite Liste fällt weg.
+Neue Objekte werden nach ihrer Art benannt: **Point 1**, **Line 2**,
+**Shape 3**. Bestehende Namen bleiben, wie sie sind.
+
+0.11.43 übersetzt die **ganze Suite** ins Englische. Ein Scan über allen Code
+fand 146 Texte ohne englische Fassung und 232 deutsche Texte, die gar nicht
+durch die Übersetzung gingen (unter anderem die Rechner-Hilfe, die
+App-Beschreibungen, Strassentypen, Mail-Beispiele und die Datenbank-Vorlagen).
+Alle sind jetzt englisch. Ein zweiter Scan findet nichts mehr: 0 fehlende
+Einträge, 0 deutsche Reste in der Oberfläche.
+
+0.11.42 übersetzt **Form** ganz ins Englische: alle Beschriftungen, Buttons,
+Titel und Meldungen der 3D-App haben jetzt einen englischen Text (unter
+anderem „Click in the 3D view“, „Change color“, „Circular pattern“). Alle
+200 Texte der Seite sind abgedeckt, keiner fehlt mehr.
+
+0.11.41 räumt **Form** auf:
+
+- Das Panel hat zwei Listen: **Objekte** (Körper) und **Skizzen** (Punkte,
+  Linien, Formen). Die alte Liste „Szene“ gibt es nicht mehr.
+- Der Knopf **Punkte bearbeiten** ist weg. Stattdessen steht bei einer
+  ausgewählten Skizze **Skizze bearbeiten**: Sie wird im Zeichenmodus geöffnet,
+  und Fertigstellen schreibt sie zurück an ihren Platz.
+- Im Zeichenmodus lassen sich Punkte jederzeit ziehen; Alt-Klick löscht einen
+  Punkt. Ein Klick auf eine Linie fügt keinen Punkt mehr ein.
+- **Enter** beendet nur die aktuelle Zeichnung (Spline oder Linie). Die Skizze
+  bleibt offen; in die Szene kommt sie nur über Fertigstellen.
+- Zwei neue Werkzeuge legen direkt Objekte in die Szene: **Punkt** (ein Klick)
+  und **Linie** (zwei Klicks). Formen kommen wie bisher über Fertigstellen.
+
+0.11.40 erlaubt in **Form** einen **Loft zu einem Punkt**, also einen Kegel:
+Ein Klick in die Skizze legt einen Punkt in die Szene (eine Skizze mit einem
+Punkt wird als Punkt gezeichnet und ist anklickbar). Der Loft nimmt dann ein
+geschlossenes Profil plus diesen Punkt als Spitze. Auch die lokale KI kann das:
+`[[loft-point z="40"]]` loftet die aktuelle Skizze zu einem Punkt.
+
+0.11.39 lässt in **Form** auch eine **fertige Skizze in der Szene** bearbeiten:
+Ist eine Skizze ausgewählt, hat sie im Panel den Knopf **Punkte bearbeiten**
+(neben Extrudieren). Danach gilt dasselbe wie beim Zeichnen: Punkt ziehen,
+Klick auf die Linie fügt einen Punkt ein, Alt-Klick löscht ihn. Die Skizze
+bleibt dabei an ihrem Platz und wird neu zentriert, auch wenn sie gedreht ist.
+
+0.11.38 schließt einen **Spline** in **Form** weich: Ein Klick zurück auf den
+ersten Punkt schließt die Kurve, und die Kurve läuft jetzt auch am Übergang
+zwischen letztem und erstem Punkt als Spline weiter (geschlossener
+Catmull-Rom-Lauf). Vorher entstand dort eine gerade Kante mit scharfer Ecke.
+Die Punktebearbeitung rechnet die Kurve ebenfalls geschlossen neu.
+
+0.11.37 gibt **Form** ein Werkzeug zum Bearbeiten einer Skizze: Der neue
+Knopf **Punkte bearbeiten** (Pfeilkreuz neben Stutzen) lässt einen Punkt mit der
+Maus ziehen. Ein Klick auf eine Linie fügt dort einen Punkt ein, Alt-Klick auf
+einen Punkt löscht ihn. Bei einem Spline werden dabei die geklickten Punkte
+bewegt und die Kurve neu gerechnet; alle Schritte lassen sich rückgängig machen.
+
+0.11.36 ergänzt **Form** um drei Dinge: In der Szenenliste hat jedes Objekt
+jetzt einen Farbpunkt, der den Farbwähler öffnet; die Farbe lässt sich damit
+auch ohne Auswahl ändern. Die 3D-Darstellung wirft keine Schatten mehr auf die
+Bauplatte; Körper beleuchten sich nur noch selbst. Und ein Spline zeigt
+Leuchtpunkte nur an den geklickten Stellen (neues Feld `controls` in der
+Skizze), nicht an jedem Zwischenschritt der Kurve.
+
+0.11.35 räumt die 3D-Darstellung von **Form** auf: Der Home-Knopf über dem
+Orientierungswürfel ist weg (die Isometrie erreicht man weiter über die
+Würfelflächen). Die Umrisse sind breiter (zwei Pixel). Dreiecke, die nur durch
+zusammengefallene Ringe entstehen, werden verworfen; damit ist der Stern am
+Pol einer Kugel verschwunden. Die Flächen werden jetzt weich beschattet
+(Kantenfarbe pro Ecke, dazwischen interpoliert) statt pro Dreieck, und das
+Licht ist weicher (60 % Grundlicht), damit die abgewandte Seite einer Kugel
+neben einem anderen Körper nicht als schwarzer Fleck wirkt.
+
+0.11.34 gibt **Form** eine neue 3D-Darstellung aus Rust: Der Crate `form-rs`
+(`npm run wasm`, rund 54 KB) rastert die Szene mit einem Tiefenpuffer und
+zeichnet Füllungen, Kanten und Schlagschatten erst danach. Dadurch sind die
+Umrisse eines Körpers hinter einem anderen nicht mehr sichtbar; im Bild davor
+liefen die Würfelkanten durch die Kugel. Die Kanten werden mit Kantenglättung
+gezeichnet, Schatten als weicher Schatten auf der Bauplatte (halbe Auflösung,
+weichgerechnet). `src/form/render.ts` nutzt weiterhin den Zeichenweg auf dem
+Canvas, solange das Modul lädt.
+
+Gemessen an 1.932 Dreiecken und 620 × 620 Pixeln: Der komplette Rahmen braucht
+6,2 ms statt 9,3 ms (Körper 8,9 ms plus Gitter 0,4 ms). Die Geometrie-Aktionen
+(Extrudieren, Verbinden, Schneiden) laufen weiterhin in JavaScript; in Rust
+liegt nur die Darstellung.
+
+0.11.33 rechnet die schweren **Pics-Effekte in Rust**: Der neue Crate
+`pix-rs` wird mit `npm run wasm` nach WebAssembly gebaut (`src/pics/pix.wasm`,
+rund 33 KB) und übernimmt Weichzeichnen, Schärfen, Detail, Relief,
+Unscharfmaskierung und Kantenfindung (`src/pics/wasm.ts`). Die JavaScript-Fassung
+in `src/pics/ops.ts` bleibt als Rückfall, solange das Modul lädt oder nicht lädt.
+Die Bilder bleiben Pixel für Pixel gleich. Gemessen an 3 Megapixeln: Weichzeichnen
+Radius 12 von 2.055 ms auf 197 ms, Radius 3 von 731 ms auf 195 ms,
+Unscharfmaskierung von 612 ms auf 230 ms; Schärfen und Kantenfindung werden
+etwas schneller bis gleich schnell. Das Weichzeichnen nutzt jetzt einen
+mitlaufenden Fenstersummen-Wert, seine Laufzeit hängt nicht mehr vom Radius ab.
 
 0.11.32 entfernt **Text** und **Autor** aus dem Overlay des Zitat-Widgets; der
 Text bleibt direkt in der Karte editierbar. Das **Umfrage-Widget** startet mit

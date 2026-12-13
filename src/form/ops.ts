@@ -296,9 +296,37 @@ function rotateAround(point: Vec3, origin: Vec3, axis: Vec3, angle: number): Vec
   return add(origin, mixed);
 }
 
+/** Loft from a closed profile to a single point: a cone. */
+export function loftToPoint(
+  face: FormSketch,
+  apex: FormSketch,
+  options: { name: string; color: string },
+): FormObject | null {
+  if (face.points.length < 3 || apex.points.length < 1) return null;
+  const count = 64;
+  const ring = worldProfile(face, count);
+  const tip = pointOnPlane(sketchPlaneOf(apex), apex.offset ?? 0, apex.points[0], apex.frame);
+  const tris: Tri[] = [];
+  const push = (a: Vec3, b: Vec3, c: Vec3) =>
+    tris.push({ a, b, c, normal: v3(0, 0, 1), color: options.color, objectId: 'loft' });
+  for (let index = 0; index < count; index += 1) {
+    push(ring[index], ring[(index + 1) % count], tip);
+  }
+  const plane = sketchPlaneOf(face);
+  const offset = face.offset ?? 0;
+  for (const triangle of triangulateProfile(resampleProfile(face.points, count))) {
+    push(
+      pointOnPlane(plane, offset, triangle[0], face.frame),
+      pointOnPlane(plane, offset, triangle[1], face.frame),
+      pointOnPlane(plane, offset, triangle[2], face.frame),
+    );
+  }
+  return meshObjectFromTris(orient(tris), options);
+}
+
 /** A scene sketch object as a plane sketch, for lofting it with another one. */
-export function sketchFromObject(object: FormObject): FormSketch | null {
-  if (!object.profile || object.profile.length < 3) return null;
+export function sketchFromObject(object: FormObject, minPoints = 3): FormSketch | null {
+  if (!object.profile || object.profile.length < minPoints) return null;
   const basis = basisFor(object.plane, object.frame);
   return {
     points: object.profile,
@@ -314,13 +342,26 @@ export function sketchFromObject(object: FormObject): FormSketch | null {
   };
 }
 
-/** Loft between two closed sketch objects in the scene. */
+/**
+ * Loft between two closed sketch objects in the scene, or from one closed
+ * sketch to a single point (a cone).
+ */
 export function loftObjects(
   first: FormObject,
   second: FormObject,
   options: { name: string; color: string },
 ): FormObject | null {
   if (first.kind !== 'sketch' || second.kind !== 'sketch') return null;
+  const isPoint = (object: FormObject) => (object.profile?.length ?? 0) === 1;
+  if (isPoint(first) || isPoint(second)) {
+    const faceObject = isPoint(first) ? second : first;
+    const apexObject = isPoint(first) ? first : second;
+    if (faceObject.closed === false) return null;
+    const face = sketchFromObject(faceObject);
+    const apex = sketchFromObject(apexObject, 1);
+    if (!face || !apex) return null;
+    return loftToPoint(face, apex, options);
+  }
   if (first.closed === false || second.closed === false) return null;
   const a = sketchFromObject(first);
   const b = sketchFromObject(second);

@@ -49,6 +49,7 @@ import { createFormFile, createFormDoc, createObject, createSketchObject } from 
 import {
   combineObjects,
   loftSketches,
+  loftToPoint,
   mirrorObject,
   revolveSketch,
   splitObject,
@@ -140,6 +141,7 @@ const KNOWN = new Set([
   'revolve-sketch',
   'extrude-sketch',
   'add-sketch',
+  'set-sketch',
 ]);
 
 const attrOf = (action: AiAction, ...names: string[]): string | undefined => {
@@ -501,6 +503,8 @@ export function describeAiAction(action: AiAction): string {
       return `Bevel: ${attrOf(action, 'match', 'name', 'id') || '…'}`;
     case 'loft-sketches':
       return 'Loft sketches';
+    case 'loft-point':
+      return `Loft to point: ${attrOf(action, 'x') ?? 0}, ${attrOf(action, 'y') ?? 0}, ${attrOf(action, 'z', 'height') ?? 40}`;
     case 'revolve-sketch':
       return `Revolve: ${attrOf(action, 'angle') || '360'}°`;
     case 'extrude-sketch': {
@@ -510,6 +514,8 @@ export function describeAiAction(action: AiAction): string {
     }
     case 'add-sketch':
       return 'Add sketch';
+    case 'set-sketch':
+      return 'Set sketch';
     default:
       return action.type;
   }
@@ -593,7 +599,9 @@ export function appActionHelp(app: AppId): string[] | null {
         '[[mirror-object match="Base"]] — add a mirrored copy across the active construction plane.',
         '[[round-object match="Box 1" radius="3"]] / [[bevel-object match="Box 1" radius="2"]] — round or chamfer the edges.',
         '[[loft-sketches]] — loft between the last two saved sketches.',
+        '[[loft-point z="40"]] — loft the current sketch to one point (a cone). Optional: x, y, name, color.',
         '[[revolve-sketch axis="v" angle="360"]] — revolve the current sketch around its u or v axis.',
+        '[[set-sketch name="Sketch 1" hidden="true"]] — hide a sketch, and with it its points, lines and shapes. hidden="false" shows it again. Without a name every sketch changes.',
         '[[add-sketch sides="5" radius="20"]] — put a regular polygon in the current sketch (sides 3–64, radius in millimetres). points="x,y; x,y; …" works too.',
         '[[extrude-sketch h="20"]] — extrude the current (or last saved) sketch into a body. Optional: name, centered="true", color, op="new|join|cut" and target="name or id" for join/cut.',
         'A hollow part is two steps: an outer polygon with [[extrude-sketch h="20" name="Prism"]], then an inner polygon with [[extrude-sketch h="20" op="cut" target="Prism"]].',
@@ -1372,9 +1380,11 @@ async function applyFormAction(
     'round-object',
     'bevel-object',
     'loft-sketches',
+    'loft-point',
     'revolve-sketch',
     'extrude-sketch',
     'add-sketch',
+    'set-sketch',
   ];
   if (!handled.includes(action.type)) return undefined;
 
@@ -1423,12 +1433,61 @@ async function applyFormAction(
       return { ...doc, sketch, sketches: [...(doc.sketches ?? []), sketch].slice(-12) };
     }
 
+    if (action.type === 'set-sketch') {
+      const groups = doc.sketchGroups ?? [];
+      if (!groups.length) return data;
+      const wanted = attrOf(action, 'name', 'sketch')?.toLowerCase();
+      const flag = attrOf(action, 'hidden', 'hide', 'visible');
+      if (flag === undefined) return data;
+      const hidden = /^(true|1|yes|hide|hidden|off)$/i.test(flag);
+      const targets = wanted
+        ? groups.filter((group) => group.name.toLowerCase() === wanted)
+        : groups;
+      if (!targets.length) return data;
+      note = targets.map((group) => group.name).join(', ');
+      return {
+        ...doc,
+        sketchGroups: groups.map((group) =>
+          targets.some((target) => target.id === group.id) ? { ...group, hidden } : group,
+        ),
+      };
+    }
+
     if (action.type === 'loft-sketches') {
       const sketches = doc.sketches ?? [];
       if (sketches.length < 2) return data;
       const body = loftSketches(sketches[sketches.length - 2], sketches[sketches.length - 1], {
         name: attrOf(action, 'name') ?? `Loft ${doc.objects.length + 1}`,
         color: '#8B9DFF',
+      });
+      if (!body) return data;
+      note = body.name;
+      return { ...doc, objects: [...doc.objects, body] };
+    }
+
+    /* A cone: loft the sketch to one point in space. */
+    if (action.type === 'loft-point') {
+      const saved = doc.sketches ?? [];
+      const sketch = doc.sketch ?? saved[saved.length - 1] ?? null;
+      if (!sketch || sketch.points.length < 3) return data;
+      const apex: FormSketch = {
+        points: [{ x: 0, y: 0 }],
+        plane: 'xy',
+        offset: 0,
+        frame: {
+          origin: {
+            x: formNumber(action, 'x') ?? 0,
+            y: formNumber(action, 'y') ?? 0,
+            z: formNumber(action, 'z', 'height') ?? 40,
+          },
+          u: { x: 1, y: 0, z: 0 },
+          v: { x: 0, y: 1, z: 0 },
+          n: { x: 0, y: 0, z: 1 },
+        },
+      };
+      const body = loftToPoint(sketch, apex, {
+        name: attrOf(action, 'name') ?? `Cone ${doc.objects.length + 1}`,
+        color: attrOf(action, 'color') ?? '#8B9DFF',
       });
       if (!body) return data;
       note = body.name;

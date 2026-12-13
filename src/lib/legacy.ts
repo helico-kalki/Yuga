@@ -25,7 +25,7 @@ function mathSheetToText(file: LegacyRecord): WorkspaceFile {
     if (!entry.expression) continue;
     lines.push(entry.result ? `${entry.expression} = ${entry.result}` : entry.expression);
   }
-  if (!lines.length) lines.push('Leeres Math-Sheet – Rechner, Gleichungen und Graphen gibt es jetzt als Widgets.');
+  if (!lines.length) lines.push('Empty math sheet – calculator, equations and graphs are widgets now.');
   const content = lines.map((line) => ({
     type: 'paragraph',
     content: [{ type: 'text', text: line }],

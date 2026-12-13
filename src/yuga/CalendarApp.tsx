@@ -72,14 +72,14 @@ const EVENT_ICONS = [
 
 const REPEATS: { value: RepeatRule; label: string }[] = [
   { value: 'none', label: 'Einmalig' },
-  { value: 'daily', label: 'Täglich' },
-  { value: 'weekly', label: 'Wöchentlich' },
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Weekly' },
   { value: 'monthly', label: 'Monatlich' },
-  { value: 'yearly', label: 'Jährlich' },
+  { value: 'yearly', label: 'Yearly' },
 ];
 
 const DEFAULT_CALENDARS: YugaCalendar[] = [
-  { id: 'cal_personal', name: 'Persönlich', color: '#4a7bd0' },
+  { id: 'cal_personal', name: 'Personal', color: '#4a7bd0' },
   { id: 'cal_work', name: 'Arbeit', color: '#c9694a' },
 ];
 

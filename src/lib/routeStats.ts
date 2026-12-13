@@ -262,14 +262,14 @@ async function fetchWays(samples: Sample[]): Promise<OsmWay[]> {
 }
 
 const STREET_TYPES: { label: string; match: (highway: string) => boolean }[] = [
-  { label: 'Schnellstraße', match: (h) => h.startsWith('motorway') || h.startsWith('trunk') },
-  { label: 'Hauptstraße', match: (h) => h === 'primary' || h === 'primary_link' },
-  { label: 'Nebenstraße', match: (h) => h === 'secondary' || h === 'secondary_link' },
-  { label: 'Kreisstraße', match: (h) => h === 'tertiary' || h === 'tertiary_link' },
-  { label: 'Anliegerstraße', match: (h) => h === 'residential' || h === 'unclassified' },
-  { label: 'Wohnstraße', match: (h) => h === 'living_street' },
+  { label: 'Highway', match: (h) => h.startsWith('motorway') || h.startsWith('trunk') },
+  { label: 'Main road', match: (h) => h === 'primary' || h === 'primary_link' },
+  { label: 'Side road', match: (h) => h === 'secondary' || h === 'secondary_link' },
+  { label: 'District road', match: (h) => h === 'tertiary' || h === 'tertiary_link' },
+  { label: 'Access road', match: (h) => h === 'residential' || h === 'unclassified' },
+  { label: 'Residential street', match: (h) => h === 'living_street' },
   { label: 'Zufahrt', match: (h) => h === 'service' || h === 'road' },
-  { label: 'Fußgängerzone', match: (h) => h === 'pedestrian' },
+  { label: 'Pedestrian zone', match: (h) => h === 'pedestrian' },
   { label: 'Fußweg', match: (h) => h === 'footway' || h === 'steps' || h === 'path' },
   { label: 'Radweg', match: (h) => h === 'cycleway' },
   { label: 'Feldweg', match: (h) => h === 'track' || h === 'bridleway' },
@@ -290,7 +290,7 @@ const SURFACE_TYPES: { label: string; tags: string[] }[] = [
 const streetLabel = (way: OsmWay | null) => {
   const highway = way?.tags.highway?.toLowerCase() ?? '';
   if (!highway) return 'Unbekannt';
-  return STREET_TYPES.find((type) => type.match(highway))?.label ?? 'Straße';
+  return STREET_TYPES.find((type) => type.match(highway))?.label ?? 'Street';
 };
 
 const surfaceLabel = (way: OsmWay | null) => {

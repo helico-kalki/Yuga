@@ -399,7 +399,7 @@ const withBaseLayer = (doc: PicsDoc): PicsDoc => {
 };
 
 const TOOLS: { id: Tool; label: string; icon: React.ReactNode; group: number }[] = [
-  { id: 'select', label: 'Auswahl (V)', icon: <MousePointer2 />, group: 0 },
+  { id: 'select', label: 'Selection (V)', icon: <MousePointer2 />, group: 0 },
   { id: 'shape', label: 'Formen (R)', icon: <Shapes />, group: 1 },
   { id: 'text', label: 'Text (T)', icon: <Type />, group: 1 },
   { id: 'brush', label: 'Pinsel (B)', icon: <Brush />, group: 2 },
@@ -4496,8 +4496,8 @@ export function PicsPage() {
               onClick={() => setToolSmooth((v) => !v)}
               title={
                 toolSmooth
-                  ? 'Kantenglättung der Werkzeuge ausschalten (harte Pixel)'
-                  : 'Kantenglättung der Werkzeuge einschalten'
+                  ? 'Turn off tool anti-aliasing (hard pixels)'
+                  : 'Turn on tool anti-aliasing'
               }
               aria-pressed={toolSmooth}
             >

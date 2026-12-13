@@ -224,7 +224,7 @@ function MediaFile({
 }) {
   return (
     <label className="btn sm" style={{ cursor: 'pointer', justifyContent: 'center' }}>
-      <Upload size={12} /> Datei
+      <Upload size={12} /> File
       <input
         type="file"
         accept={accept}
