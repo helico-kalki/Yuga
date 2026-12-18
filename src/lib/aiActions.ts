@@ -15,6 +15,7 @@ import { getPalettes } from './palettes';
 import { fetchRoute, geocode, haversine, type GeoPoint, type RouteProfile } from './geo';
 import type { MapRouteDoc } from '../map/model';
 import { updateSettings } from './settings';
+import { setCloudSyncEnabled } from './cloudSync';
 import { PINS_KEY } from '../yuga/types';
 import {
   createAppointment,
@@ -125,6 +126,7 @@ const KNOWN = new Set([
   'remove-event',
   'add-mail',
   'set-setting',
+  'cloud-sync',
   'add-database',
   'add-table',
   'add-entry',
@@ -477,6 +479,8 @@ export function describeAiAction(action: AiAction): string {
       return `Mail: ${attrOf(action, 'subject', 'to') || '…'}`;
     case 'set-setting':
       return `Setting: ${attrOf(action, 'key') || '?'} = ${attrOf(action, 'value') || '?'}`;
+    case 'cloud-sync':
+      return `Cloud sync: ${attrOf(action, 'enabled', 'value') || 'toggle'}`;
     case 'add-database':
       return `Database: ${attrOf(action, 'name', 'title') || '…'}`;
     case 'add-table':
@@ -659,6 +663,7 @@ export function workspaceActionHelp(compact = false, additiveOnly = false): stri
     '[[add-table database="Rezepte" name="Kochbuch" template="cookbook"]] — add a table to the named database (first database when omitted); template is tags, contacts, dictionary, priorities or cookbook.',
     '[[add-entry table="Kochbuch" name="Pasta" icon="🍝" values="Portionen=2"]] — add an entry to the named table (the only table when omitted); values sets field values, semicolons separate them.',
     '[[set-setting key="theme" value="light"]] — theme, language, font, uiScale, undoLimit, pressureMin/Max/Curve, osmHue/Saturation/Brightness/Contrast or mapStreetOpacity/mapLabelOpacity/mapBikeOpacity.',
+    '[[cloud-sync enabled="true"]] — turn cloud sync (workspace backup to Cloudflare D1) on or off; needs the Cloudflare deployment with D1 set up.',
   ];
 }
 
@@ -1251,6 +1256,15 @@ async function applyWorkspaceAction(action: AiAction): Promise<string | null> {
     return `${key} = ${raw}`;
   }
 
+  if (action.type === 'cloud-sync') {
+    const raw = (attrOf(action, 'enabled', 'value') ?? '').toLowerCase();
+    const on = ['on', 'true', 'yes', '1', 'enable'].includes(raw);
+    const off = ['off', 'false', 'no', '0', 'disable'].includes(raw);
+    if (!on && !off) return null;
+    const done = await setCloudSyncEnabled(on);
+    return done ? `Cloud sync: ${on ? 'on' : 'off'}` : null;
+  }
+
   return null;
 }
 
@@ -1680,6 +1694,7 @@ const WORKSPACE_TYPES = new Set([
   'remove-event',
   'add-mail',
   'set-setting',
+  'cloud-sync',
   'add-database',
   'add-table',
   'add-entry',

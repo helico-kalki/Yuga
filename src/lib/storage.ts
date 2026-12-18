@@ -139,6 +139,34 @@ export function onFilesChanged(cb: () => void) {
   return () => window.removeEventListener('yuga:files-changed', cb);
 }
 
+/** One local workspace change, shaped as a cloud sync record key. */
+export interface WorkspaceChange {
+  /** `file/<id>`, `folders` or `pref/<key>`. */
+  key: string;
+  kind: 'file' | 'folders' | 'pref';
+  /** Local change time; cloud sync uses it as the record's updatedAt. */
+  at: number;
+  deleted?: boolean;
+}
+
+const changeListeners = new Set<(change: WorkspaceChange) => void>();
+
+/** Listen to local saves; cloud sync uses this to push changes. */
+export function onWorkspaceChange(cb: (change: WorkspaceChange) => void) {
+  changeListeners.add(cb);
+  return () => changeListeners.delete(cb);
+}
+
+function notifyChange(change: WorkspaceChange) {
+  for (const cb of changeListeners) {
+    try {
+      cb(change);
+    } catch {
+      /* a listener must never break a save */
+    }
+  }
+}
+
 export function onFoldersChanged(cb: () => void) {
   window.addEventListener('yuga:folders-changed', cb);
   return () => window.removeEventListener('yuga:folders-changed', cb);
@@ -182,6 +210,7 @@ export async function putFile<T = unknown>(file: WorkspaceFile<T>): Promise<void
     else memory.set(next.id, next);
   }
   emit();
+  notifyChange({ key: `file/${next.id}`, kind: 'file', at: next.updatedAt });
   publishFile(next as WorkspaceFile);
 }
 
@@ -209,6 +238,7 @@ export async function deleteFile(id: string): Promise<void> {
     else memory.delete(id);
   }
   emit();
+  notifyChange({ key: `file/${id}`, kind: 'file', at: Date.now(), deleted: true });
 }
 
 /* Trash ------------------------------------------------------------------
@@ -237,6 +267,7 @@ async function writeFile(file: WorkspaceFile): Promise<void> {
     else memory.set(file.id, file);
   }
   emit();
+  notifyChange({ key: `file/${file.id}`, kind: 'file', at: Date.now() });
 }
 
 export async function trashFile(id: string): Promise<void> {
@@ -296,6 +327,7 @@ export async function renameFile(id: string, name: string): Promise<void> {
   if (db) await db.put(FILES, next);
   else memory.set(id, next);
   emit();
+  notifyChange({ key: `file/${id}`, kind: 'file', at: Date.now() });
 }
 
 /** Patch presentation metadata without bumping the file's modified time. */
@@ -328,6 +360,7 @@ export async function updateFileMeta(
   if (db) await db.put(FILES, next);
   else memory.set(id, next);
   emit();
+  notifyChange({ key: `file/${id}`, kind: 'file', at: Date.now() });
 }
 
 async function readFolders(): Promise<WorkspaceFolder[]> {
@@ -339,22 +372,23 @@ async function readFolders(): Promise<WorkspaceFolder[]> {
   return db ? await db.getAll(FOLDERS) : [...memoryFolders.values()];
 }
 
-async function writeFolders(folders: WorkspaceFolder[]): Promise<void> {
+async function writeFolders(folders: WorkspaceFolder[], notify = true): Promise<void> {
   const folder = await activeFolder();
   if (folder) {
     await writeJsonFile(folder, [DATA_FOLDERS_FILE], folders);
-    return;
-  }
-  const db = await open();
-  if (db) {
-    const tx = db.transaction(FOLDERS, 'readwrite');
-    await tx.store.clear();
-    for (const item of folders) await tx.store.put(item);
-    await tx.done;
   } else {
-    memoryFolders.clear();
-    for (const item of folders) memoryFolders.set(item.id, item);
+    const db = await open();
+    if (db) {
+      const tx = db.transaction(FOLDERS, 'readwrite');
+      await tx.store.clear();
+      for (const item of folders) await tx.store.put(item);
+      await tx.done;
+    } else {
+      memoryFolders.clear();
+      for (const item of folders) memoryFolders.set(item.id, item);
+    }
   }
+  if (notify) notifyChange({ key: 'folders', kind: 'folders', at: Date.now() });
 }
 
 async function readAllFiles(): Promise<WorkspaceFile[]> {
@@ -502,6 +536,7 @@ export async function getPref<T = unknown>(key: string, fallback: T): Promise<T>
 export async function setPref<T = unknown>(key: string, value: T): Promise<void> {
   const prefs = await readPrefs();
   await writePrefs({ ...prefs, [key]: value });
+  notifyChange({ key: `pref/${key}`, kind: 'pref', at: Date.now() });
   window.dispatchEvent(new CustomEvent('yuga:prefs-changed', { detail: { key } }));
   try {
     const channel = new BroadcastChannel('yuga:prefs-changed');
@@ -630,3 +665,72 @@ export async function disconnectDataFolder(): Promise<void> {
 }
 
 export const storageIsMemory = () => memoryMode;
+
+/* Cloud sync helpers ----------------------------------------------------
+ * Raw reads and writes for the D1 cloud sync. Remote changes land here
+ * without bumping updatedAt and without notifying cloud sync again.
+ */
+
+/** Every file, including files in the trash. */
+export async function listFilesForSync(): Promise<WorkspaceFile[]> {
+  return readAllFiles();
+}
+
+export async function getFileForSync(id: string): Promise<WorkspaceFile | undefined> {
+  return readFile(id);
+}
+
+export async function readFoldersForSync(): Promise<WorkspaceFolder[]> {
+  return readFolders();
+}
+
+export async function getAllPrefs(): Promise<Record<string, unknown>> {
+  return readPrefs();
+}
+
+/** Write a file from the cloud with its stored updatedAt unchanged. */
+export async function applyRemoteFile(file: WorkspaceFile): Promise<void> {
+  const folder = await activeFolder();
+  if (folder) {
+    await writeJsonFile(folder, [DATA_FILES_DIR, `${file.id}.json`], file);
+  } else {
+    const db = await open();
+    if (db) await db.put(FILES, file);
+    else memory.set(file.id, file);
+  }
+  emit();
+}
+
+/** Remove a file because another device deleted it. */
+export async function applyRemoteFileDelete(id: string): Promise<void> {
+  const folder = await activeFolder();
+  if (folder) {
+    await removePath(folder, [DATA_FILES_DIR, `${id}.json`]);
+  } else {
+    const db = await open();
+    if (db) await db.delete(FILES, id);
+    else memory.delete(id);
+  }
+  emit();
+}
+
+export async function applyRemoteFolders(folders: WorkspaceFolder[]): Promise<void> {
+  await writeFolders(folders, false);
+  emitFolders();
+}
+
+/** Set (or with null delete) one preference from the cloud. */
+export async function applyRemotePref(key: string, value: unknown | null): Promise<void> {
+  const prefs = await readPrefs();
+  if (value === null) delete prefs[key];
+  else prefs[key] = value;
+  await writePrefs(prefs);
+  window.dispatchEvent(new CustomEvent('yuga:prefs-changed', { detail: { key } }));
+  try {
+    const channel = new BroadcastChannel('yuga:prefs-changed');
+    channel.postMessage({ key });
+    channel.close();
+  } catch {
+    /* older browsers keep the same-document event */
+  }
+}

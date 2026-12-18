@@ -63,6 +63,19 @@ const de = {
   'settings.dataFolderReconnected': 'Zugriff erlaubt.',
   'settings.dataFolderUnsupported':
     'Dieser Browser kann keinen Ordner verbinden. Nutze aktuelles Chrome oder Edge.',
+  'settings.cloudSync': 'Cloud-Sync',
+  'settings.cloudSyncNote':
+    'Synchronisiert Dateien, Ordner und Einstellungen über Cloudflare D1 (10 Datenbanken mit je höchstens 500 MB). Nur auf der Cloudflare-Bereitstellung verfügbar.',
+  'settings.cloudSyncEnable': 'Cloud-Sync einschalten',
+  'settings.cloudSyncDisable': 'Ausschalten',
+  'settings.cloudSyncNow': 'Jetzt synchronisieren',
+  'settings.cloudSyncSyncing': 'Synchronisiert …',
+  'settings.cloudSyncNever': 'Noch nicht synchronisiert.',
+  'settings.cloudSyncLast': 'Zuletzt synchronisiert: {time}',
+  'settings.cloudSyncUsage':
+    '{used} von {total} belegt · {shards} von {count} Datenbanken belegt',
+  'settings.cloudSyncNotConfigured':
+    'Auf dem Server sind keine D1-Datenbanken eingerichtet. npm run d1:setup ausführen und neu bereitstellen.',
   'settings.mapHue': 'Farbton',
   'settings.mapSaturation': 'Sättigung',
   'settings.mapBrightness': 'Helligkeit',
@@ -468,6 +481,19 @@ const en: Record<Key, string> = {
   'settings.dataFolderReconnected': 'Access granted.',
   'settings.dataFolderUnsupported':
     'This browser cannot connect a folder. Use a recent Chrome or Edge.',
+  'settings.cloudSync': 'Cloud sync',
+  'settings.cloudSyncNote':
+    'Syncs files, folders and settings through Cloudflare D1 (10 databases with at most 500 MB each). Available on the Cloudflare deployment only.',
+  'settings.cloudSyncEnable': 'Enable cloud sync',
+  'settings.cloudSyncDisable': 'Turn off',
+  'settings.cloudSyncNow': 'Sync now',
+  'settings.cloudSyncSyncing': 'Syncing …',
+  'settings.cloudSyncNever': 'Not synced yet.',
+  'settings.cloudSyncLast': 'Last sync: {time}',
+  'settings.cloudSyncUsage':
+    '{used} of {total} used · {shards} of {count} databases in use',
+  'settings.cloudSyncNotConfigured':
+    'No D1 databases are set up on the server. Run npm run d1:setup and deploy again.',
   'settings.mapHue': 'Hue',
   'settings.mapSaturation': 'Saturation',
   'settings.mapBrightness': 'Brightness',

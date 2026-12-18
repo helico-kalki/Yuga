@@ -75,6 +75,11 @@ export function App() {
     void import('./yuga/records').then((records) => records.migrateYugaRecords());
   }, []);
 
+  /* Start a background D1 cloud sync when the user enabled it before. */
+  useEffect(() => {
+    void import('./lib/cloudSync').then((cloud) => cloud.initCloudSync());
+  }, []);
+
   /* Ctrl + wheel is a common editor gesture here, so it should never turn
      into the browser's page zoom as well. Non-passive on purpose: browsers
      ignore preventDefault for wheel otherwise. */

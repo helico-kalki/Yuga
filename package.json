@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "deploy": "npm run build && wrangler deploy",
+    "d1:setup": "node scripts/d1-setup.mjs",
     "server": "cargo run --release --manifest-path server-rs/Cargo.toml -- --port 8788",
     "server:build": "cargo build --release --manifest-path server-rs/Cargo.toml",
     "start": "cargo run --release --manifest-path server-rs/Cargo.toml -- --port 4173 --static dist"

@@ -1,6 +1,6 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 19. Dezember 2026 · Version 0.11.111
+Stand: 19. Dezember 2026 · Version 0.11.112
 
 ## 1. Was gebaut wurde
 
@@ -415,6 +415,19 @@ Akzent, Text und Schattenfarbe.
 
 0.11.108 nutzt als Standard-Konturfarbe von Widgets die Text-Variable der
 Palette.
+
+0.11.112 ergänzt optionalen **Cloud-Sync** über Cloudflare D1: Der Worker
+stellt `/api/cloud/*` bereit (Status, Liste, Lesen, Schreiben, Löschen) und
+verteilt die Datensätze `file/<id>`, `folders` und `pref/<key>` auf bis zu
+10 Datenbanken (`DB_0` … `DB_9`), passend zum D1-Free-Tarif mit 10 Datenbanken
+und je höchstens 500 MB. Große Werte liegen in Blöcken (unter dem 2-MB-Zeilen-
+limit), Datensätze werden bei Platzmangel auf die nächste Datenbank gelegt,
+Löschungen bleiben als Tombstones erhalten. In den Einstellungen gibt es den
+Abschnitt **Cloud-Sync** (einschalten, jetzt synchronisieren, Speicherbelegung);
+`npm run d1:setup` legt die 10 Datenbanken an und trägt die IDs in
+`wrangler.jsonc` ein. Die KI-Aktion `[[cloud-sync enabled="true"]]` schaltet
+den Sync. `src/lib/cloudSync.ts` gleicht den Workspace bidirektional ab
+(Last-Write-Wins) und überträgt lokale Änderungen kurz danach.
 
 0.11.111 pinnt Node.js für Cloudflare Workers Builds über `.nvmrc`
 (`24.22.1`) und `engines.node >= 22.19.0` in `package.json`, weil Wrangler
@@ -2856,8 +2869,10 @@ Nicht geprüft:
   pro Seite und editierbare Kopf-/Fußzeilentexte fehlen. Jede Seite hat einen
   eigenen ProseMirror-Undo-Verlauf; automatische Umbrüche landen nicht in der
   Historie.
-- **Kollaboration/Cloud** ist nicht implementiert. Alles ist lokal; es gibt
-  keine Konten, kein Sync, keine Server-API. Der statische Build ist aber
+- **Kollaboration/Cloud** ist nur teilweise umgesetzt: Es gibt keine Konten
+  und keine Live-Zusammenarbeit, aber optionalen Cloud-Sync des Workspace
+  über Cloudflare D1 (nur auf der Cloudflare-Bereitstellung, in den
+  Einstellungen einschaltbar). Der statische Build ist weiterhin
   Cloudflare-/Self-host-ready.
 - **Schriften** außerhalb der gebündelten (Geist, Martian Mono, Space
   Grotesk, JetBrains Mono) kommen über Google Fonts; offline greift der
@@ -2982,6 +2997,28 @@ muss als Zone im Cloudflare-Konto liegen. Details: Cloudflare-Doku „Headers“
 Node.js ab 22.19.0. `.nvmrc` pinnt `24.22.1`. Im Dashboard unter
 **Settings → Variables and Secrets** keine ältere `NODE_VERSION` setzen.
 
+**Cloud-Sync (D1):** Optional und für den D1-Free-Tarif ausgelegt: höchstens
+10 Datenbanken mit je höchstens 500 MB (5 GB gesamt). Einmalig lokal
+`npx wrangler login` und `npm run d1:setup` ausführen; das Skript legt die
+Datenbanken `yuga-cloud-0` … `yuga-cloud-9` an und schreibt die Bindings
+`DB_0` … `DB_9` mit ihren IDs in `wrangler.jsonc`. Danach committen und
+neu bereitstellen. Die Tabellen legt der Worker beim ersten Zugriff selbst an
+(`worker/schema.sql` liegt zur Referenz bei). Endpunkte: `GET /api/cloud/status`,
+`GET /api/cloud/records`, `GET|PUT|DELETE /api/cloud/records/<key>`. Der
+Worker verteilt Datensätze per Hash auf die Datenbanken und weicht auf die
+nächste aus, wenn eine voll ist (Antwort 507, wenn alle voll sind). Werte
+liegen in Blöcken von höchstens 250.000 Zeichen (unter dem D1-Limit von 2 MB
+pro Zeile); ein einzelner Datensatz darf höchstens 32 MB groß sein.
+Löschungen bleiben als Tombstones erhalten, damit andere Geräte sie
+übernehmen. In **Einstellungen → Cloud-Sync** den Sync einschalten; er
+synchronisiert Dateien (auch Papierkorb), Ordner und Workspace-Einstellungen
+(`pref/<key>`) mit Last-Write-Wins. Die KI-Aktion
+`[[cloud-sync enabled="true"]]` schaltet ihn ebenfalls. Ohne die Bindings
+antworten die Endpunkte mit 503 und die Einstellungen zeigen einen Hinweis.
+Hinweis: Jede D1-Abfrage zählt im Free-Tarif (Tageslimits), und der Sync
+braucht die Cloudflare-Bereitstellung; in der lokalen Entwicklung mit dem
+Rust-Server gibt es diese Endpunkte nicht.
+
 Per CLI: `npm run build`, dann `npx wrangler deploy`.
 
 ## 7. Nächste Schritte
@@ -2995,8 +3032,8 @@ Per CLI: `npm run build`, dann `npx wrangler deploy`.
 3. **Math ausbauen**: Gleichungslöser mit Rechenweg, Einheiten-Umrechner,
    Wertetabellen mit Regression und CSV-Export, Ableitung/Integral numerisch,
    Plot-Pinch und Einbettung von Math-Karten in Text und Canvas.
-4. **Files/Cloud**: optionaler Sync über Cloudflare (D1/R2) mit lokaler
-   First-Write-Ablage und Konfliktstrategie.
+4. **Files/Cloud**: D1-Cloud-Sync ist umgesetzt (10 Datenbanken, 500 MB je
+   Datenbank); offen sind R2 für große Dateien und eine Konflikt-Ansicht.
 5. **Canvas-Feinschliff**: Lasso, Objekt-Radierer, Verbinden per Drag,
    Touch-Pinch, Export mit echten Fonts, Auto-Layout für Notizen.
 6. **Fenster & Yuga vertiefen**: Sitzungswiederherstellung, Snap an

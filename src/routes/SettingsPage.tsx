@@ -4,7 +4,9 @@ import {
   BarChart3,
   Check,
   Clock,
+  Cloud,
   CloudSun,
+  RefreshCw,
   FolderOpen,
   PieChart,
   History,
@@ -93,6 +95,12 @@ import {
 } from '../lib/dataFolder';
 import { appById } from '../lib/apps';
 import { readUsageStats, type UsageEntry } from '../lib/usageStats';
+import {
+  refreshCloudStatus,
+  setCloudSyncEnabled,
+  syncNow,
+  useCloudSyncState,
+} from '../lib/cloudSync';
 
 const SHORTCUT_LABEL_KEYS: Record<ShortcutId, MessageKey> = {
   palette: 'shortcut.palette',
@@ -123,6 +131,13 @@ const CODE_FONT_OPTIONS: { value: CodeFont; key: MessageKey }[] = [
 /** The UI size labels sit 30 points below the raw scale (1.3 × shows as 100 %). */
 const SCALE_LABEL_OFFSET = 30;
 const scaleLabel = (scale: number) => Math.round(scale * 100) - SCALE_LABEL_OFFSET;
+
+const formatBytes = (bytes: number) => {
+  if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1)} GB`;
+  if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(1)} MB`;
+  if (bytes >= 1000) return `${Math.round(bytes / 1000)} KB`;
+  return `${bytes} B`;
+};
 
 /** Pressure demo: a line of dots whose radius follows the curve. */
 function PressurePreview({
@@ -439,7 +454,31 @@ export function SettingsPage() {
   );
   const [folderBusy, setFolderBusy] = useState(false);
   const [folderNote, setFolderNote] = useState('');
+  const cloud = useCloudSyncState();
+  const [cloudBusy, setCloudBusy] = useState(false);
   const percent = scaleLabel(settings.uiScale);
+
+  useEffect(() => {
+    void refreshCloudStatus();
+  }, []);
+
+  const toggleCloud = async (enabled: boolean) => {
+    setCloudBusy(true);
+    try {
+      await setCloudSyncEnabled(enabled);
+    } finally {
+      setCloudBusy(false);
+    }
+  };
+
+  const runCloudSync = async () => {
+    setCloudBusy(true);
+    try {
+      await syncNow();
+    } finally {
+      setCloudBusy(false);
+    }
+  };
 
   const chooseFolder = async () => {
     setFolderBusy(true);
@@ -728,6 +767,70 @@ export function SettingsPage() {
             )}
             {(folderNote || folder.error) && (
               <p className="settings-map-note">{folder.error ?? folderNote}</p>
+            )}
+          </section>
+
+          <section className="settings-card settings-wide">
+            <div className="settings-card-head">
+              <span className="settings-icon">
+                <Cloud />
+              </span>
+              <div>
+                <h2>{t('settings.cloudSync')}</h2>
+              </div>
+            </div>
+            <p className="settings-map-note">{t('settings.cloudSyncNote')}</p>
+            <div className="row" style={{ flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+              {cloud.enabled ? (
+                <>
+                  <button
+                    className="btn sm"
+                    onClick={() => void runCloudSync()}
+                    disabled={cloudBusy || cloud.busy}
+                  >
+                    <RefreshCw size={12} />{' '}
+                    {cloud.busy ? t('settings.cloudSyncSyncing') : t('settings.cloudSyncNow')}
+                  </button>
+                  <button
+                    className="btn sm"
+                    onClick={() => void toggleCloud(false)}
+                    disabled={cloudBusy || cloud.busy}
+                  >
+                    {t('settings.cloudSyncDisable')}
+                  </button>
+                </>
+              ) : (
+                <button
+                  className="btn sm primary"
+                  onClick={() => void toggleCloud(true)}
+                  disabled={cloudBusy || cloud.busy}
+                >
+                  <Cloud size={12} /> {t('settings.cloudSyncEnable')}
+                </button>
+              )}
+            </div>
+            <p className="settings-map-note">
+              {cloud.lastSyncAt
+                ? t('settings.cloudSyncLast', {
+                    time: new Date(cloud.lastSyncAt).toLocaleString(language),
+                  })
+                : t('settings.cloudSyncNever')}
+            </p>
+            {cloud.usage?.configured && (
+              <p className="settings-map-note">
+                {t('settings.cloudSyncUsage', {
+                  used: formatBytes(cloud.usage.totalBytes),
+                  total: formatBytes(cloud.usage.totalBytesMax),
+                  shards: cloud.usage.shards.filter((shard) => shard.bytes > 0).length,
+                  count: cloud.usage.shardCount,
+                })}
+              </p>
+            )}
+            {cloud.usage && !cloud.usage.configured && (
+              <p className="settings-map-note">{t('settings.cloudSyncNotConfigured')}</p>
+            )}
+            {cloud.error && cloud.usage?.configured !== false && (
+              <p className="settings-map-note">{cloud.error}</p>
             )}
           </section>
 
