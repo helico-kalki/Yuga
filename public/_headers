@@ -1,0 +1,29 @@
+# Security headers for Cloudflare Pages.
+# Docs: https://developers.cloudflare.com/pages/configuration/headers/
+#
+# script-src keeps 'unsafe-inline' and 'unsafe-eval' because the Code app
+# runs user JavaScript, TypeScript, HTML previews and Pyodide inside sandboxed
+# iframes (srcdoc inherits this policy) and loads Pyodide through `new Function`.
+# Remove them and the Code runner stops working.
+
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  X-XSS-Protection: 0
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+  Cross-Origin-Opener-Policy: same-origin
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' data: blob: https://cdn.jsdelivr.net https://huggingface.co https://*.hf.co https://raw.githubusercontent.com https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.bigdatacloud.net https://api.github.com https://photon.komoot.io https://api.transitous.org https://router.project-osrm.org https://routing.openstreetmap.de https://overpass-api.de https://overpass.kumi.systems https://overpass.private.coffee https://maps.mail.ru https://proxy.cors.dev https://query1.finance.yahoo.com; frame-src 'self' blob: data: https:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/yuga.svg
+  Cache-Control: public, max-age=86400
+
+/yuga-dark.svg
+  Cache-Control: public, max-age=86400
+
+/1.png
+  Cache-Control: public, max-age=86400
