@@ -1,6 +1,6 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 18. Dezember 2026 · Version 0.11.109
+Stand: 18. Dezember 2026 · Version 0.11.110
 
 ## 1. Was gebaut wurde
 
@@ -415,6 +415,16 @@ Akzent, Text und Schattenfarbe.
 
 0.11.108 nutzt als Standard-Konturfarbe von Widgets die Text-Variable der
 Palette.
+
+0.11.110 stellt das Cloudflare-Deployment auf Workers mit statischen Assets
+um: `wrangler.jsonc` setzt `not_found_handling: single-page-application` und
+`run_worker_first` für `/api` und `/api/*`. `worker/index.js` proxyt `/api/*`
+(optional über `API_ORIGIN`) an den Rust-Server, weil Worker-Antworten die
+`_headers`-Regeln nicht erhalten. `public/_redirects` ist entfernt, weil
+Cloudflare die Regel `/* /index.html 200` als Endlosschleife ablehnt
+(Fehler 100324); `functions/` entfällt, weil Pages Functions auf Workers nicht
+laufen. Die Anleitung für Cloudflare Workers und Cloudflare Access steht in
+Abschnitt 6.
 
 0.11.109 macht die Website Cloudflare-Pages-ready: `public/_headers` setzt
 Security-Header inklusive Content-Security-Policy, langes Caching für
@@ -2921,43 +2931,50 @@ npm run build      # dist/
 npm run preview
 ```
 
-**Cloudflare Pages:** Build-Command `npm run build`, Output `dist`. Die Datei
-`public/_redirects` (`/* /index.html 200`) liegt bei, damit direkte Routen wie
-`/text/:id` funktionieren. Alternativ als statische Dateien hinter nginx/Caddy
-mit SPA-Fallback ausliefern.
+**Cloudflare Workers (statische Assets):** Build-Command `npm run build`,
+Deploy-Command `npx wrangler deploy` (oder `npm run deploy`). `wrangler.jsonc`
+liegt bei: Name `yuga`, `assets.directory ./dist`, `not_found_handling
+single-page-application` (SPA-Fallback für direkte Routen wie `/text/:id`) und
+`run_worker_first` für `/api` und `/api/*`. Keine `_redirects`-Datei anlegen:
+Cloudflare lehnt die Regel `/* /index.html 200` beim Deploy als Endlosschleife
+ab (Fehler 100324); der SPA-Fallback kommt aus `not_found_handling`.
+Alternativ als statische Dateien hinter nginx/Caddy mit SPA-Fallback
+ausliefern.
 
 **Security-Header:** `public/_headers` wird mit nach `dist/` kopiert und von
-Cloudflare Pages ausgewertet. Sie setzt `X-Content-Type-Options`,
-`X-Frame-Options: SAMEORIGIN` (eigene iframes), `Referrer-Policy`,
-`Permissions-Policy`, `Strict-Transport-Security`, `Cross-Origin-Opener-Policy`
-und eine `Content-Security-Policy`. `script-src` enthält weiterhin
-`'unsafe-inline'` und `'unsafe-eval'`, weil der Code-Runner Nutzer-JS, HTML und
-Pyodide in sandboxed iframes ausführt (srcdoc erbt die Policy) und Pyodide per
-`new Function` lädt. `connect-src` listet alle externen APIs der Widgets
-(WebLLM-Modelle auf huggingface.co, Pyodide-CDN, Wetter, Geocoding, Transit,
-Routing, Overpass, Yahoo-Fallback). `Cache-Control` steht nie in `/*`, weil
-Cloudflare Werte sich überschneidender Regeln mit Komma zusammenfügt; HTML
-nutzt das Standard-Revalidieren. Funktionen unter `functions/` erhalten die
-`_headers`-Regeln nicht und setzen ihre Header selbst.
+Cloudflare Workers für statische Assets ausgewertet. Sie setzt
+`X-Content-Type-Options`, `X-Frame-Options: SAMEORIGIN` (eigene iframes),
+`Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`,
+`Cross-Origin-Opener-Policy` und eine `Content-Security-Policy`. `script-src`
+enthält weiterhin `'unsafe-inline'` und `'unsafe-eval'`, weil der Code-Runner
+Nutzer-JS, HTML und Pyodide in sandboxed iframes ausführt (srcdoc erbt die
+Policy) und Pyodide per `new Function` lädt. `connect-src` listet alle
+externen APIs der Widgets (WebLLM-Modelle auf huggingface.co, Pyodide-CDN,
+Wetter, Geocoding, Transit, Routing, Overpass, Yahoo-Fallback).
+`Cache-Control` steht nie in `/*`, weil Cloudflare Werte sich überschneidender
+Regeln mit Komma zusammenfügt; HTML nutzt das Standard-Revalidieren.
+Worker-Antworten unter `/api/*` erhalten die `_headers`-Regeln nicht und
+setzen ihre Header selbst.
 
-**API-Proxy:** `functions/api/[[path]].js` leitet `/api/*` an den Rust-Server
-weiter. Dafür im Pages-Projekt die Umgebungsvariable `API_ORIGIN` auf die
-öffentliche HTTPS-Adresse von `server-rs` setzen. Ohne `API_ORIGIN` antwortet
-der Proxy mit 503 und die Mail-App zeigt „nicht verbunden“. Der Proxy hat
-keinen eigenen Login und gehört deshalb hinter Cloudflare Access.
+**API-Proxy:** `worker/index.js` leitet `/api/*` an den Rust-Server weiter.
+Dafür im Worker unter **Settings → Variables and Secrets** die Variable
+`API_ORIGIN` auf die öffentliche HTTPS-Adresse von `server-rs` setzen (oder
+`npx wrangler secret put API_ORIGIN`). Ohne `API_ORIGIN` antwortet der Proxy
+mit 503 und die Mail-App zeigt „nicht verbunden“. Der Proxy hat keinen
+eigenen Login und gehört deshalb hinter Cloudflare Access.
 
-**Cloudflare Access:** eine eigene Domain muss als Zone im Cloudflare-Konto
-liegen; `*.pages.dev` lässt sich über **Settings → General → Enable access
-policy** schützen. Danach unter **Zero Trust → Access controls → Applications**
-eine Self-hosted-App für die Domain anlegen, eine Allow-Policy mit den
-erlaubten E-Mails setzen und One-time PIN (E-Mail-Code) als Login-Methode
-aktivieren. Zusätzlich eine App mit Wildcard `*.<project>.pages.dev` für
-Preview-URLs anlegen und im Projekt die Access-Policy aktivieren. Details:
-Cloudflare-Doku „Headers“, „Known issues – Enable Access on your *.pages.dev
-domain“ und „Publish a self-hosted application“.
+**Cloudflare Access:** im Worker unter **Settings → Domains & Routes** für
+`workers.dev` und für Preview-URLs **Enable Cloudflare Access** anklicken
+(erstellt eine wiederverwendbare Policy; E-Mail-Adressen unter **Manage
+Cloudflare Access** pflegen). Alternativ den ganzen Worker über **Zero Trust →
+Access controls → Applications** als Self-hosted-App schützen (Domain oder
+Worker als Ziel), eine Allow-Policy mit den erlaubten E-Mails setzen und
+One-time PIN (E-Mail-Code) als Login-Methode aktivieren. Eine eigene Domain
+muss als Zone im Cloudflare-Konto liegen. Details: Cloudflare-Doku „Headers“,
+„Redirects“, „Single Page Application“, „Cloudflare Access for Workers“ und
+„Publish a self-hosted application“.
 
-Per CLI: `npm run build`, dann `npx wrangler pages deploy dist --project-name
-<project>` (Funktionen werden automatisch mit hochgeladen).
+Per CLI: `npm run build`, dann `npx wrangler deploy`.
 
 ## 7. Nächste Schritte
 

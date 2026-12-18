@@ -8,6 +8,10 @@ pix-rs/target/
 form-rs/target/
 *.local
 
+# Wrangler / Cloudflare
+.wrangler/
+.dev.vars
+
 # Editor / OS
 .DS_Store
 Thumbs.db
