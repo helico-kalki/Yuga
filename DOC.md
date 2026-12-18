@@ -1,6 +1,6 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 18. Dezember 2026 · Version 0.11.110
+Stand: 19. Dezember 2026 · Version 0.11.111
 
 ## 1. Was gebaut wurde
 
@@ -415,6 +415,10 @@ Akzent, Text und Schattenfarbe.
 
 0.11.108 nutzt als Standard-Konturfarbe von Widgets die Text-Variable der
 Palette.
+
+0.11.111 pinnt Node.js für Cloudflare Workers Builds über `.nvmrc`
+(`24.22.1`) und `engines.node >= 22.19.0` in `package.json`, weil Wrangler
+mindestens Node 22.19.0 verlangt.
 
 0.11.110 stellt das Cloudflare-Deployment auf Workers mit statischen Assets
 um: `wrangler.jsonc` setzt `not_found_handling: single-page-application` und
@@ -2973,6 +2977,10 @@ One-time PIN (E-Mail-Code) als Login-Methode aktivieren. Eine eigene Domain
 muss als Zone im Cloudflare-Konto liegen. Details: Cloudflare-Doku „Headers“,
 „Redirects“, „Single Page Application“, „Cloudflare Access for Workers“ und
 „Publish a self-hosted application“.
+
+**Node-Version:** Cloudflare Workers Builds braucht für `npx wrangler deploy`
+Node.js ab 22.19.0. `.nvmrc` pinnt `24.22.1`. Im Dashboard unter
+**Settings → Variables and Secrets** keine ältere `NODE_VERSION` setzen.
 
 Per CLI: `npm run build`, dann `npx wrangler deploy`.
 
