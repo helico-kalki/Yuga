@@ -31,6 +31,7 @@ import {
 import { shapePath, strokeOutline, strokePath, strokeWidths } from './geometry';
 import { SHAPE_LABEL_SIZE, fitShapeLabelSize, shapeTextBox } from './shapeText';
 import { dashArray, lineStyleOf } from '../lib/lineStyle';
+import { withAlpha } from '../lib/palettes';
 import { LineHead } from './LineHead';
 import { WidgetView } from './WidgetView';
 import { MediaSourceDialog } from './MediaSourceDialog';
@@ -969,9 +970,18 @@ export function CanvasBlockView({
                   background: element.fill,
                   borderRadius: element.radius,
                   color: element.color,
-                  boxShadow: element.border
-                    ? 'inset 0 0 0 1px color-mix(in srgb, currentColor 16%, transparent)'
-                    : 'none',
+                  boxShadow: [
+                    element.shadowColor &&
+                    element.shadowColor !== 'transparent' &&
+                    (element.shadowRadius ?? 0) > 0
+                      ? `0 0 ${element.shadowRadius}px ${element.shadowColor}`
+                      : '',
+                    element.border
+                      ? 'inset 0 0 0 1px color-mix(in srgb, currentColor 16%, transparent)'
+                      : '',
+                  ]
+                    .filter(Boolean)
+                    .join(', ') || 'none',
                 }}
                 onPointerDown={(event) => startMove(event, element)}
                 onPointerMove={moveGesture}
@@ -1077,6 +1087,14 @@ export function CanvasBlockView({
                     viewBox={`0 0 ${Math.max(1, element.w)} ${Math.max(1, element.h)}`}
                     preserveAspectRatio="none"
                     aria-hidden="true"
+                    style={{
+                      filter:
+                        element.shadowColor &&
+                        element.shadowColor !== 'transparent' &&
+                        (element.shadowRadius ?? 0) > 0
+                          ? `drop-shadow(0 0 ${element.shadowRadius}px ${withAlpha(element.shadowColor, 1)})`
+                          : undefined,
+                    }}
                   >
                     <path
                       d={shapePath(
@@ -1089,7 +1107,7 @@ export function CanvasBlockView({
                         element.cornerRadii,
                       )}
                       fill={element.fill}
-                      stroke={element.stroke}
+                      stroke={lineStyleOf(element) === 'none' ? 'none' : element.stroke}
                       strokeWidth={element.strokeWidth}
                       strokeDasharray={dashArray(lineStyleOf(element), element.strokeWidth)}
                       strokeLinejoin="round"

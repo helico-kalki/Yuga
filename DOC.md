@@ -1,6 +1,6 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 13. Dezember 2026 · Version 0.11.46
+Stand: 18. Dezember 2026 · Version 0.11.108
 
 ## 1. Was gebaut wurde
 
@@ -346,6 +346,264 @@ jetzt ein **Plus** für einen neuen Chat. `/open`, `/new` und `/files`
 ersetzen den Terminal-Tab nicht mehr: Im Desk bittet der Chat den Elternframe
 per `postMessage` um einen neuen Tab (`yuga:open-tab`), sodass das Terminal
 offen bleibt und die Datei daneben aufklappt.
+
+0.11.47 ergänzt das **Auswahl-Overlay** im Canvas-Werkzeug: Das Auswahlwerkzeug
+bietet **Lasso** (Standard) und **Rechteck**; im Rechteck-Modus stehen die
+Seitenverhältnisse 1:1, 16:9, 9:16, 4:3, 3:4, 19,5:9 und 9:19,5 bereit, und
+**Shift** sperrt das Ziehen auf das gewählte Verhältnis. Nach einer
+Rechteck-Auswahl öffnet ein Kontextmenü **Ausschneiden**, **Kopieren**,
+**Einfügen**, **Leeren** und **Exportieren** (Dialog mit JSON, SVG, PDF, PRINT,
+JPG und PNG; JSON legt eine neue Canvas mit nur diesen Elementen an derselben
+Position an). Die Canvas bietet **Import JSON**, das die Elemente einer
+exportierten JSON-Datei auf die bestehende Canvas hinzufügt, ohne sie zu
+ersetzen.
+
+0.11.89 entfernt den Hinweistext „Vektor: …“ beim Vektorwerkzeug.
+
+0.11.90 ergänzt im **Form-Menü des Text-Overlays** Farbe und Radius für
+Schatten bzw. Leuchten (Shadow/Glow) der Textbox.
+
+0.11.91 lässt das **Vektor-/Linien-Overlay** das Zeichnen auf dem Canvas zu:
+Es blockiert die Zeichenfläche nicht mehr, solange es geöffnet ist.
+
+0.11.92 ergänzt im **Form-Overlay** und im **Widget-Overlay** Farbe und
+Radius für Schatten bzw. Leuchten (Shadow/Glow).
+
+0.11.93 zeigt im **Widget-Overlay** den Standard-Leuchtschein (Ink-Farbe mit
+14 % über dem Hintergrund, Radius 28) statt „transparent“ und 0 an. Widgets
+können ihn ändern oder mit Transparent/0 abschalten.
+
+0.11.94 setzt den **Standard-Leuchtschein von Widgets auf 0**: Ohne eigene
+Einstellung haben Widgets keinen Schatten und kein Leuchten.
+
+0.11.95 ergänzt im **Widget-Overlay** eine Konturfarbe als Ring-Chip wie im
+Form-Overlay, mit Palette, Transparent und Deckkraft.
+
+0.11.96 setzt beim Wählen einer Konturfarbe die Deckkraft auf 100 %, solange
+noch keine eigene Deckkraft eingestellt ist. Die neue Konturfarbe ist damit
+sofort sichtbar.
+
+0.11.97 zeigt im **Widget-Overlay** ein T-Symbol im Textfarbe-Chip und ein
+Stern-Symbol im Akzentfarbe-Chip.
+
+0.11.98 zeigt im **Widget-Overlay** ein Leucht-Symbol im Schattenfarbe-Chip.
+
+0.11.99 nutzt im Schattenfarbe-Chip ein Sonnen-Symbol.
+
+0.11.100 ordnet das **Widget-Overlay** neu: Schriftgröße rechts neben der
+Textfarbe, Linienstil rechts neben der Konturfarbe.
+
+0.11.101 setzt im **Widget-Overlay** die Akzentfarbe direkt rechts neben die
+Flächenfarbe.
+
+0.11.102 entfernt im **Widget-Overlay** die Trennlinie vor dem Linienstil,
+richtet alle Bedienelemente auf 26 px Höhe aus und verkleinert den Rahmen.
+
+0.11.103 setzt die Farb- und Linienstil-Wrapper im **Widget-Overlay** auf
+dieselbe 26-px-Achse und entfernt die zusätzliche Mindesthöhe.
+
+0.11.104 hält alle Farb-Chips im **Widget-Overlay** fest auf 26 × 26 px,
+auch beim Überfahren mit der Maus.
+
+0.11.105 zeichnet den Fokus- und Offen-Ring der Farb-Chips im
+**Widget-Overlay** nach innen, damit kein Chip optisch größer wird.
+
+0.11.106 ergänzt im **Widget-Overlay** ein Zahlenfeld für die Rahmenstärke.
+
+0.11.107 ergänzt im **Widget-Overlay** je einen Deckkraft-Regler für Fläche,
+Akzent, Text und Schattenfarbe.
+
+0.11.108 nutzt als Standard-Konturfarbe von Widgets die Text-Variable der
+Palette.
+
+0.11.88 verbindet **Vektor- und Linienpunkte** automatisch mit einem
+Verbindungsknoten, sobald der Punkt in dessen Trefferfläche liegt. Das gilt
+für Start, Ende, Zwischenknoten, einzelne Vektorpunkte und verschobene Linien.
+
+0.11.87 legt die Eingabe-Aktionen des **Taschenrechners** in den normalen
+Fluss der Eingabezeile, sodass sie nichts mehr überlagern, und setzt die
+Standardgröße auf 280 × 294.
+
+0.11.86 macht den Dezimalstellen-Regler im **Taschenrechner** sichtbar und
+zeigt bei hohen Werten echte weitere Nachkommastellen einfacher Brüche.
+
+0.11.85 verschiebt im **Taschenrechner** die Rechenzeichen `+ − × ÷` in die
+rechte Spalte und färbt sie mit der Akzentfarbe.
+
+0.11.84 ergänzt im **Taschenrechner** die Ausgabe-Einstellung „Dezimalstellen“
+als Schieberegler mit editierbarem Wert und fügt `round`, `ceil`
+(Aufrunden) und `floor` (Abrunden) im Menü „Weitere Funktionen“ hinzu.
+
+0.11.83 zeigt im **Taschenrechner** bei Ausdrücken mit `random()` einen
+Aktualisieren-Knopf in der Ausgabezeile; er würfelt neu.
+
+0.11.82 gibt dem **Taschenrechner** eine Trigonometrie-Taste mit sin/cos/tan
+und asin/acos/atan sowie eine Fakultät-Taste x!. Das Leeren-Symbol ist jetzt
+eine Mülltonne; Fakultät, Trigonometrie und der doppelte Logarithmus fehlen
+im Menü „Weitere Funktionen“.
+
+0.11.81 verschiebt im **Taschenrechner** Löschen und Leeren als reine
+Symboltasten in die Eingabezeile; die Tastatur lässt die beiden Plätze frei.
+
+0.11.80 verschiebt im **Taschenrechner** Löschen und Leeren als reine
+Symboltasten in die Ausgabezeile; die Tastatur lässt die beiden Plätze frei.
+
+0.11.79 färbt im **Taschenrechner** nur noch die Tasten Löschen und C mit der
+Akzentfarbe.
+
+0.11.78 ordnet die Tasten des **Taschenrechners** neu an: `%` entfällt,
+π und e liegen unter Löschen und C, `+` unter `−`, `()` neben dem Punkt, der
+Knopf „Weitere Funktionen“ steht links neben der Ausgabe, und die
+Strukturleiste enthält Bruch, Quadratwurzel, x-Wurzel, Potenz und `log`.
+
+0.11.77 ergänzt im **Taschenrechner** die Funktionen `nPr`, `nCr`, `random`,
+`mean`, `mad`, `stdev` und `stdevp` im Menü „Weitere Funktionen“; `nPr` und
+`nCr` werden als nPr/nCr dargestellt, statistische Funktionen nehmen mehrere
+Argumente mit einer Plus-Taste zum Hinzufügen.
+
+0.11.76 zeigt im **Taschenrechner** das Gradzeichen bei Winkel-Ergebnissen
+statt an der Eingabe, schreibt `abs(x)` als `|x|` und bearbeitet Umfrage- und
+Quiz-Optionen mit derselben Chip-Leiste wie die Glücksrad-Optionen.
+
+0.11.75 färbt im **Taschenrechner** die speziellen Tasten mit der Akzentfarbe,
+zeigt das Menü „Weitere Funktionen“ als Raster, macht aus `%` die
+Prozent-Funktion, ergänzt `mod` als Modulo-Funktion im Menü und entfernt die
+Gradzeichen-Taste.
+
+0.11.74 erlaubt im **Taschenrechner** das Löschen einer leeren Wurzel,
+benennt die bisherige Logarithmus-Funktion in `lg` um, ergänzt `log` mit
+editierbarer Basis, fügt ein Gradzeichen in die Eingabe ein und zeigt im
+Grad-Modus ein `°`-Zeichen an der Eingabe.
+
+0.11.73 verschiebt im **Taschenrechner** die Fakultät in das Menü „Weitere
+Funktionen“, zeigt dort einen Chevron, beschriftet die Bruch-Taste mit x/y,
+setzt den Wurzelgrad in den Wurzel-Symbolen nach links und korrigiert die
+Darstellung des Wurzelgrads.
+
+0.11.72 erlaubt im **Taschenrechner** das Tippen von Zahlen, Dezimalpunkt und
+Grundrechenzeichen über die Tastatur.
+
+0.11.71 zeigt im **Taschenrechner** bei Bruch-Ausgabe einfache irrationale
+Ergebnisse symbolisch an: Quadratwurzeln, Vielfache von π und Vielfache von e.
+
+0.11.70 vereinheitlicht im **Taschenrechner** die Symbolfarben des
+Ausgabeformat-Menüs und kürzt den Tooltip auf „Output format“.
+
+0.11.69 macht Elemente im **Taschenrechner** antippbar: Ein Klick auf Zahlen,
+Operatoren oder verschachtelte Teile setzt den Schreib-Caret direkt dorthin.
+
+0.11.68 verbessert die Einstellungen-Taste des **Taschenrechners**: neues
+Schieberegler-Symbol, Tooltip mit aktuellem Ausgabeformat und Winkelmaß sowie
+ein übersichtlicheres Menü mit Symbolen, Abschnitten und Häkchen.
+
+0.11.67 ergänzt im **Taschenrechner** kleine Kopieren-, Ausschneiden- und
+Einfügen-Tasten an der Eingabe sowie eine Kopieren-Taste am Ergebnis.
+
+0.11.66 zeigt das Ergebnis im **Taschenrechner** direkt unter der Eingabe in
+kleinerer Schrift; Bruchergebnisse werden wie Eingabebrüche gestapelt dargestellt.
+
+0.11.65 ergänzt im **Taschenrechner** ein Einstellungsmenü für das
+Ausgabeformat (Dezimal oder Bruch) und das Winkelmaß (Bogenmaß oder Grad).
+
+0.11.64 macht den Schreib-Caret im **Taschenrechner** mit den Pfeiltasten
+beweglich: links/rechts zwischen den Elementen und in verschachtelte Ebenen
+(z. B. in die Wurzel), hoch/runter zwischen den Teilen von Bruch, Potenz und
+Wurzel. Eingaben und Löschen folgen der Caret-Position.
+
+0.11.63 ergänzt im **Taschenrechner** einen blinkenden Schreib-Caret an der
+aktiven Einfügestelle, entfernt die Symbole und `sqrt()` aus dem fx-Menü und
+erlaubt bei der Wurzel den Grad 2, 3 oder x.
+
+0.11.62 korrigiert die Potenz-Taste des **Taschenrechners** und gestaltet die
+Bruch-Taste mit klar getrenntem Zähler, Bruchstrich und Nenner.
+
+0.11.61 entfernt das Caret-Zeichen `^` aus dem Ausdrucksfeld des
+**Taschenrechners**: Alte Ausdrücke und gespeicherte Ausdrucksbäume mit `^`
+werden in echte Potenzstrukturen umgewandelt.
+
+0.11.60 überarbeitet den **Taschenrechner**: ausgewogenere Standardgröße
+(300 × 270), saubere Wurzel-Darstellung mit SVG-Radikal, Einfüge-Knöpfe nur
+bei fehlenden Werten, gleich große Tasten in einem 5-spaltigen Ziffernblock
+und einer 6-spaltigen Strukturleiste. Die redundante Potenz-Taste `^` entfällt;
+„Weitere Funktionen“ öffnet ein Kontextmenü im Stil des Ausrichtungsmenüs.
+
+0.11.59 erlaubt in Widget- und Form-Overlay das Abwählen des aktiven
+Linienstils (durchgezogen, gestrichelt, gepunktet) für keine Kontur. Escape
+bricht eine laufende Vektor- oder Linienzeichnung ab, ohne sie anzulegen.
+
+0.11.58 öffnet die Farbwähler im Widget-Overlay als eigenes, vom Overlay
+unabhängiges Kontextmenü außerhalb des Overlays. Im Text-Overlay entfällt der
+Radius im Form-Menü, der Form-Knopf zeigt einen Chevron, und der
+Rahmen-Farbknopf entspricht dem Kontur-Knopf des Form-Werkzeugs.
+
+0.11.57 ergänzt die Palette-Variablen in allen Farbwählern der Widgets.
+**Glücksrad**, **Würfel** und **Münzwurf** starten jetzt in einer Größe, die
+nur den Inhalt braucht. Das Kontextmenü der Glücksrad-Optionen kann die
+Segmentfarbe bearbeiten. Die Farbknöpfe im Widget-Overlay sehen wieder wie
+die Farbknöpfe im Stift-Overlay aus und öffnen ihren Wähler als schwebendes
+Menü.
+
+0.11.56 entfernt im Widget-Overlay des **Glücksrads** die Beschriftung
+„Optionen“. Die Schriftgröße im Overlay steuert jetzt die Beschriftungen der
+Radsegmente. In allen Widget-Overlays öffnet der Farbwähler als schwebendes
+Kontextmenü außerhalb des Overlays.
+
+0.11.55 trennt bei **Glücksrad**, **Würfel** und **Münzwurf** die Bedienfläche
+von der Kartenfläche: Ein Klick auf Rad, Würfel oder Münze löst nur die Aktion
+aus und markiert das Widget nicht. Nur ein Klick auf den Hintergrund der Karte
+markiert das Widget.
+
+0.11.54 ersetzt das Textfeld für die Optionen des **Glücksrads** durch eine
+Chip-Leiste wie bei den Stift-Presets: Optionen hinzufügen, per Doppelklick
+oder Rechtsklick umbenennen, per Rechtsklick löschen und per Ziehen sortieren.
+Die Farbpunkte der Chips entsprechen den Segmentfarben des Rads.
+
+0.11.53 richtet die Beschriftungen des **Glücksrads** nach ihrer endgültigen
+Position auf dem Bildschirm aus, sodass Texte wie „Vielleicht“ und „Nein“ nach
+dem Drehen nicht mehr kopfüber stehen.
+
+0.11.52 gibt dem **Taschenrechner** einen vollständig visuellen Ausdrucks-Editor
+ohne klassische Textzeile und ohne LaTeX: Zahlen, Operatoren und Konstanten
+werden über eine kompakte Tastatur eingegeben; Brüche, Wurzeln, Potenzen,
+Klammern, Fakultät und Funktionen (sin, cos, tan, asin, acos, atan, ln, log,
+abs) werden als geschachtelte 2D-Bausteine dargestellt und bearbeitet. Der
+Baum wird als `calcTree` gespeichert und für die Auswertung in die Math-Engine
+übersetzt; alte einfache Ausdrücke werden beim Öffnen in den Baum gelesen.
+
+0.11.51 vergrößert das Zahlenfeld für die Zeilenhöhe im Text-Overlay, sodass
+Werte wie 1,32 vollständig sichtbar sind. Das **Glücksrad** stoppt jetzt immer
+in der Mitte eines Feldes statt auf einer Trennlinie, und sein Drehen-Button
+sowie die Ergebnispille entfallen; das Rad selbst dreht. **Würfel** und
+**Münzwurf** haben ebenfalls keine Buttons und Ergebnislabels mehr und lösen
+per Tippen aus; die Münze zeigt auf Zahl „1“ und auf Kopf das Yuga-Symbol.
+Der **Taschenrechner** hat keinen 123/TeX-Umschalter und keine LaTeX-Anzeige
+mehr, sondern ein Funktions-Dropdown mit Fakultät, Sinus, Kosinus, Tangens,
+Arkustangens, Wurzel, Logarithmus und weiteren Funktionen; die Math-Engine
+unterstützt nun auch `n!` und `factorial(n)`.
+
+0.11.50 ergänzt im Text-Overlay ein Formen-Menü für Hintergrundfarbe,
+Rahmenfarbe, Linienart (durchgezogen/gestrichelt/gepunktet), Innenabstand X/Y
+und Radius; neue Textelemente starten mit Radius 0. Textmarkierung und
+Hintergrund sind jetzt getrennte Farben. Schriftart, Größe, Farbe, Markierung
+sowie Fett/Kursiv/Unterstrichen/Durchgestrichen/Hoch-/Tiefgestellt wirken
+jetzt nur auf die ausgewählte Textstelle statt auf das ganze Element.
+
+0.11.49 entfernt die Schachuhr aus dem **Schach**-Widget (Anzeige, Countdown
+und Inspector-Einstellung). Die Figuren sind neu gezeichnet: dezente
+Cel-Schattierung ohne Verläufe, weicher Comic-Umriss, versetzte 3D-Kante und
+leichte Glanzstellen; der Turm hat einen kleineren Kopf. Das Brett ist jetzt
+ein festes Quadrat mit gleichmäßigem
+Raster. Im Canvas-Auswahl-Overlay stehen für Lasso und Rechteck nur noch
+Symbole, das Verhältnis-Dropdown zeigt die echten Seitenverhältnisse als
+Symbole, und die Leiste hat passende Abstände.
+
+0.11.48 verschiebt **Import JSON** in die Canvas-Kopfleiste direkt neben
+**Exportieren**. Das Auswahl-Overlay zeigt die Seitenverhältnisse jetzt in
+einem horizontalen Dropdown im Stil der Text-Ausrichtung. In **Pics** folgt
+die Auswahl direkt dem Zeiger: Die Live-Vorschau zeichnet nur noch die
+Overlay-Ebene ohne React-Neuaufbau pro Bewegung, und die gestrichelten
+Auswahlkanten laufen zeitbasiert animiert (Marching Ants) – auch für
+Remote-Auswahlen.
 
 0.11.46 trennt in **Form** drei Listen sauber: **Objekte** (Körper), **Formen**
 (alle Punkte, Linien und Formen flach, unabhängig von ihrer Skizze) und

@@ -720,6 +720,9 @@ export function Inspector({
   );
 }
 
+const noteBoxOn = (note: NoteElement) =>
+  (!!note.stroke && note.stroke !== 'transparent') || note.border;
+
 /** Shared with the canvas-block inspector in text pages. */
 export function ElementControls({
   el,
@@ -808,7 +811,7 @@ export function ElementControls({
             onChange={(v) => patchEl({ color: v } as Partial<DocElement>)}
           />
           <ColorField
-            label={tx('Fläche')}
+            label={tx('Hintergrund')}
             value={note.fill}
             allowTransparent
             onChange={(v) => patchEl({ fill: v } as Partial<DocElement>)}
@@ -816,12 +819,19 @@ export function ElementControls({
           <div className="insp-field">
             <span>{tx('Rahmen')}</span>
             <button
-              className={`btn sm ${note.border ? 'primary' : ''}`}
+              className={`btn sm ${noteBoxOn(note) ? 'primary' : ''}`}
               style={{ height: 25 }}
-              onClick={() => patchEl({ border: !note.border } as Partial<DocElement>, true)}
+              onClick={() =>
+                patchEl(
+                  noteBoxOn(note)
+                    ? { border: false, stroke: 'transparent' }
+                    : { border: true, stroke: note.stroke && note.stroke !== 'transparent' ? note.stroke : note.color },
+                  true,
+                )
+              }
             >
-              {note.border ? <Check size={12} /> : null}
-              {note.border ? 'An' : 'Aus'}
+              {noteBoxOn(note) ? <Check size={12} /> : null}
+              {noteBoxOn(note) ? 'An' : 'Aus'}
             </button>
           </div>
           <div className="insp-field">
@@ -846,10 +856,11 @@ export function ElementControls({
                 type="range"
                 min={4}
                 max={56}
-                value={note.padding}
-                onChange={(e) =>
-                  patchEl({ padding: Number(e.target.value) } as Partial<DocElement>)
-                }
+                value={note.paddingX ?? note.padding}
+                onChange={(e) => {
+                  const next = Number(e.target.value);
+                  patchEl({ padding: next, paddingX: next, paddingY: next } as Partial<DocElement>);
+                }}
               />
               <span className="val">{note.padding}</span>
             </div>

@@ -8,6 +8,18 @@
 import { evaluateQuiet } from '../math/engine';
 import type { WidgetElement, WidgetKind } from './types';
 
+/** Slice colours of the wheel widget, shared with its option chips. */
+export const WHEEL_COLORS = [
+  '#C94F3A',
+  '#26796E',
+  '#4A5FA8',
+  '#A9761C',
+  '#82466F',
+  '#4A753D',
+  '#A83C56',
+  '#356E96',
+];
+
 export interface WidgetMeta {
   kind: WidgetKind;
   label: string;
@@ -22,6 +34,13 @@ export interface WidgetMeta {
 /* `Inhalt` widgets share the Basics grid in the insert menu; only the
    remaining groups get their own section. */
 export const WIDGET_GROUPS = ['Live', 'Rechnen', 'Yuga'] as const;
+
+/** Widgets have no glow by default; the overlay can add one. */
+export const WIDGET_DEFAULT_SHADOW_RADIUS = 0;
+
+export function defaultWidgetShadow(): { color: string; radius: number } {
+  return { color: 'transparent', radius: WIDGET_DEFAULT_SHADOW_RADIUS };
+}
 
 export const DEFAULT_INTERVAL_PLAN = [
   { label: 'Focus', seconds: 300 },
@@ -49,7 +68,7 @@ export const WIDGETS: WidgetMeta[] = [
   { kind: 'tuner', label: 'Tuner', group: 'Live', glyph: '🎸', w: 260, h: 168 },
   { kind: 'weather', label: 'Wetter', group: 'Live', glyph: '🌤', w: 300, h: 210 },
   { kind: 'stock', label: 'Aktie', group: 'Live', glyph: '📈', w: 320, h: 214 },
-  { kind: 'calculator', label: 'Taschenrechner', group: 'Rechnen', glyph: '🖩', w: 280, h: 132 },
+  { kind: 'calculator', label: 'Taschenrechner', group: 'Rechnen', glyph: '🖩', w: 280, h: 294 },
   { kind: 'unit', label: 'Einheiten', group: 'Rechnen', glyph: '⇄', w: 300, h: 176 },
   { kind: 'equation', label: 'Gleichungslöser', group: 'Rechnen', glyph: '𝑥', w: 320, h: 150 },
   { kind: 'graph', label: 'Funktionsgraph', group: 'Rechnen', glyph: '📈', w: 340, h: 240 },
@@ -59,9 +78,9 @@ export const WIDGETS: WidgetMeta[] = [
   { kind: 'flashcard', label: 'Flashcard', group: 'Live', glyph: '🃏', w: 300, h: 180 },
   { kind: 'quiz', label: 'Quiz', group: 'Live', glyph: '❓', w: 340, h: 310 },
   { kind: 'poll', label: 'Umfrage', group: 'Live', glyph: '📊', w: 340, h: 320 },
-  { kind: 'wheel', label: 'Glücksrad', group: 'Live', glyph: '🎯', w: 300, h: 300 },
-  { kind: 'dice', label: 'Würfel', group: 'Live', glyph: '🎲', w: 200, h: 210 },
-  { kind: 'coin', label: 'Münzwurf', group: 'Live', glyph: '🪙', w: 200, h: 210 },
+  { kind: 'wheel', label: 'Glücksrad', group: 'Live', glyph: '🎯', w: 180, h: 180 },
+  { kind: 'dice', label: 'Würfel', group: 'Live', glyph: '🎲', w: 118, h: 118 },
+  { kind: 'coin', label: 'Münzwurf', group: 'Live', glyph: '🪙', w: 118, h: 118 },
   { kind: 'chess', label: 'Schach', group: 'Live', glyph: '♞', w: 380, h: 448 },
   { kind: 'audio', label: 'Audio', group: 'Inhalt', glyph: '▶', w: 360, h: 96 },
   { kind: 'video', label: 'Video', group: 'Inhalt', glyph: '🎬', w: 420, h: 250 },
@@ -158,6 +177,7 @@ export function createWidget(
   palette: { ink: string; accent: string; background: string; surface: string },
 ): WidgetElement {
   const meta = widgetMeta(kind);
+  const shadow = defaultWidgetShadow();
   return {
     id: `wd_${Math.random().toString(36).slice(2, 9)}${Date.now().toString(36).slice(-4)}`,
     type: 'widget',
@@ -215,7 +235,10 @@ export function createWidget(
             : kind === 'graph3d'
               ? 'sin(x) * cos(y)'
               : '',
-    keypad: kind === 'calculator' || kind === 'equation',
+    keypad: kind === 'equation',
+    calcOutput: 'decimal',
+    calcAngle: 'rad',
+    calcDecimals: 10,
     value: ['pinned', 'recent', 'tasks', 'mail'].includes(kind) ? 4 : 1,
     stockRange: '1mo',
     cells: [],
@@ -232,13 +255,11 @@ export function createWidget(
           : kind === 'poll'
             ? ['Pizza', 'Sushi', 'Tacos', 'Salad']
             : [],
+    optionColors: kind === 'wheel' ? WHEEL_COLORS.slice(0, 4) : [],
+    shadowColor: shadow.color,
+    shadowRadius: shadow.radius,
     src: '',
     chessMoves: [],
-    chessTimeControl: 300,
-    chessWhiteTime: 300,
-    chessBlackTime: 300,
-    chessClockAt: 0,
-    chessRunning: false,
     noteStrokes: [],
     collapsed: false,
     quizCorrect: 0,
@@ -248,6 +269,7 @@ export function createWidget(
     fill: palette.surface,
     color: palette.ink,
     accent: palette.accent,
+    borderColor: palette.ink,
     radius: 12,
     fontSize: 14,
   };

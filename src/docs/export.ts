@@ -98,7 +98,7 @@ function inlineHtml(node: JSONContent): string {
 function canvasBlockSvg(elements: DocElement[], height: number): string {
   const width = 720;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" style="display:block;width:100%;height:auto">${elements
-    .map(elementSvg)
+    .map((el) => elementSvg(el))
     .join('')}</svg>`;
 }
 
@@ -240,17 +240,36 @@ function wrapText(text: string, width: number, fontSize: number): string[] {
 function noteSvg(el: NoteElement): string {
   const parts: string[] = [];
   const r = el.radius;
+  const padX = Math.max(0, el.paddingX ?? el.padding);
+  const padY = Math.max(0, el.paddingY ?? el.padding);
+  const shadowRadius = Math.max(0, el.shadowRadius ?? 0);
+  const hasShadow =
+    shadowRadius > 0 && !!el.shadowColor && el.shadowColor !== 'transparent';
+  if (hasShadow) {
+    const blur = shadowRadius;
+    const margin = blur * 3;
+    parts.push(
+      `<defs><filter id="note-shadow-${el.id}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${blur / 2}" /></filter><mask id="note-shadow-mask-${el.id}" maskUnits="userSpaceOnUse" x="${el.x - margin}" y="${el.y - margin}" width="${el.w + margin * 2}" height="${el.h + margin * 2}"><rect x="${el.x - margin}" y="${el.y - margin}" width="${el.w + margin * 2}" height="${el.h + margin * 2}" fill="white" /><rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${r}" fill="black" /></mask></defs><g mask="url(#note-shadow-mask-${el.id})"><rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${r}" fill="${withAlpha(el.shadowColor ?? 'transparent', 1)}" filter="url(#note-shadow-${el.id})" /></g>`,
+    );
+  }
   if (el.fill !== 'transparent')
     parts.push(
       `<rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${r}" fill="${withAlpha(el.fill, el.fillAlpha)}" />`,
     );
-  if (el.border)
+  const borderW = Math.max(0, el.strokeWidth ?? 1.5);
+  if (el.stroke && el.stroke !== 'transparent' && borderW > 0) {
+    const dash = dashArray(el.lineStyle, borderW);
+    parts.push(
+      `<rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${r}" fill="none" stroke="${withAlpha(el.stroke, el.strokeAlpha ?? 1)}" stroke-width="${borderW}"${dash ? ` stroke-dasharray="${dash}"` : ''} />`,
+    );
+  } else if (el.border) {
     parts.push(
       `<rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${r}" fill="none" stroke="${el.color}" stroke-opacity=".18" />`,
     );
+  }
   const lines = wrapText(
-    el.text || 'Jetzt schreiben …',
-    el.w - el.padding * 2,
+    el.text || 'Type here …',
+    el.w - padX * 2,
     el.fontSize,
   );
   const lineHeight = el.fontSize * 1.32;
@@ -261,8 +280,8 @@ function noteSvg(el: NoteElement): string {
     el.align === 'center'
       ? el.x + el.w / 2
       : el.align === 'right'
-        ? el.x + el.w - el.padding
-        : el.x + el.padding;
+        ? el.x + el.w - padX
+        : el.x + padX;
   const tspans = lines
     .map(
       (line, i) =>
@@ -270,7 +289,7 @@ function noteSvg(el: NoteElement): string {
     )
     .join('');
   parts.push(
-    `<text x="${tx}" y="${el.y + el.padding + el.fontSize * 0.95}" fill="${withAlpha(el.color, el.colorAlpha)}" font-family="${fontStack(el.fontFamily).replace(/"/g, "'")}" font-size="${el.fontSize}" font-weight="${weight}" font-style="${style}" text-anchor="${anchor}">${tspans}</text>`,
+    `<text x="${tx}" y="${el.y + padY + el.fontSize * 0.95}" fill="${withAlpha(el.color, el.colorAlpha)}" font-family="${fontStack(el.fontFamily).replace(/"/g, "'")}" font-size="${el.fontSize}" font-weight="${weight}" font-style="${style}" text-anchor="${anchor}">${tspans}</text>`,
   );
   return parts.join('');
 }
@@ -291,7 +310,7 @@ function lineHeadSvg(el: LineElement, x: number, y: number, angle: number): stri
   } stroke-linecap="${head.linecap}" stroke-linejoin="round" />`;
 }
 
-function elementSvg(el: DocElement): string {
+function elementSvg(el: DocElement, ink?: string): string {
   switch (el.type) {
     case 'note':
       return noteSvg(el);
@@ -327,7 +346,22 @@ function elementSvg(el: DocElement): string {
           .join('');
         label = `<g clip-path="url(#${clipId})"><text text-anchor="middle" fill="${el.color ?? el.stroke}" font-family="${fontStack(el.fontFamily ?? 'Geist').replace(/"/g, "'")}" font-size="${size}" font-weight="400">${tspans}</text></g>`;
       }
-      return `<g transform="translate(${el.x} ${el.y})"><defs><clipPath id="${clipId}"><path d="${d}" /></clipPath></defs><path d="${d}" fill="${el.fill === 'transparent' ? 'none' : withAlpha(el.fill, el.fillAlpha)}" stroke="${el.stroke === 'transparent' ? 'none' : withAlpha(el.stroke, el.strokeAlpha)}" stroke-width="${el.strokeWidth}" stroke-dasharray="${dash}" stroke-linejoin="round" />${label}</g>`;
+      const shadowRadius = Math.max(0, el.shadowRadius ?? 0);
+      const hasShadow =
+        shadowRadius > 0 && !!el.shadowColor && el.shadowColor !== 'transparent';
+      const shadowDef = hasShadow
+        ? `<filter id="shape-shadow-${el.id}" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="${shadowRadius / 2}" /></filter>`
+        : '';
+      const shapeAttrs = `d="${d}" fill="${el.fill === 'transparent' ? 'none' : withAlpha(el.fill, el.fillAlpha)}" stroke="${el.stroke === 'transparent' || lineStyleOf(el) === 'none' ? 'none' : withAlpha(el.stroke, el.strokeAlpha)}" stroke-width="${el.strokeWidth}" stroke-dasharray="${dash}" stroke-linejoin="round"`;
+      const shadowFill = el.fill === 'transparent' ? 'none' : withAlpha(el.shadowColor ?? 'transparent', 1);
+      const shadowStroke =
+        el.stroke === 'transparent' || lineStyleOf(el) === 'none'
+          ? 'none'
+          : withAlpha(el.shadowColor ?? 'transparent', 1);
+      const shadow = hasShadow
+        ? `<path d="${d}" fill="${shadowFill}" stroke="${shadowStroke}" stroke-width="${el.strokeWidth}" stroke-dasharray="${dash}" stroke-linejoin="round" filter="url(#shape-shadow-${el.id})" />`
+        : '';
+      return `<g transform="translate(${el.x} ${el.y})"><defs>${shadowDef}<clipPath id="${clipId}"><path d="${d}" /></clipPath></defs>${shadow}<path ${shapeAttrs} />${label}</g>`;
     }
     case 'stroke': {
       const pts = el.points.map(([x, y]) => [x + el.x, y + el.y] as [number, number]);
@@ -381,7 +415,22 @@ function elementSvg(el: DocElement): string {
             `<tspan x="${widget.x + 14}" y="${widget.y + 24 + i * (widget.fontSize + 4)}">${escapeHtml(line) || ' '}</tspan>`,
         )
         .join('');
-      return `<g><rect x="${widget.x}" y="${widget.y}" width="${widget.w}" height="${widget.h}" rx="${widget.radius}" fill="${widget.fill}" stroke="${widget.color}22" /><text fill="${widget.color}" font-family="system-ui, sans-serif" font-size="${widget.fontSize + 2}" font-weight="600">${tspans}</text></g>`;
+      const borderColor = widget.borderColor ?? ink ?? widget.color;
+      const borderAlpha =
+        widget.borderAlpha ??
+        (widget.lineStyle === 'dashed' || widget.lineStyle === 'dotted' ? 0.32 : 0.16);
+      const borderWidth = Math.max(0, widget.borderWidth ?? 1);
+      const border =
+        widget.lineStyle === 'none' || borderWidth <= 0
+          ? 'none'
+          : withAlpha(borderColor, borderAlpha);
+      const shadowRadius = Math.max(0, widget.shadowRadius ?? 0);
+      const hasShadow =
+        shadowRadius > 0 && !!widget.shadowColor && widget.shadowColor !== 'transparent';
+      const shadow = hasShadow
+        ? `<defs><filter id="widget-shadow-${widget.id}" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="${shadowRadius / 2}" /></filter></defs><rect x="${widget.x}" y="${widget.y}" width="${widget.w}" height="${widget.h}" rx="${widget.radius}" fill="${withAlpha(widget.shadowColor ?? 'transparent', widget.shadowAlpha ?? 1)}" filter="url(#widget-shadow-${widget.id})" />`
+        : '';
+      return `<g>${shadow}<rect x="${widget.x}" y="${widget.y}" width="${widget.w}" height="${widget.h}" rx="${widget.radius}" fill="${withAlpha(widget.fill, widget.fillAlpha ?? 1)}" stroke="${border}" stroke-width="${borderWidth}" /><text fill="${withAlpha(widget.color, widget.colorAlpha ?? 1)}" font-family="system-ui, sans-serif" font-size="${widget.fontSize + 2}" font-weight="600">${tspans}</text></g>`;
     }
     case 'code': {
       const lines = (el.code || '').split('\n');
@@ -438,7 +487,7 @@ export function canvasSvg(doc: Doc): { svg: string; width: number; height: numbe
     })
     .join('');
 
-  const body = doc.elements.map(elementSvg).join('\n');
+  const body = doc.elements.map((el) => elementSvg(el, p.ink)).join('\n');
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
 <rect width="${width}" height="${height}" fill="${p.background}" />
 <g transform="translate(${-x} ${-y})">
@@ -475,7 +524,7 @@ export function sceneSvg(doc: Doc, scene: CanvasScene): string {
 <rect x="${scene.x}" y="${scene.y}" width="${scene.w}" height="${scene.h}" fill="${scene.background}" />
 <g clip-path="url(#scene-clip)">
 ${connections}
-${elements.map(elementSvg).join('\n')}
+${elements.map((el) => elementSvg(el, p.ink)).join('\n')}
 </g>
 </svg>`;
 }
@@ -504,6 +553,93 @@ export async function svgToPng(svg: string, width: number, height: number): Prom
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+export async function svgToJpeg(
+  svg: string,
+  width: number,
+  height: number,
+  quality = 0.92,
+): Promise<Blob> {
+  const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    img.decoding = 'sync';
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = reject;
+      img.src = url;
+    });
+    const scale = 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.scale(scale, scale);
+    ctx.drawImage(img, 0, 0);
+    return await new Promise((resolve, reject) =>
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error('JPG export failed'))),
+        'image/jpeg',
+        quality,
+      ),
+    );
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** One-page PDF with the rendered canvas as a JPEG image. */
+export async function svgToPdf(svg: string, width: number, height: number): Promise<Blob> {
+  const jpeg = await svgToJpeg(svg, width, height);
+  const bytes = new Uint8Array(await jpeg.arrayBuffer());
+  const encoder = new TextEncoder();
+  const pageW = Math.max(1, Math.round(width));
+  const pageH = Math.max(1, Math.round(height));
+  const imgW = Math.max(1, Math.round(width * 2));
+  const imgH = Math.max(1, Math.round(height * 2));
+  const chunks: BlobPart[] = [];
+  const offsets: number[] = [];
+  let length = 0;
+  const put = (data: string | Uint8Array) => {
+    const chunk = typeof data === 'string' ? encoder.encode(data) : data;
+    chunks.push(chunk as unknown as BlobPart);
+    length += chunk.length;
+  };
+  const startObject = () => offsets.push(length);
+
+  put('%PDF-1.4\n');
+  startObject();
+  put('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+  startObject();
+  put('2 0 obj\n<< /Type /Pages /Count 1 /Kids [3 0 R] >>\nendobj\n');
+  startObject();
+  put(
+    `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`,
+  );
+  startObject();
+  put(
+    `4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${imgW} /Height ${imgH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bytes.length} >>\nstream\n`,
+  );
+  put(bytes);
+  put('\nendstream\nendobj\n');
+  const content = `q\n${pageW} 0 0 ${pageH} 0 0 cm\n/Im0 Do\nQ\n`;
+  startObject();
+  put(
+    `5 0 obj\n<< /Length ${content.length} >>\nstream\n${content}endstream\nendobj\n`,
+  );
+  const xrefOffset = length;
+  put(`xref\n0 6\n0000000000 65535 f \n`);
+  offsets.forEach((offset) => {
+    put(`${String(offset).padStart(10, '0')} 00000 n \n`);
+  });
+  put(
+    `trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`,
+  );
+  return new Blob(chunks, { type: 'application/pdf' });
 }
 
 export function printHtml(html: string) {

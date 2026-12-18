@@ -76,10 +76,35 @@ export interface CanvasStyle {
   textColorAlpha: number;
   fontFamily: string;
   fontSize: number;
-  /** Colour behind new text; `transparent` means no highlight. */
+  /** Highlight behind selected new text; `transparent` means none. */
   textHighlight: string;
   /** 0–1 opacity of the highlight colour. */
   textHighlightAlpha: number;
+  /** Background colour of a new text box; separate from the highlight. */
+  textBackground: string;
+  /** 0–1 opacity of the text box background. */
+  textBackgroundAlpha: number;
+  /** Border colour of a new text box; `transparent` means no border. */
+  textStroke: string;
+  /** 0–1 opacity of the text box border. */
+  textStrokeAlpha: number;
+  /** Width of the text box border in pixels. */
+  textBorderWidth: number;
+  /** Border pattern of a new text box. */
+  textLineStyle: LineStyle;
+  /** Horizontal and vertical inner spacing of a new text box. */
+  textPaddingX: number;
+  textPaddingY: number;
+  /** Corner radius of a new text box; 0 is square. */
+  textRadius: number;
+  /** Colour of the text box shadow/glow; `transparent` means none. */
+  textShadowColor: string;
+  /** Blur radius of the text box shadow/glow in pixels. */
+  textShadowRadius: number;
+  /** Colour of the shape shadow/glow; `transparent` means none. */
+  shapeShadowColor: string;
+  /** Blur radius of the shape shadow/glow in pixels. */
+  shapeShadowRadius: number;
   textAlign: 'left' | 'center' | 'right' | 'justify';
   textLineHeight: number;
   /** Type style for new text: bold, italic, underline and strike. */
@@ -160,6 +185,8 @@ interface DocStore {
     removeIds?: string[],
     placement?: 'front' | 'back',
   ) => void;
+  /** Append elements and connections without replacing the current canvas. */
+  importElements: (elements: DocElement[], connections?: Connection[]) => void;
   updateElement: (id: string, patch: Partial<DocElement>, record?: boolean) => void;
   deleteSelected: () => void;
   deleteElements: (ids: string[]) => void;
@@ -210,6 +237,19 @@ const defaultStyle: CanvasStyle = {
   fontSize: 18,
   textHighlight: 'transparent',
   textHighlightAlpha: 1,
+  textBackground: 'transparent',
+  textBackgroundAlpha: 1,
+  textStroke: 'transparent',
+  textStrokeAlpha: 1,
+  textBorderWidth: 1.5,
+  textLineStyle: 'solid',
+  textPaddingX: 0,
+  textPaddingY: 0,
+  textRadius: 0,
+  textShadowColor: 'transparent',
+  textShadowRadius: 0,
+  shapeShadowColor: 'transparent',
+  shapeShadowRadius: 0,
   textAlign: 'left',
   textLineHeight: 1.32,
   textBold: false,
@@ -265,6 +305,11 @@ const recolorStyle = (style: CanvasStyle, remap: ColorRemap): CanvasStyle => ({
   fill: remap(style.fill, ['surface', 'background']),
   stroke: remap(style.stroke, ['ink', 'accent']),
   textColor: remap(style.textColor, ['ink']),
+  textHighlight: remap(style.textHighlight, ['highlight']),
+  textBackground: remap(style.textBackground, ['surface', 'background']),
+  textStroke: remap(style.textStroke, ['ink', 'accent']),
+  textShadowColor: remap(style.textShadowColor, ['ink', 'accent']),
+  shapeShadowColor: remap(style.shapeShadowColor, ['ink', 'accent']),
   penColor: remap(style.penColor, ['accent']),
   markerColor: remap(style.markerColor, ['highlight']),
 });
@@ -276,12 +321,21 @@ const recolorElement = (el: DocElement, remap: ColorRemap): DocElement => {
         ...el,
         color: remap(el.color, ['ink']),
         fill: remap(el.fill, ['surface', 'background']),
+        stroke: el.stroke ? remap(el.stroke, ['ink', 'accent']) : el.stroke,
+        shadowColor: el.shadowColor ? remap(el.shadowColor, ['ink', 'accent']) : el.shadowColor,
+        highlight: el.highlight ? remap(el.highlight, ['highlight']) : el.highlight,
+        rich: el.rich?.map((run) => ({
+          ...run,
+          color: run.color ? remap(run.color, ['ink']) : run.color,
+          highlight: run.highlight ? remap(run.highlight, ['highlight']) : run.highlight,
+        })),
       };
     case 'shape':
       return {
         ...el,
         fill: remap(el.fill, ['surface', 'background']),
         stroke: remap(el.stroke, ['ink', 'accent']),
+        shadowColor: el.shadowColor ? remap(el.shadowColor, ['ink', 'accent']) : el.shadowColor,
       };
     case 'stroke':
       return {
@@ -309,6 +363,8 @@ const recolorElement = (el: DocElement, remap: ColorRemap): DocElement => {
         fill: remap(el.fill, ['surface', 'background']),
         color: remap(el.color, ['ink']),
         accent: remap(el.accent, ['accent']),
+        borderColor: el.borderColor ? remap(el.borderColor, ['ink', 'accent']) : el.borderColor,
+        shadowColor: el.shadowColor ? remap(el.shadowColor, ['ink', 'accent']) : el.shadowColor,
       };
     default:
       return el;
@@ -697,6 +753,26 @@ export const useDocStore = create<DocStore>((set, get) => ({
             Array.isArray(step) ? step.filter((id) => !remove.has(id)) : step,
           ),
         })),
+      },
+      past: trimHistory([...past, clone(doc)]),
+      future: [],
+      dirty: true,
+      selected: elements.map((element) => element.id),
+      selectedNode: null,
+      selectedScene: null,
+      tool: 'select',
+    });
+  },
+
+  importElements: (elements, connections = []) => {
+    if (!elements.length && !connections.length) return;
+    const { doc, past } = get();
+    if (!doc) return;
+    set({
+      doc: {
+        ...doc,
+        elements: [...doc.elements, ...elements],
+        connections: [...doc.connections, ...connections],
       },
       past: trimHistory([...past, clone(doc)]),
       future: [],

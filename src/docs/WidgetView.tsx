@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { tr } from '../lib/i18n';
 import { getSettings } from '../lib/settings';
 import {
@@ -11,7 +12,9 @@ import {
 } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  Check,
   Clock,
+  Copy,
   Eraser,
   Highlighter,
   Mail,
@@ -23,6 +26,7 @@ import {
   Play,
   Plus,
   RotateCw,
+  SlidersHorizontal,
   Spline,
   Square,
   SquareCheckBig,
@@ -36,12 +40,23 @@ import { RecordIcon } from '../lib/recordIcons';
 import { filePath } from '../lib/fileRoutes';
 import { TileMap } from '../components/TileMap';
 import { centerFromEmbed, geocode, type GeoPoint } from '../lib/geo';
-import { evaluateQuiet, formatNumber } from '../math/engine';
+import { copyText } from '../lib/clipboard';
+import { evaluateQuiet, formatFraction, formatNumber, fractionParts } from '../math/engine';
 import { Graph3DView } from './Graph3DView';
 import { elementBounds, shapePath } from './geometry';
 import { applyPadKey, MathKeypad } from './MathPad';
+import { CalcStaticView, CalcVisualEditor } from './CalcVisual';
+import {
+  calcToExpression,
+  isCalcOp,
+  normalizeCalcTree,
+  parsePlainExpression,
+  symbolicCalcTree,
+  type CalcSeq,
+} from './calcTree';
 import { fromLatex, toLatex } from './latex';
 import { useDocStore } from './store';
+import { paletteById, withAlpha } from '../lib/palettes';
 import { ChessView } from './ChessView';
 import { TunerView } from './TunerView';
 import { WeatherView } from './WeatherView';
@@ -60,6 +75,7 @@ import {
 } from './liveWidgets';
 import {
   DEFAULT_INTERVAL_PLAN,
+  defaultWidgetShadow,
   convertUnit,
   formatSolution,
   formatUnit,
@@ -67,6 +83,7 @@ import {
   solveEquation,
   unitByKey,
   unitsOfGroup,
+  WHEEL_COLORS,
   widgetMeta,
   widgetTitle,
 } from './widgets';
@@ -101,6 +118,10 @@ const hostOf = (url: string) => {
 
 const writeWidget = (id: string, patch: Partial<WidgetElement>, record = false) =>
   useDocStore.getState().updateElement(id, patch, record);
+
+const accentOf = (el: WidgetElement) => withAlpha(el.accent, el.accentAlpha ?? 1);
+const fillOf = (el: WidgetElement) => withAlpha(el.fill, el.fillAlpha ?? 1);
+const inkOf = (el: WidgetElement) => withAlpha(el.color, el.colorAlpha ?? 1);
 
 /**
  * A piece of widget text that is edited in place: click it, type, press
@@ -361,7 +382,7 @@ function TimerView({ el, passive = false }: { el: WidgetElement; passive?: boole
     <div className={`w-live ${flash ? 'w-flash' : ''}`} data-widget-hit>
       <div className="w-clock">{clock(left)}</div>
       <div className="w-bar">
-        <span style={{ width: `${percent}%`, background: el.accent }} />
+        <span style={{ width: `${percent}%`, background: accentOf(el) }} />
       </div>
       <div className="w-row">
         <button className="w-btn" onClick={() => setRunning((v) => !v)}>
@@ -495,7 +516,7 @@ function IntervalTimerView({ el, passive = false }: { el: WidgetElement; passive
       </div>
       <div className="w-clock">{clock(left)}</div>
       <div className="w-bar">
-        <span style={{ width: `${percent}%`, background: el.accent }} />
+        <span style={{ width: `${percent}%`, background: accentOf(el) }} />
       </div>
       <div className="w-row">
         <button
@@ -556,7 +577,7 @@ function StopwatchView({ el, passive = false }: { el: WidgetElement; passive?: b
 
   return (
     <div className="w-live" data-widget-hit>
-      <div className="w-clock" style={{ color: el.accent }}>
+      <div className="w-clock" style={{ color: accentOf(el) }}>
         {stopwatchText(elapsed)}
       </div>
       <div className="w-row">
@@ -729,7 +750,7 @@ function MetronomeView({ el, passive = false }: { el: WidgetElement; passive?: b
             style={{
               width: dot,
               height: dot,
-              background: on && beat === index + 1 ? el.accent : undefined,
+              background: on && beat === index + 1 ? accentOf(el) : undefined,
             }}
           />
         ))}
@@ -814,46 +835,370 @@ function useMathDraft(el: WidgetElement) {
   return { draft, setDraft: update, inputRef, insert };
 }
 
-function CalculatorView({ el }: { el: WidgetElement }) {
-  const { draft, setDraft, inputRef, insert } = useMathDraft(el);
-  const [texOpen, setTexOpen] = useState(false);
-  const keypad = el.keypad ?? true;
-  const result = evaluateQuiet(fromLatex(draft), { vars: {} });
+const ANGLE_FUNCS = new Set(['asin', 'acos', 'atan']);
+const SCALAR_FUNCS = new Set(['sin', 'cos', 'tan']);
+
+const hasAngleValue = (seq: CalcSeq): boolean =>
+  seq.some((item) => {
+    if (isCalcOp(item)) return false;
+    switch (item.kind) {
+      case 'deg':
+        return true;
+      case 'func':
+        if (ANGLE_FUNCS.has(item.name)) return true;
+        if (SCALAR_FUNCS.has(item.name)) return false;
+        return (
+          (item.base ? hasAngleValue(item.base) : false) ||
+          hasAngleValue(item.arg) ||
+          (item.arg2 ? hasAngleValue(item.arg2) : false) ||
+          (item.rest ? item.rest.some(hasAngleValue) : false)
+        );
+      case 'frac':
+        return hasAngleValue(item.num) || hasAngleValue(item.den);
+      case 'sqrt':
+        return hasAngleValue(item.body) || (item.degree ? hasAngleValue(item.degree) : false);
+      case 'power':
+        return hasAngleValue(item.base) || hasAngleValue(item.exp);
+      case 'paren':
+      case 'fact':
+        return hasAngleValue(item.body);
+      default:
+        return false;
+    }
+  });
+
+const hasRandom = (seq: CalcSeq): boolean =>
+  seq.some((item) => {
+    if (isCalcOp(item)) return false;
+    switch (item.kind) {
+      case 'func':
+        if (item.name === 'random') return true;
+        return (
+          (item.base ? hasRandom(item.base) : false) ||
+          hasRandom(item.arg) ||
+          (item.arg2 ? hasRandom(item.arg2) : false) ||
+          (item.rest ? item.rest.some(hasRandom) : false)
+        );
+      case 'frac':
+        return hasRandom(item.num) || hasRandom(item.den);
+      case 'sqrt':
+        return hasRandom(item.body) || (item.degree ? hasRandom(item.degree) : false);
+      case 'power':
+        return hasRandom(item.base) || hasRandom(item.exp);
+      case 'paren':
+      case 'fact':
+        return hasRandom(item.body);
+      default:
+        return false;
+    }
+  });
+
+const CALC_DECIMALS_DEFAULT = 10;
+const CALC_DECIMALS_SLIDER_MAX = 10;
+const CALC_DECIMALS_MAX = 100;
+
+const clampDecimals = (value: number) =>
+  Math.min(
+    CALC_DECIMALS_MAX,
+    Math.max(
+      0,
+      Math.round(Number.isFinite(value) ? value : CALC_DECIMALS_DEFAULT),
+    ),
+  );
+
+/** The small editable number next to the calculator decimal slider. */
+function CalcRangeVal({
+  value,
+  min,
+  max,
+  label,
+  onChange,
+}: {
+  value: number;
+  min: number;
+  max: number;
+  label: string;
+  onChange: (value: number) => void;
+}) {
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
   const commit = () => {
-    if (draft !== el.expression) writeWidget(el.id, { expression: draft }, true);
+    const next = Number(text.replace(',', '.'));
+    if (!Number.isFinite(next)) {
+      setText(String(value));
+      return;
+    }
+    const clamped = Math.min(max, Math.max(min, Math.round(next)));
+    setText(String(clamped));
+    if (clamped !== value) onChange(clamped);
   };
+  return (
+    <input
+      className="val mono val-input"
+      type="text"
+      inputMode="numeric"
+      value={text}
+      aria-label={label}
+      onFocus={(event) => event.currentTarget.select()}
+      onChange={(event) => setText(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          commit();
+          event.currentTarget.blur();
+        } else if (event.key === 'Escape') {
+          setText(String(value));
+          event.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}
+
+function CalculatorView({ el }: { el: WidgetElement }) {
+  const loadTree = () =>
+    normalizeCalcTree(el.calcTree ?? parsePlainExpression(el.expression));
+  const [tree, setTree] = useState<CalcSeq>(loadTree);
+  const [, setReloadKey] = useState(0);
+  const [settingsOpen, setSettingsOpen] = useState<{
+    top: number;
+    right: number;
+  } | null>(null);
+  useEffect(() => {
+    setTree(loadTree());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [el.calcTree, el.expression]);
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (!target?.closest?.('.calc-settings-menu, .calc-settings-btn')) {
+        setSettingsOpen(null);
+      }
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSettingsOpen(null);
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [settingsOpen]);
+  const expression = calcToExpression(tree);
+  const output = el.calcOutput ?? 'decimal';
+  const angle = el.calcAngle ?? 'rad';
+  const decimals = clampDecimals(el.calcDecimals ?? CALC_DECIMALS_DEFAULT);
+  const sliderDecimals = Math.min(CALC_DECIMALS_SLIDER_MAX, decimals);
+  const result = evaluateQuiet(expression, {
+    vars: {},
+    degrees: angle === 'deg',
+  });
+  const fraction = output === 'fraction' && result !== null ? fractionParts(result) : null;
+  const symbolic =
+    output === 'fraction' && result !== null && !fraction
+      ? symbolicCalcTree(result)
+      : null;
+  const angleResult = angle === 'deg' && result !== null && hasAngleValue(tree);
+  const showReload = hasRandom(tree);
+  const plainResultText =
+    result === null
+      ? ''
+      : fraction
+        ? fraction.den === 1
+          ? formatNumber(fraction.num)
+          : formatFraction(result)
+        : symbolic
+          ? calcToExpression(symbolic)
+          : formatNumber(result, decimals);
+  const resultText = angleResult && plainResultText ? `${plainResultText}°` : plainResultText;
+  const applyTree = (next: CalcSeq) => {
+    setTree(next);
+    writeWidget(el.id, { calcTree: next, expression: calcToExpression(next) });
+  };
+  const toggleSettings = (event: MouseEvent<HTMLButtonElement>) => {
+    if (settingsOpen) {
+      setSettingsOpen(null);
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const raw = getComputedStyle(document.documentElement).getPropertyValue('--ui');
+    const parsed = Number.parseFloat(raw);
+    const scale = Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+    const viewportH = window.innerHeight / scale;
+    const menuH = 230;
+    let top = rect.bottom / scale + 4;
+    if (top + menuH > viewportH) top = Math.max(8, rect.top / scale - menuH - 4);
+    setSettingsOpen({
+      top,
+      right: Math.max(8, (window.innerWidth - rect.right) / scale),
+    });
+  };
+
+  const settingsTooltip = tr('Ausgabeformat');
+
+  const resultRow = (
+    <div className="w-calc-head">
+      <div className="w-result mono w-calc-result">
+        {result === null ? (
+          '—'
+        ) : fraction && fraction.den !== 1 ? (
+          <span className="calc-frac calc-result-frac">
+            <span className="calc-frac-part calc-frac-num">
+              {formatNumber(fraction.num)}
+            </span>
+            <span className="calc-frac-bar" />
+            <span className="calc-frac-part calc-frac-den">
+              {formatNumber(fraction.den)}
+            </span>
+          </span>
+        ) : fraction ? (
+          formatNumber(fraction.num)
+        ) : symbolic ? (
+          <span className="calc-result-symbolic">
+            <CalcStaticView tree={symbolic} />
+          </span>
+        ) : (
+          formatNumber(result, decimals)
+        )}
+        {angleResult && <span className="calc-result-deg">°</span>}
+      </div>
+      {showReload && (
+        <button
+          type="button"
+          className="calc-reload-btn"
+          title={tr('Aktualisieren')}
+          aria-label={tr('Aktualisieren')}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={() => setReloadKey((value) => value + 1)}
+        >
+          <RotateCw size={12} aria-hidden="true" />
+        </button>
+      )}
+      <button
+        type="button"
+        className="calc-copy-btn"
+        title={tr('Kopieren')}
+        aria-label={tr('Kopieren')}
+        disabled={!resultText}
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={() => void copyText(resultText)}
+      >
+        <Copy size={12} aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        className={`calc-settings-btn${settingsOpen ? ' on' : ''}`}
+        title={settingsTooltip}
+        aria-label={tr('Ausgabeformat')}
+        aria-haspopup="menu"
+        aria-expanded={!!settingsOpen}
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={toggleSettings}
+      >
+        <SlidersHorizontal size={13} aria-hidden="true" />
+      </button>
+    </div>
+  );
 
   return (
     <div className="w-calc" data-widget-hit>
-      <MathTools
-        el={el}
-        keypad={keypad}
-        texOpen={texOpen}
-        onToggleTex={() => setTexOpen((open) => !open)}
-      />
-      <input
-        ref={inputRef}
-        className="w-input mono"
-        value={draft}
-        spellCheck={false}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            commit();
-            event.currentTarget.blur();
-          }
-        }}
-        aria-label={tr('Ausdruck')}
-      />
-      <div className="w-result mono">{result === null ? '—' : formatNumber(result)}</div>
-      {keypad && <MathKeypad onKey={insert} withX={false} />}
-      {texOpen && (
-        <div className="w-latex mono" title={tr('LaTeX-Skript')}>
-          {toLatex(draft) || '—'}
-        </div>
-      )}
+      <CalcVisualEditor tree={tree} onChange={applyTree} result={resultRow} />
+      {settingsOpen &&
+        createPortal(
+          <div
+            className="calc-more-menu calc-settings-menu"
+            role="menu"
+            style={{ top: settingsOpen.top, right: settingsOpen.right }}
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <div className="calc-settings-section">
+              <div className="calc-settings-label">{tr('Ausgabe')}</div>
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={output === 'decimal'}
+                className={`calc-settings-option${output === 'decimal' ? ' on' : ''}`}
+                onClick={() => writeWidget(el.id, { calcOutput: 'decimal' })}
+              >
+                <span className="calc-settings-glyph">1.5</span>
+                <span className="calc-settings-text">{tr('Dezimal')}</span>
+                {output === 'decimal' && <Check size={12} aria-hidden="true" />}
+              </button>
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={output === 'fraction'}
+                className={`calc-settings-option${output === 'fraction' ? ' on' : ''}`}
+                onClick={() => writeWidget(el.id, { calcOutput: 'fraction' })}
+              >
+                <span className="calc-settings-glyph">
+                  <span className="calc-settings-frac" aria-hidden="true">
+                    <span>x</span>
+                    <span className="calc-settings-frac-bar" />
+                    <span>y</span>
+                  </span>
+                </span>
+                <span className="calc-settings-text">{tr('Bruch')}</span>
+                {output === 'fraction' && <Check size={12} aria-hidden="true" />}
+              </button>
+            </div>
+            <div className="calc-settings-section">
+              <div className="calc-settings-label">{tr('Dezimalstellen')}</div>
+              <div className="pen-range calc-settings-range">
+                <input
+                  type="range"
+                  min={0}
+                  max={CALC_DECIMALS_SLIDER_MAX}
+                  step={1}
+                  value={sliderDecimals}
+                  aria-label={tr('Dezimalstellen')}
+                  style={{
+                    ['--pen-fill' as string]:
+                      `${(sliderDecimals / CALC_DECIMALS_SLIDER_MAX) * 100}%`,
+                  }}
+                  onChange={(event) =>
+                    writeWidget(el.id, { calcDecimals: Number(event.target.value) })
+                  }
+                />
+                <CalcRangeVal
+                  value={decimals}
+                  min={0}
+                  max={CALC_DECIMALS_MAX}
+                  label={tr('Dezimalstellen')}
+                  onChange={(value) => writeWidget(el.id, { calcDecimals: value })}
+                />
+              </div>
+            </div>
+            <div className="calc-settings-section">
+              <div className="calc-settings-label">{tr('Winkel')}</div>
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={angle === 'rad'}
+                className={`calc-settings-option${angle === 'rad' ? ' on' : ''}`}
+                onClick={() => writeWidget(el.id, { calcAngle: 'rad' })}
+              >
+                <span className="calc-settings-glyph">rad</span>
+                <span className="calc-settings-text">{tr('Bogenmaß')}</span>
+                {angle === 'rad' && <Check size={12} aria-hidden="true" />}
+              </button>
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={angle === 'deg'}
+                className={`calc-settings-option${angle === 'deg' ? ' on' : ''}`}
+                onClick={() => writeWidget(el.id, { calcAngle: 'deg' })}
+              >
+                <span className="calc-settings-glyph">°</span>
+                <span className="calc-settings-text">{tr('Grad')}</span>
+                {angle === 'deg' && <Check size={12} aria-hidden="true" />}
+              </button>
+            </div>
+          </div>,
+          document.getElementById('root') ?? document.body,
+        )}
     </div>
   );
 }
@@ -998,7 +1343,7 @@ function GraphView({ el }: { el: WidgetElement }) {
             key={index}
             d={d}
             fill="none"
-            stroke={el.accent}
+            stroke={accentOf(el)}
             strokeWidth="1.8"
             strokeLinejoin="round"
             strokeLinecap="round"
@@ -1056,7 +1401,7 @@ function ChartView({ el }: { el: WidgetElement }) {
                 width={barW}
                 height={barH}
                 rx={3}
-                fill={el.accent}
+                fill={accentOf(el)}
                 opacity={0.35 + 0.65 * (Math.abs(value) / max)}
               />
               {el.labels[index] && (
@@ -1114,34 +1459,31 @@ function WheelView({ el }: { el: WidgetElement }) {
   const options = el.options.length ? el.options : ['Ja', 'Nein'];
   const [angle, setAngle] = useState(0);
   const [spinning, setSpinning] = useState(false);
-  const [result, setResult] = useState('');
-  const size = Math.max(48, Math.min(el.w - 20, el.h - 54));
+  const size = Math.max(48, Math.min(el.w - 20, el.h - 18));
   const radius = 44;
   const center = 50;
   const step = 360 / options.length;
   const gradientId = `wheel-shine-${el.id}`;
-  const labelSize = options.length <= 4 ? 5 : options.length <= 6 ? 4.2 : options.length <= 8 ? 3.6 : options.length <= 12 ? 3 : 2.5;
-  const colors = [
-    '#C94F3A',
-    '#26796E',
-    '#4A5FA8',
-    '#A9761C',
-    '#82466F',
-    '#4A753D',
-    '#A83C56',
-    '#356E96',
-  ];
+  const baseLabelSize = options.length <= 4 ? 5 : options.length <= 6 ? 4.2 : options.length <= 8 ? 3.6 : options.length <= 12 ? 3 : 2.5;
+  const labelScale = Math.max(0.4, Math.min(2.6, (el.fontSize ?? 14) / 14));
+  const labelSize = baseLabelSize * labelScale;
+  const colors = options.map(
+    (_, index) => el.optionColors?.[index] || WHEEL_COLORS[index % WHEEL_COLORS.length],
+  );
 
   const spin = () => {
-    if (spinning) return;
+    if (spinning || options.length === 0) return;
     const index = Math.floor(Math.random() * options.length);
-    const target = 360 * 5 + (360 - (index + 0.5) * step);
-    setResult('');
+    /* Put the chosen slice centre at the top pointer, never on a boundary. */
+    const desired = (((360 - (index + 0.5) * step) % 360) + 360) % 360;
     setSpinning(true);
-    setAngle((current) => current + target);
+    setAngle((current) => {
+      const base = ((current % 360) + 360) % 360;
+      const delta = 360 * 5 + (((desired - base) % 360) + 360) % 360;
+      return current + delta;
+    });
     window.setTimeout(() => {
       setSpinning(false);
-      setResult(options[index]);
       beep(1040, 160);
     }, 1900);
   };
@@ -1164,7 +1506,20 @@ function WheelView({ el }: { el: WidgetElement }) {
       <div
         className="w-wheel-stage"
         style={{ width: size, height: size }}
-        onClick={spin}
+        role="button"
+        tabIndex={0}
+        aria-label={tr('Drehen')}
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          spin();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            spin();
+          }
+        }}
         title={tr('Drehen')}
       >
         <svg
@@ -1191,7 +1546,7 @@ function WheelView({ el }: { el: WidgetElement }) {
               <path
                 key={index}
                 d={arc(index * step, (index + 1) * step)}
-                style={{ fill: `color-mix(in srgb, ${colors[index % colors.length]} 88%, ${el.accent})` }}
+                style={{ fill: `color-mix(in srgb, ${colors[index]} 88%, ${accentOf(el)})` }}
                 stroke="rgba(255,255,255,.2)"
                 strokeWidth="0.45"
               />
@@ -1203,13 +1558,16 @@ function WheelView({ el }: { el: WidgetElement }) {
             cy={center}
             r={radius}
             fill="none"
-            stroke={el.accent}
+            stroke={accentOf(el)}
             strokeWidth="1.6"
           />
           {options.length <= 12 && options.map((option, index) => {
             if (options.length === 1) return null;
             const mid = (index + 0.5) * step;
-            const flip = mid > 90 && mid < 270;
+            /* Flip labels that end up in the lower half on screen, so every
+               label stays readable after the wheel stops. */
+            const worldMid = (((mid + angle) % 360) + 360) % 360;
+            const flip = worldMid > 90 && worldMid < 270;
             const labelY = center - radius * 0.62;
             return (
               <g key={`label-${index}`} transform={`rotate(${mid} ${center} ${center})`}>
@@ -1230,20 +1588,10 @@ function WheelView({ el }: { el: WidgetElement }) {
               </g>
             );
           })}
-          <circle cx={center} cy={center} r="8.2" fill={el.fill} stroke={el.accent} strokeWidth="1.4" />
-          <circle cx={center} cy={center} r="2.4" fill={el.accent} />
+          <circle cx={center} cy={center} r="8.2" fill={fillOf(el)} stroke={accentOf(el)} strokeWidth="1.4" />
+          <circle cx={center} cy={center} r="2.4" fill={accentOf(el)} />
         </svg>
         <span className="w-wheel-pointer" />
-      </div>
-      <div className="w-wheel-footer">
-        <button className="w-btn w-wheel-spin" onClick={spin} disabled={spinning}>
-          {spinning ? '…' : tr('Drehen')}
-        </button>
-        {result && !spinning && (
-          <span key={result} className="w-wheel-result" title={result}>
-            {result}
-          </span>
-        )}
       </div>
     </div>
   );
@@ -1285,18 +1633,55 @@ function DiceView({ el }: { el: WidgetElement }) {
 
   return (
     <div className={`w-dice ${rolling ? 'rolling' : ''}`} data-widget-hit>
-      <div className="w-dice-face" style={{ borderColor: el.accent, color: el.accent }}>
+      <div
+        className="w-dice-face"
+        style={{ borderColor: accentOf(el), color: accentOf(el) }}
+        role="button"
+        tabIndex={0}
+        aria-label={tr('Würfeln')}
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          roll();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            roll();
+          }
+        }}
+      >
         {Array.from({ length: 9 }, (_, index) => (
           <span key={index} className={DICE_PIPS[face]?.includes(index) ? 'on' : ''} />
         ))}
       </div>
-      <div className="w-row">
-        <button className="w-btn" onClick={roll} disabled={rolling}>
-          {rolling ? '…' : tr('Würfeln')}
-        </button>
-        <span className="w-result">{face}</span>
-      </div>
     </div>
+  );
+}
+
+/** The Yuga mark drawn with the coin ink, without its square app tile. */
+function YugaMark({ size = 44 }: { size?: number }) {
+  const petals = [0, 45, 90, 135, 180, 225, 270, 315];
+  return (
+    <svg
+      className="w-coin-yuga"
+      width={size}
+      height={size}
+      viewBox="0 0 64 64"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <circle cx="32" cy="32" r="13.5" fill="none" stroke="currentColor" strokeWidth="4" />
+      <g fill="currentColor" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
+        {petals.map((deg) => (
+          <path
+            key={deg}
+            d="M31.21 14.52 L27.66 3.33 Q32 1.2 36.34 3.33 L32.79 14.52 Z"
+            transform={`rotate(${deg} 32 32)`}
+          />
+        ))}
+      </g>
+    </svg>
   );
 }
 
@@ -1323,15 +1708,23 @@ function CoinView({ el }: { el: WidgetElement }) {
     <div className="w-coin" data-widget-hit>
       <div
         className={`w-coin-disc ${flipping ? 'flipping' : ''}`}
-        style={{ borderColor: el.accent, color: el.accent }}
+        style={{ borderColor: accentOf(el), color: accentOf(el) }}
+        role="button"
+        tabIndex={0}
+        aria-label={tr('Werfen')}
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          flip();
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            flip();
+          }
+        }}
       >
-        {side === 'heads' ? tr('Kopf') : tr('Zahl')}
-      </div>
-      <div className="w-row">
-        <button className="w-btn" onClick={flip} disabled={flipping}>
-          {flipping ? '…' : tr('Werfen')}
-        </button>
-        <span className="w-muted">50 / 50</span>
+        {side === 'heads' ? <YugaMark /> : <span className="w-coin-tail">1</span>}
       </div>
     </div>
   );
@@ -2406,7 +2799,7 @@ function MediaWidget({ el, kind }: { el: WidgetElement; kind: 'audio' | 'video' 
           onClick={toggle}
           disabled={broken || !el.src}
           aria-label={playing ? tr('Pause') : tr('Abspielen')}
-          style={{ color: el.accent, borderColor: `color-mix(in srgb, ${el.accent} 55%, transparent)` }}
+          style={{ color: accentOf(el), borderColor: `color-mix(in srgb, ${accentOf(el)} 55%, transparent)` }}
         >
           {playing ? <Pause size={15} /> : <Play size={15} />}
         </button>
@@ -2425,7 +2818,7 @@ function MediaWidget({ el, kind }: { el: WidgetElement; kind: 'audio' | 'video' 
             tabIndex={0}
           >
             <span className="w-player-bar">
-              <span style={{ width: `${percent}%`, background: el.accent }} />
+              <span style={{ width: `${percent}%`, background: accentOf(el) }} />
             </span>
           </div>
           <span className="w-player-time mono">
@@ -2573,7 +2966,7 @@ function WidgetBody({
         .join('');
       return (
         <div className="w-contact" data-widget-hit>
-          <span className="w-avatar" style={{ background: el.accent }}>
+          <span className="w-avatar" style={{ background: accentOf(el) }}>
             {initials || '?'}
           </span>
           <span className="w-contact-main">
@@ -2627,7 +3020,7 @@ function WidgetBody({
         <div className="w-task" data-widget-hit>
           <button
             className={`w-check ${el.done ? 'on' : ''}`}
-            style={{ borderColor: el.accent, background: el.done ? el.accent : 'transparent' }}
+            style={{ borderColor: accentOf(el), background: el.done ? accentOf(el) : 'transparent' }}
             onClick={() => writeWidget(el.id, { done: !el.done }, true)}
             aria-label={el.done ? 'Als offen markieren' : 'Als erledigt markieren'}
           >
@@ -2648,13 +3041,13 @@ function WidgetBody({
         <div
           className="w-glyph"
           data-widget-hit
-          style={{ fontSize: Math.min(el.w, el.h) * 0.52, color: el.widget === 'symbol' ? el.color : undefined }}
+          style={{ fontSize: Math.min(el.w, el.h) * 0.52, color: el.widget === 'symbol' ? inkOf(el) : undefined }}
         >
           {el.glyphShape && el.glyphShape !== 'none' && (
             <span
               className={`w-glyph-shape ${el.glyphShape}`}
               style={{
-                background: el.fill,
+                background: fillOf(el),
                 borderRadius: el.glyphShape === 'rounded' ? el.radius : undefined,
               }}
             />
@@ -2788,6 +3181,19 @@ export function WidgetView({
   const ox = offset?.x ?? 0;
   const oy = offset?.y ?? 0;
   const hostRef = useRef<HTMLDivElement>(null);
+  const defaultShadow = defaultWidgetShadow();
+  const paletteInk = paletteById(useDocStore((state) => state.doc?.palette ?? 'mono')).ink;
+  const shadowColor = el.shadowColor ?? defaultShadow.color;
+  const shadowRadius = el.shadowRadius ?? defaultShadow.radius;
+  const borderColor = el.borderColor ?? paletteInk;
+  const borderAlpha =
+    el.borderAlpha ??
+    (el.lineStyle === 'dashed' || el.lineStyle === 'dotted' ? 0.32 : 0.16);
+  const borderWidth = Math.max(0, el.borderWidth ?? 1);
+  const fillPaint = fillOf(el);
+  const inkPaint = inkOf(el);
+  const accentPaint = accentOf(el);
+  const shadowPaint = withAlpha(shadowColor, el.shadowAlpha ?? 1);
   /* Emoji and symbols are bare glyphs, not cards. */
   const plain = el.widget === 'emoji' || el.widget === 'symbol';
 
@@ -2810,17 +3216,28 @@ export function WidgetView({
         height: el.h,
         borderRadius: el.radius,
         borderStyle:
-          el.lineStyle === 'dashed' ? 'dashed' : el.lineStyle === 'dotted' ? 'dotted' : undefined,
-        borderColor:
-          plain || el.lineStyle === undefined || el.lineStyle === 'solid'
-            ? undefined
-            : `color-mix(in srgb, ${el.color} 32%, transparent)`,
-        background: plain ? 'transparent' : el.fill,
-        color: el.color,
+          el.lineStyle === 'none'
+            ? 'none'
+            : el.lineStyle === 'dashed'
+              ? 'dashed'
+              : el.lineStyle === 'dotted'
+                ? 'dotted'
+                : undefined,
+        borderColor: plain
+          ? undefined
+          : `color-mix(in srgb, ${borderColor} ${Math.round(borderAlpha * 100)}%, transparent)`,
+        borderWidth: plain ? undefined : borderWidth,
+        background: plain ? 'transparent' : fillPaint,
+        boxShadow: plain
+          ? undefined
+          : shadowRadius > 0 && shadowColor !== 'transparent'
+            ? `0 0 ${shadowRadius}px ${shadowPaint}`
+            : 'none',
+        color: inkPaint,
         fontSize: el.fontSize,
-        ['--w-accent' as string]: el.accent,
-        ['--w-fill' as string]: el.fill,
-        ['--w-ink' as string]: el.color,
+        ['--w-accent' as string]: accentPaint,
+        ['--w-fill' as string]: fillPaint,
+        ['--w-ink' as string]: inkPaint,
       }}
     >
       <WidgetBody el={el} onPatch={onPatch} passive={passive} />

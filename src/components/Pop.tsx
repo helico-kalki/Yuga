@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 export function Pop({
   trigger,
@@ -24,15 +25,18 @@ export function Pop({
     /* pointerdown also fires where a preventDefault()'d pointer would suppress
        the compatibility mousedown (selection rectangles, drags). */
     const onDown = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (ref.current?.contains(target)) return;
+      if (panelRef.current?.contains(target)) return;
+      setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
-    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointerdown', onDown, true);
     window.addEventListener('keydown', onKey);
     return () => {
-      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointerdown', onDown, true);
       window.removeEventListener('keydown', onKey);
     };
   }, [open]);
@@ -71,18 +75,22 @@ export function Pop({
     setOpen((v) => !v);
   };
 
+  const panel = open ? (
+    <div
+      ref={panelRef}
+      className={`popover ${fixed ? 'fixed fb-pop-panel' : ''}`}
+      style={fixed && anchor ? { top: anchor.top, right: anchor.right } : undefined}
+    >
+      {children(() => setOpen(false))}
+    </div>
+  ) : null;
+
   return (
     <div className={`fb-pop ${align === 'right' ? 'right' : ''} ${className}`} ref={ref}>
       <div onClick={toggle}>{trigger(open)}</div>
-      {open && (
-        <div
-          ref={panelRef}
-          className={`popover ${fixed ? 'fixed' : ''}`}
-          style={fixed && anchor ? { top: anchor.top, right: anchor.right } : undefined}
-        >
-          {children(() => setOpen(false))}
-        </div>
-      )}
+      {fixed && panel
+        ? createPortal(panel, document.getElementById('root') ?? document.body)
+        : panel}
     </div>
   );
 }

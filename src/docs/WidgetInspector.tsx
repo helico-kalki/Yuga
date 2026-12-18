@@ -1,7 +1,7 @@
 import { tr } from '../lib/i18n';
-import { useEffect, useState } from 'react';
-import { LayoutGrid, Loader2, MapPin, Trash2, Type, Upload } from 'lucide-react';
-import { FlyoutSwatch } from './FlyoutSwatch';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { LayoutGrid, Loader2, MapPin, Pencil, Plus, Square, Star, Sun, Trash2, Type, Upload } from 'lucide-react';
 import { listFiles, onFilesChanged, type WorkspaceFile } from '../lib/storage';
 import { filePath } from '../lib/fileRoutes';
 import { toast } from '../lib/toast';
@@ -9,14 +9,21 @@ import { uid } from '../lib/utils';
 import { LINE_STYLES, lineStyleOf } from '../lib/lineStyle';
 import { renderPdfPages } from './pdf';
 import { useDocStore } from './store';
-import { DEFAULT_INTERVAL_PLAN, WIDGETS } from './widgets';
+import {
+  DEFAULT_INTERVAL_PLAN,
+  WHEEL_COLORS,
+  WIDGETS,
+  defaultWidgetShadow,
+} from './widgets';
 import { toLatex } from './latex';
 import { GlyphPicker, iconGlyphId, QUICK_GLYPHS } from './GlyphPicker';
 import { RecordIcon } from '../lib/recordIcons';
 import { MediaSourceDialog } from './MediaSourceDialog';
 import { reversePlace } from '../lib/weather';
 import { STOCK_RANGES } from '../lib/stocks';
-import { ColorPicker } from './ColorPicker';
+import { Pop } from '../components/Pop';
+import { ColorPanel, ColorPicker } from './ColorPicker';
+import { paletteById } from '../lib/palettes';
 import type { GlyphShape, ImageElement, WidgetElement, WidgetInterval } from './types';
 
 const METERS: [number, number][] = [
@@ -109,11 +116,423 @@ function Area({ value, onChange, rows = 3 }: { value: string; onChange: (v: stri
   );
 }
 
+const uiScale = () => {
+  const value = Number.parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue('--ui'),
+  );
+  return Number.isFinite(value) && value > 0 ? value : 1;
+};
+
+/** Options as draggable chips, like the pen style presets. */
+function OptionChips({
+  options,
+  colors = [],
+  onChange,
+  showColors = true,
+}: {
+  options: string[];
+  colors?: string[];
+  onChange: (nextOptions: string[], nextColors: string[], sources: number[]) => void;
+  showColors?: boolean;
+}) {
+  const stripRef = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<{ index: number; left: number; top: number } | null>(null);
+  const [colorEdit, setColorEdit] = useState<{ index: number; left: number; top: number } | null>(null);
+  const [dragging, setDragging] = useState<number | null>(null);
+  const [drop, setDrop] = useState<number | null>(null);
+  const [renaming, setRenaming] = useState<{ index: number; value: string } | null>(null);
+  const cancelRename = useRef(false);
+
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (!target?.closest?.('.pen-profile-menu, .pen-profile-chip')) setMenu(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenu(null);
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [menu]);
+
+  useEffect(() => {
+    if (!colorEdit) return;
+    const onDown = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (!target?.closest?.('.wheel-option-color-pop')) setColorEdit(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setColorEdit(null);
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [colorEdit]);
+
+  const sameSources = () => options.map((_, index) => index);
+
+  const addOption = () => {
+    let count = options.length + 1;
+    while (options.includes(`Option ${count}`)) count += 1;
+    const name = `Option ${count}`;
+    const nextColors = showColors
+      ? [...colors, WHEEL_COLORS[options.length % WHEEL_COLORS.length]]
+      : colors;
+    onChange([...options, name], nextColors, [...sameSources(), -1]);
+    setRenaming({ index: options.length, value: name });
+  };
+
+  const rename = (index: number, name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    onChange(
+      options.map((option, i) => (i === index ? trimmed : option)),
+      colors,
+      sameSources(),
+    );
+  };
+
+  const remove = (index: number) => {
+    if (options.length <= 1) return;
+    onChange(
+      options.filter((_, i) => i !== index),
+      showColors ? colors.filter((_, i) => i !== index) : colors,
+      sameSources().filter((i) => i !== index),
+    );
+  };
+
+  const move = (from: number, to: number, after: boolean) => {
+    if (from === to) return;
+    let target = to;
+    if (from < to) target -= 1;
+    const reorder = <T,>(list: T[]) => {
+      const next = list.slice();
+      const [moved] = next.splice(from, 1);
+      next.splice(after ? target + 1 : target, 0, moved);
+      return next;
+    };
+    onChange(
+      reorder(options),
+      showColors ? reorder(colors) : colors,
+      reorder(sameSources()),
+    );
+  };
+
+  const editColor = (index: number, trigger: HTMLElement) => {
+    const rect = trigger.getBoundingClientRect();
+    const zoom = uiScale();
+    const viewportW = window.innerWidth / zoom;
+    const viewportH = window.innerHeight / zoom;
+    setMenu(null);
+    setColorEdit({
+      index,
+      left: Math.max(8, Math.min(viewportW - 246, rect.left / zoom - 10)),
+      top: Math.max(8, Math.min(viewportH - 420, rect.top / zoom)),
+    });
+  };
+
+  const updateColor = (index: number, color: string) => {
+    onChange(
+      options,
+      colors.map((item, i) => (i === index ? color : item)),
+      sameSources(),
+    );
+  };
+
+  return (
+    <div
+      className={`pen-profiles wheel-options${menu ? ' has-menu' : ''}`}
+      ref={stripRef}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      <button
+        className="pen-profile-add"
+        title={tr('Option hinzufügen')}
+        aria-label={tr('Option hinzufügen')}
+        onClick={addOption}
+      >
+        <Plus size={12} />
+      </button>
+      {options.map((option, index) =>
+        renaming?.index === index ? (
+          <input
+            key={index}
+            className="pen-profile-rename"
+            autoFocus
+            value={renaming.value}
+            aria-label="Option"
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={(event) => setRenaming({ index, value: event.target.value })}
+            onBlur={() => {
+              if (!cancelRename.current) rename(index, renaming.value);
+              cancelRename.current = false;
+              setRenaming(null);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                event.currentTarget.blur();
+              } else if (event.key === 'Escape') {
+                event.preventDefault();
+                cancelRename.current = true;
+                event.currentTarget.blur();
+              }
+            }}
+          />
+        ) : (
+          <button
+            key={index}
+            className={`pen-profile-chip${dragging === index ? ' is-dragging' : ''}${
+              drop === index ? ' drop-target' : ''
+            }`}
+            draggable
+            title={`${option} · ${tr('Doppelklick zum Umbenennen')} · ${tr(
+              'Ziehen zum Sortieren',
+            )} · ${tr('Rechtsklick zum Bearbeiten')}`}
+            onDoubleClick={() => setRenaming({ index, value: option })}
+            onDragStart={(event) => {
+              event.dataTransfer.effectAllowed = 'move';
+              event.dataTransfer.setData('text/plain', String(index));
+              setDragging(index);
+              setMenu(null);
+              setColorEdit(null);
+            }}
+            onDragOver={(event) => {
+              if (dragging === null || dragging === index) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = 'move';
+              setDrop(index);
+            }}
+            onDragLeave={() => {
+              setDrop((current) => (current === index ? null : current));
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              const from = Number(event.dataTransfer.getData('text/plain'));
+              if (!Number.isFinite(from) || from === index) return;
+              const rect = event.currentTarget.getBoundingClientRect();
+              const after = event.clientX > rect.left + rect.width / 2;
+              move(from, index, after);
+              setDragging(null);
+              setDrop(null);
+            }}
+            onDragEnd={() => {
+              setDragging(null);
+              setDrop(null);
+            }}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              if (dragging !== null) return;
+              const rect = event.currentTarget.getBoundingClientRect();
+              const host = stripRef.current?.getBoundingClientRect();
+              if (!host) return;
+              const zoom = uiScale();
+              const maxLeft = Math.max(0, host.width / zoom - 142);
+              setColorEdit(null);
+              setMenu({
+                index,
+                left: Math.min(maxLeft, Math.max(0, (rect.left - host.left) / zoom)),
+                top: (rect.bottom - host.top) / zoom + 4,
+              });
+            }}
+          >
+            {showColors && (
+              <span
+                className="pen-profile-dot"
+                style={{ background: colors[index] ?? WHEEL_COLORS[index % WHEEL_COLORS.length], opacity: 1 }}
+              />
+            )}
+            <span className="pen-profile-name">{option}</span>
+          </button>
+        ),
+      )}
+      {menu && (
+        <div
+          className="popover pen-profile-menu"
+          style={{ left: menu.left, top: menu.top }}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          {showColors && (
+            <button
+              className="menu-item"
+              onClick={(event) => editColor(menu.index, event.currentTarget)}
+            >
+              <span
+                className="pen-profile-dot"
+                style={{
+                  background: colors[menu.index] ?? WHEEL_COLORS[menu.index % WHEEL_COLORS.length],
+                  opacity: 1,
+                }}
+              />
+              {tr('Farbe bearbeiten')}
+            </button>
+          )}
+          <button
+            className="menu-item"
+            onClick={() => {
+              setRenaming({ index: menu.index, value: options[menu.index] ?? '' });
+              setMenu(null);
+            }}
+          >
+            <Pencil /> {tr('Umbenennen')}
+          </button>
+          {options.length > 1 && (
+            <button
+              className="menu-item danger"
+              onClick={() => {
+                remove(menu.index);
+                setMenu(null);
+              }}
+            >
+              <Trash2 /> {tr('Löschen')}
+            </button>
+          )}
+        </div>
+      )}
+      {showColors && colorEdit &&
+        createPortal(
+          <div
+            className="popover wheel-option-color-pop"
+            style={{
+              left: colorEdit.left,
+              top: colorEdit.top,
+              maxHeight: `calc(100vh / var(--ui) - ${colorEdit.top}px - 8px)`,
+            }}
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <ColorPanel
+              value={colors[colorEdit.index] ?? WHEEL_COLORS[colorEdit.index % WHEEL_COLORS.length]}
+              onChange={(color) => updateColor(colorEdit.index, color)}
+              showVariables
+            />
+          </div>,
+          document.getElementById('root') ?? document.body,
+        )}
+    </div>
+  );
+}
+
 function Color({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
     <div className="insp-field">
       <span>{label}</span>
-      <ColorPicker value={value} onChange={onChange} />
+      <ColorPicker value={value} onChange={onChange} showVariables />
+    </div>
+  );
+}
+
+/** Dark or light icon ink for a swatch colour. */
+function swatchInk(value: string): string {
+  const match = /^#([0-9a-f]{6})$/i.exec(value);
+  if (!match) return '#ffffff';
+  const n = parseInt(match[1], 16);
+  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.55 ? '#0a0a0a' : '#ffffff';
+}
+
+/** Compact pen-style colour chip; its picker opens as a fixed popover. */
+function WidgetColor({
+  label,
+  value,
+  onChange,
+  allowTransparent = false,
+  ring = false,
+  center,
+  centerAlpha,
+  alpha,
+  onAlpha,
+  icon,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  allowTransparent?: boolean;
+  /** Draw a ring instead of a solid chip, for border colours. */
+  ring?: boolean;
+  /** Colour shown inside the ring, normally the fill under the border. */
+  center?: string;
+  /** 0–1 opacity of the centre colour. */
+  centerAlpha?: number;
+  alpha?: number;
+  onAlpha?: (value: number) => void;
+  /** Small glyph shown inside the chip, e.g. T for text or a star for accent. */
+  icon?: React.ReactNode;
+}) {
+  const solid = value !== 'transparent';
+  const mix = Math.round((alpha ?? 1) * 100);
+  const checker = 'repeating-conic-gradient(#2a2a2a 0% 25%, #1c1c1c 0% 50%)';
+  const middle =
+    center && center !== 'transparent'
+      ? `color-mix(in srgb, ${center} ${Math.round((centerAlpha ?? 1) * 100)}%, transparent)`
+      : null;
+  const ringImage = `radial-gradient(circle, ${
+    middle ? `${middle} 0 50%` : 'transparent 0 50%'
+  }${
+    solid ? `, color-mix(in srgb, ${value} ${mix}%, transparent) 52%` : ''
+  }), ${checker}`;
+  return (
+    <div className="insp-field">
+      <span>{label}</span>
+      <Pop
+        fixed
+        align="right"
+        className="widget-color-pop"
+        trigger={(open) => (
+          <button
+            type="button"
+            className={`pen-swatch widget-color-swatch${open ? ' on' : ''}${ring ? ' is-ring' : ''}`}
+            title={`${label} · ${value === 'transparent' ? tr('Transparent') : value.toUpperCase()}`}
+            aria-label={label}
+            aria-expanded={open}
+            style={{
+              backgroundColor: solid && !ring ? value : undefined,
+              backgroundImage: ring
+                ? ringImage
+                : solid
+                  ? alpha !== undefined
+                    ? `linear-gradient(0deg, color-mix(in srgb, ${value} ${mix}%, transparent), color-mix(in srgb, ${value} ${mix}%, transparent)), ${checker}`
+                    : undefined
+                  : checker,
+              backgroundSize:
+                ring || (solid && alpha !== undefined) || !solid
+                  ? '100% 100%, 8px 8px'
+                  : '100% 100%',
+            }}
+          >
+            {icon && (
+              <span
+                className="widget-color-icon"
+                aria-hidden="true"
+                style={{ color: solid ? swatchInk(value) : 'var(--muted)' }}
+              >
+                {icon}
+              </span>
+            )}
+          </button>
+        )}
+      >
+        {() => (
+          <div className="pen-color-panel">
+            <ColorPanel
+              value={value}
+              onChange={onChange}
+              showVariables
+              allowTransparent={allowTransparent}
+              alpha={alpha}
+              onAlpha={onAlpha}
+            />
+          </div>
+        )}
+      </Pop>
     </div>
   );
 }
@@ -253,6 +672,8 @@ export function WidgetControls({
   bare?: boolean;
 }) {
   const meta = WIDGETS.find((item) => item.kind === el.widget);
+  const defaultShadow = defaultWidgetShadow();
+  const paletteInk = paletteById(useDocStore((state) => state.doc?.palette ?? 'mono')).ink;
   const [pickerOpen, setPickerOpen] = useState(false);
   const [mediaOpen, setMediaOpen] = useState(false);
 
@@ -837,8 +1258,7 @@ export function WidgetControls({
           </>
         )}
 
-        {(el.widget === 'calculator' ||
-          el.widget === 'equation' ||
+        {(el.widget === 'equation' ||
           el.widget === 'graph' ||
           el.widget === 'graph3d') && (
           <>
@@ -857,7 +1277,7 @@ export function WidgetControls({
             <Row label={tr('Tasten')}>
               <input
                 type="checkbox"
-                checked={el.keypad ?? (el.widget === 'calculator' || el.widget === 'equation')}
+                checked={el.keypad ?? el.widget === 'equation'}
                 onChange={(event) => patch({ keypad: event.target.checked }, true)}
               />
             </Row>
@@ -898,33 +1318,33 @@ export function WidgetControls({
             <Row label={tr('Frage')}>
               <Area value={el.text} onChange={(value) => patch({ text: value })} />
             </Row>
-            <Row label={tr('Optionen')}>
-              <Area
-                value={el.options.join('\n')}
-                onChange={(value) => {
-                  const options = value
-                    .split('\n')
-                    .map((line) => line.trim())
-                    .filter(Boolean);
-                  patch({
-                    options,
-                    ...(el.widget === 'poll'
-                      ? {
-                          pollVotes: options.map((_option, index) => el.pollVotes?.[index] ?? 0),
-                          pollChoice: -1,
-                        }
-                      : {
-                          quizCorrect: Math.min(
-                            el.quizCorrect ?? 0,
-                            Math.max(0, options.length - 1),
-                          ),
-                          quizChoice: -1,
-                        }),
-                  });
+            <div className="insp-field wheel-options-field">
+              {!bare && <span>{tr('Optionen')}</span>}
+              <OptionChips
+                options={el.options}
+                showColors={false}
+                onChange={(options, _colors, sources) => {
+                  if (el.widget === 'poll') {
+                    const pollVotes = options.map((_option, index) => {
+                      const source = sources[index];
+                      return source >= 0 ? Math.max(0, el.pollVotes?.[source] ?? 0) : 0;
+                    });
+                    patch({ options, pollVotes, pollChoice: -1 });
+                  } else {
+                    const oldCorrect = el.quizCorrect ?? 0;
+                    const nextCorrect = sources.indexOf(oldCorrect);
+                    patch({
+                      options,
+                      quizCorrect:
+                        nextCorrect >= 0
+                          ? nextCorrect
+                          : Math.min(oldCorrect, Math.max(0, options.length - 1)),
+                      quizChoice: -1,
+                    });
+                  }
                 }}
-                rows={5}
               />
-            </Row>
+            </div>
             {el.widget === 'quiz' && (
               <div className="insp-field">
                 <span>{tr('Richtige Antwort')}</span>
@@ -949,42 +1369,17 @@ export function WidgetControls({
           </>
         )}
 
-        {el.widget === 'chess' && (
-          <div className="insp-field">
-            <span>{tr('Zeit')}</span>
-            <select
-              className="field"
-              value={Math.round(
-                (el.chessTimeControl ?? el.chessWhiteTime ?? 300) / 60,
-              )}
-              onChange={(event) => {
-                const seconds = Number(event.target.value) * 60;
-                patch({
-                  chessTimeControl: seconds,
-                  chessWhiteTime: seconds,
-                  chessBlackTime: seconds,
-                  chessClockAt: 0,
-                  chessRunning: false,
-                });
-              }}
-            >
-              {[1, 3, 5, 10, 15, 30].map((minutes) => (
-                <option key={minutes} value={minutes}>
-                  {minutes} min
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
         {el.widget === 'wheel' && (
-          <Row label={tr('Optionen')}>
-            <Area
-              value={el.options.join('\n')}
-              onChange={(value) => patch({ options: value.split('\n').map((line) => line.trim()).filter(Boolean) })}
-              rows={5}
+          <div className="insp-field wheel-options-field">
+            {!bare && <span>{tr('Optionen')}</span>}
+            <OptionChips
+              options={el.options}
+              colors={el.options.map(
+                (_, index) => el.optionColors?.[index] ?? WHEEL_COLORS[index % WHEEL_COLORS.length],
+              )}
+              onChange={(options, optionColors) => patch({ options, optionColors })}
             />
-          </Row>
+          </div>
         )}
 
         <div className="insp-empty" style={{ padding: '6px 0 0' }}>
@@ -996,86 +1391,202 @@ export function WidgetControls({
         {!bare && <div className="insp-sec-title">{tr('Farbe & Form')}</div>}
         {bare ? (
           <>
-            <FlyoutSwatch value={el.fill} onChange={(value) => patch({ fill: value })} title={tr('Fläche')} />
-            <FlyoutSwatch value={el.color} onChange={(value) => patch({ color: value })} title={tr('Text')} />
-            <FlyoutSwatch value={el.accent} onChange={(value) => patch({ accent: value })} title={tr('Akzent')} />
+            <WidgetColor
+              label={tr('Fläche')}
+              value={el.fill}
+              alpha={el.fillAlpha ?? 1}
+              onAlpha={(value) => patch({ fillAlpha: value })}
+              onChange={(value) => patch({ fill: value })}
+            />
+            <WidgetColor
+              label={tr('Akzent')}
+              value={el.accent}
+              alpha={el.accentAlpha ?? 1}
+              onAlpha={(value) => patch({ accentAlpha: value })}
+              icon={<Star size={14} />}
+              onChange={(value) => patch({ accent: value })}
+            />
+            <WidgetColor
+              label={tr('Kontur')}
+              value={el.borderColor ?? paletteInk}
+              allowTransparent
+              ring
+              center={el.fill}
+              centerAlpha={el.fillAlpha ?? 1}
+              alpha={
+                el.borderAlpha ??
+                (el.lineStyle === 'dashed' || el.lineStyle === 'dotted' ? 0.32 : 0.16)
+              }
+              onAlpha={(value) => patch({ borderAlpha: value })}
+              onChange={(value) =>
+                patch({
+                  borderColor: value,
+                  ...(el.borderAlpha === undefined && value !== 'transparent'
+                    ? { borderAlpha: 1 }
+                    : {}),
+                })
+              }
+            />
+            <div className="insp-field">
+              <div className="mini-seg pen-lines">
+                {LINE_STYLES.map((option) => (
+                  <button
+                    key={option.value}
+                    className={lineStyleOf(el) === option.value ? 'on' : ''}
+                    title={tr(option.label)}
+                    aria-label={tr(option.label)}
+                    onClick={() =>
+                      patch(
+                        { lineStyle: lineStyleOf(el) === option.value ? 'none' : option.value },
+                        true,
+                      )
+                    }
+                  >
+                    <svg width="22" height="6" aria-hidden="true">
+                      <path
+                        d="M0 3h22"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap={option.value === 'dotted' ? 'round' : 'butt'}
+                        strokeDasharray={
+                          option.value === 'dashed'
+                            ? '4 3'
+                            : option.value === 'dotted'
+                              ? '0.6 3.4'
+                              : undefined
+                        }
+                      />
+                    </svg>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="object-line" title={tr('Rahmenstärke')}>
+              <Square aria-hidden="true" />
+              <input
+                type="number"
+                min={0}
+                max={20}
+                step={0.5}
+                aria-label={tr('Rahmenstärke')}
+                value={el.borderWidth ?? 1}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  if (!Number.isFinite(next)) return;
+                  patch({ borderWidth: Math.max(0, next) });
+                }}
+              />
+            </label>
+            <WidgetColor
+              label={tr('Text')}
+              value={el.color}
+              alpha={el.colorAlpha ?? 1}
+              onAlpha={(value) => patch({ colorAlpha: value })}
+              icon={<Type size={14} />}
+              onChange={(value) => patch({ color: value })}
+            />
+            <label className="object-line" title={tr('Schriftgröße')}>
+              <Type aria-hidden="true" />
+              <input
+                type="number"
+                min={8}
+                max={48}
+                aria-label={tr('Schriftgröße')}
+                value={el.fontSize}
+                onChange={(event) => patch({ fontSize: Number(event.target.value) })}
+              />
+            </label>
+            <WidgetColor
+              label={tr('Schattenfarbe')}
+              value={el.shadowColor ?? defaultShadow.color}
+              allowTransparent
+              alpha={el.shadowAlpha ?? 1}
+              onAlpha={(value) => patch({ shadowAlpha: value })}
+              icon={<Sun size={14} />}
+              onChange={(value) => patch({ shadowColor: value })}
+            />
+            <label className="object-line" title={tr('Schattenradius')}>
+              <Sun aria-hidden="true" />
+              <input
+                type="number"
+                min={0}
+                max={100}
+                step={1}
+                aria-label={tr('Schattenradius')}
+                value={Math.round(el.shadowRadius ?? defaultShadow.radius)}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  if (!Number.isFinite(next)) return;
+                  patch({ shadowRadius: Math.max(0, next) });
+                }}
+              />
+            </label>
           </>
         ) : (
           <>
             <Color label={tr('Fläche')} value={el.fill} onChange={(value) => patch({ fill: value })} />
             <Color label={tr('Text')} value={el.color} onChange={(value) => patch({ color: value })} />
             <Color label={tr('Akzent')} value={el.accent} onChange={(value) => patch({ accent: value })} />
-          </>
-        )}
-        <div className="insp-field">
-          {!bare && <span>{tr('Linienstil')}</span>}
-          <div className={`mini-seg${bare ? ' pen-lines' : ''}`} style={{ width: 126 }}>
-            {LINE_STYLES.map((option) => (
-              <button
-                key={option.value}
-                className={lineStyleOf(el) === option.value ? 'on' : ''}
-                title={tr(option.label)}
-                aria-label={tr(option.label)}
-                onClick={() => patch({ lineStyle: option.value }, true)}
-              >
-                <svg width="22" height="6" aria-hidden="true">
-                  <path
-                    d="M0 3h22"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap={option.value === 'dotted' ? 'round' : 'butt'}
-                    strokeDasharray={
-                      option.value === 'dashed'
-                        ? '4 3'
-                        : option.value === 'dotted'
-                          ? '0.6 3.4'
-                          : undefined
+            <div className="insp-field">
+              <span>{tr('Linienstil')}</span>
+              <div className="mini-seg" style={{ width: 126 }}>
+                {LINE_STYLES.map((option) => (
+                  <button
+                    key={option.value}
+                    className={lineStyleOf(el) === option.value ? 'on' : ''}
+                    title={tr(option.label)}
+                    aria-label={tr(option.label)}
+                    onClick={() =>
+                      patch(
+                        { lineStyle: lineStyleOf(el) === option.value ? 'none' : option.value },
+                        true,
+                      )
                     }
-                  />
-                </svg>
-              </button>
-            ))}
-          </div>
-        </div>
-        {!bare && (
-          <div className="insp-field">
-            <span>{tr('Radius')}</span>
-            <div className="range-row" style={{ width: 126 }}>
-              <input
-                type="range"
-                min={0}
-                max={40}
-                value={el.radius}
-                onChange={(event) => patch({ radius: Number(event.target.value) })}
-              />
-              <span className="val">{el.radius}</span>
+                  >
+                    <svg width="22" height="6" aria-hidden="true">
+                      <path
+                        d="M0 3h22"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap={option.value === 'dotted' ? 'round' : 'butt'}
+                        strokeDasharray={
+                          option.value === 'dashed'
+                            ? '4 3'
+                            : option.value === 'dotted'
+                              ? '0.6 3.4'
+                              : undefined
+                        }
+                      />
+                    </svg>
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-        )}
-        {bare ? (
-          <label className="object-line" title={tr('Schriftgröße')}>
-            <Type aria-hidden="true" />
-            <input
-              type="number"
-              min={8}
-              max={48}
-              aria-label={tr('Schriftgröße')}
-              value={el.fontSize}
-              onChange={(event) => patch({ fontSize: Number(event.target.value) })}
-            />
-          </label>
-        ) : (
-          <Row label={tr('Schriftgröße')}>
-            <input
-              className="field"
-              type="number"
-              min={8}
-              max={48}
-              value={el.fontSize}
-              style={{ width: 64 }}
-              onChange={(event) => patch({ fontSize: Number(event.target.value) })}
-            />
-          </Row>
+            <div className="insp-field">
+              <span>{tr('Radius')}</span>
+              <div className="range-row" style={{ width: 126 }}>
+                <input
+                  type="range"
+                  min={0}
+                  max={40}
+                  value={el.radius}
+                  onChange={(event) => patch({ radius: Number(event.target.value) })}
+                />
+                <span className="val">{el.radius}</span>
+              </div>
+            </div>
+            <Row label={tr('Schriftgröße')}>
+              <input
+                className="field"
+                type="number"
+                min={8}
+                max={48}
+                value={el.fontSize}
+                style={{ width: 64 }}
+                onChange={(event) => patch({ fontSize: Number(event.target.value) })}
+              />
+            </Row>
+          </>
         )}
       </div>
     </>

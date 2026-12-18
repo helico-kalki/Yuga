@@ -1,11 +1,12 @@
 /**
  * Math maths engine: a small, dependency-free expression language.
  *
- *   + - * / % ^  unary +/-  parentheses  implicit multiplication
+ *   + - * / % ^ !  unary +/-  parentheses  implicit multiplication
  *   constants: pi, e, tau, ans
  *   variables: `x = 3` (top level), reused in later expressions
  *   functions: sin cos tan asin acos atan sqrt cbrt abs ln log log2 exp
- *              floor ceil round sign min max pow hypot
+ *              floor ceil round sign min max pow hypot factorial
+ *              mod logb npr ncr random mean mad stdev stdevp
  */
 
 import type { MathView } from './types';
@@ -77,7 +78,12 @@ function tokenize(raw: string): Token[] {
       continue;
     }
 
-    if ('+-*/%^'.includes(ch)) {
+    if ('+-*/%^!'.includes(ch)) {
+      tokens.push({ type: 'op', value: ch, pos: i });
+      i += 1;
+      continue;
+    }
+    if (ch === '°') {
       tokens.push({ type: 'op', value: ch, pos: i });
       i += 1;
       continue;
@@ -124,6 +130,56 @@ const fromRad = (v: number, degrees: boolean) => (degrees ? (v * Math.PI) / 180 
 const toRad = (v: number, degrees: boolean) => (degrees ? (v * Math.PI) / 180 : v);
 const fromRadResult = (v: number, degrees: boolean) => (degrees ? (v * 180) / Math.PI : v);
 
+const factorialOf = (value: number) => {
+  if (!Number.isInteger(value) || value < 0) {
+    throw new MathError('Fakultät braucht eine ganze Zahl ab 0');
+  }
+  if (value > 170) return Infinity;
+  let result = 1;
+  for (let i = 2; i <= value; i += 1) result *= i;
+  return result;
+};
+
+const checkCounts = (n: number, r: number, name: string) => {
+  if (!Number.isInteger(n) || !Number.isInteger(r) || n < 0 || r < 0 || r > n) {
+    throw new MathError(`${name} braucht ganze Zahlen mit n ≥ r ≥ 0`);
+  }
+};
+
+const permutationsOf = (n: number, r: number) => {
+  checkCounts(n, r, 'nPr');
+  let result = 1;
+  for (let i = 0; i < r; i += 1) result *= n - i;
+  return result;
+};
+
+const combinationsOf = (n: number, r: number) => {
+  checkCounts(n, r, 'nCr');
+  const k = Math.min(r, n - r);
+  let result = 1;
+  for (let i = 1; i <= k; i += 1) result = (result * (n - k + i)) / i;
+  return result;
+};
+
+const meanOf = (args: number[]) =>
+  args.reduce((sum, value) => sum + value, 0) / args.length;
+
+const meanAbsDeviation = (args: number[]) => {
+  const mean = meanOf(args);
+  return args.reduce((sum, value) => sum + Math.abs(value - mean), 0) / args.length;
+};
+
+const standardDeviation = (args: number[], sample: boolean) => {
+  if (sample && args.length < 2) {
+    throw new MathError('stdev braucht mindestens zwei Werte');
+  }
+  const mean = meanOf(args);
+  const variance =
+    args.reduce((sum, value) => sum + (value - mean) ** 2, 0) /
+    (args.length - (sample ? 1 : 0));
+  return Math.sqrt(variance);
+};
+
 const FUNCTIONS: Record<string, FnDef> = {
   sin: { arity: 1, fn: ([v]) => Math.sin(v) },
   cos: { arity: 1, fn: ([v]) => Math.cos(v) },
@@ -140,6 +196,7 @@ const FUNCTIONS: Record<string, FnDef> = {
   ln: { arity: 1, fn: ([v]) => Math.log(v) },
   log: { arity: 1, fn: ([v]) => Math.log10(v) },
   log2: { arity: 1, fn: ([v]) => Math.log2(v) },
+  factorial: { arity: 1, fn: ([v]) => factorialOf(v) },
   exp: { arity: 1, fn: ([v]) => Math.exp(v) },
   floor: { arity: 1, fn: ([v]) => Math.floor(v) },
   ceil: { arity: 1, fn: ([v]) => Math.ceil(v) },
@@ -151,6 +208,13 @@ const FUNCTIONS: Record<string, FnDef> = {
   hypot: { arity: 'variadic', fn: (args) => Math.hypot(...args) },
   mod: { arity: 2, fn: ([a, b]) => a % b },
   logb: { arity: 2, fn: ([a, b]) => Math.log(b) / Math.log(a) },
+  npr: { arity: 2, fn: ([n, r]) => permutationsOf(n, r) },
+  ncr: { arity: 2, fn: ([n, r]) => combinationsOf(n, r) },
+  random: { arity: 0, fn: () => Math.random() },
+  mean: { arity: 'variadic', fn: (args) => meanOf(args) },
+  mad: { arity: 'variadic', fn: (args) => meanAbsDeviation(args) },
+  stdev: { arity: 'variadic', fn: (args) => standardDeviation(args, true) },
+  stdevp: { arity: 'variadic', fn: (args) => standardDeviation(args, false) },
 };
 
 export interface EvalContext {
@@ -263,7 +327,15 @@ class Parser {
   }
 
   private power(): number {
-    const base = this.primary();
+    let base = this.primary();
+    while (this.peek()?.type === 'op' && this.peek()?.value === '!') {
+      this.index += 1;
+      base = factorialOf(base);
+    }
+    while (this.peek()?.type === 'op' && this.peek()?.value === '°') {
+      this.index += 1;
+      base = this.ctx.degrees ? base : (base * Math.PI) / 180;
+    }
     const token = this.peek();
     if (token?.type === 'op' && token.value === '^') {
       this.index += 1;
@@ -370,18 +442,110 @@ export function evaluateQuiet(raw: string, ctx: EvalContext): number | null {
   }
 }
 
-export function formatNumber(value: number): string {
+export function formatNumber(value: number, maxFractionDigits = 10): string {
   if (!Number.isFinite(value)) return Number.isNaN(value) ? 'n. def.' : '∞';
   if (Object.is(value, -0)) return '0';
+  const digits = Math.min(100, Math.max(0, Math.floor(maxFractionDigits)));
   const abs = Math.abs(value);
   if (abs !== 0 && (abs >= 1e12 || abs < 1e-7)) {
     return value.toExponential(6).replace(/\.?0+e/, 'e');
   }
+  if (digits > 12) {
+    const parts = fractionParts(value, 1e-12);
+    if (parts) {
+      const exact = formatRationalDecimal(parts, digits);
+      if (exact !== null) return exact;
+    }
+    const fixed = value.toFixed(digits);
+    const [intPart, fracPart] = fixed.split('.');
+    const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return fracPart ? `${grouped},${fracPart}` : grouped;
+  }
   const rounded = Number(value.toPrecision(12));
   return new Intl.NumberFormat('de-DE', {
-    maximumFractionDigits: 10,
+    maximumFractionDigits: digits,
     useGrouping: Math.abs(rounded) >= 10000,
   }).format(rounded);
+}
+
+export interface FractionParts {
+  num: number;
+  den: number;
+}
+
+/** Returns a reduced fraction when the value is close to a simple rational. */
+export function fractionParts(value: number, tolerance = 1e-9): FractionParts | null {
+  if (!Number.isFinite(value)) return null;
+  if (Object.is(value, -0) || value === 0) return { num: 0, den: 1 };
+  if (Number.isInteger(value)) return { num: value, den: 1 };
+  const sign = value < 0 ? -1 : 1;
+  const abs = Math.abs(value);
+  let hPrev2 = 0;
+  let hPrev1 = 1;
+  let kPrev2 = 1;
+  let kPrev1 = 0;
+  let x = abs;
+  for (let i = 0; i < 40; i += 1) {
+    const a = Math.floor(x);
+    const h = a * hPrev1 + hPrev2;
+    const k = a * kPrev1 + kPrev2;
+    if (k > 10000) break;
+    if (Math.abs(abs - h / k) < tolerance) return { num: sign * h, den: k };
+    hPrev2 = hPrev1;
+    hPrev1 = h;
+    kPrev2 = kPrev1;
+    kPrev1 = k;
+    const rem = x - a;
+    if (rem < 1e-12) break;
+    x = 1 / rem;
+  }
+  return null;
+}
+
+/** Expands a simple rational to many decimal places without using floats. */
+function formatRationalDecimal(
+  parts: FractionParts,
+  maxFractionDigits: number,
+): string | null {
+  if (!Number.isSafeInteger(parts.num) || !Number.isSafeInteger(parts.den) || parts.den <= 0) {
+    return null;
+  }
+  const negative = parts.num < 0;
+  const numerator = BigInt(Math.abs(parts.num));
+  const denominator = BigInt(parts.den);
+  let integer = numerator / denominator;
+  let remainder = numerator % denominator;
+  const group = (text: string) => text.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  const digits: number[] = [];
+  for (let i = 0; i < maxFractionDigits + 1 && remainder !== 0n; i += 1) {
+    remainder *= 10n;
+    digits.push(Number(remainder / denominator));
+    remainder %= denominator;
+  }
+  let roundUp = false;
+  if (digits.length > maxFractionDigits) {
+    roundUp = digits[maxFractionDigits] >= 5;
+    digits.length = maxFractionDigits;
+  }
+  if (roundUp) {
+    let i = digits.length - 1;
+    while (i >= 0 && digits[i] === 9) {
+      digits[i] = 0;
+      i -= 1;
+    }
+    if (i >= 0) digits[i] += 1;
+    else integer += 1n;
+  }
+  while (digits.length < maxFractionDigits) digits.push(0);
+  return `${negative ? '-' : ''}${group(integer.toString())},${digits.join('')}`;
+}
+
+/** Formats a number as a reduced fraction when it is close to a simple rational. */
+export function formatFraction(value: number): string {
+  if (!Number.isFinite(value)) return formatNumber(value);
+  const parts = fractionParts(value);
+  if (!parts) return formatNumber(value);
+  return parts.den === 1 ? `${parts.num}` : `${parts.num}/${parts.den}`;
 }
 
 export interface PlotSegment {

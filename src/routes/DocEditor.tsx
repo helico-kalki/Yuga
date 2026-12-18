@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Download,
+  FileJson,
   Files,
   PanelRight,
   Settings2,
@@ -10,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { PageToolsDialog } from '../docs/PageToolsDialog';
-import { CanvasWorkspace } from '../docs/CanvasEditor';
+import { CanvasWorkspace, importCanvasJsonText } from '../docs/CanvasEditor';
 import { PageWorkspace } from '../docs/PageEditor';
 import {
   canvasSvg,
@@ -119,6 +120,17 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
   const peers = useCollabPeerCount(file?.id);
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const [exportOpen, setExportOpen] = useState(false);
+  const jsonInput = useRef<HTMLInputElement>(null);
+
+  const importJsonFile = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = importCanvasJsonText(String(reader.result));
+      if (result.ok) toast(tr('JSON importiert'));
+      else toast(tr(result.error), 'error');
+    };
+    reader.readAsText(file);
+  };
 
   const [setupOpen, setSetupOpen] = useState(false);
 
@@ -327,6 +339,28 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
           >
             <TerminalIcon size={14} />
           </button>
+          {doc.mode === 'canvas' && (
+            <>
+              <button
+                className="form-top-btn"
+                onClick={() => jsonInput.current?.click()}
+                title={tr('JSON importieren')}
+              >
+                <FileJson size={14} />
+              </button>
+              <input
+                ref={jsonInput}
+                type="file"
+                accept=".json,application/json"
+                style={{ display: 'none' }}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) importJsonFile(file);
+                  event.target.value = '';
+                }}
+              />
+            </>
+          )}
           <button
             className="form-top-btn"
             onClick={() => setExportOpen(true)}

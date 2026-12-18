@@ -1,6 +1,7 @@
 import type { JSONContent } from '@tiptap/react';
 import type { LineStyle } from '../lib/lineStyle';
 import type { AnchorId } from './geometry';
+import type { CalcSeq } from './calcTree';
 
 export type DocMode = 'page' | 'canvas';
 
@@ -21,6 +22,25 @@ export interface BaseElement {
   animDuration?: number;
 }
 
+/** Formatting overrides for one range of text inside a note. */
+export interface NoteTextRange {
+  start: number;
+  end: number;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  /** `none` cancels a superscript or subscript inherited from the note. */
+  script?: 'none' | 'sub' | 'super';
+  color?: string;
+  colorAlpha?: number;
+  /** Highlight behind these characters; separate from the box background. */
+  highlight?: string;
+  highlightAlpha?: number;
+  fontSize?: number;
+  fontFamily?: string;
+}
+
 export interface NoteElement extends BaseElement {
   type: 'note';
   text: string;
@@ -29,11 +49,19 @@ export interface NoteElement extends BaseElement {
   color: string;
   /** 0–1 opacity of `color`; older notes are fully opaque. */
   colorAlpha?: number;
+  /** Box background colour; separate from the text highlight. */
   fill: string;
   /** 0–1 opacity of `fill`; older notes are fully opaque. */
   fillAlpha?: number;
+  /** Highlight behind the whole note text; used by older documents. */
+  highlight?: string;
+  /** 0–1 opacity of the whole-note highlight. */
+  highlightAlpha?: number;
   radius: number;
+  /** Padding on both axes; when `paddingX`/`paddingY` are missing. */
   padding: number;
+  paddingX?: number;
+  paddingY?: number;
   /** Line height of the text; older notes use 1.32. */
   lineHeight?: number;
   align: 'left' | 'center' | 'right' | 'justify';
@@ -44,6 +72,18 @@ export interface NoteElement extends BaseElement {
   /** Superscript or subscript text. */
   script?: 'sub' | 'super';
   border: boolean;
+  /** Box border colour; transparent means no border. */
+  stroke?: string;
+  strokeAlpha?: number;
+  strokeWidth?: number;
+  /** Box border pattern: solid, dashed or dotted. */
+  lineStyle?: LineStyle;
+  /** Colour of the box shadow/glow; transparent means none. */
+  shadowColor?: string;
+  /** Blur radius of the box shadow/glow in pixels; 0 means none. */
+  shadowRadius?: number;
+  /** Formatting overrides for selected character ranges. */
+  rich?: NoteTextRange[];
 }
 
 export interface ShapeElement extends BaseElement {
@@ -73,6 +113,10 @@ export interface ShapeElement extends BaseElement {
   fontFamily?: string;
   /** Colour of the label; the stroke colour when missing. */
   color?: string;
+  /** Colour of the shape shadow/glow; transparent means none. */
+  shadowColor?: string;
+  /** Blur radius of the shape shadow/glow in pixels; 0 means none. */
+  shadowRadius?: number;
 }
 
 export interface StrokeElement extends BaseElement {
@@ -274,6 +318,12 @@ export interface WidgetElement extends BaseElement {
   restSeconds?: number;
   seconds: number;
   expression: string;
+  /** Calculator widget: visual expression tree, independent of text syntax. */
+  calcTree?: CalcSeq;
+  /** Calculator widget: result format, angle unit and decimal places. */
+  calcOutput?: 'decimal' | 'fraction';
+  calcAngle?: 'rad' | 'deg';
+  calcDecimals?: number;
   /** Math widgets: show the number/operator pad inside the card. */
   keypad?: boolean;
   value: number;
@@ -283,6 +333,8 @@ export interface WidgetElement extends BaseElement {
   labels: string[];
   back: string;
   options: string[];
+  /** Wheel option colours, aligned with `options`; missing entries use the default palette. */
+  optionColors?: string[];
   src: string;
   /** Place widget: map zoom level, overrides the embed URL default. */
   mapZoom?: number;
@@ -297,12 +349,6 @@ export interface WidgetElement extends BaseElement {
   formats?: string[][];
   /** Chess widget: moves from the initial position, e.g. `e2e4`. */
   chessMoves?: string[];
-  /** Chess clocks in seconds; the running side counts down from `chessClockAt`. */
-  chessTimeControl?: number;
-  chessWhiteTime?: number;
-  chessBlackTime?: number;
-  chessClockAt?: number;
-  chessRunning?: boolean;
   /** Quiz widget: correct option and the option the reader picked. */
   quizCorrect?: number;
   quizChoice?: number;
@@ -320,12 +366,30 @@ export interface WidgetElement extends BaseElement {
   /** Size the note returns to when it opens again. */
   openSize?: { w: number; h: number };
   fill: string;
+  /** 0–1 opacity of the fill colour; defaults to 1. */
+  fillAlpha?: number;
   color: string;
+  /** 0–1 opacity of the text colour; defaults to 1. */
+  colorAlpha?: number;
   accent: string;
+  /** 0–1 opacity of the accent colour; defaults to 1. */
+  accentAlpha?: number;
   radius: number;
   fontSize: number;
   /** Border pattern of the widget card. */
   lineStyle?: LineStyle;
+  /** Colour of the widget border; defaults to the text colour. */
+  borderColor?: string;
+  /** 0–1 opacity of the widget border; defaults to the card border opacity. */
+  borderAlpha?: number;
+  /** Width of the widget border in pixels; defaults to 1. */
+  borderWidth?: number;
+  /** Colour of the widget shadow/glow; transparent means none. */
+  shadowColor?: string;
+  /** 0–1 opacity of the widget shadow/glow; defaults to 1. */
+  shadowAlpha?: number;
+  /** Blur radius of the widget shadow/glow in pixels; 0 means none. */
+  shadowRadius?: number;
 }
 
 export type DocElement =

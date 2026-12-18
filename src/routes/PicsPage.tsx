@@ -791,9 +791,9 @@ export function PicsPage() {
   const [hoverNode, setHoverNode] = useState<number | null>(null);
   const rotatePreview = useRef<{ center: Point; angle: number } | null>(null);
   const rotateOffset = 18;
-  /** Screen-space offset of the marching ants (animated). */
-  const dashPhase = useRef(0);
   const accentRef = useRef('#8b9dff');
+  const animateOverlayRef = useRef(true);
+  const overlayFrame = useRef(0);
   const drawOverlayRef = useRef<() => void>(() => {});
   const pathCache = useRef<{ sel: Selection; path: Path2D } | null>(null);
   const boundaryCache = useRef<{ sel: Selection; path: Path2D } | null>(null);
@@ -1057,6 +1057,9 @@ export function PicsPage() {
     const view = viewRef.current;
     const zoom = view.zoom;
     const width = 1.6 / zoom;
+    /* Time-based phase keeps the marching ants smooth and in sync with the
+       pointer preview, because every repaint uses the same clock. */
+    const phase = animateOverlayRef.current ? ((performance.now() / 1000) * 36) / zoom : 0;
     ctx.save();
     ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
     ctx.translate(view.x, view.y);
@@ -1106,6 +1109,7 @@ export function PicsPage() {
         ctx.rect(shape.x, shape.y, shape.w, shape.h);
       }
       ctx.setLineDash([5 / zoom, 4 / zoom]);
+      ctx.lineDashOffset = -phase;
       ctx.lineWidth = 1.6 / zoom;
       ctx.strokeStyle = collabColor(remote.sender);
       ctx.stroke();
@@ -1125,7 +1129,6 @@ export function PicsPage() {
     ctx.lineWidth = width;
     const accent = accentRef.current;
     const dash = [7 / zoom, 7 / zoom];
-    const phase = dashPhase.current / zoom;
     /* White and accent alternate along the outline and march with time, with
        a soft dark halo so the ants stay legible on light and dark images. */
     const ants = (path: Path2D) => {
@@ -1248,6 +1251,15 @@ export function PicsPage() {
   };
 
   drawOverlayRef.current = drawOverlay;
+
+  /** Coalesce overlay repaints into one animation frame. */
+  const scheduleOverlay = () => {
+    if (overlayFrame.current) return;
+    overlayFrame.current = window.requestAnimationFrame(() => {
+      overlayFrame.current = 0;
+      drawOverlayRef.current();
+    });
+  };
 
   /** Memoised outlines so the animated repaint stays cheap. */
   const selectionPathFor = (sel: Selection) => {
@@ -1389,25 +1401,34 @@ export function PicsPage() {
     drawOverlay();
   };
 
+  const publishSelection = (sel: Selection | null) => {
+    if (!id) return;
+    publishPixSelection(
+      id,
+      sel
+        ? {
+            kind: sel.kind,
+            x: sel.x,
+            y: sel.y,
+            w: sel.w,
+            h: sel.h,
+            points: sel.points.map((point) => ({ x: point.x, y: point.y })),
+          }
+        : null,
+    );
+  };
+
+  /** Live drag preview: update the ref and redraw without a React render. */
+  const previewSelection = (sel: Selection | null) => {
+    selRef.current = sel;
+    scheduleOverlay();
+  };
+
   const updateSelection = (sel: Selection | null) => {
     selRef.current = sel;
     setSelection(sel);
-    drawOverlay();
-    if (id) {
-      publishPixSelection(
-        id,
-        sel
-          ? {
-              kind: sel.kind,
-              x: sel.x,
-              y: sel.y,
-              w: sel.w,
-              h: sel.h,
-              points: sel.points.map((point) => ({ x: point.x, y: point.y })),
-            }
-          : null,
-      );
-    }
+    scheduleOverlay();
+    publishSelection(sel);
   };
 
   const mountBase = (next: HTMLCanvasElement) => {
@@ -2675,9 +2696,17 @@ export function PicsPage() {
 
   const onPointerMove = (e: React.PointerEvent<HTMLElement>) => {
     const g = gesture.current;
-    if (docRef.current?.src) {
+    /* Freeze the cursor readout during gestures: a React render per pointer
+       move made the live selection preview trail the pointer. */
+    if (!g && docRef.current?.src) {
       const p = toImage(e.clientX, e.clientY);
-      setCursorPos({ x: Math.round(p.x), y: Math.round(p.y) });
+      const nextX = Math.round(p.x);
+      const nextY = Math.round(p.y);
+      setCursorPos((previous) =>
+        previous && previous.x === nextX && previous.y === nextY
+          ? previous
+          : { x: nextX, y: nextY },
+      );
     }
     if (!g) {
       const selectionTool = tool === 'select' || tool === 'wand';
@@ -2732,13 +2761,13 @@ export function PicsPage() {
           }
           return next;
         });
-        updateSelection(selectionFromNodes(nodes));
+        previewSelection(selectionFromNodes(nodes));
         return;
       }
       const nodes = sel.nodes.map((item, index) =>
         index === g.index ? { ...item, x: point.x, y: point.y } : item,
       );
-      updateSelection(selectionFromNodes(nodes));
+      previewSelection(selectionFromNodes(nodes));
       return;
     }
     if (g.kind === 'pan') {
@@ -2957,7 +2986,7 @@ export function PicsPage() {
     }
     if (g.kind === 'select') {
       const corner = clampToImage(point);
-      updateSelection(
+      previewSelection(
         combineSelection(
           g.base,
           selectionFromPoints(selKind, [
@@ -2978,7 +3007,7 @@ export function PicsPage() {
       const last = g.points[g.points.length - 1];
       if (Math.hypot(nextPoint.x - last.x, nextPoint.y - last.y) > 2) {
         g.points.push(nextPoint);
-        updateSelection(
+        previewSelection(
           combineSelection(
             g.base,
             selectionFromPoints('lasso', g.points),
@@ -2996,7 +3025,7 @@ export function PicsPage() {
       const dx = point.x - g.start.x;
       const dy = point.y - g.start.y;
       if (!g.movePixels) {
-        updateSelection(translateSelection(g.origin, dx, dy));
+        previewSelection(translateSelection(g.origin, dx, dy));
         return;
       }
       if (!g.recorded) {
@@ -3015,7 +3044,7 @@ export function PicsPage() {
       ctx.clearRect(moved.x, moved.y, moved.w, moved.h);
       ctx.drawImage(g.clip, moved.x, moved.y);
       ctx.restore();
-      updateSelection(moved);
+      previewSelection(moved);
       drawDisplay();
       return;
     }
@@ -3025,7 +3054,7 @@ export function PicsPage() {
       const nextSel = scaleSelection(g.origin, originRect, next, g.maskCanvas);
       if (!g.movePixels) {
         if (Math.abs(next.w - originRect.w) < 1 && Math.abs(next.h - originRect.h) < 1) return;
-        updateSelection(nextSel);
+        previewSelection(nextSel);
         return;
       }
       if (!g.recorded) {
@@ -3054,7 +3083,7 @@ export function PicsPage() {
         next.h,
       );
       ctx.restore();
-      updateSelection(nextSel);
+      previewSelection(nextSel);
       drawDisplay();
       return;
     }
@@ -3063,7 +3092,7 @@ export function PicsPage() {
       if (e.shiftKey) angle = Math.round(angle / (Math.PI / 12)) * (Math.PI / 12);
       if (!g.movePixels) {
         rotatePreview.current = { center: g.center, angle };
-        drawOverlay();
+        scheduleOverlay();
         return;
       }
       if (!g.recorded) {
@@ -3133,6 +3162,12 @@ export function PicsPage() {
     if (g.kind === 'moveSel' || g.kind === 'scaleSel') {
       paintingRef.current = false;
       if (g.movePixels) commitSurface();
+      const sel = selRef.current;
+      if (sel) updateSelection(sel);
+    }
+    if (g.kind === 'node') {
+      const sel = selRef.current;
+      if (sel) updateSelection(sel);
     }
     if (g.kind === 'scaleSel') setHoverHandle(null);
     if (g.kind === 'rotateSel') {
@@ -3156,6 +3191,7 @@ export function PicsPage() {
     if (g.kind === 'select' || g.kind === 'lasso') {
       const sel = selRef.current;
       if (sel && (sel.w < 2 || sel.h < 2)) updateSelection(null);
+      else if (sel) updateSelection(sel);
     }
   };
 
@@ -3210,17 +3246,28 @@ export function PicsPage() {
     const reduced =
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    animateOverlayRef.current = !reduced;
     if (reduced) return;
     let frame = 0;
-    const tick = (time: number) => {
-      if (selRef.current || remoteSelectionRef.current) {
-        dashPhase.current = (time / 1000) * 26;
-        drawOverlayRef.current();
+    const tick = () => {
+      if (
+        selRef.current ||
+        remoteSelectionRef.current ||
+        pendingRef.current ||
+        rotatePreview.current
+      ) {
+        scheduleOverlay();
       }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      if (overlayFrame.current) {
+        cancelAnimationFrame(overlayFrame.current);
+        overlayFrame.current = 0;
+      }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, notFound]);
 
