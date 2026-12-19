@@ -72,7 +72,7 @@ import { paletteById, withAlpha } from '../lib/palettes';
 import { clamp, copyText, download, slugify, uid } from '../lib/utils';
 import { createFile, getPref, setPref } from '../lib/storage';
 import { toast } from '../lib/toast';
-import { getSettings } from '../lib/settings';
+import { getSettings, isStylusOnlyOnIpad } from '../lib/settings';
 import { useBarDragScroll } from '../lib/useBarDragScroll';
 import {
   LASER_CAPPED_LENGTH,
@@ -5001,6 +5001,26 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     }
     const edgeHit = !!target.closest('[data-el-edge]');
     const currentTool = state.tool;
+
+    /* With stylus-only drawing on iPad, a finger pans while a drawing tool is
+       active instead of leaving a stroke. */
+    if (
+      e.pointerType === 'touch' &&
+      isStylusOnlyOnIpad() &&
+      (currentTool === 'pen' ||
+        currentTool === 'marker' ||
+        currentTool === 'eraser' ||
+        currentTool === 'shape' ||
+        currentTool === 'vector')
+    ) {
+      stage.setPointerCapture(e.pointerId);
+      gesture.current = {
+        kind: 'pan',
+        startClient: { x: e.clientX, y: e.clientY },
+        startView: { x: d.view.x, y: d.view.y, zoom: d.view.zoom },
+      };
+      return;
+    }
 
     if (space || e.button === 1) {
       stage.setPointerCapture(e.pointerId);

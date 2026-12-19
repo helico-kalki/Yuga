@@ -45,6 +45,7 @@ import { WidgetView } from './WidgetView';
 import { MediaSourceDialog } from './MediaSourceDialog';
 import { createWidget, widgetMeta } from './widgets';
 import { tr } from '../lib/i18n';
+import { isStylusOnlyOnIpad } from '../lib/settings';
 import { useDocStore } from './store';
 import type {
   CodeElement,
@@ -731,6 +732,9 @@ export function CanvasBlockView({
   };
 
   const startDraw = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (tool === 'pen' && event.pointerType === 'touch' && isStylusOnlyOnIpad()) {
+      return;
+    }
     if (tool !== 'pen') {
       if (event.target === event.currentTarget) setSelectedId(null);
       return;

@@ -24,9 +24,14 @@
   height: 16px;
 }
 
-@media (max-width: 700px) {
+.desk-snap-choice.desk-snap-mobile {
+  display: none;
+}
+
+@media (max-width: 700px), (hover: none) and (pointer: coarse) {
   /* Every draggable action bar sits flush on the bottom edge, moves with the
-     on-screen keyboard and scrolls vertically when it wraps into rows. */
+     on-screen keyboard and keeps one horizontal row. Extra buttons scroll
+     sideways. */
   .format-bar,
   .tool-rail,
   .form-overlay-bar,
@@ -40,15 +45,16 @@
     transform: none !important;
     width: 100% !important;
     max-width: 100% !important;
-    max-height: min(46dvh, 360px) !important;
+    max-height: none !important;
     display: flex !important;
     flex-direction: row !important;
-    flex-wrap: wrap !important;
+    flex-wrap: nowrap !important;
     align-items: center !important;
-    justify-content: center !important;
-    overflow-x: hidden !important;
-    overflow-y: auto !important;
+    justify-content: safe center !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
     overscroll-behavior: contain;
+    scrollbar-width: none;
     border-radius: 12px 12px 0 0 !important;
     border-left: 0 !important;
     border-right: 0 !important;
@@ -58,13 +64,29 @@
     z-index: 90 !important;
   }
 
+  .format-bar::-webkit-scrollbar,
+  .tool-rail::-webkit-scrollbar,
+  .form-overlay-bar::-webkit-scrollbar,
+  .pics-tools::-webkit-scrollbar,
+  .map-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .format-bar > *,
+  .tool-rail > *,
+  .form-overlay-bar > *,
+  .pics-tools > *,
+  .map-actions > * {
+    flex: 0 0 auto;
+  }
+
   .format-bar.is-vertical,
   .format-bar.dock-left,
   .format-bar.dock-right {
     width: 100% !important;
     max-width: 100% !important;
     flex-direction: row !important;
-    flex-wrap: wrap !important;
+    flex-wrap: nowrap !important;
   }
 
   .format-bar.is-vertical > * {
@@ -83,9 +105,9 @@
   }
 
   .map-actions .map-rail {
-    flex-wrap: wrap !important;
-    justify-content: center !important;
-    max-width: 100% !important;
+    flex-wrap: nowrap !important;
+    justify-content: safe center !important;
+    max-width: none !important;
     overflow: visible !important;
   }
 
@@ -142,5 +164,14 @@
 
   .tool-rail.mobile-overlay-open .pen-flyout .pen-color-panel {
     max-height: 32dvh;
+  }
+
+  /* Place window: on phones only full width, top half or bottom half. */
+  .desk-snap-desktop {
+    display: none !important;
+  }
+
+  .desk-snap-choice.desk-snap-mobile {
+    display: flex;
   }
 }

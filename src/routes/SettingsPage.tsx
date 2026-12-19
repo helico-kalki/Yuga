@@ -1147,6 +1147,21 @@ export function SettingsPage() {
               max={settings.pressureMax}
               curve={settings.pressureCurve}
             />
+            <p className="settings-map-note">{t('settings.stylusOnlyIpadNote')}</p>
+            <div className="navigation-toggles">
+              <label className="nav-toggle-row">
+                <span>{t('settings.stylusOnlyIpad')}</span>
+                <input
+                  className="nav-toggle"
+                  type="checkbox"
+                  checked={settings.stylusOnlyOnIpad}
+                  onChange={(event) => {
+                    updateSettings({ stylusOnlyOnIpad: event.target.checked });
+                    setSaved(true);
+                  }}
+                />
+              </label>
+            </div>
           </section>
 
           <section className="settings-card">

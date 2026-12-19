@@ -46,6 +46,9 @@ const de = {
   'settings.pressureMin': 'Leicht',
   'settings.pressureMax': 'Stark',
   'settings.pressureCurve': 'Kurve',
+  'settings.stylusOnlyIpad': 'Nur mit Stift auf iPad zeichnen',
+  'settings.stylusOnlyIpadNote':
+    'Auf dem iPad zeichnen nur Stift und Apple Pencil. Der Finger verschiebt stattdessen die Ansicht; zwei Finger zoomen.',
   'settings.snap': 'Knoten-Rasten',
   'settings.snapNote': 'Radius, in dem Canvas-Knoten an den Achsen anderer Knoten einrasten (x/y, Bildschirm-Pixel). Knoten außerhalb des Kandidaten-Radius werden nicht berücksichtigt.',
   'settings.snapRadiusX': 'Radius X',
@@ -470,6 +473,9 @@ const en: Record<Key, string> = {
   'settings.pressureMin': 'Light',
   'settings.pressureMax': 'Strong',
   'settings.pressureCurve': 'Curve',
+  'settings.stylusOnlyIpad': 'Only draw with stylus on iPad',
+  'settings.stylusOnlyIpadNote':
+    'On iPad, only a stylus or Apple Pencil draws. A finger pans the view instead; two fingers zoom.',
   'settings.snap': 'Node snapping',
   'settings.snapNote': 'Radius in which Canvas nodes snap to the axes of other nodes (x/y, screen pixels). Nodes outside the candidate radius are ignored.',
   'settings.snapRadiusX': 'Radius X',
@@ -2091,6 +2097,7 @@ export const uiEn: Record<string, string> = {
   'Fenster platzieren': 'Place window',
   'Fenster teilen': 'Resize windows',
   'Ganzes Fenster': 'Whole window',
+  Ganz: 'Full',
   'Linke Hälfte': 'Left half',
   'Rechte Hälfte': 'Right half',
   'Links oben': 'Top left',

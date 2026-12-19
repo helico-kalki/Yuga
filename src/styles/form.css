@@ -1091,7 +1091,7 @@
   font-size: 10px;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 720px), (hover: none) and (pointer: coarse) {
   .form-side {
     position: absolute;
     top: 8px;

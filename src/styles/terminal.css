@@ -649,7 +649,7 @@ html.embed .term-chat {
   color: var(--fg);
 }
 
-@media (max-width: 640px) {
+@media (max-width: 640px), (hover: none) and (pointer: coarse) {
   .term-chat-stream {
     padding: 20px 14px 30px;
   }

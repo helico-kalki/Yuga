@@ -459,7 +459,7 @@
   letter-spacing: 0.03em;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 900px), (hover: none) and (pointer: coarse) {
   .desk {
     height: auto;
     min-height: calc(100vh / var(--ui) - 52px);
@@ -532,7 +532,7 @@
 }
 
 /* Narrow windows: keep the window actions and the tab controls reachable. */
-@media (max-width: 700px) {
+@media (max-width: 700px), (hover: none) and (pointer: coarse) {
   .desk-window-bar {
     gap: 2px;
     padding: 0 2px;

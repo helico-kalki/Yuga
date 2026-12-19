@@ -13,6 +13,7 @@ import {
   PanelBottom,
   PanelLeft,
   PanelRight,
+  PanelTop,
   Pin,
   PinOff,
   Plus,
@@ -46,7 +47,16 @@ interface Rect {
   h: number;
 }
 
-type SnapZone = 'full' | 'left' | 'right' | 'tl' | 'tr' | 'bl' | 'br';
+type SnapZone =
+  | 'full'
+  | 'left'
+  | 'right'
+  | 'top'
+  | 'bottom'
+  | 'tl'
+  | 'tr'
+  | 'bl'
+  | 'br';
 type ResizeHandle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
 
 /** A draggable edge shared by two adjacent windows. */
@@ -123,6 +133,8 @@ const FULL: Rect = { x: 0, y: 0, w: 100, h: 100 };
 const ZONES: Record<Exclude<SnapZone, 'full'>, Rect> = {
   left: { x: 0, y: 0, w: 50, h: 100 },
   right: { x: 50, y: 0, w: 50, h: 100 },
+  top: { x: 0, y: 0, w: 100, h: 50 },
+  bottom: { x: 0, y: 50, w: 100, h: 50 },
   tl: { x: 0, y: 0, w: 50, h: 50 },
   tr: { x: 50, y: 0, w: 50, h: 50 },
   bl: { x: 0, y: 50, w: 50, h: 50 },
@@ -132,6 +144,8 @@ const ZONES: Record<Exclude<SnapZone, 'full'>, Rect> = {
 const COMPLEMENT: Record<Exclude<SnapZone, 'full'>, Rect> = {
   left: ZONES.right,
   right: ZONES.left,
+  top: ZONES.bottom,
+  bottom: ZONES.top,
   tl: ZONES.right,
   tr: ZONES.left,
   bl: ZONES.right,
@@ -1468,6 +1482,7 @@ export function DeskPage() {
                 <SnapChoice
                   zone="left"
                   label="Links"
+                  className="desk-snap-desktop"
                   active={snapHover === 'left'}
                   onHover={setSnapHover}
                   onDrop={placeTab}
@@ -1476,20 +1491,39 @@ export function DeskPage() {
                 <SnapChoice
                   zone="right"
                   label="Rechts"
+                  className="desk-snap-desktop"
                   active={snapHover === 'right'}
                   onHover={setSnapHover}
                   onDrop={placeTab}
                   icon={<PanelRight />}
                 />
+                <SnapChoice
+                  zone="top"
+                  label="Oben"
+                  className="desk-snap-mobile"
+                  active={snapHover === 'top'}
+                  onHover={setSnapHover}
+                  onDrop={placeTab}
+                  icon={<PanelTop />}
+                />
+                <SnapChoice
+                  zone="bottom"
+                  label="Unten"
+                  className="desk-snap-mobile"
+                  active={snapHover === 'bottom'}
+                  onHover={setSnapHover}
+                  onDrop={placeTab}
+                  icon={<PanelBottom />}
+                />
               </div>
-              <div className="desk-snap-grid">
+              <div className="desk-snap-grid desk-snap-desktop">
                 {(
                   [
                     ['tl', 'Links oben'],
                     ['tr', 'Rechts oben'],
                     ['bl', 'Links unten'],
                     ['br', 'Rechts unten'],
-                  ] as [Exclude<SnapZone, 'full' | 'left' | 'right'>, string][]
+                  ] as [Exclude<SnapZone, 'full' | 'left' | 'right' | 'top' | 'bottom'>, string][]
                 ).map(([zone, label]) => (
                   <SnapChoice
                     key={zone}
@@ -1689,6 +1723,7 @@ function SnapChoice({
   onHover,
   onDrop,
   icon,
+  className,
 }: {
   zone: SnapZone;
   label: string;
@@ -1696,10 +1731,11 @@ function SnapChoice({
   onHover: (zone: SnapZone) => void;
   onDrop: (zone: SnapZone) => void;
   icon: React.ReactNode;
+  className?: string;
 }) {
   return (
     <button
-      className={`desk-snap-choice ${active ? 'active' : ''}`}
+      className={`desk-snap-choice ${active ? 'active' : ''} ${className ?? ''}`}
       data-snap={zone}
       onDragEnter={(event) => {
         event.preventDefault();
@@ -1718,7 +1754,7 @@ function SnapChoice({
       onClick={() => onDrop(zone)}
     >
       <span className="desk-snap-icon">{icon}</span>
-      <span>{label}</span>
+      <span>{tr(label)}</span>
     </button>
   );
 }

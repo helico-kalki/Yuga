@@ -61,7 +61,7 @@ import { attachPinchZoom } from '../lib/pinchZoom';
 import { useBarDragScroll } from '../lib/useBarDragScroll';
 import { download, slugify } from '../lib/utils';
 import { tr } from '../lib/i18n';
-import { useSettings } from '../lib/settings';
+import { isStylusOnlyOnIpad, useSettings } from '../lib/settings';
 import { toast } from '../lib/toast';
 import {
   buildMesh,
@@ -1684,6 +1684,9 @@ export function FormPage() {
   };
 
   const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (event.pointerType === 'touch' && tool === 'sketch' && isStylusOnlyOnIpad()) {
+      return;
+    }
     if (event.pointerType === 'touch') {
       const others = activeTouches.current;
       activeTouches.current += 1;

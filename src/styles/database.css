@@ -861,7 +861,7 @@
   color: var(--muted);
 }
 
-@media (max-width: 640px) {
+@media (max-width: 640px), (hover: none) and (pointer: coarse) {
   .db-search {
     width: 150px;
   }

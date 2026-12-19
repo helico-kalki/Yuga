@@ -38,6 +38,8 @@ export interface Settings {
   pressureMin: number;
   pressureMax: number;
   pressureCurve: number;
+  /** On iPad, ignore finger drawing and accept only a stylus or Apple Pencil. */
+  stylusOnlyOnIpad: boolean;
   /** Node snapping radius on the Canvas in screen pixels for the x and y axes. */
   snapRadiusX: number;
   snapRadiusY: number;
@@ -114,6 +116,7 @@ export const MAX_UNDO_LIMIT = 1000;
 export const DEFAULT_PRESSURE_MIN = 0.3;
 export const DEFAULT_PRESSURE_MAX = 1;
 export const DEFAULT_PRESSURE_CURVE = 1;
+export const DEFAULT_STYLUS_ONLY_ON_IPAD = false;
 export const MIN_PRESSURE_WIDTH = 0.05;
 export const MAX_PRESSURE_WIDTH = 1;
 export const MIN_PRESSURE_CURVE = 0.25;
@@ -263,6 +266,10 @@ const normalize = (raw: unknown): Settings => {
       MAX_PRESSURE_CURVE,
       DEFAULT_PRESSURE_CURVE,
     ),
+    stylusOnlyOnIpad:
+      typeof input.stylusOnlyOnIpad === 'boolean'
+        ? input.stylusOnlyOnIpad
+        : DEFAULT_STYLUS_ONLY_ON_IPAD,
     snapRadiusX: clampRange(
       /* 300 was the old default and made snapping grab everything: reset it once. */
       input.snapRadiusX === 300 ? DEFAULT_SNAP_RADIUS_X : input.snapRadiusX,
@@ -360,6 +367,16 @@ export function osmTileFilter(settings: Settings = getSettings()): string | unde
   }
   return parts.length ? parts.join(' ') : undefined;
 }
+
+/** True on iPad and iPadOS, including Safari's desktop-class user agent. */
+export const isIPad = () =>
+  typeof navigator !== 'undefined' &&
+  (/iPad/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+
+/** True when iPad drawing ignores touch and accepts only a stylus. */
+export const isStylusOnlyOnIpad = () =>
+  getSettings().stylusOnlyOnIpad && isIPad();
 
 export function pressureWidth(base: number, pressure: number): number {
   const { pressureMin, pressureMax, pressureCurve } = getSettings();

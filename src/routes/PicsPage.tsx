@@ -74,7 +74,7 @@ import { getFile, getPref, putFile, setPref, type WorkspaceFile } from '../lib/s
 import { download, slugify } from '../lib/utils';
 import { toast } from '../lib/toast';
 import { FONTS, fontStack } from '../lib/fonts';
-import { pressureWidth } from '../lib/settings';
+import { isStylusOnlyOnIpad, pressureWidth } from '../lib/settings';
 import { createPicsDoc, createPicsFile, picsExcerpt } from '../pics/model';
 import { openTerminalForFile } from '../lib/openTerminal';
 import { useFileUpdated } from '../lib/aiActions';
@@ -2352,6 +2352,20 @@ export function PicsPage() {
     const base = baseRef.current;
     if (!d || !base || !d.src) return;
     if (e.button === 1 || spaceRef.current) {
+      beginPan(e);
+      return;
+    }
+    /* With stylus-only drawing on iPad, a finger pans instead of painting. */
+    if (
+      e.pointerType === 'touch' &&
+      isStylusOnlyOnIpad() &&
+      (tool === 'brush' ||
+        tool === 'eraser' ||
+        tool === 'clone' ||
+        tool === 'fill' ||
+        tool === 'gradient' ||
+        tool === 'shape')
+    ) {
       beginPan(e);
       return;
     }

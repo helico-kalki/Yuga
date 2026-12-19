@@ -2405,7 +2405,7 @@ button.folder-pill {
 }
 
 /* responsive ------------------------------------------------ */
-@media (max-width: 1000px) {
+@media (max-width: 1000px), (hover: none) and (pointer: coarse) {
   .hero {
     grid-template-columns: 1fr;
     padding: 64px 0 48px;
@@ -2437,7 +2437,7 @@ button.folder-pill {
     display: none;
   }
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (hover: none) and (pointer: coarse) {
   .home {
     padding: 0 18px;
   }

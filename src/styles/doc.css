@@ -428,7 +428,7 @@
   display: none;
 }
 /* Narrow windows: hint that the bar scrolls sideways instead of being cut. */
-@media (max-width: 760px) {
+@media (max-width: 760px), (hover: none) and (pointer: coarse) {
   .format-bar.dock-top,
   .format-bar.dock-bottom {
     scrollbar-width: thin;
@@ -1555,7 +1555,7 @@
   min-height: 320px;
   max-height: 62vh;
 }
-@media (max-width: 700px) {
+@media (max-width: 700px), (hover: none) and (pointer: coarse) {
   .pages-tools {
     grid-template-columns: 1fr;
     min-height: 0;
@@ -4225,7 +4225,7 @@
   justify-content: flex-end;
   gap: 6px;
 }
-@media (max-width: 620px) {
+@media (max-width: 620px), (hover: none) and (pointer: coarse) {
   .palette-color-grid {
     grid-template-columns: 1fr;
   }
@@ -4663,7 +4663,7 @@
 /* Files rows ------------------------------------------------ */
 /* Narrow windows drop Size and Modified; icon, name, type and the
    pinned marker stay readable. */
-@media (max-width: 620px) {
+@media (max-width: 620px), (hover: none) and (pointer: coarse) {
   .files-list {
     --files-cols: 30px minmax(0, 1fr) 48px 56px;
   }
@@ -4713,12 +4713,12 @@
   }
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1100px), (hover: none) and (pointer: coarse) {
   .inspector {
     width: 236px;
   }
 }
-@media (max-width: 900px) {
+@media (max-width: 900px), (hover: none) and (pointer: coarse) {
   .page-paper {
     padding: 44px 32px 84px;
   }
@@ -4735,7 +4735,7 @@
     max-width: 190px;
   }
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (hover: none) and (pointer: coarse) {
   .doc-title {
     max-width: 120px;
   }
@@ -7703,7 +7703,7 @@
   top: 14px;
   max-height: calc(100% - 28px);
 }
-@media (max-width: 640px) {
+@media (max-width: 640px), (hover: none) and (pointer: coarse) {
   .doc-insert-flyout {
     left: 8px;
     right: 8px;

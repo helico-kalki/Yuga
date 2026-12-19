@@ -1,6 +1,6 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 19. Dezember 2026 · Version 0.11.181
+Stand: 19. Dezember 2026 · Version 0.11.184
 
 ## 1. Was gebaut wurde
 
@@ -415,6 +415,26 @@ Akzent, Text und Schattenfarbe.
 
 0.11.108 nutzt als Standard-Konturfarbe von Widgets die Text-Variable der
 Palette.
+
+0.11.184 gibt dem **iPad** dieselbe Anordnung wie dem Handy: Die mobilen
+Aktionsleisten, die gestapelte Fensteransicht, der Dialog **Fenster platzieren**
+mit **Ganz**, **Oben** und **Unten** sowie die schmalen Kopf- und Seitenleisten
+gelten auch auf Tablets mit Touch-Bedienung. Außerdem kommt in den
+Einstellungen unter **Stylus Pressure Profile** der Schalter **Nur mit Stift
+auf iPad zeichnen** hinzu: Auf dem iPad zeichnen dann nur Stift und Apple
+Pencil; der Finger verschiebt die Ansicht, zwei Finger zoomen. Der Schalter
+ist per `set-setting key="stylusOnlyOnIpad" value="true"` auch für die lokale KI
+erreichbar.
+
+0.11.183 beschränkt den Dialog **Fenster platzieren** auf Mobilgeräten auf
+**Ganz**, **Oben** und **Unten**. Die Optionen Links, Rechts und die vier
+Viertel erscheinen nur noch auf breiten Bildschirmen. Die Zonen für obere und
+untere Hälfte sind neu und werden auch für die Platzierung genutzt.
+
+0.11.182 zeigt die mobilen Aktionsleisten (Text, Canvas, Code, Form, Pics,
+Karte) nur noch in einer horizontalen Reihe. Zusätzliche Schaltflächen werden
+seitlich gescrollt statt in mehrere Zeilen umzubrechen; die Scrollleiste ist
+ausgeblendet.
 
 0.11.181 ergänzt im **Dokument scannen**-Dialog eine lokale KI-Verbesserung
 mit Schalter direkt im Dialog. Sie arbeitet vollständig auf dem Gerät (kein

@@ -432,7 +432,11 @@ export const useDocStore = create<DocStore>((set, get) => ({
   future: [],
   style: defaultStyle,
   leftPanel: 'tool',
-  inspectorOpen: typeof window !== 'undefined' ? window.innerWidth > 960 : true,
+  inspectorOpen:
+    typeof window !== 'undefined'
+      ? window.innerWidth > 960 &&
+        !window.matchMedia('(hover: none) and (pointer: coarse)').matches
+      : true,
   pageInspect: null,
   setPageInspect: (value) => set({ pageInspect: value }),
   loading: true,

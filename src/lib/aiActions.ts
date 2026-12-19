@@ -686,7 +686,7 @@ export function workspaceActionHelp(compact = false, additiveOnly = false): stri
     '[[add-database name="Rezepte" icon="🍳" color="#c0507a"]] — create a database in the database app.',
     '[[add-table database="Rezepte" name="Kochbuch" template="cookbook"]] — add a table to the named database (first database when omitted); template is tags, contacts, dictionary, priorities or cookbook.',
     '[[add-entry table="Kochbuch" name="Pasta" icon="🍝" values="Portionen=2"]] — add an entry to the named table (the only table when omitted); values sets field values, semicolons separate them.',
-    '[[set-setting key="theme" value="light"]] — theme, language, uiFont, displayFont, codeFont, monoFont, displayFontWeight, uiScale, undoLimit, pressureMin/Max/Curve, osmHue/Saturation/Brightness/Contrast, mapStreetOpacity/mapLabelOpacity/mapBikeOpacity or snapRadiusX/snapRadiusY/snapCandidateRadius.',
+    '[[set-setting key="theme" value="light"]] — theme, language, uiFont, displayFont, codeFont, monoFont, displayFontWeight, uiScale, undoLimit, pressureMin/Max/Curve, stylusOnlyOnIpad, navCollectSpeed/Altitude/Ascent/Times, osmHue/Saturation/Brightness/Contrast, mapStreetOpacity/mapLabelOpacity/mapBikeOpacity or snapRadiusX/snapRadiusY/snapCandidateRadius.',
   ];
 }
 
@@ -1098,6 +1098,11 @@ const SETTING_KEYS = new Set([
   'pressureMin',
   'pressureMax',
   'pressureCurve',
+  'stylusOnlyOnIpad',
+  'navCollectSpeed',
+  'navCollectAltitude',
+  'navCollectAscent',
+  'navCollectTimes',
   'osmHue',
   'osmSaturation',
   'osmBrightness',
@@ -1289,7 +1294,8 @@ async function applyWorkspaceAction(action: AiAction): Promise<string | null> {
     const key = attrOf(action, 'key');
     const raw = attrOf(action, 'value');
     if (!key || raw === undefined || !SETTING_KEYS.has(key)) return null;
-    const patch: Record<string, unknown> = { [key]: typeof coerceValue(raw) === 'number' ? Number(raw) : raw };
+    const parsed = coerceValue(raw);
+    const patch: Record<string, unknown> = { [key]: parsed === null ? raw : parsed };
     updateSettings(patch as never);
     return `${key} = ${raw}`;
   }
