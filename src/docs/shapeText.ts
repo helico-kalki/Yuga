@@ -65,6 +65,7 @@ export function shapeTextBox(
   h: number,
   sides = 5,
   starRatio = 0.42,
+  gearRatio = 0.72,
 ): ShapeTextBox {
   const pad = Math.min(12, Math.max(3, Math.min(w, h) * 0.05));
   const innerW = Math.max(0, w - pad * 2);
@@ -109,6 +110,33 @@ export function shapeTextBox(
       const side = safePolygonSide(n) * Math.min(innerW, innerH);
       return centered(side, side);
     }
+    case 'drop':
+    case 'heart':
+      return centered(innerW * 0.5, innerH * 0.42);
+    case 'speech':
+      return { x: pad, y: pad, width: innerW, height: innerH * 0.68 };
+    case 'thought':
+      return { x: w * 0.18, y: h * 0.18, width: w * 0.64, height: h * 0.42 };
+    case 'rightTriangle': {
+      const width = innerW * 0.46;
+      const height = innerH * 0.46;
+      return { x: pad, y: h - pad - height, width, height };
+    }
+    case 'flag':
+      return centered(innerW * 0.62, innerH * 0.4);
+    case 'gear': {
+      const root = Math.max(0.35, Math.min(0.92, gearRatio));
+      const side = Math.min(w, h) * root * Math.SQRT1_2 * 0.85;
+      return centered(side, side);
+    }
+    case 'prism':
+      return centered(innerW * 0.5, innerH * 0.42);
+    case 'nhedron':
+      return centered(innerW * 0.5, innerH * 0.42);
+    case 'scroll':
+      return { x: w * 0.22, y: h * 0.23, width: w * 0.52, height: h * 0.54 };
+    case 'scrollHorizontal':
+      return { x: w * 0.31, y: h * 0.1, width: w * 0.38, height: h * 0.65 };
     default:
       return { x: pad, y: pad, width: innerW, height: innerH };
   }

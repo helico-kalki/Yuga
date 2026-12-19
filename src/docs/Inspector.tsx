@@ -21,7 +21,13 @@ import { FONTS, FONT_SIZES, normalizeFont } from '../lib/fonts';
 import { useUiText } from '../lib/i18n';
 import { useDocStore } from './store';
 import { docPages } from './model';
-import { elementBounds, type AnchorId } from './geometry';
+import {
+  elementBounds,
+  nearestPlatonicFaces,
+  shapePath,
+  shapeSupportsRadius,
+  type AnchorId,
+} from './geometry';
 import {
   DEFAULT_PAGE_SETUP,
   PAGE_GEOMETRY,
@@ -51,13 +57,47 @@ import type {
   WidgetElement,
 } from './types';
 
+const EXTRA_SHAPES: { id: ShapeKind; label: string }[] = [
+  { id: 'drop', label: 'Tropfen' },
+  { id: 'heart', label: 'Herz' },
+  { id: 'speech', label: 'Sprechblase' },
+  { id: 'thought', label: 'Gedankenblase' },
+  { id: 'lightning', label: 'Blitz' },
+  { id: 'moon', label: 'Mond' },
+  { id: 'scroll', label: 'Schriftrolle' },
+  { id: 'scrollHorizontal', label: 'Querschriftrolle' },
+  { id: 'flag', label: 'Flagge' },
+  { id: 'arrow', label: 'Pfeil' },
+  { id: 'rightTriangle', label: 'Rechtwinkliges Dreieck' },
+  { id: 'parallelogram', label: 'Parallelogramm' },
+  { id: 'trapezoid', label: 'Trapez' },
+  { id: 'cuboid', label: 'Quader' },
+  { id: 'ellipsoid', label: 'Ellipsoid' },
+  { id: 'cylinder', label: 'Zylinder' },
+  { id: 'beveledRect', label: 'Abgeschrägtes Rechteck' },
+  { id: 'isoCuboid', label: 'Isometrischer Quader' },
+  { id: 'gear', label: 'Zahnrad' },
+  { id: 'prism', label: 'n-gonales Prisma' },
+  { id: 'nhedron', label: 'n-Flächner' },
+];
+
 const SHAPES: { id: ShapeKind; label: string; path: string }[] = [
   { id: 'rect', label: 'Rechteck', path: 'M3 3h14v14H3z' },
   { id: 'ellipse', label: 'Ellipse', path: 'M10 3a7 7 0 100 14 7 7 0 000-14z' },
   { id: 'triangle', label: 'Dreieck', path: 'M10 3l7 14H3z' },
   { id: 'diamond', label: 'Raute', path: 'M10 2l8 8-8 8-8-8z' },
   { id: 'star', label: 'Stern', path: 'M10 2l2.5 5.2 5.5.8-4 3.9 1 5.5-5-2.6-5 2.6 1-5.5-4-3.9 5.5-.8z' },
-  { id: 'ngon', label: 'n-Eck', path: 'M10 2l7 4.2v7.6L10 18l-7-4.2V6.2z' },
+  { id: 'ngon', label: 'n-Eck', path: 'M10 2l7.4 5.4-2.8 8.6H5.4L2.6 7.4z' },
+  ...EXTRA_SHAPES.map((option) => ({
+    ...option,
+    path: shapePath(
+      option.id,
+      18,
+      18,
+      1,
+      option.id === 'gear' ? 10 : option.id === 'prism' || option.id === 'nhedron' ? 8 : 5,
+    ),
+  })),
 ];
 
 function MirroringIcon({ mode }: { mode: NodeMirroring }) {
@@ -452,41 +492,10 @@ export function Inspector({
             </div>
             <SizeFields el={el} onChange={(patch) => patchEl(patch, true)} />
           </div>
-          {el.type !== 'widget' && <ElementControls el={el} patchEl={patchEl} />}
-          <div className="insp-sec">
-            <div className="insp-sec-title">{tx('Animation')}</div>
-            <div className="row">
-              <select
-                className="field"
-                value={el.anim ?? 'none'}
-                onChange={(event) =>
-                  patchEl({ anim: event.target.value as DocElement['anim'] }, true)
-                }
-                aria-label={tx('Animation')}
-              >
-                <option value="none">{tx('Keine')}</option>
-                <option value="fade">Fade</option>
-                <option value="slide-up">{tx('Von unten')}</option>
-                <option value="slide-left">{tx('Von rechts')}</option>
-                <option value="zoom">Zoom</option>
-              </select>
-              <input
-                className="field"
-                type="number"
-                min={100}
-                max={4000}
-                step={50}
-                value={el.animDuration ?? 450}
-                onChange={(event) =>
-                  patchEl({ animDuration: Math.max(100, Math.min(4000, Number(event.target.value) || 450)) })
-                }
-                title={tx('Dauer in ms')}
-                aria-label={tx('Dauer in ms')}
-                style={{ width: 76 }}
-              />
-            </div>
-          </div>
-          {el.type !== 'widget' && (
+          {el.type !== 'widget' && el.type !== 'shape' && (
+            <ElementControls el={el} patchEl={patchEl} />
+          )}
+          {el.type !== 'widget' && el.type !== 'shape' && (
           <div className="insp-sec">
             <div className="insp-sec-title">{tx('Anordnung')}</div>
             <div className="row">
@@ -881,27 +890,45 @@ export function ElementControls({
               <button
                 key={s.id}
                 className={shape.shape === s.id ? 'on' : ''}
-                title={s.label}
+                title={tx(s.label)}
                 onClick={() => patchEl({ shape: s.id } as Partial<DocElement>, true)}
               >
-                <svg viewBox="0 0 20 20" width="16" height="16">
+                <svg viewBox="-1 -1 22 22" width="16" height="16">
                   <path d={s.path} fill="none" stroke="currentColor" strokeWidth="1.3" />
                 </svg>
               </button>
             ))}
           </div>
-          {(shape.shape === 'star' || shape.shape === 'ngon') && (
+          {(shape.shape === 'star' ||
+            shape.shape === 'ngon' ||
+            shape.shape === 'prism' ||
+            shape.shape === 'nhedron') && (
             <div className="insp-field" style={{ marginTop: 8 }}>
-              <span>{tx(shape.shape === 'star' ? 'Spitzen' : 'Ecken')}</span>
+              <span>
+                {tx(
+                  shape.shape === 'star'
+                    ? 'Spitzen'
+                    : shape.shape === 'prism' || shape.shape === 'nhedron'
+                      ? 'Flächen'
+                      : 'Ecken',
+                )}
+              </span>
               <input
                 className="field"
                 type="number"
-                min={3}
+                min={shape.shape === 'prism' ? 5 : shape.shape === 'nhedron' ? 4 : 3}
                 max={20}
-                value={shape.sides}
-                onChange={(e) =>
-                  patchEl({ sides: Math.max(3, Number(e.target.value)) } as Partial<DocElement>, true)
+                value={
+                  shape.shape === 'nhedron'
+                    ? nearestPlatonicFaces(shape.sides)
+                    : shape.sides
                 }
+                onChange={(e) => {
+                  const min = shape.shape === 'prism' ? 5 : shape.shape === 'nhedron' ? 4 : 3;
+                  const raw = Math.max(min, Math.min(20, Number(e.target.value) || min));
+                  const sides = shape.shape === 'nhedron' ? nearestPlatonicFaces(raw) : raw;
+                  patchEl({ sides } as Partial<DocElement>, true);
+                }}
                 style={{ width: 64 }}
               />
             </div>
@@ -926,24 +953,26 @@ export function ElementControls({
               </div>
             </div>
           )}
-          <div className="insp-field">
-            <span>{tx('Abrundung')}</span>
-            <div className="range-row" style={{ width: 126 }}>
-              <input
-                type="range"
-                min={0}
-                max={80}
-                value={shape.radius}
-                onChange={(e) =>
-                  patchEl({
-                    radius: Number(e.target.value),
-                    cornerRadii: undefined,
-                  } as Partial<DocElement>)
-                }
-              />
-              <span className="val">{shape.radius}</span>
+          {shapeSupportsRadius(shape.shape) && (
+            <div className="insp-field">
+              <span>{tx('Abrundung')}</span>
+              <div className="range-row" style={{ width: 126 }}>
+                <input
+                  type="range"
+                  min={0}
+                  max={80}
+                  value={shape.radius}
+                  onChange={(e) =>
+                    patchEl({
+                      radius: Number(e.target.value),
+                      cornerRadii: undefined,
+                    } as Partial<DocElement>)
+                  }
+                />
+                <span className="val">{shape.radius}</span>
+              </div>
             </div>
-          </div>
+          )}
         </div>
         <div className="insp-sec">
           <div className="insp-sec-title">{tx('Farbe & Kontur')}</div>

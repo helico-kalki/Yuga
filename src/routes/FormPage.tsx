@@ -57,6 +57,7 @@ import { ContextMenu, type ContextMenuItem } from '../components/ContextMenu';
 import { getFile, getPref, putFile, setPref, type WorkspaceFile } from '../lib/storage';
 import { openTerminalForFile } from '../lib/openTerminal';
 import { useFileUpdated } from '../lib/aiActions';
+import { attachPinchZoom } from '../lib/pinchZoom';
 import { useBarDragScroll } from '../lib/useBarDragScroll';
 import { download, slugify } from '../lib/utils';
 import { tr } from '../lib/i18n';
@@ -384,6 +385,8 @@ export function FormPage() {
     additive: boolean;
   } | null>(null);
   const marqueeRef = useRef<typeof marquee>(null);
+  /* Active touch pointers: the second finger belongs to pinch zoom. */
+  const activeTouches = useRef(0);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const clipboard = useRef<FormObject[]>([]);
   const keys = useRef(new Set<string>());
@@ -1681,6 +1684,11 @@ export function FormPage() {
   };
 
   const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (event.pointerType === 'touch') {
+      const others = activeTouches.current;
+      activeTouches.current += 1;
+      if (others > 0) return;
+    }
     const camera = cameraRef.current;
     const canvas = canvasRef.current;
     if (!camera) return;
@@ -2015,6 +2023,9 @@ export function FormPage() {
   };
 
   const finishDrag = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (event.pointerType === 'touch') {
+      activeTouches.current = Math.max(0, activeTouches.current - 1);
+    }
     if (sketchNodeDrag.current) {
       sketchNodeDrag.current = null;
       setSliceStale(true);
@@ -2143,6 +2154,34 @@ export function FormPage() {
     };
     canvas.addEventListener('wheel', onWheel, { passive: false });
     return () => canvas.removeEventListener('wheel', onWheel);
+  }, [loading]);
+
+  /* Two-finger pinch changes the camera distance. */
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    return attachPinchZoom(canvas, {
+      onStart: () => {
+        drag.current = null;
+        gizmoDrag.current = null;
+        sketchNodeDrag.current = null;
+        marqueeRef.current = null;
+        setMarquee(null);
+      },
+      onZoom: ({ scale }) => {
+        const camera = cameraRef.current;
+        if (!camera) return;
+        applyCamera({
+          ...camera,
+          distance: clamp(camera.distance / scale, 30, 6000),
+        });
+      },
+      onEnd: () => {
+        const camera = cameraRef.current;
+        if (camera) patch({ camera }, false);
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading]);
 
   /* ------------------------------------------------------------ slicing */

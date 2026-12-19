@@ -28,7 +28,15 @@ import {
   Triangle,
   X,
 } from 'lucide-react';
-import { shapePath, strokeOutline, strokePath, strokeWidths } from './geometry';
+import {
+  shapeDetailPath,
+  shapeFlipTransform,
+  shapePath,
+  shapeShadePaths,
+  strokeOutline,
+  strokePath,
+  strokeWidths,
+} from './geometry';
 import { SHAPE_LABEL_SIZE, fitShapeLabelSize, shapeTextBox } from './shapeText';
 import { dashArray, lineStyleOf } from '../lib/lineStyle';
 import { withAlpha } from '../lib/palettes';
@@ -974,9 +982,9 @@ export function CanvasBlockView({
                     element.shadowColor &&
                     element.shadowColor !== 'transparent' &&
                     (element.shadowRadius ?? 0) > 0
-                      ? `0 0 ${element.shadowRadius}px ${element.shadowColor}`
+                      ? `0 0 ${element.shadowRadius}px ${withAlpha(element.shadowColor, element.shadowAlpha ?? 1)}`
                       : '',
-                    element.border
+                    element.border && element.lineStyle !== 'none'
                       ? 'inset 0 0 0 1px color-mix(in srgb, currentColor 16%, transparent)'
                       : '',
                   ]
@@ -1034,6 +1042,10 @@ export function CanvasBlockView({
                 top: element.y,
                 width: element.w,
                 height: element.h,
+                transform:
+                  element.type === 'shape' && element.rotation
+                    ? `rotate(${element.rotation}deg)`
+                    : undefined,
                 overflow:
                   element.type === 'image' ||
                   element.type === 'table' ||
@@ -1092,10 +1104,18 @@ export function CanvasBlockView({
                         element.shadowColor &&
                         element.shadowColor !== 'transparent' &&
                         (element.shadowRadius ?? 0) > 0
-                          ? `drop-shadow(0 0 ${element.shadowRadius}px ${withAlpha(element.shadowColor, 1)})`
+                          ? `drop-shadow(0 0 ${element.shadowRadius}px ${withAlpha(element.shadowColor, element.shadowAlpha ?? 1)})`
                           : undefined,
                     }}
                   >
+                    <g
+                      transform={shapeFlipTransform(
+                        element.flipX,
+                        element.flipY,
+                        element.w,
+                        element.h,
+                      )}
+                    >
                     <path
                       d={shapePath(
                         element.shape,
@@ -1105,6 +1125,12 @@ export function CanvasBlockView({
                         element.sides,
                         element.starRatio,
                         element.cornerRadii,
+                        element.arrowRatio,
+                        element.moonPhase,
+                        element.flagAmplitude,
+                        element.speechTail,
+                        element.thoughtBubbles,
+                        element.gearRatio,
                       )}
                       fill={element.fill}
                       stroke={lineStyleOf(element) === 'none' ? 'none' : element.stroke}
@@ -1112,6 +1138,27 @@ export function CanvasBlockView({
                       strokeDasharray={dashArray(lineStyleOf(element), element.strokeWidth)}
                       strokeLinejoin="round"
                     />
+                    {element.fill !== 'transparent' &&
+                      shapeShadePaths(element.shape, element.w, element.h, element.sides).map((shade, index) => (
+                        <path
+                          key={`shade-${index}`}
+                          d={shade.d}
+                          fill={shade.fill}
+                          stroke="none"
+                        />
+                      ))}
+                    {shapeDetailPath(element.shape, element.w, element.h, element.sides) && (
+                      <path
+                        d={shapeDetailPath(element.shape, element.w, element.h, element.sides) ?? undefined}
+                        fill="none"
+                        stroke={lineStyleOf(element) === 'none' ? 'none' : element.stroke}
+                        strokeWidth={element.strokeWidth}
+                        strokeDasharray={dashArray(lineStyleOf(element), element.strokeWidth)}
+                        strokeLinejoin="round"
+                        strokeLinecap="round"
+                      />
+                    )}
+                    </g>
                   </svg>
                   {element.text
                     ? (() => {
@@ -1121,6 +1168,7 @@ export function CanvasBlockView({
                           element.h,
                           element.sides,
                           element.starRatio,
+                          element.gearRatio,
                         );
                         const size = fitShapeLabelSize(
                           element.text ?? '',
@@ -1153,6 +1201,14 @@ export function CanvasBlockView({
                   viewBox={`0 0 ${Math.max(1, element.w)} ${Math.max(1, element.h)}`}
                   preserveAspectRatio="none"
                   aria-hidden="true"
+                  style={{
+                    filter:
+                      element.shadowColor &&
+                      element.shadowColor !== 'transparent' &&
+                      (element.shadowRadius ?? 0) > 0
+                        ? `drop-shadow(0 0 ${element.shadowRadius}px ${withAlpha(element.shadowColor, element.shadowAlpha ?? 1)})`
+                        : undefined,
+                  }}
                 >
                   <line
                     x1="0"
@@ -1458,6 +1514,51 @@ export function CanvasBlockView({
             <Minus />
             {tr('Linie darunter')}
           </button>
+          {(() => {
+            const menuEl = elements.find((item) => item.id === elementMenu.id);
+            if (!menuEl) return null;
+            return (
+              <>
+                <div className="menu-sep" />
+                <div className="ctx-menu-title mono">{tr('Animation')}</div>
+                <div className="ctx-anim-row">
+                  <select
+                    value={menuEl.anim ?? 'none'}
+                    aria-label={tr('Animation')}
+                    onChange={(event) =>
+                      updateElement(elementMenu.id, {
+                        anim: event.target.value as DocElement['anim'],
+                      })
+                    }
+                  >
+                    <option value="none">{tr('Keine')}</option>
+                    <option value="fade">Fade</option>
+                    <option value="slide-up">{tr('Von unten')}</option>
+                    <option value="slide-left">{tr('Von rechts')}</option>
+                    <option value="zoom">Zoom</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={100}
+                    max={4000}
+                    step={50}
+                    value={menuEl.animDuration ?? 450}
+                    title={tr('Dauer in ms')}
+                    aria-label={tr('Dauer in ms')}
+                    onChange={(event) =>
+                      updateElement(elementMenu.id, {
+                        animDuration: Math.max(
+                          100,
+                          Math.min(4000, Number(event.target.value) || 450),
+                        ),
+                      })
+                    }
+                  />
+                </div>
+                <div className="menu-sep" />
+              </>
+            );
+          })()}
           <button
             className="menu-item danger"
             role="menuitem"

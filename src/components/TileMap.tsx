@@ -26,6 +26,7 @@ import {
   type MapOverlayLayer,
 } from '../lib/geo';
 import { osmTileFilter, useSettings } from '../lib/settings';
+import { attachPinchZoom } from '../lib/pinchZoom';
 
 export interface MapPin {
   point: GeoPoint;
@@ -223,6 +224,8 @@ export const TileMap = forwardRef<TileMapHandle, Props>(function TileMap(
     moved: boolean;
   } | null>(null);
   const lassoPoints = useRef<{ x: number; y: number }[] | null>(null);
+  /* Active touch pointers: the second finger belongs to pinch zoom. */
+  const activeTouches = useRef(0);
   const clickStart = useRef<{ x: number; y: number } | null>(null);
   const rightClick = useRef<{ x: number; y: number } | null>(null);
   const markerDrag = useRef(false);
@@ -338,6 +341,11 @@ export const TileMap = forwardRef<TileMapHandle, Props>(function TileMap(
 
   const handleDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!interactive || !rootRef.current) return;
+    if (event.pointerType === 'touch') {
+      const others = activeTouches.current;
+      activeTouches.current += 1;
+      if (others > 0) return;
+    }
     const target = event.target as HTMLElement;
     if (target.closest('a, button')) return;
     if (event.button === 2) {
@@ -415,6 +423,9 @@ export const TileMap = forwardRef<TileMapHandle, Props>(function TileMap(
   };
 
   const handleUp = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'touch') {
+      activeTouches.current = Math.max(0, activeTouches.current - 1);
+    }
     const right = rightClick.current;
     rightClick.current = null;
     if (right) {
@@ -521,6 +532,56 @@ export const TileMap = forwardRef<TileMapHandle, Props>(function TileMap(
     return () => root.removeEventListener('wheel', onWheel);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [interactive, view.zoom, view.center.lat, view.center.lon, size.w, size.h]);
+
+  /* Two-finger pinch zooms one tile level per ~1.6x spread, around the midpoint. */
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !interactive) return;
+    let startZoom = viewRef.current.zoom;
+    let applied = startZoom;
+    const zoomAt = (clientX: number, clientY: number, nextZoom: number) => {
+      const current = viewRef.current;
+      const currentSize = sizeRef.current;
+      if (!currentSize.w || !currentSize.h) return;
+      const anchor = fromClient(clientX, clientY, current, currentSize);
+      const cursor = localPoint(clientX, clientY);
+      const left = lonToX(anchor.lon, nextZoom) - cursor.x;
+      const top = latToY(anchor.lat, nextZoom) - cursor.y;
+      const next = normalizeView(
+        {
+          zoom: nextZoom,
+          center: {
+            lat: yToLat(top + currentSize.h / 2, nextZoom),
+            lon: xToLon(left + currentSize.w / 2, nextZoom),
+          },
+        },
+        currentSize,
+      );
+      if (!next) return;
+      viewRef.current = next;
+      setView(next);
+      reportCursor(clientX, clientY, next, currentSize);
+      onView?.(next.center, next.zoom);
+    };
+    return attachPinchZoom(root, {
+      ignore: (target) => !!(target as HTMLElement | null)?.closest('a, button'),
+      onStart: () => {
+        drag.current = null;
+        lassoPoints.current = null;
+        setDraftLasso([]);
+        clickStart.current = null;
+        startZoom = viewRef.current.zoom;
+        applied = startZoom;
+      },
+      onZoom: ({ total, clientX, clientY }) => {
+        const nextZoom = clampZoom(startZoom + Math.round(Math.log2(total) * 1.5));
+        if (nextZoom === applied) return;
+        applied = nextZoom;
+        zoomAt(clientX, clientY, nextZoom);
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [interactive]);
 
   useImperativeHandle(
     ref,

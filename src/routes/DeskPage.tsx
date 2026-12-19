@@ -10,6 +10,7 @@ import {
   Mail,
   Maximize2,
   Network,
+  PanelBottom,
   PanelLeft,
   PanelRight,
   Pin,
@@ -36,6 +37,7 @@ import {
 import { tr, useI18n, type MessageKey } from '../lib/i18n';
 import { syncPinnedEntry } from '../yuga/databases';
 import { ContextMenu } from '../components/ContextMenu';
+import { DOCK_ITEMS, DOCK_LABEL_KEYS } from '../components/Dock';
 
 interface Rect {
   x: number;
@@ -226,6 +228,7 @@ export function DeskPage() {
     windowId: string;
     tabId: string;
   } | null>(null);
+  const [dockDialog, setDockDialog] = useState(false);
   const [move, setMove] = useState<{
     windowId: string;
     pointerId: number;
@@ -467,6 +470,15 @@ export function DeskPage() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [drag]);
+
+  useEffect(() => {
+    if (!dockDialog) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDockDialog(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [dockDialog]);
 
   /* Remember which tab was active before the current one, across windows. */
   useEffect(() => {
@@ -1313,6 +1325,18 @@ export function DeskPage() {
                 </div>
                 <div className="desk-window-actions">
                   <button
+                    className="iconbtn desk-mobile-dock"
+                    title={t('dock.open')}
+                    aria-label={t('dock.open')}
+                    onPointerDown={(event) => event.stopPropagation()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setDockDialog(true);
+                    }}
+                  >
+                    <PanelBottom />
+                  </button>
+                  <button
                     className="iconbtn"
                     title={tr('Fenster füllen')}
                     onClick={() => {
@@ -1651,6 +1675,51 @@ export function DeskPage() {
             },
           ]}
         />
+      )}
+      {dockDialog && (
+        <div
+          className="scrim mobile-dock-scrim"
+          onPointerDown={() => setDockDialog(false)}
+        >
+          <div
+            className="modal mobile-dock-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('dock.menu')}
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <div className="modal-head">
+              <div className="modal-title">{t('dock.menu')}</div>
+              <button
+                className="iconbtn"
+                title={tr('Schließen')}
+                aria-label={tr('Schließen')}
+                onClick={() => setDockDialog(false)}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div className="mobile-dock-grid">
+              {DOCK_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const label = t(DOCK_LABEL_KEYS[item.id]);
+                return (
+                  <button
+                    key={item.id}
+                    className="mobile-dock-item"
+                    onClick={() => {
+                      setDockDialog(false);
+                      openPath(item.path, label);
+                    }}
+                  >
+                    <Icon />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       )}
     </main>
   );

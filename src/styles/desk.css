@@ -248,6 +248,46 @@
   width: 12px;
   height: 12px;
 }
+.desk-mobile-dock {
+  display: none;
+}
+.mobile-dock-dialog {
+  width: min(360px, 100%);
+}
+.mobile-dock-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 14px;
+}
+.mobile-dock-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 76px;
+  padding: 12px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-soft);
+  color: var(--fg);
+  font-size: 11px;
+}
+.mobile-dock-item svg {
+  width: 22px;
+  height: 22px;
+  color: var(--muted);
+}
+.mobile-dock-item:hover,
+.mobile-dock-item:active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.mobile-dock-item:hover svg,
+.mobile-dock-item:active svg {
+  color: var(--accent);
+}
 
 .desk-bookmarks {
   flex: none;
@@ -504,6 +544,9 @@
   }
   .desk-window-actions .iconbtn {
     width: 21px;
+  }
+  .desk-window-actions .desk-mobile-dock {
+    display: inline-grid;
   }
 }
 .desk-splitter-y::after {

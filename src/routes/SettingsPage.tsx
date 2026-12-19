@@ -6,12 +6,12 @@ import {
   Clock,
   Cloud,
   CloudSun,
-  RefreshCw,
   FolderOpen,
   PieChart,
   History,
   Keyboard,
   Languages,
+  List,
   Map as MapIcon,
   Moon,
   MonitorSmartphone,
@@ -23,6 +23,7 @@ import {
   Trash2,
   Type,
   Unplug,
+  X,
 } from 'lucide-react';
 import {
   DEFAULT_SHORTCUTS,
@@ -95,12 +96,7 @@ import {
 } from '../lib/dataFolder';
 import { appById } from '../lib/apps';
 import { readUsageStats, type UsageEntry } from '../lib/usageStats';
-import {
-  refreshCloudStatus,
-  setCloudSyncEnabled,
-  syncNow,
-  useCloudSyncState,
-} from '../lib/cloudSync';
+import { useCloudSyncState } from '../lib/cloudSync';
 
 const SHORTCUT_LABEL_KEYS: Record<ShortcutId, MessageKey> = {
   palette: 'shortcut.palette',
@@ -126,6 +122,22 @@ const CODE_FONT_OPTIONS: { value: CodeFont; key: MessageKey }[] = [
   { value: 'martian', key: 'settings.codeFontMartian' },
   { value: 'jetbrains', key: 'settings.codeFontJetbrains' },
   { value: 'system', key: 'settings.codeFontSystem' },
+];
+
+const SETTINGS_SECTIONS: { id: string; key: MessageKey }[] = [
+  { id: 'settings-sec-appearance', key: 'settings.appearance' },
+  { id: 'settings-sec-size', key: 'settings.size' },
+  { id: 'settings-sec-language', key: 'settings.language' },
+  { id: 'settings-sec-data-folder', key: 'settings.dataFolder' },
+  { id: 'settings-sec-cloud', key: 'settings.cloudSync' },
+  { id: 'settings-sec-font', key: 'settings.font' },
+  { id: 'settings-sec-history', key: 'settings.history' },
+  { id: 'settings-sec-pressure', key: 'settings.pressure' },
+  { id: 'settings-sec-map', key: 'settings.map' },
+  { id: 'settings-sec-navigation', key: 'settings.nav' },
+  { id: 'settings-sec-shortcuts', key: 'settings.shortcuts' },
+  { id: 'settings-sec-usage', key: 'settings.usage' },
+  { id: 'settings-sec-tab-history', key: 'settings.tabHistory' },
 ];
 
 /** The UI size labels sit 30 points below the raw scale (1.3 × shows as 100 %). */
@@ -447,6 +459,7 @@ export function SettingsPage() {
     await forgetClosedTab(tab.path);
   };
   const [saved, setSaved] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
   const folder = useSyncExternalStore(
     subscribeDataFolder,
     getDataFolderState,
@@ -455,30 +468,7 @@ export function SettingsPage() {
   const [folderBusy, setFolderBusy] = useState(false);
   const [folderNote, setFolderNote] = useState('');
   const cloud = useCloudSyncState();
-  const [cloudBusy, setCloudBusy] = useState(false);
   const percent = scaleLabel(settings.uiScale);
-
-  useEffect(() => {
-    void refreshCloudStatus();
-  }, []);
-
-  const toggleCloud = async (enabled: boolean) => {
-    setCloudBusy(true);
-    try {
-      await setCloudSyncEnabled(enabled);
-    } finally {
-      setCloudBusy(false);
-    }
-  };
-
-  const runCloudSync = async () => {
-    setCloudBusy(true);
-    try {
-      await syncNow();
-    } finally {
-      setCloudBusy(false);
-    }
-  };
 
   const chooseFolder = async () => {
     setFolderBusy(true);
@@ -572,7 +562,7 @@ export function SettingsPage() {
                 <Sun />
               </span>
               <div>
-                <h2>{t('settings.appearance')}</h2>
+                <h2 id="settings-sec-appearance">{t('settings.appearance')}</h2>
               </div>
             </div>
             <div
@@ -625,7 +615,7 @@ export function SettingsPage() {
                 <MonitorSmartphone />
               </span>
               <div>
-                <h2>{t('settings.size')}</h2>
+                <h2 id="settings-sec-size">{t('settings.size')}</h2>
               </div>
             </div>
             <div className="scale-control">
@@ -670,7 +660,7 @@ export function SettingsPage() {
                 <Languages />
               </span>
               <div>
-                <h2>{t('settings.language')}</h2>
+                <h2 id="settings-sec-language">{t('settings.language')}</h2>
               </div>
             </div>
             <div className="theme-choice" role="group" aria-label={t('settings.language')}>
@@ -705,7 +695,7 @@ export function SettingsPage() {
                 <FolderOpen />
               </span>
               <div>
-                <h2>{t('settings.dataFolder')}</h2>
+                <h2 id="settings-sec-data-folder">{t('settings.dataFolder')}</h2>
               </div>
             </div>
             <p className="settings-map-note">{t('settings.dataFolderNote')}</p>
@@ -776,39 +766,11 @@ export function SettingsPage() {
                 <Cloud />
               </span>
               <div>
-                <h2>{t('settings.cloudSync')}</h2>
+                <h2 id="settings-sec-cloud">{t('settings.cloudSync')}</h2>
               </div>
             </div>
             <p className="settings-map-note">{t('settings.cloudSyncNote')}</p>
-            <div className="row" style={{ flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-              {cloud.enabled ? (
-                <>
-                  <button
-                    className="btn sm"
-                    onClick={() => void runCloudSync()}
-                    disabled={cloudBusy || cloud.busy}
-                  >
-                    <RefreshCw size={12} />{' '}
-                    {cloud.busy ? t('settings.cloudSyncSyncing') : t('settings.cloudSyncNow')}
-                  </button>
-                  <button
-                    className="btn sm"
-                    onClick={() => void toggleCloud(false)}
-                    disabled={cloudBusy || cloud.busy}
-                  >
-                    {t('settings.cloudSyncDisable')}
-                  </button>
-                </>
-              ) : (
-                <button
-                  className="btn sm primary"
-                  onClick={() => void toggleCloud(true)}
-                  disabled={cloudBusy || cloud.busy}
-                >
-                  <Cloud size={12} /> {t('settings.cloudSyncEnable')}
-                </button>
-              )}
-            </div>
+            <p className="settings-map-note">{t('settings.cloudSyncAuto')}</p>
             <p className="settings-map-note">
               {cloud.lastSyncAt
                 ? t('settings.cloudSyncLast', {
@@ -840,7 +802,7 @@ export function SettingsPage() {
                 <Type />
               </span>
               <div>
-                <h2>{t('settings.font')}</h2>
+                <h2 id="settings-sec-font">{t('settings.font')}</h2>
               </div>
             </div>
             <div className="font-control">
@@ -935,7 +897,7 @@ export function SettingsPage() {
                 <History />
               </span>
               <div>
-                <h2>{t('settings.history')}</h2>
+                <h2 id="settings-sec-history">{t('settings.history')}</h2>
               </div>
             </div>
             <div className="scale-control">
@@ -979,7 +941,7 @@ export function SettingsPage() {
                 <PenTool />
               </span>
               <div>
-                <h2>{t('settings.pressure')}</h2>
+                <h2 id="settings-sec-pressure">{t('settings.pressure')}</h2>
               </div>
               <button
                 className="settings-reset settings-reset-all"
@@ -1063,7 +1025,7 @@ export function SettingsPage() {
                 <MapIcon />
               </span>
               <div>
-                <h2>{t('settings.map')}</h2>
+                <h2 id="settings-sec-map">{t('settings.map')}</h2>
               </div>
               <button
                 className="settings-reset settings-reset-all"
@@ -1219,7 +1181,7 @@ export function SettingsPage() {
                 <Navigation />
               </span>
               <div>
-                <h2>{t('settings.nav')}</h2>
+                <h2 id="settings-sec-navigation">{t('settings.nav')}</h2>
               </div>
             </div>
             <p className="settings-map-note">{t('settings.navNote')}</p>
@@ -1281,7 +1243,7 @@ export function SettingsPage() {
                 <Keyboard />
               </span>
               <div>
-                <h2>{t('settings.shortcuts')}</h2>
+                <h2 id="settings-sec-shortcuts">{t('settings.shortcuts')}</h2>
               </div>
               <button
                 className="settings-reset settings-reset-all"
@@ -1370,7 +1332,7 @@ export function SettingsPage() {
                 <Clock />
               </span>
               <div>
-                <h2>{t('settings.usage')}</h2>
+                <h2 id="settings-sec-usage">{t('settings.usage')}</h2>
               </div>
             </div>
             <p className="settings-map-note">{t('settings.usageNote')}</p>
@@ -1441,7 +1403,7 @@ export function SettingsPage() {
                 <History />
               </span>
               <div>
-                <h2>{t('settings.tabHistory')}</h2>
+                <h2 id="settings-sec-tab-history">{t('settings.tabHistory')}</h2>
               </div>
               <button
                 className="settings-reset settings-reset-all"
@@ -1487,6 +1449,35 @@ export function SettingsPage() {
             )}
           </section>
         </div>
+      </div>
+      <div className={`settings-nav-overlay${navOpen ? ' open' : ''}`}>
+        {navOpen && (
+          <nav className="settings-nav-panel" aria-label={t('settings.quickNav')}>
+            <span className="settings-nav-title mono">{t('settings.quickNav')}</span>
+            {SETTINGS_SECTIONS.map((section) => (
+              <button
+                key={section.id}
+                onClick={() => {
+                  document
+                    .getElementById(section.id)
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  setNavOpen(false);
+                }}
+              >
+                {t(section.key)}
+              </button>
+            ))}
+          </nav>
+        )}
+        <button
+          className={`settings-nav-toggle${navOpen ? ' on' : ''}`}
+          onClick={() => setNavOpen((open) => !open)}
+          title={t('settings.quickNav')}
+          aria-label={t('settings.quickNav')}
+          aria-expanded={navOpen}
+        >
+          {navOpen ? <X /> : <List />}
+        </button>
       </div>
     </main>
   );

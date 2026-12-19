@@ -74,6 +74,7 @@ import {
   publishLaserClear,
   publishLaserEnd,
 } from '../lib/collab';
+import { attachPinchZoom } from '../lib/pinchZoom';
 import { ColorPanel, ColorPicker } from './ColorPicker';
 import { FlyoutSwatch } from './FlyoutSwatch';
 import { ElementControls, Inspector } from './Inspector';
@@ -101,7 +102,9 @@ import type {
   NoteTextRange,
   ShapeElement,
   ShapeKind,
+  SpeechTail,
   StrokeElement,
+  ThoughtBubbles,
   TableElement,
   WidgetKind,
 } from './types';
@@ -109,11 +112,18 @@ import {
   ANCHOR_IDS,
   anchorPoint,
   connectionGeometry,
+  DEFAULT_SPEECH_TAIL,
+  DEFAULT_THOUGHT_BUBBLES,
   elementBounds,
   lineArrowDirections,
   lineGeometry,
   lineRenderPath,
+  nearestPlatonicFaces,
+  shapeDetailPath,
+  shapeFlipTransform,
   shapePath,
+  shapeShadePaths,
+  shapeSupportsRadius,
   strokeOutline,
   strokePath,
   strokeWidths,
@@ -133,6 +143,37 @@ const uiScale = () => {
 
 type Point = { x: number; y: number };
 type Rect = { x: number; y: number; w: number; h: number };
+
+/** Rotate a point around a pivot by degrees (clockwise on screen). */
+const rotatePoint = (point: Point, center: Point, degrees: number): Point => {
+  if (!degrees) return point;
+  const rad = (degrees * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const dx = point.x - center.x;
+  const dy = point.y - center.y;
+  return {
+    x: center.x + dx * cos - dy * sin,
+    y: center.y + dx * sin + dy * cos,
+  };
+};
+
+/** Rotate a direction vector by degrees (clockwise on screen). */
+const rotateVector = (dx: number, dy: number, degrees: number): Point => {
+  if (!degrees) return { x: dx, y: dy };
+  const rad = (degrees * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  return { x: dx * cos - dy * sin, y: dx * sin + dy * cos };
+};
+
+/** Snap an angle to the nearest multiple of 45° when it is close enough. */
+const snapRotation = (degrees: number): number => {
+  const normalized = ((degrees % 360) + 360) % 360;
+  const nearest = Math.round(normalized / 45) * 45;
+  if (Math.abs(normalized - nearest) <= 7) return ((nearest % 360) + 360) % 360;
+  return Math.round(normalized * 10) / 10;
+};
 type SnapGuide = {
   x?: { at: number; from: number; to: number };
   y?: { at: number; from: number; to: number };
@@ -323,6 +364,7 @@ const notePad = (el: NoteElement) => ({
 });
 
 const noteBoxBorder = (el: NoteElement): string => {
+  if (el.lineStyle === 'none') return 'none';
   const width = Math.max(0, el.strokeWidth ?? 1.5);
   if (el.stroke && el.stroke !== 'transparent' && width > 0) {
     const pattern =
@@ -641,14 +683,20 @@ function SelectionFlyout({
   dock,
   mode,
   ratioId,
+  sceneFromSelection,
   onMode,
   onRatio,
+  onSceneFromView,
+  onSceneFromSelection,
 }: {
   dock: 'left' | 'right' | 'top' | 'bottom';
   mode: SelectionMode;
   ratioId: string;
+  sceneFromSelection: boolean;
   onMode: (mode: SelectionMode) => void;
   onRatio: (ratioId: string) => void;
+  onSceneFromView: () => void;
+  onSceneFromSelection: (value: boolean) => void;
 }) {
   const tx = useUiText();
   const horizontal = dock === 'top' || dock === 'bottom';
@@ -723,6 +771,30 @@ function SelectionFlyout({
           )}
         </div>
       )}
+      <div className="selection-scene-wrap">
+        <button
+          className="selection-ratio-btn selection-scene-btn"
+          title={tx('Neue Szene aus der aktuellen Ansicht')}
+          aria-label={tx('Neue Szene aus der aktuellen Ansicht')}
+          onClick={onSceneFromView}
+        >
+          <Clapperboard />
+        </button>
+        {mode === 'rect' && (
+          <button
+            className={`selection-ratio-btn selection-scene-toggle${
+              sceneFromSelection ? ' on' : ''
+            }`}
+            title={tx('Szene aus Auswahl erstellen')}
+            aria-label={tx('Szene aus Auswahl erstellen')}
+            aria-pressed={sceneFromSelection}
+            onClick={() => onSceneFromSelection(!sceneFromSelection)}
+          >
+            <Clapperboard />
+            <span>{tx('Szene')}</span>
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -1451,6 +1523,10 @@ const OBJECT_PROFILE_KEYS: Record<'vector' | 'shape' | 'text', (keyof CanvasStyl
     'arrowStart',
     'arrowEnd',
     'headKind',
+    'fill',
+    'vectorShadowColor',
+    'vectorShadowAlpha',
+    'vectorShadowRadius',
   ],
   shape: [
     'shape',
@@ -1461,6 +1537,7 @@ const OBJECT_PROFILE_KEYS: Record<'vector' | 'shape' | 'text', (keyof CanvasStyl
     'strokeWidth',
     'lineStyle',
     'shapeShadowColor',
+    'shapeShadowAlpha',
     'shapeShadowRadius',
   ],
   text: [
@@ -1486,6 +1563,7 @@ const OBJECT_PROFILE_KEYS: Record<'vector' | 'shape' | 'text', (keyof CanvasStyl
     'textPaddingY',
     'textRadius',
     'textShadowColor',
+    'textShadowAlpha',
     'textShadowRadius',
   ],
 };
@@ -1664,6 +1742,8 @@ function ObjectFlyout({
   }, [popup]);
   const horizontal = dock === 'top' || dock === 'bottom';
   const shapeOpen = popup === 'shape';
+  const moreShapesOpen = popup === 'more-shapes';
+  const hasMoreShapeSelected = MORE_SHAPE_OPTIONS.some((option) => option.id === style.shape);
   return (
     <div
       className={`pen-flyout object-flyout dock-${dock} is-${kind} ${
@@ -1690,6 +1770,38 @@ function ObjectFlyout({
               </svg>
             </button>
           ))}
+          <div className="object-more-wrap shape-more-wrap" data-popup="more-shapes">
+            <button
+              className={moreShapesOpen || hasMoreShapeSelected ? 'on' : ''}
+              title={tx('Weitere Formen')}
+              aria-label={tx('Weitere Formen')}
+              aria-expanded={moreShapesOpen}
+              onClick={() => togglePopup('more-shapes')}
+            >
+              <Shapes />
+              <ChevronDown className="shape-more-chevron" />
+            </button>
+            {moreShapesOpen && (
+              <div className="shape-more-menu">
+                {MORE_SHAPE_OPTIONS.map((option) => (
+                  <button
+                    key={option.id}
+                    className={style.shape === option.id ? 'on' : ''}
+                    title={tx(option.label)}
+                    aria-label={tx(option.label)}
+                    onClick={() => {
+                      onChange({ shape: option.id });
+                      setPopup(null);
+                    }}
+                  >
+                    <svg viewBox="-1 -1 20 20">
+                      <path d={option.path} fill="none" stroke="currentColor" strokeWidth="1.3" />
+                    </svg>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
       {/* Text colours live in the text block, right after the marks. */}
@@ -1741,12 +1853,26 @@ function ObjectFlyout({
           )}
         </div>
       )}
+      {/* Border width sits right next to the border colour chip. */}
+      {kind !== 'text' && (
+        <FlyoutRange
+          label={tx('Stärke')}
+          min={0}
+          max={10}
+          step={0.5}
+          value={style.strokeWidth}
+          onChange={(value) => onChange({ strokeWidth: value })}
+        />
+      )}
       {kind === 'shape' && (
         <div className="object-shadow">
           <FlyoutSwatch
             value={style.shapeShadowColor}
             allowTransparent
             showVariables
+            icon={<Sun />}
+            alpha={style.shapeShadowAlpha}
+            onAlpha={(v) => onChange({ shapeShadowAlpha: v })}
             onChange={(v) => onChange({ shapeShadowColor: v })}
             title={tx('Schattenfarbe')}
           />
@@ -1767,16 +1893,6 @@ function ObjectFlyout({
             />
           </label>
         </div>
-      )}
-      {kind !== 'text' && (
-        <FlyoutRange
-          label={tx('Stärke')}
-          min={0}
-          max={10}
-          step={0.5}
-          value={style.strokeWidth}
-          onChange={(value) => onChange({ strokeWidth: value })}
-        />
       )}
       {kind === 'text' && (
         <>
@@ -2016,7 +2132,12 @@ function ObjectFlyout({
                         className={style.textLineStyle === option.value ? 'on' : ''}
                         title={tx(option.label)}
                         aria-label={tx(option.label)}
-                        onClick={() => onChange({ textLineStyle: option.value })}
+                        onClick={() =>
+                          onChange({
+                            textLineStyle:
+                              style.textLineStyle === option.value ? 'none' : option.value,
+                          })
+                        }
                       >
                         <svg width="16" height="6" aria-hidden="true">
                           <path
@@ -2076,6 +2197,9 @@ function ObjectFlyout({
                     value={style.textShadowColor}
                     allowTransparent
                     showVariables
+                    icon={<Sun />}
+                    alpha={style.textShadowAlpha}
+                    onAlpha={(v) => onChange({ textShadowAlpha: v })}
                     onChange={(v) => onChange({ textShadowColor: v })}
                     title={tx('Schattenfarbe')}
                   />
@@ -2187,6 +2311,62 @@ function ObjectFlyout({
                             </svg>
             </button>
           ))}
+        </div>
+      )}
+      {kind === 'vector' && (
+        <div className="object-more-wrap" data-popup="shape">
+          <button
+            className={`object-groups object-shape-toggle${shapeOpen ? ' on' : ''}`}
+            title={tx('Form')}
+            aria-label={tx('Form')}
+            aria-expanded={shapeOpen}
+            onClick={() => togglePopup('shape')}
+          >
+            <Square />
+            <ChevronDown />
+          </button>
+          {shapeOpen && (
+            <div className="object-menu text-shape-menu vector-shape-menu">
+              <div className="text-shape-colors">
+                <FlyoutSwatch
+                  value={style.fill}
+                  allowTransparent
+                  showVariables
+                  icon={<Square />}
+                  onChange={(v) => onChange({ fill: v })}
+                  title={tx('Formfarbe')}
+                />
+                <FlyoutSwatch
+                  value={style.vectorShadowColor}
+                  allowTransparent
+                  showVariables
+                  icon={<Sun />}
+                  alpha={style.vectorShadowAlpha}
+                  onAlpha={(v) => onChange({ vectorShadowAlpha: v })}
+                  onChange={(v) => onChange({ vectorShadowColor: v })}
+                  title={tx('Schattenfarbe')}
+                />
+                <div className="text-shape-fields">
+                  <label className="object-line" title={tx('Schattenradius')}>
+                    <Sun aria-hidden="true" />
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={1}
+                      aria-label={tx('Schattenradius')}
+                      value={Math.round(style.vectorShadowRadius)}
+                      onChange={(event) => {
+                        const next = Number(event.target.value);
+                        if (!Number.isFinite(next)) return;
+                        onChange({ vectorShadowRadius: Math.max(0, next) });
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
       <ObjectProfiles kind={kind} style={style} onChange={onChange} />
@@ -2541,6 +2721,7 @@ type Gesture =
       corner: string;
       start: { x: number; y: number; w: number; h: number };
       startWorld: Point;
+      rotation: number;
       /* Freehand strokes need their points and pen thickness scaled too. */
       stroke?: { points: [number, number][]; size: number };
     }
@@ -2553,6 +2734,7 @@ type Gesture =
       radius: number;
       box: Rect;
       startWorld: Point;
+      rotation: number;
     }
   | {
       kind: 'corner-radius';
@@ -2561,9 +2743,33 @@ type Gesture =
       radii: number[];
       box: Rect;
       startWorld: Point;
+      rotation: number;
     }
   | { kind: 'star-ratio'; id: string; start: ShapeElement }
+  | { kind: 'gear-ratio'; id: string; start: ShapeElement }
+  | { kind: 'arrow-ratio'; id: string; start: ShapeElement }
+  | { kind: 'moon-phase'; id: string; start: ShapeElement }
+  | { kind: 'flag-amplitude'; id: string; start: ShapeElement }
+  | {
+      kind: 'speech-tail';
+      id: string;
+      start: ShapeElement;
+      point: 'left' | 'right' | 'tip';
+    }
+  | {
+      kind: 'thought-bubble';
+      id: string;
+      start: ShapeElement;
+      index: 0 | 1;
+    }
   | { kind: 'shape-count'; id: string; start: ShapeElement; startWorld: Point }
+  | {
+      kind: 'shape-rotate';
+      id: string;
+      center: Point;
+      startAngle: number;
+      startRotation: number;
+    }
   | {
       kind: 'scene-drag';
       id: string;
@@ -2614,11 +2820,46 @@ const ERASER_OPTIONS: {
 const SHAPE_OPTIONS: { id: ShapeKind; path: string; label: string }[] = [
   { id: 'rect', path: 'M3 3h14v14H3z', label: 'Rechteck' },
   { id: 'ellipse', path: 'M10 3a7 7 0 100 14 7 7 0 000-14z', label: 'Ellipse' },
-  { id: 'triangle', path: 'M10 3l7 14H3z', label: 'Dreieck' },
-  { id: 'diamond', path: 'M10 2l8 8-8 8-8-8z', label: 'Raute' },
   { id: 'star', path: 'M10 2l2.5 5.2 5.5.8-4 3.9 1 5.5-5-2.6-5 2.6 1-5.5-4-3.9 5.5-.8z', label: 'Stern' },
-  { id: 'ngon', path: 'M10 2l7 4.2v7.6L10 18l-7-4.2V6.2z', label: 'n-Eck' },
+  { id: 'ngon', path: 'M10 2l7.4 5.4-2.8 8.6H5.4L2.6 7.4z', label: 'n-Eck' },
 ];
+
+const MORE_SHAPE_OPTIONS: { id: ShapeKind; path: string; label: string }[] = (
+  [
+    { id: 'triangle' as ShapeKind, label: 'Dreieck' },
+    { id: 'diamond' as ShapeKind, label: 'Raute' },
+    { id: 'drop' as ShapeKind, label: 'Tropfen' },
+    { id: 'heart' as ShapeKind, label: 'Herz' },
+    { id: 'speech' as ShapeKind, label: 'Sprechblase' },
+    { id: 'thought' as ShapeKind, label: 'Gedankenblase' },
+    { id: 'lightning' as ShapeKind, label: 'Blitz' },
+    { id: 'moon' as ShapeKind, label: 'Mond' },
+    { id: 'scroll' as ShapeKind, label: 'Schriftrolle' },
+    { id: 'scrollHorizontal' as ShapeKind, label: 'Querschriftrolle' },
+    { id: 'flag' as ShapeKind, label: 'Flagge' },
+    { id: 'arrow' as ShapeKind, label: 'Pfeil' },
+    { id: 'rightTriangle' as ShapeKind, label: 'Rechtwinkliges Dreieck' },
+    { id: 'parallelogram' as ShapeKind, label: 'Parallelogramm' },
+    { id: 'trapezoid' as ShapeKind, label: 'Trapez' },
+    { id: 'cuboid' as ShapeKind, label: 'Quader' },
+    { id: 'ellipsoid' as ShapeKind, label: 'Ellipsoid' },
+    { id: 'cylinder' as ShapeKind, label: 'Zylinder' },
+    { id: 'beveledRect' as ShapeKind, label: 'Abgeschrägtes Rechteck' },
+    { id: 'isoCuboid' as ShapeKind, label: 'Isometrischer Quader' },
+    { id: 'gear' as ShapeKind, label: 'Zahnrad' },
+    { id: 'prism' as ShapeKind, label: 'n-gonales Prisma' },
+    { id: 'nhedron' as ShapeKind, label: 'n-Flächner' },
+  ] as { id: ShapeKind; label: string }[]
+).map((option) => ({
+  ...option,
+  path: shapePath(
+    option.id,
+    18,
+    18,
+    1,
+    option.id === 'gear' ? 10 : option.id === 'prism' || option.id === 'nhedron' ? 8 : 5,
+  ),
+}));
 
 export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const tx = useUiText();
@@ -2638,6 +2879,8 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
 
   const stageRef = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
+  /* Active touch pointers: the second finger belongs to pinch zoom, not drawing. */
+  const activeTouches = useRef(0);
   const clipboard = useRef<{ elements: DocElement[]; connections: Connection[] }>({
     elements: [],
     connections: [],
@@ -2659,6 +2902,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const [lasso, setLasso] = useState<Point[] | null>(null);
   const [selectionMode, setSelectionMode] = useState<SelectionMode>('lasso');
   const [selectionRatioId, setSelectionRatioId] = useState<string>(DEFAULT_SELECTION_RATIO);
+  const [sceneFromSelection, setSceneFromSelection] = useState(false);
   const [marquee, setMarquee] = useState<Rect | null>(null);
   const [exportSelection, setExportSelection] = useState<string[] | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -2688,7 +2932,18 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     lineEnd?: { id: string; which: 'start' | 'end' };
   } | null>(null);
   /* Property labels stay hidden until their node is clicked or dragged. */
-  const [activeProp, setActiveProp] = useState<'radius' | 'ratio' | 'count' | null>(null);
+  const [activeProp, setActiveProp] = useState<
+    | 'radius'
+    | 'ratio'
+    | 'count'
+    | 'rotate'
+    | 'tail-left'
+    | 'tail-right'
+    | 'tail-tip'
+    | 'bubble-0'
+    | 'bubble-1'
+    | null
+  >(null);
   const [presenting, setPresenting] = useState(false);
   const [presentFrom, setPresentFrom] = useState<string | null>(null);
   /* The action rail docks to a canvas edge and remembers where it was left. */
@@ -2727,7 +2982,8 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const boxRadius = (el: DocElement): number | null => {
     if (el.type === 'table') return el.radius ?? 8;
     if (el.type === 'code') return el.radius ?? 10;
-    if (el.type === 'note' || el.type === 'image' || el.type === 'shape' || el.type === 'widget') {
+    if (el.type === 'shape') return shapeSupportsRadius(el.shape) ? el.radius : null;
+    if (el.type === 'note' || el.type === 'image' || el.type === 'widget') {
       return el.radius;
     }
     return null;
@@ -2910,6 +3166,10 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         arrowEnd: el.endArrow,
         headKind: el.headKind ?? 'triangle',
         lineStyle: el.lineStyle ?? (el.dashed ? 'dashed' : 'solid'),
+        fill: el.fill ?? 'transparent',
+        vectorShadowColor: el.shadowColor ?? 'transparent',
+        vectorShadowAlpha: el.shadowAlpha ?? 1,
+        vectorShadowRadius: el.shadowRadius ?? 0,
       };
     }
     if (kind === 'shape' && el.type === 'shape') {
@@ -2923,6 +3183,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         strokeWidth: el.strokeWidth,
         lineStyle: el.lineStyle ?? (el.dashed ? 'dashed' : 'solid'),
         shapeShadowColor: el.shadowColor ?? 'transparent',
+        shapeShadowAlpha: el.shadowAlpha ?? 1,
         shapeShadowRadius: el.shadowRadius ?? 0,
       };
     }
@@ -2953,6 +3214,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         textPaddingY: pad.y,
         textRadius: el.radius,
         textShadowColor: el.shadowColor ?? 'transparent',
+        textShadowAlpha: el.shadowAlpha ?? 1,
         textShadowRadius: el.shadowRadius ?? 0,
         textAlign: el.align,
         textLineHeight: el.lineHeight ?? 1.32,
@@ -2997,6 +3259,14 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           next.lineStyle = patch.lineStyle;
           next.dashed = patch.lineStyle !== 'solid' && patch.lineStyle !== 'none';
         }
+        if (patch.fill !== undefined) next.fill = patch.fill;
+        if (patch.vectorShadowColor !== undefined) next.shadowColor = patch.vectorShadowColor;
+        if (patch.vectorShadowAlpha !== undefined) {
+          next.shadowAlpha = Math.max(0, Math.min(1, patch.vectorShadowAlpha));
+        }
+        if (patch.vectorShadowRadius !== undefined) {
+          next.shadowRadius = Math.max(0, patch.vectorShadowRadius);
+        }
         store.updateElement(el.id, next);
       } else if (el.type === 'shape') {
         const next: Partial<ShapeElement> = {};
@@ -3011,6 +3281,9 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           next.dashed = patch.lineStyle !== 'solid' && patch.lineStyle !== 'none';
         }
         if (patch.shapeShadowColor !== undefined) next.shadowColor = patch.shapeShadowColor;
+        if (patch.shapeShadowAlpha !== undefined) {
+          next.shadowAlpha = Math.max(0, Math.min(1, patch.shapeShadowAlpha));
+        }
         if (patch.shapeShadowRadius !== undefined) {
           next.shadowRadius = Math.max(0, patch.shapeShadowRadius);
         }
@@ -3027,7 +3300,10 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         if (patch.textBorderWidth !== undefined) {
           next.strokeWidth = Math.max(0, patch.textBorderWidth);
         }
-        if (patch.textLineStyle !== undefined) next.lineStyle = patch.textLineStyle;
+        if (patch.textLineStyle !== undefined) {
+          next.lineStyle = patch.textLineStyle;
+          if (patch.textLineStyle === 'none') next.border = false;
+        }
         if (patch.textPaddingX !== undefined) {
           next.paddingX = Math.max(0, patch.textPaddingX);
           next.padding = next.paddingX;
@@ -3035,6 +3311,9 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         if (patch.textPaddingY !== undefined) next.paddingY = Math.max(0, patch.textPaddingY);
         if (patch.textRadius !== undefined) next.radius = Math.max(0, patch.textRadius);
         if (patch.textShadowColor !== undefined) next.shadowColor = patch.textShadowColor;
+        if (patch.textShadowAlpha !== undefined) {
+          next.shadowAlpha = Math.max(0, Math.min(1, patch.textShadowAlpha));
+        }
         if (patch.textShadowRadius !== undefined) {
           next.shadowRadius = Math.max(0, patch.textShadowRadius);
         }
@@ -3224,6 +3503,111 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     state.addScene(scene);
   };
 
+  const addSceneFromRect = (rect: { x: number; y: number; w: number; h: number }) => {
+    const state = useDocStore.getState();
+    const d = state.doc;
+    if (!d) return;
+    const x = Math.round(Math.min(rect.x, rect.x + rect.w) / SCENE_GRID) * SCENE_GRID;
+    const y = Math.round(Math.min(rect.y, rect.y + rect.h) / SCENE_GRID) * SCENE_GRID;
+    const w = Math.max(SCENE_GRID, Math.round(Math.abs(rect.w) / SCENE_GRID) * SCENE_GRID);
+    const h = Math.max(SCENE_GRID, Math.round(Math.abs(rect.h) / SCENE_GRID) * SCENE_GRID);
+    const scene: CanvasScene = {
+      id: uid('sc_'),
+      name: `${tx('Szene')} ${(d.scenes?.length ?? 0) + 1}`,
+      x,
+      y,
+      w,
+      h,
+      background: p.background,
+      transition: 'jump',
+      sequence: [],
+    };
+    state.addScene(scene);
+  };
+
+  /** Turn a closed vector shape into a foldable canvas frame. */
+  const makeShapeMinimizable = (id: string) => {
+    const state = useDocStore.getState();
+    const el = state.doc?.elements.find((item) => item.id === id);
+    if (!el || el.type !== 'line' || !el.closed) return;
+    state.updateElement(id, { minimizable: true, collapsed: false }, true);
+  };
+
+  const toggleMinimizableShape = (id: string) => {
+    const state = useDocStore.getState();
+    const docNow = state.doc;
+    const el = docNow?.elements.find((item) => item.id === id);
+    if (!docNow || !el || el.type !== 'line' || !el.minimizable) return;
+    if (el.collapsed) {
+      const open = el.openState;
+      if (!open) {
+        state.updateElement(id, { collapsed: false }, true);
+        return;
+      }
+      state.updateElement(
+        id,
+        {
+          collapsed: false,
+          openState: undefined,
+          contentIds: undefined,
+          x: open.x,
+          y: open.y,
+          w: open.w,
+          h: open.h,
+          nodes: open.nodes,
+          width: open.width,
+        },
+        true,
+      );
+      return;
+    }
+    const box = elementBounds(el);
+    const contentIds = docNow.elements
+      .filter((other) => {
+        if (other.id === el.id) return false;
+        if (other.type === 'line' && other.minimizable) return false;
+        const b = elementBounds(other);
+        const cx = b.x + b.w / 2;
+        const cy = b.y + b.h / 2;
+        return cx >= box.x && cx <= box.x + box.w && cy >= box.y && cy <= box.y + box.h;
+      })
+      .map((other) => other.id);
+    const maxSide = Math.max(box.w, box.h);
+    const scale = maxSide > 0 ? Math.min(1, 44 / maxSide) : 1;
+    const cx = box.x + box.w / 2;
+    const cy = box.y + box.h / 2;
+    const openState = {
+      x: el.x,
+      y: el.y,
+      w: el.w,
+      h: el.h,
+      nodes: el.nodes?.map(([nodeX, nodeY]) => [nodeX, nodeY] as [number, number]),
+      width: el.width,
+    };
+    const nodes = el.nodes?.map(
+      ([nodeX, nodeY]) => [nodeX * scale, nodeY * scale] as [number, number],
+    );
+    state.updateElement(
+      id,
+      {
+        collapsed: true,
+        contentIds,
+        openState,
+        x: cx + (el.x - cx) * scale,
+        y: cy + (el.y - cy) * scale,
+        w: el.w * scale,
+        h: el.h * scale,
+        nodes,
+        width: Math.max(1, el.width * scale),
+      },
+      true,
+    );
+    const remaining = useDocStore
+      .getState()
+      .selected.filter((selectedId) => !contentIds.includes(selectedId));
+    if (remaining.length !== state.selected.length) state.select(remaining);
+  };
+
   /* A running window jumps back here with `?el=` or an event: centre the
      widget, so the jump really lands on it. */
   const focusElement = (id: string) => {
@@ -3309,6 +3693,37 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     };
     stage.addEventListener('wheel', onWheel, { passive: false });
     return () => stage.removeEventListener('wheel', onWheel);
+  }, []);
+
+  /* Pinch: two fingers zoom around their midpoint. */
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    return attachPinchZoom(stage, {
+      ignore: (target) =>
+        !!(target as HTMLElement | null)?.closest('.insert-flyout, .pen-flyout, .popover'),
+      onStart: () => {
+        gesture.current = null;
+        setDraftLine(null);
+        draftPointsRef.current = [];
+        updateDraft(false);
+        setVectorCursor(null);
+        setSnapGuide(null);
+      },
+      onZoom: ({ scale, clientX, clientY }) => {
+        const state = useDocStore.getState();
+        const d = state.doc;
+        if (!d) return;
+        const rect = stage.getBoundingClientRect();
+        const z = clamp(d.view.zoom * scale, 0.15, 4);
+        const px = clientX - rect.left;
+        const py = clientY - rect.top;
+        const wx = (px - d.view.x) / d.view.zoom;
+        const wy = (py - d.view.y) / d.view.zoom;
+        state.setView({ zoom: z, x: px - wx * z, y: py - wy * z });
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /* selection clipboard, JSON import and selection export -- */
@@ -3626,6 +4041,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       /* Text boxes start square; a radius can be chosen in the shape menu. */
       radius: style.textRadius,
       shadowColor: style.textShadowColor,
+      shadowAlpha: style.textShadowAlpha,
       shadowRadius: style.textShadowRadius,
       padding: style.textPaddingX,
       paddingX: style.textPaddingX,
@@ -3637,7 +4053,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       underline: style.textUnderline,
       strike: style.textStrike,
       script: style.textScript === 'none' ? undefined : style.textScript,
-      border: style.textStroke !== 'transparent',
+      border: style.textStroke !== 'transparent' && style.textLineStyle !== 'none',
     };
     textSelectionRef.current = null;
     useDocStore.getState().addElement(el);
@@ -3663,8 +4079,14 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       lineStyle: style.lineStyle,
       /* Only rectangles round by default; other shapes use the radius node. */
       radius: style.shape === 'rect' ? 12 : 0,
-      sides: style.shape === 'star' ? 5 : 6,
+      sides:
+        style.shape === 'gear'
+          ? 10
+          : style.shape === 'prism' || style.shape === 'nhedron'
+            ? 8
+            : 5,
       shadowColor: style.shapeShadowColor,
+      shadowAlpha: style.shapeShadowAlpha,
       shadowRadius: style.shapeShadowRadius,
     };
     useDocStore.getState().addElement(el);
@@ -3693,6 +4115,10 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       headKind: style.headKind,
       curve: 0,
       bendAt: 0.5,
+      fill: 'transparent',
+      shadowColor: style.vectorShadowColor,
+      shadowAlpha: style.vectorShadowAlpha,
+      shadowRadius: style.vectorShadowRadius,
       ...(links?.startLink ? { startLink: links.startLink } : {}),
       ...(links?.endLink ? { endLink: links.endLink } : {}),
     };
@@ -3787,6 +4213,9 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       nodeMirroring: points.slice(1, -1).map(() => 'free' as const),
       closed: isClosed,
       fill: isClosed ? style.fill : 'transparent',
+      shadowColor: style.vectorShadowColor,
+      shadowAlpha: style.vectorShadowAlpha,
+      shadowRadius: style.vectorShadowRadius,
       ...(startLink ? { startLink } : {}),
       ...(endLink ? { endLink } : {}),
       ...(nodeLinks.some(Boolean) ? { nodeLinks } : {}),
@@ -4116,6 +4545,11 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
 
   /* pointer handlers --------------------------------------- */
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch') {
+      const others = activeTouches.current;
+      activeTouches.current += 1;
+      if (others > 0) return;
+    }
     setSnapGuide(null);
     setActiveProp(null);
     setLinkPreview(null);
@@ -4638,6 +5072,39 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         break;
       }
       case 'resize': {
+        if (g.rotation) {
+          const sx = g.corner.includes('e') ? 1 : -1;
+          const sy = g.corner.includes('s') ? 1 : -1;
+          const startCenter = {
+            x: g.start.x + g.start.w / 2,
+            y: g.start.y + g.start.h / 2,
+          };
+          const delta = rotateVector(
+            world.x - g.startWorld.x,
+            world.y - g.startWorld.y,
+            -g.rotation,
+          );
+          const width = Math.max(16, g.start.w + sx * delta.x);
+          const height = Math.max(16, g.start.h + sy * delta.y);
+          const fixedWorld = rotatePoint(
+            {
+              x: startCenter.x - (sx * g.start.w) / 2,
+              y: startCenter.y - (sy * g.start.h) / 2,
+            },
+            startCenter,
+            g.rotation,
+          );
+          const offset = rotateVector((sx * width) / 2, (sy * height) / 2, g.rotation);
+          const cx = fixedWorld.x + offset.x;
+          const cy = fixedWorld.y + offset.y;
+          state.updateElement(g.id, {
+            x: Math.round(cx - width / 2),
+            y: Math.round(cy - height / 2),
+            w: Math.max(16, Math.round(width)),
+            h: Math.max(16, Math.round(height)),
+          });
+          break;
+        }
         const dx = world.x - g.startWorld.x;
         const dy = world.y - g.startWorld.y;
         let { x, y, w, h } = g.start;
@@ -4788,11 +5255,12 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       case 'radius': {
         /* Dragging the round handle inward grows the corner radius. */
         const max = Math.floor(Math.min(g.box.w, g.box.h) / 2);
-        const next = clamp(
-          Math.round(g.radius + (g.startWorld.x - world.x)),
-          0,
-          max,
+        const local = rotateVector(
+          world.x - g.startWorld.x,
+          world.y - g.startWorld.y,
+          -g.rotation,
         );
+        const next = clamp(Math.round(g.radius - local.x), 0, max);
         state.updateElement(g.id, { radius: next, cornerRadii: undefined });
         break;
       }
@@ -4803,10 +5271,12 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         const inwardX = g.box.x + g.box.w / 2 - cornerX;
         const inwardY = g.box.y + g.box.h / 2 - cornerY;
         const length = Math.hypot(inwardX, inwardY) || 1;
-        const delta =
-          ((world.x - g.startWorld.x) * inwardX +
-            (world.y - g.startWorld.y) * inwardY) /
-          length;
+        const local = rotateVector(
+          world.x - g.startWorld.x,
+          world.y - g.startWorld.y,
+          -g.rotation,
+        );
+        const delta = (local.x * inwardX + local.y * inwardY) / length;
         const radii = [...g.radii];
         radii[g.index] = clamp(Math.round(g.radii[g.index] + delta), 0, max);
         state.updateElement(g.id, {
@@ -4817,12 +5287,122 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       }
       case 'star-ratio': {
         const el = g.start;
+        const local = rotatePoint(
+          world,
+          { x: el.x + el.w / 2, y: el.y + el.h / 2 },
+          -(el.rotation ?? 0),
+        );
         const next = clamp(
-          (el.y + el.h / 2 - world.y) / Math.max(1, el.h / 2),
+          (el.y + el.h / 2 - local.y) / Math.max(1, el.h / 2),
           0.08,
           0.95,
         );
         state.updateElement(el.id, { starRatio: Number(next.toFixed(2)) });
+        break;
+      }
+      case 'gear-ratio': {
+        const el = g.start;
+        const local = rotatePoint(
+          world,
+          { x: el.x + el.w / 2, y: el.y + el.h / 2 },
+          -(el.rotation ?? 0),
+        );
+        const next = clamp(
+          (el.y + el.h / 2 - local.y) / Math.max(1, el.h / 2),
+          0.35,
+          0.92,
+        );
+        state.updateElement(el.id, { gearRatio: Number(next.toFixed(2)) });
+        break;
+      }
+      case 'arrow-ratio': {
+        const el = g.start;
+        const local = rotatePoint(
+          world,
+          { x: el.x + el.w / 2, y: el.y + el.h / 2 },
+          -(el.rotation ?? 0),
+        );
+        const next = clamp(
+          ((el.y + el.h / 2 - local.y) / Math.max(1, el.h)) * 2,
+          0.08,
+          0.68,
+        );
+        state.updateElement(el.id, { arrowRatio: Number(next.toFixed(2)) });
+        break;
+      }
+      case 'moon-phase': {
+        const el = g.start;
+        const local = rotatePoint(
+          world,
+          { x: el.x + el.w / 2, y: el.y + el.h / 2 },
+          -(el.rotation ?? 0),
+        );
+        const next = clamp((local.x - el.x) / Math.max(1, el.w), 0.03, 0.97);
+        state.updateElement(el.id, { moonPhase: Number(next.toFixed(2)) });
+        break;
+      }
+      case 'flag-amplitude': {
+        const el = g.start;
+        const local = rotatePoint(
+          world,
+          { x: el.x + el.w / 2, y: el.y + el.h / 2 },
+          -(el.rotation ?? 0),
+        );
+        const next = clamp(
+          (local.y - (el.y + el.h * 0.16)) / Math.max(1, el.h * 0.215),
+          0,
+          1,
+        );
+        state.updateElement(el.id, { flagAmplitude: Number(next.toFixed(2)) });
+        break;
+      }
+      case 'speech-tail': {
+        const el = g.start;
+        const local = rotatePoint(
+          world,
+          { x: el.x + el.w / 2, y: el.y + el.h / 2 },
+          -(el.rotation ?? 0),
+        );
+        const current = el.speechTail ?? DEFAULT_SPEECH_TAIL;
+        const x = (local.x - el.x) / Math.max(1, el.w);
+        const next: SpeechTail = {
+          left: current.left,
+          right: current.right,
+          tip: [current.tip[0], current.tip[1]],
+        };
+        if (g.point === 'left') {
+          next.left = Number(clamp(x, 0.02, Math.max(0.02, current.right - 0.04)).toFixed(3));
+        } else if (g.point === 'right') {
+          next.right = Number(
+            clamp(x, Math.min(0.98, current.left + 0.04), 0.98).toFixed(3),
+          );
+        } else {
+          next.tip = [
+            Number(clamp(x, 0.02, 0.98).toFixed(3)),
+            Number(
+              clamp((local.y - el.y) / Math.max(1, el.h), 0.8, 1).toFixed(3),
+            ),
+          ];
+        }
+        state.updateElement(el.id, { speechTail: next });
+        break;
+      }
+      case 'thought-bubble': {
+        const el = g.start;
+        const local = rotatePoint(
+          world,
+          { x: el.x + el.w / 2, y: el.y + el.h / 2 },
+          -(el.rotation ?? 0),
+        );
+        const current = el.thoughtBubbles ?? DEFAULT_THOUGHT_BUBBLES;
+        const next: ThoughtBubbles = [
+          [current[0][0], current[0][1]],
+          [current[1][0], current[1][1]],
+        ];
+        const x = clamp((local.x - el.x) / Math.max(1, el.w), 0.02, 0.98);
+        const y = clamp((local.y - el.y) / Math.max(1, el.h), 0.02, 0.98);
+        next[g.index] = [Number(x.toFixed(3)), Number(y.toFixed(3))];
+        state.updateElement(el.id, { thoughtBubbles: next });
         break;
       }
       case 'shape-count': {
@@ -4830,18 +5410,30 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         /* The node travels over 40% of the width for 3…20 points, so its
            movement matches the pointer during the drag. */
         const step = Math.max(4, (el.w * 0.4) / 17);
-        const next = clamp(
-          Math.round(el.sides + (world.x - g.startWorld.x) / step),
-          3,
-          20,
+        const delta = rotateVector(
+          world.x - g.startWorld.x,
+          world.y - g.startWorld.y,
+          -(el.rotation ?? 0),
         );
+        const min = el.shape === 'prism' ? 5 : 3;
+        let next = clamp(Math.round(el.sides + delta.x / step), min, 20);
+        if (el.shape === 'nhedron') next = nearestPlatonicFaces(next);
         state.updateElement(el.id, { sides: next });
+        break;
+      }
+      case 'shape-rotate': {
+        const angle = Math.atan2(world.y - g.center.y, world.x - g.center.x);
+        const delta = ((angle - g.startAngle) * 180) / Math.PI;
+        state.updateElement(g.id, { rotation: snapRotation(g.startRotation + delta) });
         break;
       }
     }
   };
 
   const onPointerUp = (e?: React.PointerEvent<HTMLDivElement>) => {
+    if (e?.pointerType === 'touch') {
+      activeTouches.current = Math.max(0, activeTouches.current - 1);
+    }
     setSnapGuide(null);
     setLinkPreview(null);
     const g = gesture.current;
@@ -4883,6 +5475,10 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         const end = e ? toWorld(e.clientX, e.clientY) : g.current;
         const rect = selectionRect(g.start, end, e ? e.shiftKey : g.constrained, g.ratio);
         if (rect.w < 3 && rect.h < 3) break;
+        if (sceneFromSelection) {
+          addSceneFromRect(rect);
+          break;
+        }
         const ids = doc.elements
           .filter((el) => rectsIntersect(rect, elementBounds(el)))
           .map((el) => el.id);
@@ -5168,7 +5764,15 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     reader.readAsDataURL(file);
   };
 
-  const selectedEls = doc.elements.filter((el) => selected.includes(el.id));
+  /* Elements inside a folded minimizable shape stay hidden until it opens. */
+  const hiddenByMinimizable = new Set<string>();
+  for (const el of doc.elements) {
+    if (el.type === 'line' && el.minimizable && el.collapsed && el.contentIds) {
+      for (const id of el.contentIds) hiddenByMinimizable.add(id);
+    }
+  }
+  const visibleElements = doc.elements.filter((el) => !hiddenByMinimizable.has(el.id));
+  const selectedEls = visibleElements.filter((el) => selected.includes(el.id));
   const single = selectedEls.length === 1 ? selectedEls[0] : null;
   /* Settings flyout for element types that have no tool overlay of their own. */
   const overlayEl =
@@ -5197,6 +5801,13 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     }
     return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
   })();
+
+  const singleRotation = single?.type === 'shape' ? (single.rotation ?? 0) : 0;
+  const selCenter = selBounds
+    ? { x: selBounds.x + selBounds.w / 2, y: selBounds.y + selBounds.h / 2 }
+    : null;
+  const rotSel = (point: Point): Point =>
+    selCenter ? rotatePoint(point, selCenter, singleRotation) : point;
 
   const vectorPreview = (() => {
     if (!vectorDraft) return null;
@@ -5397,6 +6008,31 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               </span>
             </div>
           ))}
+          {visibleElements.map((el) => {
+            if (el.type !== 'line' || !el.minimizable || !el.closed) return null;
+            const b = elementBounds(el);
+            return (
+              <button
+                key={`minimizable-${el.id}`}
+                className={`minimizable-toggle${el.collapsed ? ' is-open' : ''}`}
+                data-minimizable-toggle={el.id}
+                title={el.collapsed ? tx('Öffnen') : tx('Minimieren')}
+                aria-label={el.collapsed ? tx('Öffnen') : tx('Minimieren')}
+                style={{
+                  left: b.x + b.w + 6 / Math.max(0.2, view.zoom),
+                  top: b.y - 24 / Math.max(0.2, view.zoom),
+                  transform: `scale(${1 / Math.max(0.2, view.zoom)})`,
+                }}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  toggleMinimizableShape(el.id);
+                }}
+              >
+                {el.collapsed ? <Plus /> : <Minus />}
+              </button>
+            );
+          })}
           <svg className="canvas-ink" width="1" height="1">
             {doc.connections.map((c) => {
               const a = doc.elements.find((el) => el.id === c.from);
@@ -5434,7 +6070,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               />
             )}
 
-            {doc.elements.map((el) => {
+            {visibleElements.map((el) => {
               if (el.type === 'stroke') {
                 return <InkStroke key={el.id} element={el} />;
               }
@@ -5471,7 +6107,19 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                 const visiblePath = lineRenderPath(el);
                 const arrows = lineArrowDirections(el);
                 return (
-                  <g key={el.id} style={{ pointerEvents: 'none' }} opacity={el.colorAlpha ?? 1}>
+                  <g
+                    key={el.id}
+                    style={{
+                      pointerEvents: 'none',
+                      filter:
+                        el.shadowColor &&
+                        el.shadowColor !== 'transparent' &&
+                        (el.shadowRadius ?? 0) > 0
+                          ? `drop-shadow(0 0 ${el.shadowRadius}px ${withAlpha(el.shadowColor, el.shadowAlpha ?? 1)})`
+                          : undefined,
+                    }}
+                    opacity={el.colorAlpha ?? 1}
+                  >
                     {/* Transparent hit area so the line itself can be tapped
                         and selected, not just its bounding-box edges. */}
                     <path
@@ -5525,7 +6173,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
             })}
           </svg>
 
-          {doc.elements.map((el) => {
+          {visibleElements.map((el) => {
             if (el.type === 'shape') {
               return (
                 <ShapeView
@@ -5604,7 +6252,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           })}
 
           {(tool === 'vector' || tool === 'connect' || single?.type === 'line') &&
-            doc.elements.map((el) => {
+            visibleElements.map((el) => {
               /* Connectors and ink strokes have no connection nodes. */
               if (el.type === 'line' || el.type === 'stroke') return null;
               const bounds = elementBounds(el);
@@ -5628,7 +6276,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               });
             })}
 
-          {doc.elements.map((el) => {
+          {visibleElements.map((el) => {
             const bounds = elementBounds(el);
             return (
               <div
@@ -5706,15 +6354,18 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               <div
                 className="move-chip"
                 title={tx('Element verschieben')}
-                style={{
-                  left: selBounds.x + Math.min(8, Math.max(0, selBounds.w - 22)),
+                style={(() => {
                   /* Never sit inside the selection: only this chip moves the
                      whole element, so it must not overlap node handles. */
-                  top:
-                    selBounds.y > 32
-                      ? selBounds.y - 29
-                      : selBounds.y + selBounds.h + 9,
-                }}
+                  const point = rotSel({
+                    x: selBounds.x + Math.min(8, Math.max(0, selBounds.w - 22)),
+                    y:
+                      selBounds.y > 32
+                        ? selBounds.y - 29
+                        : selBounds.y + selBounds.h + 9,
+                  });
+                  return { left: point.x, top: point.y };
+                })()}
                 onPointerDown={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
@@ -5749,67 +6400,124 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                   top: selBounds.y,
                   width: selBounds.w,
                   height: selBounds.h,
+                  transform: singleRotation
+                    ? `rotate(${singleRotation}deg)`
+                    : undefined,
+                  transformOrigin: 'center',
                 }}
               />
-              {single && single.type !== 'line' && (
-                ['nw', 'ne', 'sw', 'se'].map((corner) => (
-                  <div
-                    key={corner}
-                    className="handle"
-                    style={{
-                      left:
-                        selBounds.x +
-                        (corner.includes('e') ? selBounds.w : 0) -
-                        4,
-                      top:
-                        selBounds.y +
-                        (corner.includes('s') ? selBounds.h : 0) -
-                        4,
-                      cursor: `${corner}-resize`,
-                    }}
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      const state = useDocStore.getState();
-                      state.pushHistory();
-                      stageRef.current?.setPointerCapture(e.pointerId);
-                      gesture.current = {
-                        kind: 'resize',
-                        id: single.id,
-                        corner,
-                        start: {
-                          x: single.x,
-                          y: single.y,
-                          w: single.w,
-                          h: single.h,
-                        },
-                        startWorld: toWorld(e.clientX, e.clientY),
-                        stroke:
-                          single.type === 'stroke'
-                            ? { points: single.points, size: single.size }
-                            : undefined,
-                      };
-                    }}
-                  />
-                ))
-              )}
+              {single && single.type !== 'line' &&
+                ['nw', 'ne', 'sw', 'se'].map((corner) => {
+                  const point = rotSel({
+                    x: selBounds.x + (corner.includes('e') ? selBounds.w : 0),
+                    y: selBounds.y + (corner.includes('s') ? selBounds.h : 0),
+                  });
+                  return (
+                    <div
+                      key={corner}
+                      className="handle"
+                      style={{
+                        left: point.x - 4,
+                        top: point.y - 4,
+                        cursor: `${corner}-resize`,
+                      }}
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        const state = useDocStore.getState();
+                        state.pushHistory();
+                        stageRef.current?.setPointerCapture(e.pointerId);
+                        gesture.current = {
+                          kind: 'resize',
+                          id: single.id,
+                          corner,
+                          start: {
+                            x: single.x,
+                            y: single.y,
+                            w: single.w,
+                            h: single.h,
+                          },
+                          startWorld: toWorld(e.clientX, e.clientY),
+                          rotation: singleRotation,
+                          stroke:
+                            single.type === 'stroke'
+                              ? { points: single.points, size: single.size }
+                              : undefined,
+                        };
+                      }}
+                    />
+                  );
+                })}
               {single && (() => {
                 const radius = boxRadius(single);
                 const shape = single.type === 'shape' ? single : null;
-                const hasCount = shape?.shape === 'star' || shape?.shape === 'ngon';
+                const hasCount =
+                  shape?.shape === 'star' ||
+                  shape?.shape === 'ngon' ||
+                  shape?.shape === 'gear' ||
+                  shape?.shape === 'prism' ||
+                  shape?.shape === 'nhedron';
                 const cx = selBounds.x + selBounds.w / 2;
                 const cy = selBounds.y + selBounds.h / 2;
                 return (
                   <>
+                    {shape && (
+                      <div
+                        className={`prop-handle rotate-handle${
+                          activeProp === 'rotate' ? ' show-label' : ''
+                        }`}
+                        title={tx('Form drehen')}
+                        style={(() => {
+                          const point = rotSel({ x: cx, y: selBounds.y - 24 });
+                          return {
+                            left: point.x,
+                            top: point.y,
+                            cursor: 'grab',
+                            ['--rotate-stem' as string]: `${singleRotation}deg`,
+                          };
+                        })()}
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setActiveProp('rotate');
+                          const state = useDocStore.getState();
+                          state.pushHistory();
+                          stageRef.current?.setPointerCapture(e.pointerId);
+                          const center = {
+                            x: selBounds.x + selBounds.w / 2,
+                            y: selBounds.y + selBounds.h / 2,
+                          };
+                          const start = toWorld(e.clientX, e.clientY);
+                          gesture.current = {
+                            kind: 'shape-rotate',
+                            id: shape.id,
+                            center,
+                            startAngle: Math.atan2(start.y - center.y, start.x - center.x),
+                            startRotation: shape.rotation ?? 0,
+                          };
+                        }}
+                      >
+                        <span className="prop-handle-dot" />
+                        <span className="prop-handle-label mono">
+                          {tx('Drehung')}{' '}
+                          {Math.round(((((shape.rotation ?? 0) % 360) + 360) % 360) * 10) /
+                            10}
+                          °
+                        </span>
+                      </div>
+                    )}
                     {radius !== null && (
                       <div
                         className={`prop-handle at-right${
                           activeProp === 'radius' ? ' show-label' : ''
                         }`}
                         title={tx('Abrundung ziehen')}
-                        style={{
-                          left: selBounds.x + selBounds.w - 16 - radius,
-                          top: selBounds.y + 14,
-                        }}
+                        style={(() => {
+                          const point = rotSel({
+                            x: selBounds.x + selBounds.w - 16 - radius,
+                            y: selBounds.y + 14,
+                          });
+                          return { left: point.x, top: point.y };
+                        })()}
                         onPointerDown={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
@@ -5823,6 +6531,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                             radius,
                             box: { x: single.x, y: single.y, w: single.w, h: single.h },
                             startWorld: toWorld(e.clientX, e.clientY),
+                            rotation: singleRotation,
                           };
                         }}
                       >
@@ -5846,12 +6555,14 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                           { index: 2, x: selBounds.x + selBounds.w - 18, y: selBounds.y + selBounds.h - 2 },
                           { index: 3, x: selBounds.x + 18, y: selBounds.y + selBounds.h - 2 },
                         ];
-                        return dots.map((dot) => (
+                        return dots.map((dot) => {
+                          const point = rotSel({ x: dot.x, y: dot.y });
+                          return (
                           <div
                             key={`corner-${dot.index}`}
                             className="prop-handle corner-radius"
                             title={tx('Ecke abrunden ziehen')}
-                            style={{ left: dot.x, top: dot.y, cursor: 'crosshair' }}
+                            style={{ left: point.x, top: point.y, cursor: 'crosshair' }}
                             onPointerDown={(e) => {
                               e.preventDefault();
                               e.stopPropagation();
@@ -5870,6 +6581,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                                   h: shape.h,
                                 },
                                 startWorld: toWorld(e.clientX, e.clientY),
+                                rotation: singleRotation,
                               };
                             }}
                           >
@@ -5878,16 +6590,20 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                               style={{ background: radii[dot.index] ? 'var(--doc-accent)' : undefined }}
                             />
                           </div>
-                        ));
+                          );
+                        });
                       })()}
                     {shape?.shape === 'star' && (
                       <div
                         className={`prop-handle${activeProp === 'ratio' ? ' show-label' : ''}`}
                         title={tx('Verhältnis ziehen')}
-                        style={{
-                          left: cx,
-                          top: cy - (selBounds.h / 2) * (shape.starRatio ?? 0.42),
-                        }}
+                        style={(() => {
+                          const point = rotSel({
+                            x: cx,
+                            y: cy - (selBounds.h / 2) * (shape.starRatio ?? 0.42),
+                          });
+                          return { left: point.x, top: point.y };
+                        })()}
                         onPointerDown={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
@@ -5904,18 +6620,273 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                         </span>
                       </div>
                     )}
+                    {shape?.shape === 'gear' &&
+                      (() => {
+                        const ratio = clamp(shape.gearRatio ?? 0.72, 0.35, 0.92);
+                        return (
+                          <div
+                            className={`prop-handle${
+                              activeProp === 'ratio' ? ' show-label' : ''
+                            }`}
+                            title={tx('Verhältnis ziehen')}
+                            style={(() => {
+                              const point = rotSel({
+                                x: cx,
+                                y: cy - (selBounds.h / 2) * ratio,
+                              });
+                              return { left: point.x, top: point.y };
+                            })()}
+                            onPointerDown={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setActiveProp('ratio');
+                              const state = useDocStore.getState();
+                              state.pushHistory();
+                              stageRef.current?.setPointerCapture(e.pointerId);
+                              gesture.current = { kind: 'gear-ratio', id: shape.id, start: shape };
+                            }}
+                          >
+                            <span className="prop-handle-dot" />
+                            <span className="prop-handle-label mono">
+                              {tx('Verhältnis')} {Math.round(ratio * 100)}%
+                            </span>
+                          </div>
+                        );
+                      })()}
+                    {shape?.shape === 'arrow' &&
+                      (() => {
+                        const ratio = clamp(shape.arrowRatio ?? 0.3, 0.08, 0.68);
+                        return (
+                          <div
+                            className={`prop-handle${
+                              activeProp === 'ratio' ? ' show-label' : ''
+                            }`}
+                            title={tx('Verhältnis ziehen')}
+                            style={(() => {
+                              const point = rotSel({
+                                x: selBounds.x + selBounds.w * 0.4,
+                                y: cy - (selBounds.h * ratio) / 2,
+                              });
+                              return { left: point.x, top: point.y };
+                            })()}
+                            onPointerDown={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setActiveProp('ratio');
+                              const state = useDocStore.getState();
+                              state.pushHistory();
+                              stageRef.current?.setPointerCapture(e.pointerId);
+                              gesture.current = { kind: 'arrow-ratio', id: shape.id, start: shape };
+                            }}
+                          >
+                            <span className="prop-handle-dot" />
+                            <span className="prop-handle-label mono">
+                              {tx('Verhältnis')} {Math.round(ratio * 100)}%
+                            </span>
+                          </div>
+                        );
+                      })()}
+                    {shape?.shape === 'thought' &&
+                      (() => {
+                        const bubbles = shape.thoughtBubbles ?? DEFAULT_THOUGHT_BUBBLES;
+                        return bubbles.map((bubble, index) => {
+                          const prop = `bubble-${index}` as 'bubble-0' | 'bubble-1';
+                          const point = rotSel({
+                            x: selBounds.x + selBounds.w * bubble[0],
+                            y: selBounds.y + selBounds.h * bubble[1],
+                          });
+                          return (
+                            <div
+                              key={`thought-${index}`}
+                              className={`prop-handle${activeProp === prop ? ' show-label' : ''}`}
+                              title={tx('Blase ziehen')}
+                              style={{ left: point.x, top: point.y, cursor: 'move' }}
+                              onPointerDown={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setActiveProp(prop);
+                                const state = useDocStore.getState();
+                                state.pushHistory();
+                                stageRef.current?.setPointerCapture(e.pointerId);
+                                gesture.current = {
+                                  kind: 'thought-bubble',
+                                  id: shape.id,
+                                  start: shape,
+                                  index: index === 0 ? 0 : 1,
+                                };
+                              }}
+                            >
+                              <span className="prop-handle-dot" />
+                              <span className="prop-handle-label mono">{tx('Blase')}</span>
+                            </div>
+                          );
+                        });
+                      })()}
+                    {shape?.shape === 'speech' &&
+                      (() => {
+                        const tail = shape.speechTail ?? DEFAULT_SPEECH_TAIL;
+                        const left = clamp(tail.left, 0.02, 0.98);
+                        const right = clamp(tail.right, 0.02, 0.98);
+                        const tipX = clamp(tail.tip[0], 0.02, 0.98);
+                        const tipY = clamp(tail.tip[1], 0.8, 1);
+                        const baseY = selBounds.y + selBounds.h * 0.78;
+                        const nodes: {
+                          point: 'left' | 'right' | 'tip';
+                          x: number;
+                          y: number;
+                          label: string;
+                          title: string;
+                          cursor?: string;
+                        }[] = [
+                          {
+                            point: 'left',
+                            x: selBounds.x + selBounds.w * Math.min(left, right),
+                            y: baseY,
+                            label: tx('Schwanz'),
+                            title: tx('Schwanz ziehen'),
+                          },
+                          {
+                            point: 'right',
+                            x: selBounds.x + selBounds.w * Math.max(left, right),
+                            y: baseY,
+                            label: tx('Schwanz'),
+                            title: tx('Schwanz ziehen'),
+                          },
+                          {
+                            point: 'tip',
+                            x: selBounds.x + selBounds.w * tipX,
+                            y: selBounds.y + selBounds.h * tipY,
+                            label: tx('Spitze'),
+                            title: tx('Schwanzspitze ziehen'),
+                            cursor: 'move',
+                          },
+                        ];
+                        return nodes.map((node) => {
+                          const prop = `tail-${node.point}` as
+                            | 'tail-left'
+                            | 'tail-right'
+                            | 'tail-tip';
+                          const point = rotSel({ x: node.x, y: node.y });
+                          return (
+                            <div
+                              key={node.point}
+                              className={`prop-handle${activeProp === prop ? ' show-label' : ''}`}
+                              title={node.title}
+                              style={{
+                                left: point.x,
+                                top: point.y,
+                                cursor: node.cursor,
+                              }}
+                              onPointerDown={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                setActiveProp(prop);
+                                const state = useDocStore.getState();
+                                state.pushHistory();
+                                stageRef.current?.setPointerCapture(e.pointerId);
+                                gesture.current = {
+                                  kind: 'speech-tail',
+                                  id: shape.id,
+                                  start: shape,
+                                  point: node.point,
+                                };
+                              }}
+                            >
+                              <span className="prop-handle-dot" />
+                              <span className="prop-handle-label mono">{node.label}</span>
+                            </div>
+                          );
+                        });
+                      })()}
+                    {shape?.shape === 'flag' &&
+                      (() => {
+                        const amplitude = clamp(shape.flagAmplitude ?? 0.5, 0, 1);
+                        return (
+                          <div
+                            className={`prop-handle${
+                              activeProp === 'ratio' ? ' show-label' : ''
+                            }`}
+                            title={tx('Amplitude ziehen')}
+                            style={(() => {
+                              const point = rotSel({
+                                x: selBounds.x + selBounds.w * 0.26,
+                                y: selBounds.y + selBounds.h * (0.16 + 0.215 * amplitude),
+                              });
+                              return { left: point.x, top: point.y };
+                            })()}
+                            onPointerDown={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setActiveProp('ratio');
+                              const state = useDocStore.getState();
+                              state.pushHistory();
+                              stageRef.current?.setPointerCapture(e.pointerId);
+                              gesture.current = { kind: 'flag-amplitude', id: shape.id, start: shape };
+                            }}
+                          >
+                            <span className="prop-handle-dot" />
+                            <span className="prop-handle-label mono">
+                              {tx('Amplitude')} {Math.round(amplitude * 100)}%
+                            </span>
+                          </div>
+                        );
+                      })()}
+                    {shape?.shape === 'moon' &&
+                      (() => {
+                        const phase = clamp(shape.moonPhase ?? 0.25, 0.03, 0.97);
+                        return (
+                          <div
+                            className={`prop-handle${
+                              phase > 0.7 ? ' at-right' : ''
+                            }${activeProp === 'ratio' ? ' show-label' : ''}`}
+                            title={tx('Mondphase ziehen')}
+                            style={(() => {
+                              const point = rotSel({
+                                x: selBounds.x + selBounds.w * phase,
+                                y: cy,
+                              });
+                              return { left: point.x, top: point.y };
+                            })()}
+                            onPointerDown={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setActiveProp('ratio');
+                              const state = useDocStore.getState();
+                              state.pushHistory();
+                              stageRef.current?.setPointerCapture(e.pointerId);
+                              gesture.current = { kind: 'moon-phase', id: shape.id, start: shape };
+                            }}
+                          >
+                            <span className="prop-handle-dot" />
+                            <span className="prop-handle-label mono">
+                              {tx('Mondphase')} {Math.round(phase * 100)}%
+                            </span>
+                          </div>
+                        );
+                      })()}
                     {hasCount && shape && (
                       <div
                         className={`prop-handle at-right${
                           activeProp === 'count' ? ' show-label' : ''
                         }`}
-                        title={tx(shape.shape === 'star' ? 'Spitzen ziehen' : 'Ecken ziehen')}
-                        style={{
-                          left:
-                            selBounds.x +
-                            selBounds.w * (0.5 + ((shape.sides - 3) / 17) * 0.4),
-                          top: cy,
-                        }}
+                        title={tx(
+                          shape.shape === 'star'
+                            ? 'Spitzen ziehen'
+                            : shape.shape === 'gear'
+                              ? 'Zähne ziehen'
+                              : shape.shape === 'prism' || shape.shape === 'nhedron'
+                                ? 'Flächen ziehen'
+                                : 'Ecken ziehen',
+                        )}
+                        style={(() => {
+                          const point = rotSel({
+                            x:
+                              selBounds.x +
+                              selBounds.w * (0.5 + ((shape.sides - 3) / 17) * 0.4),
+                            y: cy,
+                          });
+                          return { left: point.x, top: point.y };
+                        })()}
                         onPointerDown={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
@@ -5933,7 +6904,15 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                       >
                         <span className="prop-handle-dot" />
                         <span className="prop-handle-label mono">
-                          {tx(shape.shape === 'star' ? 'Spitzen' : 'Ecken')} {shape.sides}
+                          {tx(
+                            shape.shape === 'star'
+                              ? 'Spitzen'
+                              : shape.shape === 'gear'
+                                ? 'Zähne'
+                                : shape.shape === 'prism' || shape.shape === 'nhedron'
+                                  ? 'Flächen'
+                                  : 'Ecken',
+                          )} {shape.sides}
                         </span>
                       </div>
                     )}
@@ -6187,14 +7166,41 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                     style.shape,
                     Math.max(2, draftRect.w),
                     Math.max(2, draftRect.h),
-                    12,
-                    style.shape === 'star' ? 5 : 6,
+                    0,
+                    style.shape === 'gear'
+                      ? 10
+                      : style.shape === 'prism' || style.shape === 'nhedron'
+                        ? 8
+                        : style.shape === 'star'
+                          ? 5
+                          : 6,
                   )}
                   fill={style.fill}
                   stroke={style.stroke}
                   strokeWidth={style.strokeWidth}
                   strokeDasharray="5 4"
                 />
+                {shapeDetailPath(
+                  style.shape,
+                  Math.max(2, draftRect.w),
+                  Math.max(2, draftRect.h),
+                  style.shape === 'prism' || style.shape === 'nhedron' ? 8 : 5,
+                ) && (
+                  <path
+                    d={
+                      shapeDetailPath(
+                        style.shape,
+                        Math.max(2, draftRect.w),
+                        Math.max(2, draftRect.h),
+                        style.shape === 'prism' || style.shape === 'nhedron' ? 8 : 5,
+                      ) ?? undefined
+                    }
+                    fill="none"
+                    stroke={style.stroke}
+                    strokeWidth={style.strokeWidth}
+                    strokeDasharray="5 4"
+                  />
+                )}
               </svg>
             </div>
           )}
@@ -6416,15 +7422,21 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                   dock={railDock}
                   mode={selectionMode}
                   ratioId={selectionRatioId}
+                  sceneFromSelection={sceneFromSelection}
                   onMode={(mode) => {
                     setSelectionMode(mode);
-                    if (mode === 'lasso') setFlyout(null);
+                    if (mode === 'lasso') {
+                      setSceneFromSelection(false);
+                      setFlyout(null);
+                    }
                   }}
                   onRatio={(ratioId) => {
                     setSelectionRatioId(ratioId);
                     setSelectionMode('rect');
                     setFlyout(null);
                   }}
+                  onSceneFromView={addSceneFromView}
+                  onSceneFromSelection={setSceneFromSelection}
                 />
               )}
               {(t.id === 'pen' || t.id === 'marker') && flyout === t.id && (
@@ -6572,13 +7584,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               />
             )}
           </div>
-          <button
-            className="tool"
-            onClick={addSceneFromView}
-            title={tx('Neue Szene aus der aktuellen Ansicht')}
-          >
-            <Clapperboard />
-          </button>
         </div>
 
         <input
@@ -6777,7 +7782,127 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                   </button>
                 </>
               )}
+              {single?.type === 'line' && single.closed && !single.minimizable && (
+                <>
+                  <div className="menu-sep" />
+                  <button
+                    className="menu-item"
+                    onClick={() => {
+                      makeShapeMinimizable(single.id);
+                      setContextMenu(null);
+                    }}
+                  >
+                    <Minus /> {tx('Minimierbares aus Form erstellen')}
+                  </button>
+                </>
+              )}
+              {single?.type === 'shape' &&
+                (![
+                  'rect',
+                  'ellipse',
+                  'triangle',
+                  'drop',
+                  'heart',
+                  'scrollHorizontal',
+                  'star',
+                  'ngon',
+                  'trapezoid',
+                  'gear',
+                ].includes(single.shape) ||
+                  !['rect', 'ellipse', 'arrow', 'moon', 'gear'].includes(single.shape)) && (
+                  <>
+                    <div className="menu-sep" />
+                    {![
+                      'rect',
+                      'ellipse',
+                      'triangle',
+                      'drop',
+                      'heart',
+                      'scrollHorizontal',
+                      'star',
+                      'ngon',
+                      'trapezoid',
+                      'gear',
+                    ].includes(single.shape) && (
+                      <button
+                        className="menu-item"
+                        onClick={() => {
+                          useDocStore
+                            .getState()
+                            .updateElement(single.id, { flipX: !single.flipX }, true);
+                          setContextMenu(null);
+                        }}
+                      >
+                        <MoveHorizontal /> {tx('Horizontal spiegeln')}
+                      </button>
+                    )}
+                    {!['rect', 'ellipse', 'arrow', 'moon', 'gear'].includes(single.shape) && (
+                      <button
+                        className="menu-item"
+                        onClick={() => {
+                          useDocStore
+                            .getState()
+                            .updateElement(single.id, { flipY: !single.flipY }, true);
+                          setContextMenu(null);
+                        }}
+                      >
+                        <MoveVertical /> {tx('Vertikal spiegeln')}
+                      </button>
+                    )}
+                  </>
+                )}
               <div className="menu-sep" />
+              {(() => {
+                const animEl = single ?? selectedEls[0];
+                if (!animEl) return null;
+                const setAnim = (patch: Partial<DocElement>, record = false) => {
+                  const store = useDocStore.getState();
+                  if (record) store.pushHistory();
+                  for (const id of store.selected) store.updateElement(id, patch, false);
+                };
+                return (
+                  <>
+                    <div className="ctx-menu-title mono">{tx('Animation')}</div>
+                    <div className="ctx-anim-row">
+                      <select
+                        value={animEl.anim ?? 'none'}
+                        aria-label={tx('Animation')}
+                        onChange={(event) =>
+                          setAnim(
+                            { anim: event.target.value as DocElement['anim'] },
+                            true,
+                          )
+                        }
+                      >
+                        <option value="none">{tx('Keine')}</option>
+                        <option value="fade">Fade</option>
+                        <option value="slide-up">{tx('Von unten')}</option>
+                        <option value="slide-left">{tx('Von rechts')}</option>
+                        <option value="zoom">Zoom</option>
+                      </select>
+                      <input
+                        type="number"
+                        min={100}
+                        max={4000}
+                        step={50}
+                        value={animEl.animDuration ?? 450}
+                        title={tx('Dauer in ms')}
+                        aria-label={tx('Dauer in ms')}
+                        onFocus={() => useDocStore.getState().pushHistory()}
+                        onChange={(event) =>
+                          setAnim({
+                            animDuration: Math.max(
+                              100,
+                              Math.min(4000, Number(event.target.value) || 450),
+                            ),
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="menu-sep" />
+                  </>
+                );
+              })()}
               <button
                 className="menu-item danger"
                 onClick={() => {
@@ -6888,7 +8013,7 @@ function ShapeView({
   onCommit: (text: string) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const box = shapeTextBox(el.shape, el.w, el.h, el.sides, el.starRatio);
+  const box = shapeTextBox(el.shape, el.w, el.h, el.sides, el.starRatio, el.gearRatio);
   const text = el.text ?? '';
   /* Shrink long labels until their estimated lines fit the shape box. */
   const size = fitShapeLabelSize(text, box.width - 8, box.height - 4, el.fontSize ?? SHAPE_LABEL_SIZE);
@@ -6923,12 +8048,21 @@ function ShapeView({
   const ink =
     el.color ??
     (el.stroke && el.stroke !== 'transparent' ? el.stroke : 'var(--doc-ink, #1B1712)');
+  const flip = shapeFlipTransform(el.flipX, el.flipY, el.w, el.h);
+  const shades =
+    el.fill === 'transparent' ? [] : shapeShadePaths(el.shape, el.w, el.h, el.sides);
 
   return (
     <div
       className={`el shape${editing ? ' is-editing' : ''}`}
       data-el-id={el.id}
-      style={{ left: el.x, top: el.y, width: el.w, height: el.h }}
+      style={{
+        left: el.x,
+        top: el.y,
+        width: el.w,
+        height: el.h,
+        transform: el.rotation ? `rotate(${el.rotation}deg)` : undefined,
+      }}
     >
       <svg
         width="100%"
@@ -6937,10 +8071,11 @@ function ShapeView({
         style={{
           filter:
             el.shadowColor && el.shadowColor !== 'transparent' && (el.shadowRadius ?? 0) > 0
-              ? `drop-shadow(0 0 ${el.shadowRadius}px ${withAlpha(el.shadowColor, 1)})`
+              ? `drop-shadow(0 0 ${el.shadowRadius}px ${withAlpha(el.shadowColor, el.shadowAlpha ?? 1)})`
               : undefined,
         }}
       >
+        <g transform={flip}>
         <path
           d={shapePath(
             el.shape,
@@ -6950,6 +8085,12 @@ function ShapeView({
             el.sides,
             el.starRatio,
             el.cornerRadii,
+            el.arrowRatio,
+            el.moonPhase,
+            el.flagAmplitude,
+            el.speechTail,
+            el.thoughtBubbles,
+            el.gearRatio,
           )}
           fill={el.fill === 'transparent' ? 'none' : withAlpha(el.fill, el.fillAlpha)}
           stroke={
@@ -6961,6 +8102,25 @@ function ShapeView({
           strokeDasharray={dashArray(lineStyleOf(el), el.strokeWidth)}
           strokeLinejoin="round"
         />
+        {shades.map((shade, index) => (
+          <path key={`shade-${index}`} d={shade.d} fill={shade.fill} stroke="none" />
+        ))}
+        {shapeDetailPath(el.shape, el.w, el.h, el.sides) && (
+          <path
+            d={shapeDetailPath(el.shape, el.w, el.h, el.sides) ?? undefined}
+            fill="none"
+            stroke={
+              el.stroke === 'transparent' || lineStyleOf(el) === 'none'
+                ? 'none'
+                : withAlpha(el.stroke, el.strokeAlpha)
+            }
+            strokeWidth={el.strokeWidth}
+            strokeDasharray={dashArray(lineStyleOf(el), el.strokeWidth)}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        )}
+        </g>
       </svg>
       {(text || editing) && (
         <div
@@ -7107,7 +8267,7 @@ function NoteView({
         border: noteBoxBorder(el),
         boxShadow:
           el.shadowColor && el.shadowColor !== 'transparent' && (el.shadowRadius ?? 0) > 0
-            ? `0 0 ${el.shadowRadius}px ${withAlpha(el.shadowColor, 1)}`
+            ? `0 0 ${el.shadowRadius}px ${withAlpha(el.shadowColor, el.shadowAlpha ?? 1)}`
             : undefined,
         overflow: editing ? 'visible' : 'hidden',
         zIndex: editing ? 30 : undefined,

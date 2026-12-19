@@ -1,6 +1,6 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 19. Dezember 2026 · Version 0.11.112
+Stand: 19. Dezember 2026 · Version 0.11.133
 
 ## 1. Was gebaut wurde
 
@@ -415,6 +415,153 @@ Akzent, Text und Schattenfarbe.
 
 0.11.108 nutzt als Standard-Konturfarbe von Widgets die Text-Variable der
 Palette.
+
+0.11.133 ergänzt für Formen, Texte und Vektoren einen **Deckkraft-Regler**
+(Schatten-Alpha) im Schattenfarben-Picker.
+
+0.11.132 benennt die bisherige n-Flächen-Form in **n-gonales Prisma** um
+und ergänzt den echten **n-Flächner** mit den platonischen Körpern
+(Tetraeder 4, Würfel 6, Oktaeder 8, Dodekaeder 12, Ikosaeder 20 Flächen),
+schattierten Flächen und Flächen-Knoten.
+
+0.11.131 überarbeitet **Schriftrolle** und **Querschriftrolle** nach der
+Grau-Vorlage (obere Rolle, Blatt mit gerundeter Ecke, kleine untere
+Einrollung bzw. Banner mit zwei unteren Einrollungen und grauer Schattierung)
+und übersetzt den Tooltip „Rechtwinkliges Dreieck“.
+
+0.11.130 ergänzt den **n-Flächner** (n-Flächen-Polyeder) als schattierte
+3D-Form mit Anzahl-Knoten für die Flächenzahl (5–20, Standard 8).
+
+0.11.129 ergänzt das **Zahnrad** als Form mit Verhältnis- und Anzahl-Knoten
+(Zähne) sowie Abrundung; für das Zahnrad gibt es keine Spiegel-Aktionen.
+
+0.11.128 lässt die **Abrundung** der Sprechblase den Schwanz nicht mehr
+verändern, ergänzt zwei ziehbare Knoten für die kleinen Kreise der
+Gedankenblase und macht die Taskleiste auf schmalen Bildschirmen über ein
+Symbol in der Tab-Leiste mit Dialog erreichbar.
+
+0.11.127 behebt die **Textplatzierung** in Gedankenblasen und rechtwinkligen
+Dreiecken, entfernt die störende Linie über dem Schwanz der Sprechblase und
+ergänzt drei ziehbare Knoten für die Schwanzbasis und -spitze der
+Sprechblase.
+
+0.11.126 macht die **Abrundung** der Flagge nutzbar und ergänzt einen
+**Amplitude**-Knoten für die Wellenstärke (0 = flach, 50 % = Standard,
+100 % = stärkste Welle). Die Drehung von Formen rastet nahe Vielfachen von
+45° ein.
+
+0.11.125 entfernt das **Formen-Inspektor-Panel** (Form, Farbe & Kontur,
+Anordnung) aus der Seitenleiste; die Vorschau beim Erstellen einer Form hat
+Eckenradius 0. Die **Animation** jedes Canvas-Elements liegt jetzt im
+Rechtsklick-Kontextmenü (Canvas und Canvas-Block) statt in der Seitenleiste.
+**Konten** sind entfernt: Cloud-Sync läuft ohne Anmeldung automatisch im
+Hintergrund (beim Start, nach lokalen Änderungen, bei Verbindung und
+regelmäßig).
+
+0.11.124 steuert die **Abrundung** für Sprechblase, Mond, Herz und
+Tropfen: Der Radius rundet Ecken, Spitzen und Schwänze dieser Formen.
+Bei Ellipse, Ellipsoid, Gedankenblase, Quader, abgeschrägtem Rechteck,
+isometrischem Quader, Zylinder und beiden Schriftrollen entfällt der
+Abrundungs-Regler.
+
+0.11.123 zeigt das **n-Eck** als Fünfeck (Icon und Standardform). Bei
+gedrehten Formen drehen sich Auswahlrahmen, Größen- und Eigenschafts-Knoten
+mit; Ziehen an Ecken und Knoten rechnet in den gedrehten Achsen.
+
+0.11.122 verbessert Formen weiter: Die **Schriftrolle** hat jetzt eine
+zusammenhängende Silhouette mit sauberen Rollen und dezenten Spiralen;
+die Querschriftrolle bleibt als Banner mit gerollter Unterkante. Beim
+**Ellipsoid** entfällt die Äquatorlinie, die Schattierung ist weicher.
+**Pfeil** hat einen Verhältnis-Knoten für die Schaftdicke, der **Mond**
+einen Mondphasen-Knoten. „Horizontal spiegeln“ entfällt bei Stern,
+N-Gon und Trapez.
+
+0.11.121 zeichnet **Schriftrolle und Querschriftrolle** neu: Die Rollen
+haben jetzt saubere Rundungen, Schattierungen und Spiral-Enden; die
+Querschriftrolle besteht aus Mittelteil, geschwungenen Seitenbändern und
+einer gerollten Unterkante mit zwei Spiralen. Außerdem: Das Dreieck hat
+jetzt „Vertikal spiegeln“, die Querschriftrolle hat kein „Horizontal
+spiegeln“ mehr.
+
+0.11.120 ergänzt **Drehen und Spiegeln von Canvas-Formen**: Jede Form hat
+jetzt einen Dreh-Knoten über der Auswahl, der sie um den Mittelpunkt dreht
+(`rotation` in Grad); die Drehung wirkt in Editor, Seitenblock, Präsentation
+und SVG-Export. „Horizontal spiegeln“ entfällt bei Tropfen und Herz,
+„Vertikal spiegeln“ entfällt bei Pfeil und Mond; das rechtwinklige Dreieck
+hat jetzt beide Spiegel-Optionen. `set-element` unterstützt `rotation`.
+
+0.11.119 zeichnet die beiden **Schriftrollen** nach der Vorlage neu:
+Die senkrechte Schriftrolle hat eine oben liegende Papierrolle mit grauer
+Spirale am linken Ende, ein Blatt mit abgerundeter rechter Unterkante und
+einen grauen Curl links unten. Die Querschriftrolle besteht aus zwei
+Banderolen mit Eckkerben, einer mittigen abgerundeten Rolle und zwei grauen
+Curls unten links und rechts. Die grauen Rollen-Schattierungen liegen als
+Licht-/Schattenflächen in allen Canvas-Ansichten und im SVG-Export.
+
+0.11.118 überarbeitet **Canvas-Formen**: Die Schriftrolle ist jetzt die
+klassische senkrechte Papierrolle mit oberer Rolle und unterem Curl; dazu
+kommt die Querschriftrolle mit zwei Banderolen und senkrechter Rolle als
+eigene Form. Aus „Pfeile“ wird „Pfeil“ mit einem einzelnen Pfeil in eine
+Richtung. Ellipsoid, Quader, Zylinder, isometrischer Quader und
+abgeschrägtes Rechteck erhalten Licht-/Schattenflächen. Im Kontextmenü von
+Formen gibt es „Horizontal spiegeln“ und „Vertikal spiegeln“ (unabhängig vom
+Drehen) für alle Formen außer Rechteck, Kreis/Ellipse, Dreieck und
+rechtwinkligem Dreieck; gespeichert in `flipX`/`flipY` und in Editor,
+Seitenblock, Präsentation und SVG-Export angewendet.
+
+0.11.117 ergänzt in **Einstellungen** eine schwebende Schnellnavigation
+(Übersicht unten rechts): Der Listen-Knopf öffnet und schließt eine Overlay-
+Liste aller Einstellungsbereiche; ein Klick springt sanft zum Abschnitt.
+In der **Canvas-Form-Overlay** liegen Dreieck und Raute jetzt im Menü
+„Weitere Formen“. Das abgeschrägte Rechteck hat jetzt einen Bilderrahmen-
+Aufbau aus Außenrechteck, Innenrechteck und vier Eckfacetten; die Flagge ist
+jetzt ein wellenförmiges Flaggentuch ohne Stange.
+
+0.11.116 ergänzt in der **Canvas-Form-Overlay** ein aufklappbares Menü
+„Weitere Formen“ mit 17 zusätzlichen Formen: Tropfen, Herz, Sprechblase,
+Gedankenblase, Blitz, Mond, Schriftrolle, Flagge, Pfeile, rechtwinkliges
+Dreieck, Parallelogramm, Trapez sowie die 3D-Formen Quader, Ellipsoid,
+Zylinder, abgeschrägtes Rechteck und isometrischer Quader. Die neuen Formen
+werden in Editor, Seitenblock, Präsentation und SVG-Export gerendert;
+3D-Formen erhalten zusätzlich innere Kantenlinien. Das Menü lässt sich über
+den Formen-Knopf ein- und ausklappen. `add-shape` und die Inspector-Formauswahl
+kennen die neuen Formen ebenfalls.
+
+0.11.115 erweitert **Canvas-Auswahl und Vektorformen**: Der Knopf „Neue Szene
+aus der aktuellen Ansicht“ sitzt jetzt in der Auswahl-Overlay; im
+Rechteck-Auswahlmodus schaltet ein Szene-Knopf die Auswahl so um, dass ein
+Aufziehen eine neue Szene aus dem Rechteck erzeugt. Geschlossene
+Vektor-/Linienformen haben im Kontextmenü „Minimierbares aus Form erstellen“.
+Die Form wird dann als minimierbares Element gespeichert (`minimizable`,
+`collapsed`, `contentIds`, `openState`) und zeigt außerhalb einen kleinen
+Minus-Knopf; beim Minimieren schrumpft die Form auf 44 px, innere Elemente
+werden ausgeblendet, und ein Plus-Knopf stellt die Originalgeometrie wieder her.
+`set-element` unterstützt die Eigenschaften `minimizable` und `collapsed`.
+
+0.11.114 überarbeitet die **Canvas-Overlays**: Die Schattenfarbe-Chips in der
+Form-Overlay und im Form-Menü des Text-Overlays tragen jetzt ein Schatten-Symbol
+(Sonne), Farbe-Chips können ein Symbol im Chip zeigen. Das Form-Menü des
+Text-Overlays erlaubt das Abwählen von durchgezogen, gestrichelt und gepunktet
+für einen rahmenlosen Textkasten (`lineStyle: none`). Die Form-Overlay zeigt
+den Stärke-Regler direkt neben dem Kontur-Chip, getrennt vom Schattenwert.
+Die Vektor-/Linien-Overlay hat ein aufklappbares Form-Menü mit Formfarbe
+(Symbol: Quadrat), Schattenfarbe (Sonne) und Schattenradius; Linien speichern
+`shadowColor`/`shadowRadius` und rendern den Schatten in Editor, Seitenblock,
+Präsentation und SVG-Export.
+
+0.11.113 ergänzt **Konten mit Anmeldung** und **Touch-Pinch-Zoom**: Der
+Worker bietet `/api/auth/register`, `/api/auth/login`, `/api/auth/me` und
+`/api/auth/logout` (PBKDF2-Passwort-Hash, Sitzungstoken 30 Tage gültig, in
+`DB_0`). Ein Konto kann auf mehreren Geräten gleichzeitig angemeldet sein.
+Cloud-Sync verlangt jetzt ein angemeldetes Konto und speichert die Datensätze
+je Benutzer unter `u/<userId>/<key>` in den D1-Shards; die Statusanzeige zählt
+nur die eigenen Datensätze. In **Einstellungen → Konto** gibt es Anmelden,
+Konto erstellen und Abmelden; **Cloud-Sync** ist erst nach Anmeldung
+verfügbar. KI-Aktionen: `[[cloud-login email="..." password="..."]]`,
+`[[cloud-register email="..." password="..." name="..."]]` und
+`[[cloud-logout]]`. Außerdem unterstützen Canvas, Form, Karte, Graph und Pics
+Zwei-Finger-Pinch-Zoom auf Touchscreens (`src/lib/pinchZoom.ts`); der zweite
+Finger bricht die laufende Ein-Finger-Geste ab.
 
 0.11.112 ergänzt optionalen **Cloud-Sync** über Cloudflare D1: Der Worker
 stellt `/api/cloud/*` bereit (Status, Liste, Lesen, Schreiben, Löschen) und
@@ -2869,19 +3016,20 @@ Nicht geprüft:
   pro Seite und editierbare Kopf-/Fußzeilentexte fehlen. Jede Seite hat einen
   eigenen ProseMirror-Undo-Verlauf; automatische Umbrüche landen nicht in der
   Historie.
-- **Kollaboration/Cloud** ist nur teilweise umgesetzt: Es gibt keine Konten
-  und keine Live-Zusammenarbeit, aber optionalen Cloud-Sync des Workspace
-  über Cloudflare D1 (nur auf der Cloudflare-Bereitstellung, in den
-  Einstellungen einschaltbar). Der statische Build ist weiterhin
-  Cloudflare-/Self-host-ready.
+- **Kollaboration/Cloud** ist nur teilweise umgesetzt: Konten (E-Mail und
+  Passwort) und Cloud-Sync des Workspace über Cloudflare D1 sind vorhanden
+  (nur auf der Cloudflare-Bereitstellung, in den Einstellungen einschaltbar),
+  aber es gibt keine Live-Zusammenarbeit und keine Passwort-Wiederherstellung.
+  Der statische Build ist weiterhin Cloudflare-/Self-host-ready.
 - **Schriften** außerhalb der gebündelten (Geist, Martian Mono, Space
   Grotesk, JetBrains Mono) kommen über Google Fonts; offline greift der
   Fallback. Instrument Serif
   wurde vollständig entfernt (auch aus den Stage-Standardtexten und Exporten);
   Serif-Texte nutzen Newsreader.
 - **Mobile**: Inspector ist standardmäßig geschlossen und per Button
-  erreichbar; Canvas-Gesten sind für Maus/Trackpad optimiert, Touch-Pinch
-  fehlt.
+  erreichbar; Touch-Pinch-Zoom gibt es in Canvas, Form, Karte, Graph und Pics,
+  die übrigen Gesten sind für Maus/Trackpad optimiert (Stage, Math-Plot und
+  Notiz-Widget ohne Pinch).
 - **Undo im Textmodus** läuft über ProseMirror, Undo im Canvas über die eigene
   Snapshot-Historie; ein gemeinsamer appweiter Verlauf existiert nicht.
 - **Stage**: keine Übergänge/Animationen, keine Master-Layouts oder
@@ -3004,16 +3152,18 @@ Datenbanken `yuga-cloud-0` … `yuga-cloud-9` an und schreibt die Bindings
 `DB_0` … `DB_9` mit ihren IDs in `wrangler.jsonc`. Danach committen und
 neu bereitstellen. Die Tabellen legt der Worker beim ersten Zugriff selbst an
 (`worker/schema.sql` liegt zur Referenz bei). Endpunkte: `GET /api/cloud/status`,
-`GET /api/cloud/records`, `GET|PUT|DELETE /api/cloud/records/<key>`. Der
+`GET /api/cloud/records`, `GET|PUT|DELETE /api/cloud/records/<key>`; alle
+Cloud-Endpunkte laufen ohne Anmeldung und Konten; die früheren
+`/api/auth/*`-Routen sind entfernt. Der
 Worker verteilt Datensätze per Hash auf die Datenbanken und weicht auf die
 nächste aus, wenn eine voll ist (Antwort 507, wenn alle voll sind). Werte
 liegen in Blöcken von höchstens 250.000 Zeichen (unter dem D1-Limit von 2 MB
 pro Zeile); ein einzelner Datensatz darf höchstens 32 MB groß sein.
 Löschungen bleiben als Tombstones erhalten, damit andere Geräte sie
-übernehmen. In **Einstellungen → Cloud-Sync** den Sync einschalten; er
+übernehmen. Der Sync läuft automatisch ohne Schalter: bei App-Start, nach
+lokalen Änderungen, bei erneuter Verbindung und alle 30 Sekunden; er
 synchronisiert Dateien (auch Papierkorb), Ordner und Workspace-Einstellungen
-(`pref/<key>`) mit Last-Write-Wins. Die KI-Aktion
-`[[cloud-sync enabled="true"]]` schaltet ihn ebenfalls. Ohne die Bindings
+(`pref/<key>`) mit Last-Write-Wins. Ohne die Bindings
 antworten die Endpunkte mit 503 und die Einstellungen zeigen einen Hinweis.
 Hinweis: Jede D1-Abfrage zählt im Free-Tarif (Tageslimits), und der Sync
 braucht die Cloudflare-Bereitstellung; in der lokalen Entwicklung mit dem

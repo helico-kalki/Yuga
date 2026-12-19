@@ -99,12 +99,22 @@ export interface CanvasStyle {
   textRadius: number;
   /** Colour of the text box shadow/glow; `transparent` means none. */
   textShadowColor: string;
+  /** 0–1 opacity of a new text box shadow/glow. */
+  textShadowAlpha: number;
   /** Blur radius of the text box shadow/glow in pixels. */
   textShadowRadius: number;
   /** Colour of the shape shadow/glow; `transparent` means none. */
   shapeShadowColor: string;
+  /** 0–1 opacity of a new shape shadow/glow. */
+  shapeShadowAlpha: number;
   /** Blur radius of the shape shadow/glow in pixels. */
   shapeShadowRadius: number;
+  /** Colour of the vector line shadow/glow; `transparent` means none. */
+  vectorShadowColor: string;
+  /** 0–1 opacity of a new vector shadow/glow. */
+  vectorShadowAlpha: number;
+  /** Blur radius of the vector line shadow/glow in pixels. */
+  vectorShadowRadius: number;
   textAlign: 'left' | 'center' | 'right' | 'justify';
   textLineHeight: number;
   /** Type style for new text: bold, italic, underline and strike. */
@@ -247,9 +257,14 @@ const defaultStyle: CanvasStyle = {
   textPaddingY: 0,
   textRadius: 0,
   textShadowColor: 'transparent',
+  textShadowAlpha: 1,
   textShadowRadius: 0,
   shapeShadowColor: 'transparent',
+  shapeShadowAlpha: 1,
   shapeShadowRadius: 0,
+  vectorShadowColor: 'transparent',
+  vectorShadowAlpha: 1,
+  vectorShadowRadius: 0,
   textAlign: 'left',
   textLineHeight: 1.32,
   textBold: false,
@@ -310,6 +325,7 @@ const recolorStyle = (style: CanvasStyle, remap: ColorRemap): CanvasStyle => ({
   textStroke: remap(style.textStroke, ['ink', 'accent']),
   textShadowColor: remap(style.textShadowColor, ['ink', 'accent']),
   shapeShadowColor: remap(style.shapeShadowColor, ['ink', 'accent']),
+  vectorShadowColor: remap(style.vectorShadowColor, ['ink', 'accent']),
   penColor: remap(style.penColor, ['accent']),
   markerColor: remap(style.markerColor, ['highlight']),
 });

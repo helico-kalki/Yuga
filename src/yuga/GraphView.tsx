@@ -19,6 +19,7 @@ import {
 import { appById } from '../lib/apps';
 import { filePath } from '../lib/fileRoutes';
 import { tr } from '../lib/i18n';
+import { attachPinchZoom } from '../lib/pinchZoom';
 import { useWorkspaceData, type WorkspaceData } from '../docs/widgetData';
 
 type NodeKind =
@@ -609,6 +610,10 @@ export function GraphView() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const forceHideTimer = useRef<number | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
+  /* Active touch pointers: the second finger belongs to pinch zoom. */
+  const activeTouches = useRef(0);
+  const viewState = useRef({ zoom, pan });
+  viewState.current = { zoom, pan };
   const drag = useRef<
     | { kind: 'pan'; start: Point; pan: Point }
     | { kind: 'node'; id: string; offset: Point; moved: boolean }
@@ -650,6 +655,11 @@ export function GraphView() {
   });
 
   const onPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (event.pointerType === 'touch') {
+      const others = activeTouches.current;
+      activeTouches.current += 1;
+      if (others > 0) return;
+    }
     const target = (event.target as Element).closest('[data-graph-node]');
     const id = target?.getAttribute('data-graph-node');
     const point = pointFromEvent(event);
@@ -705,7 +715,10 @@ export function GraphView() {
     navigate(path);
   };
 
-  const onPointerUp = () => {
+  const onPointerUp = (event?: ReactPointerEvent<SVGSVGElement>) => {
+    if (event?.pointerType === 'touch') {
+      activeTouches.current = Math.max(0, activeTouches.current - 1);
+    }
     const state = drag.current;
     drag.current = null;
     if (state?.kind !== 'node') return;
@@ -739,6 +752,33 @@ export function GraphView() {
     setZoom(next);
     setPan({ x: point.x - world.x * next, y: point.y - world.y * next });
   };
+
+  /* Two-finger pinch zooms around the midpoint of the fingers. */
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    return attachPinchZoom(svg, {
+      ignore: (target) => !!(target as Element | null)?.closest('button'),
+      onStart: () => {
+        drag.current = null;
+        setHovered(null);
+      },
+      onZoom: ({ scale, clientX, clientY }) => {
+        const current = viewState.current;
+        const point = pointFromEvent({ clientX, clientY });
+        const world = {
+          x: (point.x - current.pan.x) / current.zoom,
+          y: (point.y - current.pan.y) / current.zoom,
+        };
+        const next = clamp(current.zoom * scale, 0.22, 3.5);
+        const pan = { x: point.x - world.x * next, y: point.y - world.y * next };
+        viewState.current = { zoom: next, pan };
+        setZoom(next);
+        setPan(pan);
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const fit = () => {
     const fitted = fitView(positions);

@@ -71,8 +71,8 @@ interface SyncIndex {
   deletes: Record<string, number>;
 }
 
-const META_KEY = 'yuga:cloud-sync';
-const INDEX_KEY = 'yuga:cloud-sync-index';
+const metaKey = () => 'yuga:cloud-sync';
+const indexKey = () => 'yuga:cloud-sync-index';
 const FLUSH_DELAY_MS = 2500;
 
 function readJson<T>(key: string, fallback: T): T {
@@ -94,18 +94,21 @@ function writeJson(key: string, value: unknown) {
 }
 
 const loadIndex = (): SyncIndex => {
-  const index = readJson<Partial<SyncIndex>>(INDEX_KEY, {});
+  const index = readJson<Partial<SyncIndex>>(indexKey(), {});
   return {
     ts: { ...(index.ts ?? {}) },
     deletes: { ...(index.deletes ?? {}) },
   };
 };
 
-const saveIndex = (index: SyncIndex) => writeJson(INDEX_KEY, index);
+const saveIndex = (index: SyncIndex) => writeJson(indexKey(), index);
 
 function loadMeta(): { enabled: boolean; lastSyncAt: number | null } {
-  const meta = readJson<{ enabled?: boolean; lastSyncAt?: number }>(META_KEY, {});
-  return { enabled: Boolean(meta.enabled), lastSyncAt: meta.lastSyncAt ?? null };
+  const meta = readJson<{ lastSyncAt?: number }>(metaKey(), {});
+  return {
+    enabled: true,
+    lastSyncAt: meta.lastSyncAt ?? null,
+  };
 }
 
 let state: CloudSyncState = {
@@ -123,7 +126,7 @@ function emit() {
 
 function setState(patch: Partial<CloudSyncState>) {
   state = { ...state, ...patch };
-  writeJson(META_KEY, { enabled: state.enabled, lastSyncAt: state.lastSyncAt });
+  writeJson(metaKey(), { lastSyncAt: state.lastSyncAt });
   emit();
 }
 
@@ -143,7 +146,8 @@ export function useCloudSyncState(): CloudSyncState {
 }
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const headers = init?.body ? { 'content-type': 'application/json' } : undefined;
+  const headers: Record<string, string> = {};
+  if (init?.body) headers['content-type'] = 'application/json';
   const response = await fetch(`/api/cloud${path}`, { ...init, headers });
   if (!response.ok) {
     let message = `HTTP ${response.status}`;
@@ -381,7 +385,6 @@ async function doFullSync(): Promise<void> {
 
 /** Two-way sync of every workspace record. Resolves true on success. */
 export async function syncNow(): Promise<boolean> {
-  if (!state.enabled) return false;
   await runExclusive(doFullSync);
   return state.error === null;
 }
@@ -400,10 +403,6 @@ function scheduleFlush(delay = FLUSH_DELAY_MS) {
 }
 
 async function flushDirty(): Promise<void> {
-  if (!state.enabled) {
-    dirty.clear();
-    return;
-  }
   if (running) {
     scheduleFlush(1000);
     return;
@@ -447,72 +446,25 @@ function handleLocalChange(change: WorkspaceChange) {
     delete index.deletes[change.key];
   }
   saveIndex(index);
-  if (!state.enabled) return;
   dirty.add(change.key);
   scheduleFlush();
 }
 
 onWorkspaceChange(handleLocalChange);
 
-/* Public controls -------------------------------------------------------- */
-
-/** Turn cloud sync on or off. Enabling verifies the server and syncs once. */
-export async function setCloudSyncEnabled(enabled: boolean): Promise<boolean> {
-  if (!enabled) {
-    if (flushTimer !== null) {
-      window.clearTimeout(flushTimer);
-      flushTimer = null;
-    }
-    dirty.clear();
-    setState({ enabled: false, error: null });
-    return true;
-  }
-  try {
-    const status = await api<CloudStatus>('/status');
-    if (!status.configured) {
-      setState({
-        enabled: false,
-        usage: status,
-        error: 'Cloud storage is not configured on the server.',
-      });
-      return false;
-    }
-    setState({ enabled: true, error: null, usage: status });
-    await syncNow();
-    return state.error === null;
-  } catch (error) {
-    setState({
-      enabled: false,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return false;
-  }
-}
-
-/** Refresh usage numbers for the settings card. */
-export async function refreshCloudStatus(): Promise<CloudStatus | null> {
-  try {
-    const status = await api<CloudStatus>('/status');
-    setState({ usage: status, error: null });
-    return status;
-  } catch (error) {
-    /* A 404 from the local Rust server is expected; report only when sync is on. */
-    if (state.enabled) {
-      setState({ error: error instanceof Error ? error.message : String(error) });
-    }
-    return null;
-  }
-}
+/* Automatic sync --------------------------------------------------------- */
 
 let initialized = false;
 
-/** Start a sync on app load when sync is already enabled. */
+/** Start automatic background sync on app load, on reconnect and periodically. */
 export function initCloudSync() {
   if (initialized) return;
   initialized = true;
-  if (state.enabled) {
-    window.setTimeout(() => {
-      void syncNow();
-    }, 1500);
-  }
+  window.setTimeout(() => {
+    void syncNow();
+  }, 1500);
+  window.setInterval(() => {
+    void syncNow();
+  }, 30000);
+  window.addEventListener('online', () => void syncNow());
 }

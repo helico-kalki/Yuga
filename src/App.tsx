@@ -75,7 +75,7 @@ export function App() {
     void import('./yuga/records').then((records) => records.migrateYugaRecords());
   }, []);
 
-  /* Start a background D1 cloud sync when the user enabled it before. */
+  /* Start automatic background cloud sync. */
   useEffect(() => {
     void import('./lib/cloudSync').then((cloud) => cloud.initCloudSync());
   }, []);

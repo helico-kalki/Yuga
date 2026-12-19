@@ -27,7 +27,7 @@ const WORKSPACE_PATHS = new Set([
   '/settings',
 ]);
 
-const LABEL_KEYS: Record<string, MessageKey> = {
+export const DOCK_LABEL_KEYS: Record<string, MessageKey> = {
   graph: 'nav.graph',
   files: 'nav.files',
   calendar: 'nav.calendar',
@@ -38,7 +38,7 @@ const LABEL_KEYS: Record<string, MessageKey> = {
   settings: 'nav.settings',
 };
 
-const ITEMS = [
+export const DOCK_ITEMS = [
   { id: 'files', label: 'Dateien', path: '/', icon: FolderOpen },
   { id: 'calendar', label: 'Kalender', path: '/yuga/calendar', icon: CalendarDays },
   { id: 'tasks', label: 'Tasks', path: '/yuga/tasks', icon: CheckSquare },
@@ -178,9 +178,9 @@ export function Dock() {
           scheduleHide();
         }}
       >
-        {ITEMS.map((item) => {
+        {DOCK_ITEMS.map((item) => {
           const Icon = item.icon;
-          const label = t(LABEL_KEYS[item.id]);
+          const label = t(DOCK_LABEL_KEYS[item.id]);
           return (
             <button
               key={item.id}

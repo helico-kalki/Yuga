@@ -112,6 +112,13 @@
   color: var(--fg);
 }
 
+@media (max-width: 700px) {
+  .dock,
+  .dock-peek {
+    display: none;
+  }
+}
+
 @media (max-width: 640px) {
   .dock {
     gap: 0;

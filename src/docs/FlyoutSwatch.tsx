@@ -1,5 +1,15 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ColorPanel } from './ColorPicker';
+
+/** Dark or light icon ink for a swatch colour. */
+function swatchInk(value: string): string {
+  const match = /^#([0-9a-f]{6})$/i.exec(value);
+  if (!match) return '#ffffff';
+  const n = parseInt(match[1], 16);
+  const lum =
+    (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.55 ? '#0a0a0a' : '#ffffff';
+}
 
 /** A colour chip that opens the palette panel, like the pen overlay. */
 export function FlyoutSwatch({
@@ -18,6 +28,7 @@ export function FlyoutSwatch({
   popup,
   open,
   onToggle,
+  icon,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -41,6 +52,8 @@ export function FlyoutSwatch({
   popup?: string;
   open?: boolean;
   onToggle?: () => void;
+  /** Small glyph shown inside the chip, e.g. a shape or shadow icon. */
+  icon?: ReactNode;
 }) {
   /* Also works alone, with its own open state. */
   const [own, setOwn] = useState(false);
@@ -83,7 +96,17 @@ export function FlyoutSwatch({
         aria-label={title}
         aria-expanded={isOpen}
         onClick={toggle}
-      />
+      >
+        {icon && (
+          <span
+            className="widget-color-icon"
+            aria-hidden="true"
+            style={{ color: solid ? swatchInk(value) : 'var(--muted)' }}
+          >
+            {icon}
+          </span>
+        )}
+      </button>
       {isOpen && (
         <div className="popover pen-color-panel" onPointerDown={(e) => e.stopPropagation()}>
           <ColorPanel

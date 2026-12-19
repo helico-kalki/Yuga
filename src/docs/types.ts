@@ -5,7 +5,34 @@ import type { CalcSeq } from './calcTree';
 
 export type DocMode = 'page' | 'canvas';
 
-export type ShapeKind = 'rect' | 'ellipse' | 'triangle' | 'diamond' | 'star' | 'ngon';
+export type ShapeKind =
+  | 'rect'
+  | 'ellipse'
+  | 'triangle'
+  | 'diamond'
+  | 'star'
+  | 'ngon'
+  | 'drop'
+  | 'heart'
+  | 'speech'
+  | 'thought'
+  | 'lightning'
+  | 'moon'
+  | 'scroll'
+  | 'scrollHorizontal'
+  | 'flag'
+  | 'arrow'
+  | 'rightTriangle'
+  | 'parallelogram'
+  | 'trapezoid'
+  | 'cuboid'
+  | 'ellipsoid'
+  | 'cylinder'
+  | 'beveledRect'
+  | 'isoCuboid'
+  | 'gear'
+  | 'prism'
+  | 'nhedron';
 
 /** Optional entrance animation while a scene step reveals the element. */
 export type CanvasAnim = 'none' | 'fade' | 'slide-up' | 'slide-left' | 'zoom';
@@ -80,15 +107,35 @@ export interface NoteElement extends BaseElement {
   lineStyle?: LineStyle;
   /** Colour of the box shadow/glow; transparent means none. */
   shadowColor?: string;
+  /** 0–1 opacity of the box shadow/glow; older notes are fully opaque. */
+  shadowAlpha?: number;
   /** Blur radius of the box shadow/glow in pixels; 0 means none. */
   shadowRadius?: number;
   /** Formatting overrides for selected character ranges. */
   rich?: NoteTextRange[];
 }
 
+export interface SpeechTail {
+  /** X position (0–1) of the left tail base on the bubble bottom edge. */
+  left: number;
+  /** X position (0–1) of the right tail base on the bubble bottom edge. */
+  right: number;
+  /** Tail tip position as normalized [x, y] of the shape box. */
+  tip: [number, number];
+}
+
+/** Normalized centers of the two small thought-bubble circles. */
+export type ThoughtBubbles = [[number, number], [number, number]];
+
 export interface ShapeElement extends BaseElement {
   type: 'shape';
   shape: ShapeKind;
+  /** Mirror the shape outline left to right. */
+  flipX?: boolean;
+  /** Mirror the shape outline top to bottom. */
+  flipY?: boolean;
+  /** Rotation in degrees around the shape centre. */
+  rotation?: number;
   fill: string;
   /** 0–1 opacity of the fill; older shapes are fully opaque. */
   fillAlpha?: number;
@@ -105,6 +152,18 @@ export interface ShapeElement extends BaseElement {
   sides: number;
   /** Inner radius of a star as a fraction of the outer radius (0–1). */
   starRatio?: number;
+  /** Arrow shaft thickness as a fraction of its height (0.08–0.68). */
+  arrowRatio?: number;
+  /** Moon phase: 0 = new moon, 0.5 = half moon, 1 = full moon. */
+  moonPhase?: number;
+  /** Flag wave amplitude: 0 = flat, 0.5 = default wave, 1 = strongest wave. */
+  flagAmplitude?: number;
+  /** Custom speech-bubble tail points; missing uses the default tail. */
+  speechTail?: SpeechTail;
+  /** Custom centers of the two small thought-bubble circles. */
+  thoughtBubbles?: ThoughtBubbles;
+  /** Gear tooth root radius as a fraction of the outer radius (0.35–0.92). */
+  gearRatio?: number;
   /** Centered label inside the shape; older shapes have none. */
   text?: string;
   /** Font size of the label; 16 when missing. */
@@ -115,6 +174,8 @@ export interface ShapeElement extends BaseElement {
   color?: string;
   /** Colour of the shape shadow/glow; transparent means none. */
   shadowColor?: string;
+  /** 0–1 opacity of the shape shadow/glow; older shapes are fully opaque. */
+  shadowAlpha?: number;
   /** Blur radius of the shape shadow/glow in pixels; 0 means none. */
   shadowRadius?: number;
 }
@@ -164,6 +225,27 @@ export interface LineElement extends BaseElement {
   closed?: boolean;
   /** Fill for closed vector paths; open lines never use it. */
   fill?: string;
+  /** Colour of the line shadow/glow; transparent means none. */
+  shadowColor?: string;
+  /** 0–1 opacity of the line shadow/glow; older lines are fully opaque. */
+  shadowAlpha?: number;
+  /** Blur radius of the line shadow/glow in pixels; 0 means none. */
+  shadowRadius?: number;
+  /** Closed vector shape converted into a minimizable canvas. */
+  minimizable?: boolean;
+  /** Minimizable shape folded to a small version of itself. */
+  collapsed?: boolean;
+  /** Elements that belong inside the shape and hide while it is folded. */
+  contentIds?: string[];
+  /** Geometry saved while the shape is folded. */
+  openState?: {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    nodes?: [number, number][];
+    width: number;
+  };
   /** A one-anchor vector path; rendered as a dot at its x/y position. */
   vectorPoint?: boolean;
   /** Element anchors that the start/end of the line follows. */

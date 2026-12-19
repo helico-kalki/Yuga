@@ -91,6 +91,213 @@ async function proxyApi(request, env) {
   return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
 }
 
+/* Accounts and sessions (stored in DB_0) -------------------------------- */
+
+const encoder = new TextEncoder();
+const authReady = new WeakSet();
+const SESSION_DAYS = 30;
+const PBKDF2_ITERATIONS = 100_000;
+
+async function ensureAuthSchema(db) {
+  if (authReady.has(db)) return db;
+  await db.batch([
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL DEFAULT '',
+        salt TEXT NOT NULL,
+        password_hash TEXT NOT NULL,
+        iterations INTEGER NOT NULL DEFAULT 100000,
+        created_at INTEGER NOT NULL
+      )`,
+    ),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS sessions (
+        token_hash TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL
+      )`,
+    ),
+  ]);
+  authReady.add(db);
+  return db;
+}
+
+function toHex(bytes) {
+  let out = '';
+  for (const byte of bytes) out += byte.toString(16).padStart(2, '0');
+  return out;
+}
+
+function fromHex(hex) {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i += 1) {
+    bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
+}
+
+function base64Url(bytes) {
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function randomToken(byteCount = 32) {
+  const bytes = new Uint8Array(byteCount);
+  crypto.getRandomValues(bytes);
+  return base64Url(bytes);
+}
+
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(value));
+  return toHex(new Uint8Array(digest));
+}
+
+async function hashPassword(password, saltHex, iterations = PBKDF2_ITERATIONS) {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: fromHex(saltHex), iterations, hash: 'SHA-256' },
+    key,
+    256,
+  );
+  return toHex(new Uint8Array(bits));
+}
+
+async function authDb(env) {
+  const db = env.DB_0;
+  if (!db) return null;
+  return ensureAuthSchema(db);
+}
+
+function sessionToken(request) {
+  const header = request.headers.get('authorization') || '';
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  return match ? match[1].trim() : null;
+}
+
+async function authenticate(db, request) {
+  const token = sessionToken(request);
+  if (!token) return null;
+  const tokenHash = await sha256Hex(token);
+  const row = await db
+    .prepare(
+      `SELECT s.token_hash, s.expires_at, u.id, u.email, u.name
+       FROM sessions s JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = ?`,
+    )
+    .bind(tokenHash)
+    .first();
+  if (!row) return null;
+  if (Number(row.expires_at) < Date.now()) {
+    await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(tokenHash).run();
+    return null;
+  }
+  return { id: row.id, email: row.email, name: row.name || '', tokenHash };
+}
+
+async function createSession(db, userId) {
+  const token = randomToken(32);
+  const now = Date.now();
+  await db
+    .prepare(
+      `INSERT INTO sessions (token_hash, user_id, created_at, expires_at)
+       VALUES (?, ?, ?, ?)`,
+    )
+    .bind(await sha256Hex(token), userId, now, now + SESSION_DAYS * 24 * 60 * 60 * 1000)
+    .run();
+  return token;
+}
+
+async function readBody(request) {
+  try {
+    const body = await request.json();
+    return body && typeof body === 'object' ? body : null;
+  } catch {
+    return null;
+  }
+}
+
+async function authRoute(request, env, pathname) {
+  const db = await authDb(env);
+  if (!db) return json('Accounts are not configured on the server.', 503);
+
+  if (pathname === '/api/auth/register') {
+    if (request.method !== 'POST') return json('Method not allowed.', 405);
+    const body = await readBody(request);
+    if (!body) return json('Invalid JSON body.', 400);
+    const email = String(body.email ?? '').trim().toLowerCase();
+    const password = String(body.password ?? '');
+    const name = String(body.name ?? '').trim().slice(0, 80) || email.split('@')[0];
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return json('Enter a valid email address.', 400);
+    }
+    if (password.length < 8) {
+      return json('The password must have at least 8 characters.', 400);
+    }
+    const existing = await db
+      .prepare('SELECT id FROM users WHERE email = ?')
+      .bind(email)
+      .first();
+    if (existing) return json('An account with this email already exists.', 409);
+    const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
+    const passwordHash = await hashPassword(password, salt);
+    const id = `usr_${randomToken(9)}`;
+    await db
+      .prepare(
+        `INSERT INTO users (id, email, name, salt, password_hash, iterations, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(id, email, name, salt, passwordHash, PBKDF2_ITERATIONS, Date.now())
+      .run();
+    const token = await createSession(db, id);
+    return ok({ token, user: { id, email, name } }, 201);
+  }
+
+  if (pathname === '/api/auth/login') {
+    if (request.method !== 'POST') return json('Method not allowed.', 405);
+    const body = await readBody(request);
+    if (!body) return json('Invalid JSON body.', 400);
+    const email = String(body.email ?? '').trim().toLowerCase();
+    const password = String(body.password ?? '');
+    const row = await db
+      .prepare('SELECT id, email, name, salt, password_hash, iterations FROM users WHERE email = ?')
+      .bind(email)
+      .first();
+    if (!row) return json('Invalid email or password.', 401);
+    const hash = await hashPassword(password, row.salt, Number(row.iterations) || PBKDF2_ITERATIONS);
+    if (hash !== row.password_hash) return json('Invalid email or password.', 401);
+    const token = await createSession(db, row.id);
+    return ok({ token, user: { id: row.id, email: row.email, name: row.name || '' } });
+  }
+
+  if (pathname === '/api/auth/me') {
+    if (request.method !== 'GET') return json('Method not allowed.', 405);
+    const user = await authenticate(db, request);
+    if (!user) return json('Login required.', 401);
+    return ok({ user: { id: user.id, email: user.email, name: user.name } });
+  }
+
+  if (pathname === '/api/auth/logout') {
+    if (request.method !== 'POST') return json('Method not allowed.', 405);
+    const user = await authenticate(db, request);
+    if (user) {
+      await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(user.tokenHash).run();
+    }
+    return ok({ ok: true });
+  }
+
+  return json('Not found.', 404);
+}
+
 /* D1 cloud storage ------------------------------------------------------- */
 
 const schemaReady = new WeakSet();
@@ -141,8 +348,6 @@ function hashKey(key) {
   return hash >>> 0;
 }
 
-const encoder = new TextEncoder();
-
 function byteLength(value) {
   return encoder.encode(value).length;
 }
@@ -163,9 +368,9 @@ function splitChunks(value) {
   return chunks;
 }
 
-function metaOf(row, shard) {
+function metaOf(row, shard, key = row.key) {
   return {
-    key: row.key,
+    key,
     kind: row.kind ?? '',
     updatedAt: Number(row.updated_at) || 0,
     size: Number(row.size) || 0,
@@ -257,7 +462,9 @@ async function cloudList(env) {
     const { results } = await shard.db
       .prepare(`SELECT ${RECORD_COLUMNS} FROM records`)
       .all();
-    for (const row of results ?? []) records.push(metaOf(row, shard.index));
+    for (const row of results ?? []) {
+      records.push(metaOf(row, shard.index, row.key));
+    }
   }
   return ok({ configured: true, records });
 }
@@ -265,13 +472,14 @@ async function cloudList(env) {
 async function cloudGet(env, key) {
   const shards = shardsOf(env);
   if (!shards.length) return json('Cloud storage is not configured.', 503);
-  const hit = await locate(shards, key);
+  const storedKey = key;
+  const hit = await locate(shards, storedKey);
   if (!hit) return json('Record not found.', 404);
-  const meta = metaOf(hit.row, hit.shard.index);
+  const meta = metaOf(hit.row, hit.shard.index, key);
   if (meta.deleted) return ok({ ...meta, value: null });
   const { results } = await hit.shard.db
     .prepare('SELECT data FROM chunks WHERE key = ? ORDER BY idx ASC')
-    .bind(key)
+    .bind(storedKey)
     .all();
   const value = (results ?? []).map((row) => row.data).join('');
   return ok({ ...meta, value });
@@ -302,7 +510,8 @@ async function cloudPut(request, env, key) {
       ? Math.trunc(body.updatedAt)
       : Date.now();
 
-  const existing = await locate(shards, key);
+  const storedKey = key;
+  const existing = await locate(shards, storedKey);
   const existingSize = existing && !existing.row.deleted ? Number(existing.row.size) || 0 : 0;
 
   let target = null;
@@ -311,7 +520,7 @@ async function cloudPut(request, env, key) {
     if (used - existingSize + size <= MAX_SHARD_BYTES) target = existing.shard;
   }
   if (!target) {
-    for (const shard of shardOrder(shards, key)) {
+    for (const shard of shardOrder(shards, storedKey)) {
       if (existing && shard.index === existing.shard.index) continue;
       await ensureSchema(shard.db);
       const used = await usedBytes(shard.db);
@@ -325,7 +534,7 @@ async function cloudPut(request, env, key) {
 
   const chunks = splitChunks(value);
   const statements = [
-    target.db.prepare('DELETE FROM chunks WHERE key = ?').bind(key),
+    target.db.prepare('DELETE FROM chunks WHERE key = ?').bind(storedKey),
     target.db
       .prepare(
         `INSERT INTO records (key, kind, updated_at, size, deleted, deleted_at)
@@ -337,9 +546,9 @@ async function cloudPut(request, env, key) {
            deleted = 0,
            deleted_at = NULL`,
       )
-      .bind(key, kind, updatedAt, size),
+      .bind(storedKey, kind, updatedAt, size),
     ...chunks.map((data, index) =>
-      target.db.prepare('INSERT INTO chunks (key, idx, data) VALUES (?, ?, ?)').bind(key, index, data),
+      target.db.prepare('INSERT INTO chunks (key, idx, data) VALUES (?, ?, ?)').bind(storedKey, index, data),
     ),
   ];
   await target.db.batch(statements);
@@ -347,8 +556,8 @@ async function cloudPut(request, env, key) {
   /* A record that outgrew its first shard moves to a new one. */
   if (existing && existing.shard.index !== target.index) {
     await existing.shard.db.batch([
-      existing.shard.db.prepare('DELETE FROM chunks WHERE key = ?').bind(key),
-      existing.shard.db.prepare('DELETE FROM records WHERE key = ?').bind(key),
+      existing.shard.db.prepare('DELETE FROM chunks WHERE key = ?').bind(storedKey),
+      existing.shard.db.prepare('DELETE FROM records WHERE key = ?').bind(storedKey),
     ]);
   }
 
@@ -360,23 +569,24 @@ async function cloudDelete(env, key) {
   const shards = shardsOf(env);
   if (!shards.length) return json('Cloud storage is not configured.', 503);
   const now = Date.now();
+  const storedKey = key;
 
-  const existing = await locate(shards, key);
+  const existing = await locate(shards, storedKey);
   if (existing) {
     await existing.shard.db.batch([
-      existing.shard.db.prepare('DELETE FROM chunks WHERE key = ?').bind(key),
+      existing.shard.db.prepare('DELETE FROM chunks WHERE key = ?').bind(storedKey),
       existing.shard.db
         .prepare(
           `UPDATE records SET deleted = 1, deleted_at = ?, size = 0, updated_at = ?
            WHERE key = ?`,
         )
-        .bind(now, now, key),
+        .bind(now, now, storedKey),
     ]);
     return ok({ key, deletedAt: now });
   }
 
   /* Keep a tombstone so other devices learn about the delete. */
-  const target = shardOrder(shards, key)[0];
+  const target = shardOrder(shards, storedKey)[0];
   await ensureSchema(target.db);
   await target.db
     .prepare(
@@ -384,7 +594,7 @@ async function cloudDelete(env, key) {
        VALUES (?, '', ?, 0, 1, ?)
        ON CONFLICT(key) DO UPDATE SET deleted = 1, deleted_at = excluded.deleted_at, size = 0`,
     )
-    .bind(key, now, now)
+    .bind(storedKey, now, now)
     .run();
   return ok({ key, deletedAt: now });
 }
@@ -417,6 +627,9 @@ async function cloud(request, env, pathname) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/api/auth' || url.pathname.startsWith('/api/auth/')) {
+      return json('Not found.', 404);
+    }
     if (url.pathname === '/api/cloud' || url.pathname.startsWith('/api/cloud/')) {
       return cloud(request, env, url.pathname);
     }

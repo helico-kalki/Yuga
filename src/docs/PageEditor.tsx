@@ -30,7 +30,7 @@ import {
   Copy,
   Diamond,
   GripVertical,
-  Hexagon,
+  Pentagon,
   Italic,
   List,
   ListChecks,
@@ -105,7 +105,7 @@ const TEXT_SHAPES: { kind: ShapeKind; label: string; Icon: typeof Square }[] = [
   { kind: 'triangle', label: 'Dreieck', Icon: Triangle },
   { kind: 'diamond', label: 'Raute', Icon: Diamond },
   { kind: 'star', label: 'Stern', Icon: Star },
-  { kind: 'ngon', label: 'n-Eck', Icon: Hexagon },
+  { kind: 'ngon', label: 'n-Eck', Icon: Pentagon },
 ];
 
 const isEmptyPage = (page: JSONContent) =>

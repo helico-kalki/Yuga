@@ -20,7 +20,10 @@ import {
   lineHead,
   lineHeadSize,
   lineRenderPath,
+  shapeDetailPath,
+  shapeFlipTransform,
   shapePath,
+  shapeShadePaths,
   strokeOutline,
   strokePath,
   strokeWidths,
@@ -249,7 +252,7 @@ function noteSvg(el: NoteElement): string {
     const blur = shadowRadius;
     const margin = blur * 3;
     parts.push(
-      `<defs><filter id="note-shadow-${el.id}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${blur / 2}" /></filter><mask id="note-shadow-mask-${el.id}" maskUnits="userSpaceOnUse" x="${el.x - margin}" y="${el.y - margin}" width="${el.w + margin * 2}" height="${el.h + margin * 2}"><rect x="${el.x - margin}" y="${el.y - margin}" width="${el.w + margin * 2}" height="${el.h + margin * 2}" fill="white" /><rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${r}" fill="black" /></mask></defs><g mask="url(#note-shadow-mask-${el.id})"><rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${r}" fill="${withAlpha(el.shadowColor ?? 'transparent', 1)}" filter="url(#note-shadow-${el.id})" /></g>`,
+      `<defs><filter id="note-shadow-${el.id}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${blur / 2}" /></filter><mask id="note-shadow-mask-${el.id}" maskUnits="userSpaceOnUse" x="${el.x - margin}" y="${el.y - margin}" width="${el.w + margin * 2}" height="${el.h + margin * 2}"><rect x="${el.x - margin}" y="${el.y - margin}" width="${el.w + margin * 2}" height="${el.h + margin * 2}" fill="white" /><rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${r}" fill="black" /></mask></defs><g mask="url(#note-shadow-mask-${el.id})"><rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${r}" fill="${withAlpha(el.shadowColor ?? 'transparent', el.shadowAlpha ?? 1)}" filter="url(#note-shadow-${el.id})" /></g>`,
     );
   }
   if (el.fill !== 'transparent')
@@ -257,7 +260,9 @@ function noteSvg(el: NoteElement): string {
       `<rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${r}" fill="${withAlpha(el.fill, el.fillAlpha)}" />`,
     );
   const borderW = Math.max(0, el.strokeWidth ?? 1.5);
-  if (el.stroke && el.stroke !== 'transparent' && borderW > 0) {
+  if (lineStyleOf(el) === 'none') {
+    /* Explicitly borderless. */
+  } else if (el.stroke && el.stroke !== 'transparent' && borderW > 0) {
     const dash = dashArray(el.lineStyle, borderW);
     parts.push(
       `<rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${r}" fill="none" stroke="${withAlpha(el.stroke, el.strokeAlpha ?? 1)}" stroke-width="${borderW}"${dash ? ` stroke-dasharray="${dash}"` : ''} />`,
@@ -323,12 +328,18 @@ function elementSvg(el: DocElement, ink?: string): string {
         el.sides,
         el.starRatio,
         el.cornerRadii,
+        el.arrowRatio,
+        el.moonPhase,
+        el.flagAmplitude,
+        el.speechTail,
+        el.thoughtBubbles,
+        el.gearRatio,
       );
       const dash = dashArray(lineStyleOf(el), el.strokeWidth) ?? 'none';
       const clipId = `shape-label-${el.id}`;
       let label = '';
       if (el.text) {
-        const box = shapeTextBox(el.shape, el.w, el.h, el.sides, el.starRatio);
+        const box = shapeTextBox(el.shape, el.w, el.h, el.sides, el.starRatio, el.gearRatio);
         const size = fitShapeLabelSize(
           el.text,
           box.width - 8,
@@ -353,15 +364,32 @@ function elementSvg(el: DocElement, ink?: string): string {
         ? `<filter id="shape-shadow-${el.id}" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="${shadowRadius / 2}" /></filter>`
         : '';
       const shapeAttrs = `d="${d}" fill="${el.fill === 'transparent' ? 'none' : withAlpha(el.fill, el.fillAlpha)}" stroke="${el.stroke === 'transparent' || lineStyleOf(el) === 'none' ? 'none' : withAlpha(el.stroke, el.strokeAlpha)}" stroke-width="${el.strokeWidth}" stroke-dasharray="${dash}" stroke-linejoin="round"`;
-      const shadowFill = el.fill === 'transparent' ? 'none' : withAlpha(el.shadowColor ?? 'transparent', 1);
+      const shadowAlpha = el.shadowAlpha ?? 1;
+      const shadowFill = el.fill === 'transparent' ? 'none' : withAlpha(el.shadowColor ?? 'transparent', shadowAlpha);
       const shadowStroke =
         el.stroke === 'transparent' || lineStyleOf(el) === 'none'
           ? 'none'
-          : withAlpha(el.shadowColor ?? 'transparent', 1);
+          : withAlpha(el.shadowColor ?? 'transparent', shadowAlpha);
       const shadow = hasShadow
         ? `<path d="${d}" fill="${shadowFill}" stroke="${shadowStroke}" stroke-width="${el.strokeWidth}" stroke-dasharray="${dash}" stroke-linejoin="round" filter="url(#shape-shadow-${el.id})" />`
         : '';
-      return `<g transform="translate(${el.x} ${el.y})"><defs>${shadowDef}<clipPath id="${clipId}"><path d="${d}" /></clipPath></defs>${shadow}<path ${shapeAttrs} />${label}</g>`;
+      const detail = shapeDetailPath(el.shape, el.w, el.h, el.sides);
+      const detailPath = detail
+        ? `<path d="${detail}" fill="none" stroke="${el.stroke === 'transparent' || lineStyleOf(el) === 'none' ? 'none' : withAlpha(el.stroke, el.strokeAlpha)}" stroke-width="${el.strokeWidth}" stroke-dasharray="${dash}" stroke-linejoin="round" stroke-linecap="round" />`
+        : '';
+      const shadePaths =
+        el.fill === 'transparent'
+          ? ''
+          : shapeShadePaths(el.shape, el.w, el.h, el.sides)
+              .map((shade) => `<path d="${shade.d}" fill="${shade.fill}" stroke="none" />`)
+              .join('');
+      const flip = shapeFlipTransform(el.flipX, el.flipY, el.w, el.h);
+      const shapeBody = `${shadow}<path ${shapeAttrs} />${shadePaths}${detailPath}`;
+      const flipped = flip ? `<g transform="${flip}">${shapeBody}</g>` : shapeBody;
+      const outer = `translate(${el.x} ${el.y})${
+        el.rotation ? ` rotate(${el.rotation} ${el.w / 2} ${el.h / 2})` : ''
+      }`;
+      return `<g transform="${outer}"><defs>${shadowDef}<clipPath id="${clipId}"><path d="${d}"${flip ? ` transform="${flip}"` : ''} /></clipPath></defs>${flipped}${label}</g>`;
     }
     case 'stroke': {
       const pts = el.points.map(([x, y]) => [x + el.x, y + el.y] as [number, number]);
@@ -383,7 +411,14 @@ function elementSvg(el: DocElement, ink?: string): string {
       if (el.startArrow) out += lineHeadSvg(el, g.x1, g.y1, arrows.start);
       const opacity =
         el.colorAlpha !== undefined && el.colorAlpha < 1 ? ` opacity="${el.colorAlpha}"` : '';
-      return `<g${opacity}>${out}</g>`;
+      const shadowRadius = Math.max(0, el.shadowRadius ?? 0);
+      const hasShadow =
+        shadowRadius > 0 && !!el.shadowColor && el.shadowColor !== 'transparent';
+      const shadowDef = hasShadow
+        ? `<defs><filter id="line-shadow-${el.id}" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="0" dy="0" stdDeviation="${shadowRadius / 2}" flood-color="${withAlpha(el.shadowColor ?? 'transparent', el.shadowAlpha ?? 1)}" /></filter></defs>`
+        : '';
+      const shadowAttr = hasShadow ? ` filter="url(#line-shadow-${el.id})"` : '';
+      return `${shadowDef}<g${opacity}${shadowAttr}>${out}</g>`;
     }
     case 'image':
       return `<image href="${el.src}" x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" preserveAspectRatio="xMidYMid slice" />`;

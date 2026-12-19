@@ -11,7 +11,10 @@ import {
   lineArrowDirections,
   lineGeometry,
   lineRenderPath,
+  shapeDetailPath,
+  shapeFlipTransform,
   shapePath,
+  shapeShadePaths,
   strokeOutline,
   strokePath,
   strokeWidths,
@@ -65,7 +68,7 @@ function SceneElement({ el, scene }: { el: DocElement; scene: CanvasScene }) {
   if (el.type === 'widget')
     return <WidgetView el={el} offset={{ x: scene.x, y: scene.y }} />;
   if (el.type === 'shape') {
-    const box = shapeTextBox(el.shape, el.w, el.h, el.sides, el.starRatio);
+    const box = shapeTextBox(el.shape, el.w, el.h, el.sides, el.starRatio, el.gearRatio);
     const labelSize = fitShapeLabelSize(
       el.text ?? '',
       box.width - 8,
@@ -82,7 +85,17 @@ function SceneElement({ el, scene }: { el: DocElement; scene: CanvasScene }) {
           height: el.h,
         }}
       >
+        <div
+          style={{
+            position: 'relative',
+            width: '100%',
+            height: '100%',
+            transform: el.rotation ? `rotate(${el.rotation}deg)` : undefined,
+            transformOrigin: 'center',
+          }}
+        >
         <svg width="100%" height="100%" viewBox={`0 0 ${el.w} ${el.h}`}>
+          <g transform={shapeFlipTransform(el.flipX, el.flipY, el.w, el.h)}>
           <path
             d={shapePath(
               el.shape,
@@ -92,6 +105,12 @@ function SceneElement({ el, scene }: { el: DocElement; scene: CanvasScene }) {
               el.sides,
               el.starRatio,
               el.cornerRadii,
+              el.arrowRatio,
+              el.moonPhase,
+              el.flagAmplitude,
+              el.speechTail,
+              el.thoughtBubbles,
+              el.gearRatio,
             )}
             fill={el.fill === 'transparent' ? 'none' : withAlpha(el.fill, el.fillAlpha)}
             stroke={el.stroke === 'transparent' ? 'none' : withAlpha(el.stroke, el.strokeAlpha)}
@@ -99,6 +118,22 @@ function SceneElement({ el, scene }: { el: DocElement; scene: CanvasScene }) {
             strokeDasharray={dashArray(lineStyleOf(el), el.strokeWidth)}
             strokeLinejoin="round"
           />
+          {el.fill !== 'transparent' &&
+            shapeShadePaths(el.shape, el.w, el.h, el.sides).map((shade, index) => (
+              <path key={`shade-${index}`} d={shade.d} fill={shade.fill} stroke="none" />
+            ))}
+          {shapeDetailPath(el.shape, el.w, el.h, el.sides) && (
+            <path
+              d={shapeDetailPath(el.shape, el.w, el.h, el.sides) ?? undefined}
+              fill="none"
+              stroke={el.stroke === 'transparent' ? 'none' : withAlpha(el.stroke, el.strokeAlpha)}
+              strokeWidth={el.strokeWidth}
+              strokeDasharray={dashArray(lineStyleOf(el), el.strokeWidth)}
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+          )}
+          </g>
         </svg>
         {el.text ? (
           <div
@@ -118,6 +153,7 @@ function SceneElement({ el, scene }: { el: DocElement; scene: CanvasScene }) {
             {el.text}
           </div>
         ) : null}
+        </div>
       </div>
     );
   }
@@ -284,6 +320,14 @@ function SceneShellContent({
                       key={el.id}
                       transform={`translate(${-scene.x} ${-scene.y})`}
                       opacity={el.colorAlpha ?? 1}
+                      style={{
+                        filter:
+                          el.shadowColor &&
+                          el.shadowColor !== 'transparent' &&
+                          (el.shadowRadius ?? 0) > 0
+                            ? `drop-shadow(0 0 ${el.shadowRadius}px ${withAlpha(el.shadowColor, el.shadowAlpha ?? 1)})`
+                            : undefined,
+                      }}
                     >
                       <path
                         d={lineRenderPath(el)}

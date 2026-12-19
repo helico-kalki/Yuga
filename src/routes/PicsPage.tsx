@@ -86,6 +86,7 @@ import {
   type CollabPixSelection,
 } from '../lib/collab';
 import { useBarDragScroll } from '../lib/useBarDragScroll';
+import { attachPinchZoom } from '../lib/pinchZoom';
 import { ColorControls, SliderRow } from '../pics/ColorControls';
 import { CurvesDialog } from '../pics/CurvesDialog';
 import { TransformDialog } from '../pics/TransformDialog';
@@ -759,6 +760,8 @@ export function PicsPage() {
 
   const docRef = useRef<PicsDoc | null>(null);
   const viewRef = useRef(view);
+  /* Active touch pointers: the second finger belongs to pinch zoom. */
+  const activeTouches = useRef(0);
   const toolSmoothRef = useRef(toolSmooth);
   toolSmoothRef.current = toolSmooth;
   const selRef = useRef<Selection | null>(null);
@@ -2336,6 +2339,11 @@ export function PicsPage() {
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.pointerType === 'touch') {
+      const others = activeTouches.current;
+      activeTouches.current += 1;
+      if (others > 0) return;
+    }
     /* Right button paints with the secondary colour instead of opening the
        browser menu (the canvas swallows contextmenu). */
     paintSecondary.current = e.button === 2;
@@ -3121,7 +3129,10 @@ export function PicsPage() {
     }
   };
 
-  const onPointerUp = () => {
+  const onPointerUp = (event?: React.PointerEvent<HTMLElement>) => {
+    if (event?.pointerType === 'touch') {
+      activeTouches.current = Math.max(0, activeTouches.current - 1);
+    }
     const g = gesture.current;
     gesture.current = null;
     if (!g) return;
@@ -3227,6 +3238,35 @@ export function PicsPage() {
     };
     stage.addEventListener('wheel', onWheel, { passive: false });
     return () => stage.removeEventListener('wheel', onWheel);
+    // Re-attach once the editor (and therefore the stage) is mounted.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, notFound]);
+
+  /* Two-finger pinch zooms the picture around the midpoint. */
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    return attachPinchZoom(stage, {
+      ignore: (target) => !!(target as HTMLElement | null)?.closest('button, input, select, .popover'),
+      onStart: () => {
+        gesture.current = null;
+        paintingRef.current = false;
+      },
+      onZoom: ({ scale, clientX, clientY }) => {
+        const rect = stage.getBoundingClientRect();
+        const px = clientX - rect.left;
+        const py = clientY - rect.top;
+        const current = viewRef.current;
+        const zoom = clampView(current.zoom * scale);
+        const next = {
+          zoom,
+          x: px - ((px - current.x) / current.zoom) * zoom,
+          y: py - ((py - current.y) / current.zoom) * zoom,
+        };
+        viewRef.current = next;
+        setView(next);
+      },
+    });
     // Re-attach once the editor (and therefore the stage) is mounted.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, notFound]);

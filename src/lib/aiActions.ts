@@ -15,7 +15,6 @@ import { getPalettes } from './palettes';
 import { fetchRoute, geocode, haversine, type GeoPoint, type RouteProfile } from './geo';
 import type { MapRouteDoc } from '../map/model';
 import { updateSettings } from './settings';
-import { setCloudSyncEnabled } from './cloudSync';
 import { PINS_KEY } from '../yuga/types';
 import {
   createAppointment,
@@ -126,7 +125,6 @@ const KNOWN = new Set([
   'remove-event',
   'add-mail',
   'set-setting',
-  'cloud-sync',
   'add-database',
   'add-table',
   'add-entry',
@@ -479,8 +477,6 @@ export function describeAiAction(action: AiAction): string {
       return `Mail: ${attrOf(action, 'subject', 'to') || '…'}`;
     case 'set-setting':
       return `Setting: ${attrOf(action, 'key') || '?'} = ${attrOf(action, 'value') || '?'}`;
-    case 'cloud-sync':
-      return `Cloud sync: ${attrOf(action, 'enabled', 'value') || 'toggle'}`;
     case 'add-database':
       return `Database: ${attrOf(action, 'name', 'title') || '…'}`;
     case 'add-table':
@@ -550,8 +546,8 @@ export function appActionHelp(app: AppId): string[] | null {
           .map((palette) => palette.name)
           .join(', ')}.`,
         '[[add-note text="..."]] — add a sticky note (optional x, y, w, h).',
-        '[[add-shape shape="ellipse" fill="#E8DFD0" x="80" y="80" w="240" h="160" text="Label"]] — add a shape with a centered label; shape is rect, ellipse, triangle, diamond, star or ngon. [[set-element id="..." property="text" value="Label"]] changes the label of a shape.',
-        '[[remove-element id="..."]] / [[set-element id="..." property="fill" value="#ff0000"]] — delete or change one element. match="some text" works instead of id.',
+        '[[add-shape shape="ellipse" fill="#E8DFD0" x="80" y="80" w="240" h="160" text="Label"]] — add a shape with a centered label; shape is rect, ellipse, triangle, diamond, star, ngon, drop, heart, speech, thought, lightning, moon, scroll, scrollHorizontal, flag, arrow, rightTriangle, parallelogram, trapezoid, cuboid, ellipsoid, cylinder, beveledRect, isoCuboid, gear, prism or nhedron (4 tetrahedron, 6 cube, 8 octahedron, 12 dodecahedron, 20 icosahedron). [[set-element id="..." property="text" value="Label"]] changes the label of a shape.',
+        '[[remove-element id="..."]] / [[set-element id="..." property="fill" value="#ff0000"]] — delete or change one element. match="some text" works instead of id. Set property="minimizable" value="true" on a closed vector shape to make it minimizable.',
         '[[connect-elements from="id1" to="id2"]] — draw a connection between two elements.',
         '[[add-scene name="Intro" x="0" y="0" w="1280" h="720"]] — add a presentation frame.',
         '[[clear-canvas]] — delete all elements, connections and scenes.',
@@ -663,7 +659,6 @@ export function workspaceActionHelp(compact = false, additiveOnly = false): stri
     '[[add-table database="Rezepte" name="Kochbuch" template="cookbook"]] — add a table to the named database (first database when omitted); template is tags, contacts, dictionary, priorities or cookbook.',
     '[[add-entry table="Kochbuch" name="Pasta" icon="🍝" values="Portionen=2"]] — add an entry to the named table (the only table when omitted); values sets field values, semicolons separate them.',
     '[[set-setting key="theme" value="light"]] — theme, language, font, uiScale, undoLimit, pressureMin/Max/Curve, osmHue/Saturation/Brightness/Contrast or mapStreetOpacity/mapLabelOpacity/mapBikeOpacity.',
-    '[[cloud-sync enabled="true"]] — turn cloud sync (workspace backup to Cloudflare D1) on or off; needs the Cloudflare deployment with D1 set up.',
   ];
 }
 
@@ -967,6 +962,9 @@ const NUMBER_PROPS = new Set([
   'shadowRadius',
   'size',
   'animDuration',
+  'rotation',
+  'arrowRatio',
+  'moonPhase',
 ]);
 const BOOL_PROPS = new Set([
   'bold',
@@ -977,6 +975,10 @@ const BOOL_PROPS = new Set([
   'startArrow',
   'endArrow',
   'closed',
+  'minimizable',
+  'collapsed',
+  'flipX',
+  'flipY',
 ]);
 
 function applyProperty(element: AnyRecord, property: string, raw: string): AnyRecord {
@@ -1254,15 +1256,6 @@ async function applyWorkspaceAction(action: AiAction): Promise<string | null> {
     const patch: Record<string, unknown> = { [key]: typeof coerceValue(raw) === 'number' ? Number(raw) : raw };
     updateSettings(patch as never);
     return `${key} = ${raw}`;
-  }
-
-  if (action.type === 'cloud-sync') {
-    const raw = (attrOf(action, 'enabled', 'value') ?? '').toLowerCase();
-    const on = ['on', 'true', 'yes', '1', 'enable'].includes(raw);
-    const off = ['off', 'false', 'no', '0', 'disable'].includes(raw);
-    if (!on && !off) return null;
-    const done = await setCloudSyncEnabled(on);
-    return done ? `Cloud sync: ${on ? 'on' : 'off'}` : null;
   }
 
   return null;
@@ -1694,7 +1687,6 @@ const WORKSPACE_TYPES = new Set([
   'remove-event',
   'add-mail',
   'set-setting',
-  'cloud-sync',
   'add-database',
   'add-table',
   'add-entry',
@@ -1776,8 +1768,53 @@ export async function applyAiAction(
 
   if (action.type === 'add-shape') {
     if (file.app !== 'canvas') return null;
-    const kind = (attrOf(action, 'shape') ?? 'rect').toLowerCase();
-    if (!['rect', 'ellipse', 'triangle', 'diamond', 'star', 'ngon'].includes(kind)) return null;
+    const aliases: Record<string, string> = {
+      rect: 'rect',
+      ellipse: 'ellipse',
+      triangle: 'triangle',
+      diamond: 'diamond',
+      star: 'star',
+      ngon: 'ngon',
+      drop: 'drop',
+      heart: 'heart',
+      speech: 'speech',
+      thought: 'thought',
+      lightning: 'lightning',
+      moon: 'moon',
+      scroll: 'scroll',
+      scrollhorizontal: 'scrollHorizontal',
+      flag: 'flag',
+      arrow: 'arrow',
+      arrows: 'arrow',
+      righttriangle: 'rightTriangle',
+      parallelogram: 'parallelogram',
+      trapezoid: 'trapezoid',
+      cuboid: 'cuboid',
+      ellipsoid: 'ellipsoid',
+      cylinder: 'cylinder',
+      beveledrect: 'beveledRect',
+      isocuboid: 'isoCuboid',
+      gear: 'gear',
+      prism: 'prism',
+      ngonalprism: 'prism',
+      nhedron: 'nhedron',
+      tetrahedron: 'nhedron',
+      octahedron: 'nhedron',
+      dodecahedron: 'nhedron',
+      icosahedron: 'nhedron',
+      cube: 'nhedron',
+    };
+    const requested = (attrOf(action, 'shape') ?? 'rect').toLowerCase();
+    const kind = aliases[requested];
+    if (!kind) return null;
+    const solidFaces: Record<string, number> = {
+      tetrahedron: 4,
+      cube: 6,
+      octahedron: 8,
+      dodecahedron: 12,
+      icosahedron: 20,
+    };
+    const requestedSides = Number(attrOf(action, 'sides')) || 0;
     const shape = {
       id: uid('shape_'),
       type: 'shape',
@@ -1791,7 +1828,14 @@ export async function applyAiAction(
       strokeWidth: 1.5,
       dashed: false,
       radius: 8,
-      sides: 5,
+      sides:
+        kind === 'gear'
+          ? 10
+          : kind === 'nhedron'
+            ? solidFaces[requested] ?? (requestedSides || 8)
+            : kind === 'prism'
+              ? requestedSides || 8
+              : 5,
       ...(attrOf(action, 'text', 'label')
         ? { text: attrOf(action, 'text', 'label') as string }
         : {}),
