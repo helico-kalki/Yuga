@@ -1,0 +1,146 @@
+/* ------------------------------------------------------------------ */
+/* Phone layout for draggable action bars                              */
+/* ------------------------------------------------------------------ */
+
+:root {
+  --kb-inset: 0px;
+}
+
+.rail-back {
+  display: none;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+.rail-back svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 700px) {
+  /* Every draggable action bar sits flush on the bottom edge, moves with the
+     on-screen keyboard and scrolls vertically when it wraps into rows. */
+  .format-bar,
+  .tool-rail,
+  .form-overlay-bar,
+  .pics-tools,
+  .map-actions {
+    position: fixed !important;
+    left: 0 !important;
+    right: 0 !important;
+    top: auto !important;
+    bottom: var(--kb-inset, 0px) !important;
+    transform: none !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: min(46dvh, 360px) !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: center !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    border-radius: 12px 12px 0 0 !important;
+    border-left: 0 !important;
+    border-right: 0 !important;
+    border-bottom: 0 !important;
+    padding: 5px 6px calc(5px + env(safe-area-inset-bottom)) !important;
+    box-shadow: 0 -10px 30px rgb(0 0 0 / 38%) !important;
+    z-index: 90 !important;
+  }
+
+  .format-bar.is-vertical,
+  .format-bar.dock-left,
+  .format-bar.dock-right {
+    width: 100% !important;
+    max-width: 100% !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+  }
+
+  .format-bar.is-vertical > * {
+    max-width: none;
+  }
+
+  .format-bar.is-vertical .sep-v {
+    display: block;
+  }
+
+  .pics-tools.dock-left,
+  .pics-tools.dock-right,
+  .pics-tools.dock-top,
+  .pics-tools.dock-bottom {
+    flex-direction: row !important;
+  }
+
+  .map-actions .map-rail {
+    flex-wrap: wrap !important;
+    justify-content: center !important;
+    max-width: 100% !important;
+    overflow: visible !important;
+  }
+
+  /* Canvas: an open tool overlay replaces the action bar. The button on the
+     left shows the active tool and returns to the action bar. */
+  .tool-rail.mobile-overlay-open {
+    flex-wrap: nowrap !important;
+    gap: 4px !important;
+  }
+
+  .tool-rail.mobile-overlay-open .rail-back {
+    display: grid;
+  }
+
+  .tool-rail.mobile-overlay-open > .rail-grip,
+  .tool-rail.mobile-overlay-open > .rail-sep,
+  .tool-rail.mobile-overlay-open > button.tool,
+  .tool-rail.mobile-overlay-open > .tool-slot:not(.flyout-open) {
+    display: none !important;
+  }
+
+  .tool-rail.mobile-overlay-open > .tool-slot.flyout-open {
+    position: static !important;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .tool-rail.mobile-overlay-open > .tool-slot.flyout-open > button.tool {
+    display: none !important;
+  }
+
+  .tool-rail.mobile-overlay-open .pen-flyout,
+  .tool-rail.mobile-overlay-open .insert-flyout {
+    position: relative !important;
+    inset: auto !important;
+    transform: none !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+    flex-wrap: wrap !important;
+    justify-content: center !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+
+  .tool-rail.mobile-overlay-open .pen-flyout.vertical {
+    width: 100% !important;
+    align-items: center !important;
+  }
+
+  .tool-rail.mobile-overlay-open .pen-flyout .pen-color-panel {
+    max-height: 32dvh;
+  }
+}

@@ -75,6 +75,26 @@ export function App() {
     void import('./yuga/records').then((records) => records.migrateYugaRecords());
   }, []);
 
+  /* Keep mobile action bars above the on-screen keyboard. */
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const sync = () => {
+      const inset = vv
+        ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop)
+        : 0;
+      document.documentElement.style.setProperty('--kb-inset', `${Math.round(inset)}px`);
+    };
+    sync();
+    vv?.addEventListener('resize', sync);
+    vv?.addEventListener('scroll', sync);
+    window.addEventListener('resize', sync);
+    return () => {
+      vv?.removeEventListener('resize', sync);
+      vv?.removeEventListener('scroll', sync);
+      window.removeEventListener('resize', sync);
+    };
+  }, []);
+
   /* Start automatic background cloud sync. */
   useEffect(() => {
     void import('./lib/cloudSync').then((cloud) => cloud.initCloudSync());

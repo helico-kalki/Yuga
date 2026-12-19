@@ -20,6 +20,7 @@ import './styles/ai.css';
 import './styles/desk.css';
 import './styles/settings.css';
 import './styles/theme.css';
+import './styles/mobile.css';
 import { App } from './App';
 import { initSettings } from './lib/settings';
 

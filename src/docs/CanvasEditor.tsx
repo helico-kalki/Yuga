@@ -7998,7 +7998,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         </div>
 
         <div
-          className={`tool-rail dock-${railDock}${railAt ? ' is-dragging' : ''}`}
+          className={`tool-rail dock-${railDock}${railAt ? ' is-dragging' : ''}${flyout ? ' mobile-overlay-open' : ''}`}
           ref={railRef}
           style={
             railAt
@@ -8015,6 +8015,15 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           }
           {...railDrag}
         >
+          <button
+            className="rail-back"
+            data-no-drag-scroll
+            title={tx('Zur Werkzeugleiste')}
+            aria-label={tx('Zur Werkzeugleiste')}
+            onClick={() => setFlyout(null)}
+          >
+            {(TOOLS.find((item) => item.id === tool) ?? TOOLS[0]).icon}
+          </button>
           <button
             className="rail-grip"
             data-no-drag-scroll
@@ -8050,7 +8059,11 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           </button>
           <div className="rail-sep" />
           {TOOLS.map((t) => (
-            <div key={t.id} style={{ position: 'relative' }}>
+            <div
+              key={t.id}
+              className={`tool-slot${flyout === t.id ? ' flyout-open' : ''}`}
+              style={{ position: 'relative' }}
+            >
               <button
                 className={`tool ${tool === t.id ? 'on' : ''}`}
                 onClick={() => {
@@ -8204,7 +8217,10 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               )}
             </div>
           ))}
-          <div style={{ position: 'relative' }}>
+          <div
+            className={`tool-slot${flyout === 'insert' ? ' flyout-open' : ''}`}
+            style={{ position: 'relative' }}
+          >
             <button
               className="tool"
               title={tx('Einfügen')}

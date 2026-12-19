@@ -19,7 +19,7 @@ import { toLatex } from './latex';
 import { GlyphPicker, iconGlyphId, QUICK_GLYPHS } from './GlyphPicker';
 import { RecordIcon } from '../lib/recordIcons';
 import { MediaSourceDialog } from './MediaSourceDialog';
-import { scanFilePage } from './docScan';
+import { DocumentScanDialog } from './DocumentScanDialog';
 import { reversePlace } from '../lib/weather';
 import { STOCK_RANGES } from '../lib/stocks';
 import { Pop } from '../components/Pop';
@@ -579,6 +579,7 @@ function FileSelect({ onPick, current }: { onPick: (file: WorkspaceFile) => void
 
 function PdfImport({ el }: { el: WidgetElement }) {
   const [busy, setBusy] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
   const maxWidth = Math.min(560, Math.max(240, el.w || 420));
 
   const addPages = (images: ImageElement[]) => {
@@ -586,35 +587,28 @@ function PdfImport({ el }: { el: WidgetElement }) {
     useDocStore.getState().addElements(images, [el.id], 'back');
   };
 
-  const scanFiles = async (files: FileList) => {
-    setBusy(true);
-    try {
-      const images: ImageElement[] = [];
-      let y = el.y;
-      for (const file of Array.from(files)) {
-        const page = await scanFilePage(file);
-        const width = maxWidth;
-        const height = Math.round(width * (page.height / Math.max(1, page.width)));
-        images.push({
-          id: uid('i_'),
-          type: 'image',
-          x: el.x,
-          y,
-          w: width,
-          h: height,
-          src: page.src,
-          radius: 8,
-          underlay: true,
-        });
-        y += height + 16;
-      }
-      addPages(images);
-      if (images.length) toast(tr('Dokument gescannt'));
-    } catch {
-      toast(tr('Scan fehlgeschlagen'), 'error');
-    } finally {
-      setBusy(false);
+  const addScans = (pages: { src: string; width: number; height: number }[]) => {
+    const images: ImageElement[] = [];
+    let y = el.y;
+    for (const page of pages) {
+      const width = maxWidth;
+      const height = Math.round(width * (page.height / Math.max(1, page.width)));
+      images.push({
+        id: uid('i_'),
+        type: 'image',
+        x: el.x,
+        y,
+        w: width,
+        h: height,
+        src: page.src,
+        radius: 8,
+        underlay: true,
+      });
+      y += height + 16;
     }
+    addPages(images);
+    if (images.length) toast(tr('Dokument gescannt'));
+    setScanOpen(false);
   };
 
   return (
@@ -669,23 +663,19 @@ function PdfImport({ el }: { el: WidgetElement }) {
           }}
         />
       </label>
-      <label className="btn sm" style={{ cursor: 'pointer', justifyContent: 'center' }}>
-        {busy ? <Loader2 className="spin" size={12} /> : <ScanLine size={12} />}
-        {busy ? tr('Scan wird verarbeitet …') : tr('Dokument scannen')}
-        <input
-          type="file"
-          accept="image/*"
-          capture="environment"
-          multiple
-          disabled={busy}
-          style={{ display: 'none' }}
-          onChange={(event) => {
-            const files = event.target.files;
-            event.target.value = '';
-            if (files?.length) void scanFiles(files);
-          }}
+      <button
+        className="btn sm"
+        style={{ justifyContent: 'center' }}
+        onClick={() => setScanOpen(true)}
+      >
+        <ScanLine size={12} /> {tr('Dokument scannen')}
+      </button>
+      {scanOpen && (
+        <DocumentScanDialog
+          onClose={() => setScanOpen(false)}
+          onScanned={addScans}
         />
-      </label>
+      )}
     </div>
   );
 }

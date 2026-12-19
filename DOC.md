@@ -1,6 +1,6 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 19. Dezember 2026 · Version 0.11.178
+Stand: 19. Dezember 2026 · Version 0.11.181
 
 ## 1. Was gebaut wurde
 
@@ -415,6 +415,33 @@ Akzent, Text und Schattenfarbe.
 
 0.11.108 nutzt als Standard-Konturfarbe von Widgets die Text-Variable der
 Palette.
+
+0.11.181 ergänzt im **Dokument scannen**-Dialog eine lokale KI-Verbesserung
+mit Schalter direkt im Dialog. Sie arbeitet vollständig auf dem Gerät (kein
+Modell-Download, kein Netz): Sie entfernt ungleiches Licht und Schatten,
+spreizt den Kontrast, schärft Text und richtet kleine Schieflagen automatisch
+gerade; danach werden leere Ränder beschnitten. Der Kamera-Ausschnitt folgt
+jetzt dem Rahmen. Der Schalter wirkt auf neue und vorhandene Seiten und lässt
+sich jederzeit aus- und wieder einschalten; ohne ihn bleibt der klassische
+Graustufen-Scan erhalten.
+
+0.11.180 behebt den **Dokument scannen**-Dialog: Der Dateiauswahldialog verlor
+bisher die Dateiliste, bevor er sie las, und `capture` blockierte auf Desktop
+den Bildpicker. Scans laufen jetzt über einen eigenen Dialog mit Live-Kamera
+(`getUserMedia`), Rahmen, **Seite aufnehmen**, mehreren Seiten mit Vorschau und
+Löschen sowie **Bilder wählen** als Fallback. Der Dialog wird vom Bild-Picker,
+vom Widget **Datei-Ausdruck** und aus dem Inspector geöffnet. Die Scan-Logik
+liegt in `src/docs/DocumentScanDialog.tsx` und `src/docs/docScan.ts`.
+Hinweis: Apples VisionKit-Scanner und Androids ML Kit Document Scanner sind nur
+in nativen Apps verfügbar, nicht im Browser.
+
+0.11.179 verbessert die mobile Bedienung: Auf schmalen Bildschirmen sitzen alle
+ziehbaren Aktionsleisten (Text, Canvas, Code, Form, Pics, Karte) bündig am
+unteren Rand, folgen der Bildschirmtastatur über `visualViewport` und sind bei
+mehreren Zeilen vertikal scrollbar. Im Canvas ersetzt ein geöffnetes
+Werkzeug-Overlay (z. B. Stift) die Aktionsleiste; links bleibt ein Button mit
+dem aktiven Werkzeug, der zurück zur Leiste führt. Der Taskleisten-Button in der
+Fensterleiste ist jetzt auf allen Bildschirmgrößen sichtbar.
 
 0.11.178 ergänzt im Widget **Datei-Ausdruck** die Funktion **Dokument scannen**:
 Ein Foto oder eine Bilddatei wird lokal in einen kontrastreichen Graustufen-Scan

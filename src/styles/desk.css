@@ -249,7 +249,7 @@
   height: 12px;
 }
 .desk-mobile-dock {
-  display: none;
+  display: inline-grid;
 }
 .mobile-dock-dialog {
   width: min(360px, 100%);

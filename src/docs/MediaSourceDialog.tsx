@@ -14,6 +14,7 @@ import { createPortal } from 'react-dom';
 import { Camera, FileUp, Image as ImageIcon, Mic, ScanLine, Square, Video, X } from 'lucide-react';
 import { tr } from '../lib/i18n';
 import { readAsDataUrl, scanify } from './docScan';
+import { DocumentScanDialog } from './DocumentScanDialog';
 
 export type MediaKind = 'image' | 'audio' | 'video';
 
@@ -138,6 +139,7 @@ export function MediaSourceDialog({
 }) {
   const [mode, setMode] = useState<'menu' | 'record'>('menu');
   const [busy, setBusy] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -181,7 +183,6 @@ export function MediaSourceDialog({
   const filesRef = useRef<HTMLInputElement | null>(null);
   const photosRef = useRef<HTMLInputElement | null>(null);
   const cameraRef = useRef<HTMLInputElement | null>(null);
-  const scanRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -240,7 +241,7 @@ export function MediaSourceDialog({
             icon: <ScanLine size={18} />,
             label: tr('Dokument scannen'),
             hint: tr('Foto als gescannte Seite'),
-            run: () => scanRef.current?.click(),
+            run: () => setScanOpen(true),
           },
         ]
       : [
@@ -261,6 +262,7 @@ export function MediaSourceDialog({
         ];
 
   return createPortal(
+    <>
     <div
       className={`scrim${floating ? ' is-plain' : ''}`}
       onMouseDown={onClose}
@@ -352,20 +354,21 @@ export function MediaSourceDialog({
             takeFile(file, false);
           }}
         />
-        <input
-          ref={scanRef}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          style={{ display: 'none' }}
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = '';
-            takeFile(file, true);
-          }}
-        />
       </div>
-    </div>,
+    </div>
+    {scanOpen && (
+      <DocumentScanDialog
+        maxPages={1}
+        onClose={() => setScanOpen(false)}
+        onScanned={(pages) => {
+          const page = pages[0];
+          if (page) onPick(page.src, `${page.name}.jpg`);
+          setScanOpen(false);
+          onClose();
+        }}
+      />
+    )}
+    </>,
     document.body,
   );
 }
