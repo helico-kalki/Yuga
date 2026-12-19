@@ -44,40 +44,19 @@
   --fw-medium: 500;
   --fw-semibold: 600;
   --fw-bold: 700;
+  /* Heading/display typeface weights from Settings. */
+  --display-font-weight: 400;
+  --display-fw-medium: 500;
+  --display-fw-semibold: 600;
+  --display-fw-bold: 700;
   /* Weight of the code typeface, set separately in Settings. */
   --code-font-weight: 400;
 }
 
-/* UI typeface choices from Settings. The default pair is Geist + Martian
-   Mono; the alternatives only change the chrome, not document fonts. */
-html[data-font='geist'] {
-  --sans: 'Geist Variable', 'Geist', ui-sans-serif, system-ui, sans-serif;
-  --display: 'Martian Mono Variable', 'Martian Mono', ui-monospace, monospace;
-}
-html[data-font='geistOnly'] {
-  --sans: 'Geist Variable', 'Geist', ui-sans-serif, system-ui, sans-serif;
-  --display: 'Geist Variable', 'Geist', ui-sans-serif, system-ui, sans-serif;
-}
-html[data-font='geistGrotesk'] {
-  --sans: 'Geist Variable', 'Geist', ui-sans-serif, system-ui, sans-serif;
-  --display: 'Space Grotesk Variable', 'Space Grotesk', ui-sans-serif, sans-serif;
-}
-html[data-font='monoMartian'] {
-  --sans: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
-  --display: 'Martian Mono Variable', 'Martian Mono', ui-monospace, monospace;
-}
-html[data-font='system'] {
-  --sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --display: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-}
+/* The interface text (--sans) and heading (--display) typefaces are set
+   inline by settings.ts from the separate Settings choices. */
 
-/* Code editor typeface from Settings; Martian Mono is the default. */
-html[data-code-font='jetbrains'] {
-  --code-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-}
-html[data-code-font='system'] {
-  --code-mono: ui-monospace, SFMono-Regular, 'Cascadia Mono', Consolas, monospace;
-}
+/* The code typeface (--code-mono) is also set inline by settings.ts. */
 
 /* Embedded app panes (window manager) already live in a scaled host: no
    second zoom, no topbar offset, full iframe viewport height. */
@@ -318,7 +297,7 @@ hr {
 .display {
   font-family: var(--display);
   letter-spacing: -0.035em;
-  font-weight: var(--fw-medium);
+  font-weight: var(--display-fw-medium);
 }
 .truncate {
   overflow: hidden;
@@ -1610,6 +1589,7 @@ button.folder-pill {
 }
 .modal-title {
   font-family: var(--display);
+  font-weight: var(--display-font-weight);
   font-size: 16px;
   letter-spacing: -0.02em;
 }
@@ -1686,7 +1666,7 @@ button.folder-pill {
   font-family: var(--display);
   font-size: 14.5px;
   letter-spacing: -0.02em;
-  font-weight: var(--fw-medium);
+  font-weight: var(--display-fw-medium);
 }
 .brand-mark {
   width: 23px;
@@ -1880,7 +1860,7 @@ button.folder-pill {
 }
 .hero h1 {
   font-family: var(--display);
-  font-weight: var(--font-weight);
+  font-weight: var(--display-font-weight);
   font-size: clamp(46px, 6.4vw, 82px);
   line-height: 0.98;
   letter-spacing: -0.05em;
@@ -1953,6 +1933,7 @@ button.folder-pill {
 }
 .orbit-center-label {
   font-family: var(--display);
+  font-weight: var(--display-font-weight);
   font-size: 15px;
   fill: #f2f2f0;
   letter-spacing: -0.02em;
@@ -2006,7 +1987,7 @@ button.folder-pill {
 .section-head h2 {
   font-family: var(--display);
   font-size: clamp(28px, 3.4vw, 40px);
-  font-weight: var(--font-weight);
+  font-weight: var(--display-font-weight);
   letter-spacing: -0.04em;
   line-height: 1.05;
 }
@@ -2067,7 +2048,7 @@ button.folder-pill {
   border-radius: 8px;
   font-family: var(--display);
   font-size: 13px;
-  font-weight: var(--fw-medium);
+  font-weight: var(--display-fw-medium);
   color: var(--app-accent);
   background: var(--app-soft);
   border: 1px solid color-mix(in srgb, var(--app-accent) 22%, transparent);
@@ -2087,7 +2068,7 @@ button.folder-pill {
   padding-top: 30px;
   font-family: var(--display);
   font-size: 21px;
-  font-weight: var(--fw-medium);
+  font-weight: var(--display-fw-medium);
   letter-spacing: -0.03em;
 }
 .feature h3 {
@@ -2184,7 +2165,7 @@ button.folder-pill {
 .split h2 {
   font-family: var(--display);
   font-size: clamp(28px, 3vw, 38px);
-  font-weight: var(--font-weight);
+  font-weight: var(--display-font-weight);
   letter-spacing: -0.04em;
   line-height: 1.06;
   margin-bottom: 16px;
@@ -2291,7 +2272,7 @@ button.folder-pill {
 .principle h3 {
   font-family: var(--display);
   font-size: 18px;
-  font-weight: var(--fw-medium);
+  font-weight: var(--display-fw-medium);
   letter-spacing: -0.025em;
   margin: 22px 0 8px;
 }
@@ -2369,7 +2350,7 @@ button.folder-pill {
 .fit-hero h1 {
   font-family: var(--display);
   font-size: clamp(42px, 6vw, 68px);
-  font-weight: var(--font-weight);
+  font-weight: var(--display-font-weight);
   letter-spacing: -0.05em;
   line-height: 0.95;
 }
@@ -2413,6 +2394,7 @@ button.folder-pill {
 }
 .soon-banner .big {
   font-family: var(--display);
+  font-weight: var(--display-font-weight);
   font-size: 18px;
   letter-spacing: -0.02em;
 }

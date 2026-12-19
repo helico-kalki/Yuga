@@ -13,7 +13,6 @@ import {
 } from './shapeText';
 import { DEFAULT_PAGE_SETUP, pageMetrics } from './types';
 import {
-  connectionGeometry,
   elementBounds,
   lineArrowDirections,
   lineGeometry,
@@ -506,27 +505,10 @@ export function canvasSvg(doc: Doc): { svg: string; width: number; height: numbe
   const width = Math.max(320, maxX - minX + pad * 2);
   const height = Math.max(220, maxY - minY + pad * 2);
 
-  const byId = new Map(doc.elements.map((e) => [e.id, e]));
-  const connections = doc.connections
-    .map((c) => {
-      const a = byId.get(c.from);
-      const b = byId.get(c.to);
-      if (!a || !b) return '';
-      const g = connectionGeometry(
-        elementBounds(a),
-        elementBounds(b),
-        c.fromAnchor,
-        c.toAnchor,
-      );
-      return `<path d="${g.d}" fill="none" stroke="${p.muted}" stroke-opacity=".55" stroke-width="1.4" stroke-dasharray="5 5" /><circle cx="${g.ax}" cy="${g.ay}" r="3" fill="${p.accent}" /><circle cx="${g.bx}" cy="${g.by}" r="3" fill="${p.accent}" />`;
-    })
-    .join('');
-
   const body = doc.elements.map((el) => elementSvg(el, p.ink)).join('\n');
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
 <rect width="${width}" height="${height}" fill="${p.background}" />
 <g transform="translate(${-x} ${-y})">
-${connections}
 ${body}
 </g>
 </svg>`;
@@ -536,29 +518,10 @@ ${body}
 export function sceneSvg(doc: Doc, scene: CanvasScene): string {
   const p = paletteById(doc.palette);
   const elements = sceneElements(doc, scene);
-  const ids = new Set(elements.map((el) => el.id));
-  const byId = new Map(elements.map((el) => [el.id, el]));
-  const connections = doc.connections
-    .filter((connection) => ids.has(connection.from) && ids.has(connection.to))
-    .map((connection) => {
-      const a = byId.get(connection.from);
-      const b = byId.get(connection.to);
-      if (!a || !b) return '';
-      const g = connectionGeometry(
-        elementBounds(a),
-        elementBounds(b),
-        connection.fromAnchor,
-        connection.toAnchor,
-      );
-      return `<path d="${g.d}" fill="none" stroke="${p.muted}" stroke-opacity=".55" stroke-width="1.4" stroke-dasharray="5 5" /><circle cx="${g.ax}" cy="${g.ay}" r="3" fill="${p.accent}" /><circle cx="${g.bx}" cy="${g.by}" r="3" fill="${p.accent}" />`;
-    })
-    .join('');
-
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${scene.w}" height="${scene.h}" viewBox="${scene.x} ${scene.y} ${scene.w} ${scene.h}">
 <defs><clipPath id="scene-clip"><rect x="${scene.x}" y="${scene.y}" width="${scene.w}" height="${scene.h}" /></clipPath></defs>
 <rect x="${scene.x}" y="${scene.y}" width="${scene.w}" height="${scene.h}" fill="${scene.background}" />
 <g clip-path="url(#scene-clip)">
-${connections}
 ${elements.map((el) => elementSvg(el, p.ink)).join('\n')}
 </g>
 </svg>`;

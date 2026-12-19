@@ -405,15 +405,6 @@ function buildGraph(data: WorkspaceData): { nodes: GraphNode[]; edges: GraphEdge
       }
     });
 
-    /* The explicit connect tool stores element-to-element connections. */
-    for (const connection of doc.connections ?? []) {
-      addConnectionEdge(
-        connection.from ? widgetNodes.get(`${host.id}:${connection.from}`) : undefined,
-        connection.to ? widgetNodes.get(`${host.id}:${connection.to}`) : undefined,
-        `${host.id}:${connection.id ?? ''}`,
-      );
-    }
-
     /* Lines can attach to elements at their start, end and intermediate nodes. */
     for (const element of doc.elements ?? []) {
       if (element.type !== 'line') continue;

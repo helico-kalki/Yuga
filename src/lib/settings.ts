@@ -1,14 +1,8 @@
 import { useEffect, useState } from 'react';
+import { fontStack } from './fonts';
 
 export type ThemeMode = 'dark' | 'moderate' | 'light';
 export type Language = 'de' | 'en';
-export type UiFont =
-  | 'geist'
-  | 'geistOnly'
-  | 'geistGrotesk'
-  | 'monoMartian'
-  | 'system';
-export type CodeFont = 'martian' | 'jetbrains' | 'system';
 
 export type ShortcutId =
   | 'palette'
@@ -24,11 +18,18 @@ export type ShortcutId =
 export interface Settings {
   theme: ThemeMode;
   language: Language;
-  font: UiFont;
+  /** Typeface of the interface text (chosen from the Dox/Canvas font list). */
+  uiFont: string;
+  /** Typeface of headings and display text in the interface. */
+  displayFont: string;
   /** Typeface of the code editor; independent from the interface font. */
-  codeFont: CodeFont;
+  codeFont: string;
+  /** Typeface of labels and small technical text in the interface. */
+  monoFont: string;
   /** Weight of the interface typeface. */
   fontWeight: number;
+  /** Weight of the heading/display typeface. */
+  displayFontWeight: number;
   /** Weight of the code typeface; independent from the interface weight. */
   codeFontWeight: number;
   uiScale: number;
@@ -37,6 +38,11 @@ export interface Settings {
   pressureMin: number;
   pressureMax: number;
   pressureCurve: number;
+  /** Node snapping radius on the Canvas in screen pixels for the x and y axes. */
+  snapRadiusX: number;
+  snapRadiusY: number;
+  /** Radial distance on screen in which nodes count as snap candidates. */
+  snapCandidateRadius: number;
   /** CSS colour filter applied to the OpenStreetMap tiles of the Map app. */
   osmHue: number;
   osmSaturation: number;
@@ -88,10 +94,11 @@ export const DEFAULT_SHORTCUTS: Record<ShortcutId, string> = {
   layout4: 'Mod+Alt+4',
   layout0: 'Mod+Alt+0',
   tabLast: 'Mod+Alt+ArrowLeft',
-  tabReopen: 'Mod+Alt+T',
+  tabReopen: 'Mod+Alt+Shift+T',
 };
 
-export const DEFAULT_CODE_FONT: CodeFont = 'martian';
+export const DEFAULT_CODE_FONT = 'Martian Mono';
+export const DEFAULT_MONO_FONT = 'JetBrains Mono';
 export const DEFAULT_FONT_WEIGHT = 400;
 export const MIN_FONT_WEIGHT = 300;
 export const MAX_FONT_WEIGHT = 700;
@@ -111,6 +118,13 @@ export const MIN_PRESSURE_WIDTH = 0.05;
 export const MAX_PRESSURE_WIDTH = 1;
 export const MIN_PRESSURE_CURVE = 0.25;
 export const MAX_PRESSURE_CURVE = 3;
+export const DEFAULT_SNAP_RADIUS_X = 12;
+export const DEFAULT_SNAP_RADIUS_Y = 12;
+export const MIN_SNAP_RADIUS = 0;
+export const MAX_SNAP_RADIUS = 500;
+export const DEFAULT_SNAP_CANDIDATE_RADIUS = 160;
+export const MIN_SNAP_CANDIDATE_RADIUS = 0;
+export const MAX_SNAP_CANDIDATE_RADIUS = 1000;
 export const DEFAULT_OSM_HUE = 0;
 export const DEFAULT_OSM_SATURATION = 95;
 export const DEFAULT_OSM_BRIGHTNESS = 100;
@@ -136,7 +150,7 @@ export const DEFAULT_NAV_COLLECT_TIMES = true;
 const STORAGE_KEY = 'yuga:settings';
 const CHANGE_EVENT = 'yuga:settings-changed';
 const THEME_META = '#070707';
-const MODERATE_META = '#373d35';
+const MODERATE_META = '#1a1a1e';
 const LIGHT_META = '#f7f5f1';
 
 const clamp = (value: number) =>
@@ -155,21 +169,28 @@ const isLanguage = (value: unknown): value is Language =>
 
 
 
-const FONT_IDS: UiFont[] = ['geist', 'geistOnly', 'geistGrotesk', 'monoMartian', 'system'];
-const CODE_FONT_IDS: CodeFont[] = ['martian', 'jetbrains', 'system'];
-
-const isCodeFont = (value: unknown): value is CodeFont =>
-  CODE_FONT_IDS.includes(value as CodeFont);
-
-const isFont = (value: unknown): value is UiFont =>
-  FONT_IDS.includes(value as UiFont);
-
-const normalizeFont = (value: unknown): UiFont => {
-  /* Old pairs map onto the closest new entry. */
-  if (value === 'grotesk' || value === 'martian') return 'monoMartian';
-  if (value === 'mono') return 'monoMartian';
-  return isFont(value) ? value : 'geist';
+const LEGACY_CODE_FONTS: Record<string, string> = {
+  martian: 'Martian Mono',
+  jetbrains: 'JetBrains Mono',
+  system: 'System Mono',
 };
+
+/** Old single interface-font presets, split into text and heading faces. */
+const LEGACY_FONT_PAIRS: Record<string, [string, string]> = {
+  geist: ['Geist', 'Martian Mono'],
+  geistOnly: ['Geist', 'Geist'],
+  geistGrotesk: ['Geist', 'Space Grotesk'],
+  monoMartian: ['JetBrains Mono', 'Martian Mono'],
+  grotesk: ['JetBrains Mono', 'Martian Mono'],
+  martian: ['JetBrains Mono', 'Martian Mono'],
+  mono: ['JetBrains Mono', 'Martian Mono'],
+  system: ['Geist', 'Geist'],
+};
+const DEFAULT_UI_FONT = 'Geist';
+const DEFAULT_DISPLAY_FONT = 'Martian Mono';
+
+const normalizeFamily = (value: unknown, fallback: string) =>
+  typeof value === 'string' && value.trim() ? value.trim() : fallback;
 
 const normalize = (raw: unknown): Settings => {
   const input =
@@ -181,13 +202,24 @@ const normalize = (raw: unknown): Settings => {
       if (typeof value === 'string' && value.trim()) shortcuts[id] = value;
     }
   }
+  if (shortcuts.tabReopen === 'Mod+Alt+T') shortcuts.tabReopen = DEFAULT_SHORTCUTS.tabReopen;
+  const legacyFont = LEGACY_FONT_PAIRS[String((input as { font?: unknown }).font ?? '')];
+  const legacyCodeFont = LEGACY_CODE_FONTS[String(input.codeFont ?? '')];
   return {
     theme: isTheme(input.theme) ? input.theme : 'dark',
     language: isLanguage(input.language) ? input.language : 'en',
-    font: normalizeFont(input.font),
-    codeFont: isCodeFont(input.codeFont) ? input.codeFont : DEFAULT_CODE_FONT,
+    uiFont: normalizeFamily(input.uiFont, legacyFont?.[0] ?? DEFAULT_UI_FONT),
+    displayFont: normalizeFamily(input.displayFont, legacyFont?.[1] ?? DEFAULT_DISPLAY_FONT),
+    codeFont: normalizeFamily(input.codeFont, legacyCodeFont ?? DEFAULT_CODE_FONT),
+    monoFont: normalizeFamily(input.monoFont, DEFAULT_MONO_FONT),
     fontWeight: clampRange(
       input.fontWeight,
+      MIN_FONT_WEIGHT,
+      MAX_FONT_WEIGHT,
+      DEFAULT_FONT_WEIGHT,
+    ),
+    displayFontWeight: clampRange(
+      input.displayFontWeight,
       MIN_FONT_WEIGHT,
       MAX_FONT_WEIGHT,
       DEFAULT_FONT_WEIGHT,
@@ -230,6 +262,25 @@ const normalize = (raw: unknown): Settings => {
       MIN_PRESSURE_CURVE,
       MAX_PRESSURE_CURVE,
       DEFAULT_PRESSURE_CURVE,
+    ),
+    snapRadiusX: clampRange(
+      /* 300 was the old default and made snapping grab everything: reset it once. */
+      input.snapRadiusX === 300 ? DEFAULT_SNAP_RADIUS_X : input.snapRadiusX,
+      MIN_SNAP_RADIUS,
+      MAX_SNAP_RADIUS,
+      DEFAULT_SNAP_RADIUS_X,
+    ),
+    snapRadiusY: clampRange(
+      input.snapRadiusY === 300 ? DEFAULT_SNAP_RADIUS_Y : input.snapRadiusY,
+      MIN_SNAP_RADIUS,
+      MAX_SNAP_RADIUS,
+      DEFAULT_SNAP_RADIUS_Y,
+    ),
+    snapCandidateRadius: clampRange(
+      input.snapCandidateRadius,
+      MIN_SNAP_CANDIDATE_RADIUS,
+      MAX_SNAP_CANDIDATE_RADIUS,
+      DEFAULT_SNAP_CANDIDATE_RADIUS,
     ),
     osmHue: clampRange(
       input.osmHue,
@@ -339,8 +390,10 @@ function apply(settings: Settings) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
   root.dataset.theme = settings.theme;
-  root.dataset.font = settings.font;
-  root.dataset.codeFont = settings.codeFont;
+  root.style.setProperty('--sans', fontStack(settings.uiFont));
+  root.style.setProperty('--display', fontStack(settings.displayFont));
+  root.style.setProperty('--code-mono', fontStack(settings.codeFont));
+  root.style.setProperty('--mono', fontStack(settings.monoFont));
   root.lang = settings.language;
   root.style.colorScheme = settings.theme === 'light' ? 'light' : 'dark';
   /* An iframe is already scaled by the desk host; scaling it again would
@@ -353,6 +406,12 @@ function apply(settings: Settings) {
   root.style.setProperty('--fw-medium', weight(100));
   root.style.setProperty('--fw-semibold', weight(200));
   root.style.setProperty('--fw-bold', weight(300));
+  root.style.setProperty('--display-font-weight', String(settings.displayFontWeight));
+  const displayWeight = (delta: number) =>
+    String(Math.min(900, settings.displayFontWeight + delta));
+  root.style.setProperty('--display-fw-medium', displayWeight(100));
+  root.style.setProperty('--display-fw-semibold', displayWeight(200));
+  root.style.setProperty('--display-fw-bold', displayWeight(300));
   root.style.setProperty('--code-font-weight', String(settings.codeFontWeight));
 
   const icon = document.getElementById('app-icon');

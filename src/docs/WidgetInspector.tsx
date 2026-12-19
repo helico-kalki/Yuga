@@ -1,7 +1,7 @@
 import { tr } from '../lib/i18n';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { LayoutGrid, Loader2, MapPin, Pencil, Plus, Square, Star, Sun, Trash2, Type, Upload } from 'lucide-react';
+import { LayoutGrid, Loader2, MapPin, Pencil, Plus, ScanLine, Square, Star, Sun, Trash2, Type, Upload } from 'lucide-react';
 import { listFiles, onFilesChanged, type WorkspaceFile } from '../lib/storage';
 import { filePath } from '../lib/fileRoutes';
 import { toast } from '../lib/toast';
@@ -19,6 +19,7 @@ import { toLatex } from './latex';
 import { GlyphPicker, iconGlyphId, QUICK_GLYPHS } from './GlyphPicker';
 import { RecordIcon } from '../lib/recordIcons';
 import { MediaSourceDialog } from './MediaSourceDialog';
+import { scanFilePage } from './docScan';
 import { reversePlace } from '../lib/weather';
 import { STOCK_RANGES } from '../lib/stocks';
 import { Pop } from '../components/Pop';
@@ -450,6 +451,7 @@ function WidgetColor({
   centerAlpha,
   alpha,
   onAlpha,
+  swatchAlpha,
   icon,
 }: {
   label: string;
@@ -464,6 +466,8 @@ function WidgetColor({
   centerAlpha?: number;
   alpha?: number;
   onAlpha?: (value: number) => void;
+  /** Opacity applied when a standard swatch is chosen. */
+  swatchAlpha?: number;
   /** Small glyph shown inside the chip, e.g. T for text or a star for accent. */
   icon?: React.ReactNode;
 }) {
@@ -529,6 +533,7 @@ function WidgetColor({
               allowTransparent={allowTransparent}
               alpha={alpha}
               onAlpha={onAlpha}
+              swatchAlpha={swatchAlpha}
             />
           </div>
         )}
@@ -574,11 +579,48 @@ function FileSelect({ onPick, current }: { onPick: (file: WorkspaceFile) => void
 
 function PdfImport({ el }: { el: WidgetElement }) {
   const [busy, setBusy] = useState(false);
+  const maxWidth = Math.min(560, Math.max(240, el.w || 420));
+
+  const addPages = (images: ImageElement[]) => {
+    if (!images.length) return;
+    useDocStore.getState().addElements(images, [el.id], 'back');
+  };
+
+  const scanFiles = async (files: FileList) => {
+    setBusy(true);
+    try {
+      const images: ImageElement[] = [];
+      let y = el.y;
+      for (const file of Array.from(files)) {
+        const page = await scanFilePage(file);
+        const width = maxWidth;
+        const height = Math.round(width * (page.height / Math.max(1, page.width)));
+        images.push({
+          id: uid('i_'),
+          type: 'image',
+          x: el.x,
+          y,
+          w: width,
+          h: height,
+          src: page.src,
+          radius: 8,
+          underlay: true,
+        });
+        y += height + 16;
+      }
+      addPages(images);
+      if (images.length) toast(tr('Dokument gescannt'));
+    } catch {
+      toast(tr('Scan fehlgeschlagen'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
-    <>
+    <div style={{ display: 'grid', gap: 6 }}>
       <div className="insp-field" style={{ color: 'var(--muted)', fontSize: 10 }}>
-        {tr('PDF-Seiten werden als einzelne Bildelemente eingefügt.')}
+        {tr('PDF-Seiten und Scans werden als einzelne Bildelemente eingefügt.')}
       </div>
       <label className="btn sm" style={{ cursor: 'pointer', justifyContent: 'center' }}>
         {busy ? <Loader2 className="spin" size={12} /> : <Upload size={12} />}
@@ -595,10 +637,7 @@ function PdfImport({ el }: { el: WidgetElement }) {
             setBusy(true);
             void (async () => {
               try {
-                const pages = await renderPdfPages(
-                  file,
-                  Math.min(560, Math.max(240, el.w || 420)),
-                );
+                const pages = await renderPdfPages(file, maxWidth);
                 if (!pages.length) {
                   toast(tr('PDF enthält keine Seiten'), 'error');
                   return;
@@ -619,7 +658,7 @@ function PdfImport({ el }: { el: WidgetElement }) {
                   });
                   y += page.height + 16;
                 }
-                useDocStore.getState().addElements(images, [el.id], 'back');
+                addPages(images);
                 toast(tr('PDF-Seiten eingefügt'));
               } catch {
                 toast(tr('PDF konnte nicht gelesen werden'), 'error');
@@ -630,7 +669,24 @@ function PdfImport({ el }: { el: WidgetElement }) {
           }}
         />
       </label>
-    </>
+      <label className="btn sm" style={{ cursor: 'pointer', justifyContent: 'center' }}>
+        {busy ? <Loader2 className="spin" size={12} /> : <ScanLine size={12} />}
+        {busy ? tr('Scan wird verarbeitet …') : tr('Dokument scannen')}
+        <input
+          type="file"
+          accept="image/*"
+          capture="environment"
+          multiple
+          disabled={busy}
+          style={{ display: 'none' }}
+          onChange={(event) => {
+            const files = event.target.files;
+            event.target.value = '';
+            if (files?.length) void scanFiles(files);
+          }}
+        />
+      </label>
+    </div>
   );
 }
 
@@ -1502,6 +1558,7 @@ export function WidgetControls({
               allowTransparent
               alpha={el.shadowAlpha ?? 1}
               onAlpha={(value) => patch({ shadowAlpha: value })}
+              swatchAlpha={0.5}
               icon={<Sun size={14} />}
               onChange={(value) => patch({ shadowColor: value })}
             />

@@ -42,8 +42,7 @@ export type Tool =
   | 'shape'
   | 'note'
   | 'image'
-  | 'laser'
-  | 'connect';
+  | 'laser';
 
 export type LaserMode = 'infinite' | 'capped' | 'point';
 
@@ -154,7 +153,6 @@ interface DocStore {
   /** Selected vector node; the owning line stays in `selected`. */
   selectedNode: { id: string; index: number } | null;
   selectedScene: string | null;
-  connectingFrom: string | null;
   past: Doc[];
   future: Doc[];
   style: CanvasStyle;
@@ -184,7 +182,6 @@ interface DocStore {
   select: (ids: string[], additive?: boolean) => void;
   selectNode: (id: string, index: number | null) => void;
   selectAll: () => void;
-  setConnectingFrom: (id: string | null) => void;
   pushHistory: () => void;
   undo: () => void;
   redo: () => void;
@@ -207,13 +204,6 @@ interface DocStore {
   duplicateSelected: () => void;
   reorderSelected: (dir: 'front' | 'back') => void;
   reorderElements: (ids: string[]) => void;
-  addConnection: (
-    from: string,
-    to: string,
-    fromAnchor?: Connection['fromAnchor'],
-    toAnchor?: Connection['toAnchor'],
-  ) => void;
-  removeConnection: (id: string) => void;
   addScene: (scene: CanvasScene) => void;
   updateScene: (id: string, patch: Partial<CanvasScene>, record?: boolean) => void;
   deleteScene: (id: string) => void;
@@ -438,7 +428,6 @@ export const useDocStore = create<DocStore>((set, get) => ({
   selected: [],
   selectedNode: null,
   selectedScene: null,
-  connectingFrom: null,
   past: [],
   future: [],
   style: defaultStyle,
@@ -454,6 +443,9 @@ export const useDocStore = create<DocStore>((set, get) => ({
       file,
       doc: (() => {
         const data = clone(file.data);
+        /* Element-to-element connections are no longer a feature; drop old
+           records so they cannot show up in exports or other editors. */
+        data.connections = [];
         if (data.mode === 'page') {
           if (!data.pages || !data.pages.length) data.pages = [data.page];
           if (!data.pageSetup) data.pageSetup = { ...DEFAULT_PAGE_SETUP };
@@ -519,7 +511,6 @@ export const useDocStore = create<DocStore>((set, get) => ({
       selected: [],
       selectedNode: null,
       selectedScene: null,
-      connectingFrom: null,
       past: [],
       future: [],
       loading: false,
@@ -609,6 +600,7 @@ export const useDocStore = create<DocStore>((set, get) => ({
   replaceDoc: (data, dirty = true) => {
     if (!get().doc) return;
     const next = clone(data);
+    next.connections = [];
     if (next.mode === 'page' && (!next.pages || !next.pages.length)) {
       next.pages = [next.page];
     }
@@ -644,7 +636,6 @@ export const useDocStore = create<DocStore>((set, get) => ({
       tool,
       selected: tool === 'select' ? get().selected : [],
       selectedNode: tool === 'select' ? get().selectedNode : null,
-      connectingFrom: null,
     }),
 
   setStyle: (patch) => set({ style: { ...get().style, ...patch } }),
@@ -686,8 +677,6 @@ export const useDocStore = create<DocStore>((set, get) => ({
       selected: id ? [] : get().selected,
       selectedNode: null,
     }),
-
-  setConnectingFrom: (id) => set({ connectingFrom: id }),
 
   pushHistory: () => {
     const { doc, past } = get();
@@ -975,43 +964,6 @@ export const useDocStore = create<DocStore>((set, get) => ({
     if (elements.length !== doc.elements.length) return;
     get().pushHistory();
     set({ doc: { ...doc, elements }, dirty: true });
-  },
-
-  addConnection: (from, to, fromAnchor, toAnchor) => {
-    const { doc } = get();
-    if (!doc || from === to) return;
-    if (
-      doc.connections.some(
-        (c) =>
-          c.from === from &&
-          c.to === to &&
-          c.fromAnchor === fromAnchor &&
-          c.toAnchor === toAnchor,
-      )
-    )
-      return;
-    get().pushHistory();
-    set({
-      doc: {
-        ...doc,
-        connections: [
-          ...doc.connections,
-          { id: uid('c_'), from, to, fromAnchor, toAnchor },
-        ],
-      },
-      dirty: true,
-      connectingFrom: null,
-    });
-  },
-
-  removeConnection: (id) => {
-    const { doc } = get();
-    if (!doc) return;
-    get().pushHistory();
-    set({
-      doc: { ...doc, connections: doc.connections.filter((c) => c.id !== id) },
-      dirty: true,
-    });
   },
 
   addScene: (scene) => {

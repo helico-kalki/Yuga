@@ -24,7 +24,7 @@
 .code-empty h1 {
   font-family: var(--display);
   font-size: 24px;
-  font-weight: var(--fw-medium);
+  font-weight: var(--display-fw-medium);
   color: var(--fg);
 }
 .code-empty p {

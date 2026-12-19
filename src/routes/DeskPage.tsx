@@ -362,52 +362,9 @@ export function DeskPage() {
         type?: string;
         path?: string;
         title?: string;
-        id?: string;
-        action?: string;
-        handle?: FileSystemDirectoryHandle;
       }>,
     ) => {
       if (event.origin !== window.location.origin) return;
-      /* Chrome blocks the data-folder picker in iframes: a route asks the
-         desk to show it, then receives the handle back. */
-      if (event.data?.type === 'yuga:folder-request') {
-        const request = event.data;
-        const reply = (result: unknown) => {
-          (event.source as Window | null)?.postMessage(
-            { type: 'yuga:folder-response', id: request.id, result },
-            window.location.origin,
-          );
-        };
-        void (async () => {
-          try {
-            if (request.action === 'pick') {
-              if (!('showDirectoryPicker' in window)) {
-                reply({ error: 'unsupported' });
-                return;
-              }
-              const dir = await window.showDirectoryPicker({
-                id: 'yuga-data',
-                mode: 'readwrite',
-              });
-              reply({ handle: dir });
-              return;
-            }
-            if (request.action === 'permission' && request.handle) {
-              const granted = await request.handle.requestPermission?.({ mode: 'readwrite' });
-              reply({ granted: granted === 'granted' });
-              return;
-            }
-            reply(null);
-          } catch (cause) {
-            if (cause instanceof DOMException && cause.name === 'AbortError') {
-              reply(null);
-              return;
-            }
-            reply({ error: cause instanceof Error ? cause.message : String(cause) });
-          }
-        })();
-        return;
-      }
       if (event.data?.type === 'yuga:open-tab') {
         if (typeof event.data.path === 'string') openPath(event.data.path, event.data.title);
         return;

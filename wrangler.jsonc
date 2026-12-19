@@ -9,12 +9,18 @@
 	"assets": {
 		"directory": "./dist",
 		"binding": "ASSETS",
-		"not_found_handling": "single-page-application",
-		"run_worker_first": [
-			"/api",
-			"/api/*"
-		]
-	},
+		    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/api",
+      "/api/*"
+    ]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "COLLAB", "class_name": "CollabRoom" }]
+  },
+  "migrations": [
+    { "tag": "collab-v1", "new_sqlite_classes": ["CollabRoom"] }
+  ],
   "d1_databases": [
     { "binding": "DB_0", "database_name": "yuga-cloud-0", "database_id": "99c8f704-a789-40b2-8cb9-e89a2ebc97c1" },
     { "binding": "DB_1", "database_name": "yuga-cloud-1", "database_id": "385bdb23-a692-43c1-8257-6870c741420a" },

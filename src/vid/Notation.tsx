@@ -145,18 +145,30 @@ interface NotationProps {
   notes: VidMidiNote[];
   duration: number;
   onChange: (notes: VidMidiNote[]) => void;
+  bpm?: number;
+  beatsPerBar?: number;
+  beatUnit?: number;
 }
 
-export function Notation({ notes, duration, onChange }: NotationProps) {
+export function Notation({
+  notes,
+  duration,
+  onChange,
+  bpm = 120,
+  beatsPerBar = 4,
+  beatUnit = 4,
+}: NotationProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [newDuration, setNewDuration] = useState(0.5);
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<DragState | null>(null);
 
-  const beats = Math.max(4, Math.ceil(duration / BEAT / 4) * 4);
+  const beat = (60 / Math.max(20, bpm)) * (4 / Math.max(1, beatUnit));
+  const barBeats = Math.max(1, Math.round(beatsPerBar));
+  const beats = Math.max(barBeats, Math.ceil(duration / beat / barBeats) * barBeats);
   const width = Math.max(MIN_WIDTH, LEFT + RIGHT + beats * 52);
   const beatW = (width - LEFT - RIGHT) / beats;
-  const measures = beats / 4;
+  const measures = beats / barBeats;
   const selected = notes.find((note) => note.id === selectedId) ?? null;
   const activeDuration = selected?.duration ?? newDuration;
 
@@ -178,7 +190,7 @@ export function Notation({ notes, duration, onChange }: NotationProps) {
       note,
       info,
       staff,
-      x: LEFT + (note.start / BEAT) * beatW,
+      x: LEFT + (note.start / beat) * beatW,
       y: staff.top + (staff.topStep - info.step) * STEP,
       offsetX: 0,
       value: notatedFor(note.duration),
@@ -281,7 +293,8 @@ export function Notation({ notes, duration, onChange }: NotationProps) {
       if (run.length) {
         const previous = run[run.length - 1];
         const sameMeasure =
-          Math.floor(previous.start / (4 * BEAT)) === Math.floor(chord.start / (4 * BEAT));
+          Math.floor(previous.start / (barBeats * beat)) ===
+          Math.floor(chord.start / (barBeats * beat));
         if (!sameMeasure || chord.start - previous.start > 0.4) flush();
       }
       run.push(chord);
@@ -295,30 +308,30 @@ export function Notation({ notes, duration, onChange }: NotationProps) {
     const staff = staffFor(staffKey === 'treble' ? 60 : 48);
     const staffChords = chords.filter((chord) => chord.staff.key === staffKey);
     for (let measure = 0; measure < measures; measure += 1) {
-      const measureStart = measure * 4 * BEAT;
-      const measureEnd = measureStart + 4 * BEAT;
+      const measureStart = measure * barBeats * beat;
+      const measureEnd = measureStart + barBeats * beat;
       const inMeasure = staffChords.filter(
         (chord) => chord.start < measureEnd - 0.001 && chord.end > measureStart + 0.001,
       );
       if (!inMeasure.length) {
         rests.push({
           key: `whole-${staffKey}-${measure}`,
-          x: LEFT + (measure * 4 + 2) * beatW,
+          x: LEFT + (measure * barBeats + barBeats / 2) * beatW,
           y: staff.top + 25,
           kind: 'whole',
         });
         continue;
       }
-      for (let beat = 0; beat < 4; beat += 1) {
-        const beatStart = measureStart + beat * BEAT;
-        const beatEnd = beatStart + BEAT;
+      for (let beatIndex = 0; beatIndex < barBeats; beatIndex += 1) {
+        const beatStart = measureStart + beatIndex * beat;
+        const beatEnd = beatStart + beat;
         const covered = inMeasure.some(
           (chord) => chord.start < beatEnd - 0.001 && chord.end > beatStart + 0.001,
         );
         if (!covered) {
           rests.push({
-            key: `quarter-${staffKey}-${measure}-${beat}`,
-            x: LEFT + (measure * 4 + beat + 0.5) * beatW,
+            key: `quarter-${staffKey}-${measure}-${beatIndex}`,
+            x: LEFT + (measure * barBeats + beatIndex + 0.5) * beatW,
             y: staff.top + 16,
             kind: 'quarter',
           });
@@ -341,7 +354,7 @@ export function Notation({ notes, duration, onChange }: NotationProps) {
     const step = Math.round(staff.topStep - (y - staff.top) / STEP);
     const pitch = pitchFromStep(step, 0);
     if (pitch < MIDI_LOW || pitch > MIDI_HIGH) return;
-    const start = clamp(snapNote(((x - LEFT) / beatW) * BEAT), 0, Math.max(0, duration - 0.125));
+    const start = clamp(snapNote(((x - LEFT) / beatW) * beat), 0, Math.max(0, duration - 0.125));
     const length = Math.min(newDuration, duration - start);
     if (length < 0.125) return;
     const note: VidMidiNote = {
@@ -380,7 +393,7 @@ export function Notation({ notes, duration, onChange }: NotationProps) {
     if (!state || state.id !== id) return;
     const { x, y } = pointFromEvent(event);
     const start = clamp(
-      snapNote(state.note.start + ((x - state.startX) / beatW) * BEAT),
+      snapNote(state.note.start + ((x - state.startX) / beatW) * beat),
       0,
       Math.max(0, duration - state.note.duration),
     );
@@ -419,7 +432,9 @@ export function Notation({ notes, duration, onChange }: NotationProps) {
   return (
     <div className="vid-score">
       <div className="vid-score-bar">
-        <span className="vid-score-caption">Notation · 120 BPM · 4/4</span>
+        <span className="vid-score-caption">
+          {tr('Notation')} · {bpm} BPM · {beatsPerBar}/{beatUnit}
+        </span>
         <span className="vid-score-label">{tr('Dauer')}</span>
         <div className="vid-score-values" role="group" aria-label={tr('Notenwerte')}>
           {DURATIONS.map((entry) => (
@@ -486,25 +501,25 @@ export function Notation({ notes, duration, onChange }: NotationProps) {
         </text>
 
         <text x={80} y={TREBLE_TOP + 18} className="vid-score-time" textAnchor="middle">
-          4
+          {beatsPerBar}
         </text>
         <text x={80} y={TREBLE_TOP + 38} className="vid-score-time" textAnchor="middle">
-          4
+          {beatUnit}
         </text>
         <text x={80} y={BASS_TOP + 18} className="vid-score-time" textAnchor="middle">
-          4
+          {beatsPerBar}
         </text>
         <text x={80} y={BASS_TOP + 38} className="vid-score-time" textAnchor="middle">
-          4
+          {beatUnit}
         </text>
 
         <text x={LEFT} y={34} className="vid-score-tempo">
-          ♩ = 120
+          ♩ = {bpm}
         </text>
         {Array.from({ length: measures }, (_, measure) => (
           <text
             key={`measure-${measure}`}
-            x={LEFT + measure * 4 * beatW + 4}
+            x={LEFT + measure * barBeats * beatW + 4}
             y={48}
             className="vid-score-measure"
           >
@@ -514,7 +529,7 @@ export function Notation({ notes, duration, onChange }: NotationProps) {
 
         {Array.from({ length: Math.max(0, measures - 1) }, (_, index) => {
           const measure = index + 1;
-          const x = LEFT + measure * 4 * beatW;
+          const x = LEFT + measure * barBeats * beatW;
           return (
             <line
               key={`bar-${measure}`}

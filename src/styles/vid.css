@@ -23,7 +23,7 @@
 .vid-empty h1 {
   font-family: var(--display);
   font-size: 30px;
-  font-weight: var(--fw-medium);
+  font-weight: var(--display-fw-medium);
   letter-spacing: -0.03em;
 }
 .vid-muted {
@@ -53,6 +53,7 @@
   background: transparent;
   color: var(--fg);
   font-family: var(--display);
+  font-weight: var(--display-font-weight);
   font-size: 17px;
   letter-spacing: -0.02em;
   min-width: 180px;
@@ -107,6 +108,7 @@
 }
 
 .vid-preview {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
@@ -162,6 +164,7 @@
 .vid-midi-layer span:first-of-type {
   color: var(--fg);
   font-family: var(--display);
+  font-weight: var(--display-font-weight);
   font-size: 15px;
 }
 
@@ -283,6 +286,567 @@
   font-size: 9px;
   color: var(--muted);
   letter-spacing: 0.04em;
+}
+
+/* Audio-only view: hide the stage and keep only play/pause and length. */
+.vid-preview-toggle {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 6;
+  border: 1px solid var(--line-strong);
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+}
+.vid-mini-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+.vid-mini-bar .vid-playbar {
+  position: static;
+}
+.vid-mini-length {
+  margin-left: auto;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.vid.preview-min .vid-body {
+  flex: none;
+  align-items: stretch;
+}
+.vid.preview-min .vid-preview {
+  justify-content: center;
+  padding: 8px 14px;
+  background: var(--bg-soft);
+  border-bottom: 1px solid var(--line);
+}
+.vid-preview.min .vid-canvas,
+.vid-preview.min .vid-preview-meta {
+  display: none;
+}
+.vid.preview-min .vid-panel {
+  max-height: 30vh;
+}
+.vid.preview-min .vid-timeline {
+  flex: 1 1 auto;
+  max-height: none;
+}
+
+/* Sound library dialog */
+.vid-sound-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.vid-sound-trigger-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+.vid-sound-trigger-name {
+  color: var(--fg);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.vid-sound-trigger-group {
+  color: var(--muted);
+  font-size: 8.5px;
+  letter-spacing: 0.03em;
+}
+.vid-sound-trigger svg {
+  flex: none;
+  color: var(--muted);
+}
+.vid-sound-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(6px);
+}
+.vid-sound-modal {
+  width: min(980px, 100%);
+  height: min(700px, 100%);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--bg-soft);
+  overflow: hidden;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6);
+}
+.vid-sound-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.vid-sound-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.vid-sound-title .mono {
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.vid-sound-title span:last-child {
+  font-family: var(--display);
+  font-size: 15px;
+  color: var(--fg);
+  white-space: nowrap;
+}
+.vid-sound-search {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 320px;
+  margin-left: auto;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--muted);
+}
+.vid-sound-search:focus-within {
+  border-color: var(--line-strong);
+}
+.vid-sound-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12px;
+  outline: none;
+}
+.vid-sound-hero {
+  flex: none;
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px 13px;
+  border-bottom: 1px solid var(--line);
+  background:
+    radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 58%),
+    var(--panel);
+}
+.vid-sound-hero > .mono {
+  font-size: 8.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.vid-sound-kits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.vid-sound-kit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.vid-sound-kits button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--bg-soft);
+  color: var(--fg);
+  font-family: var(--display);
+  font-weight: var(--display-font-weight);
+  font-size: 13px;
+  cursor: pointer;
+}
+.vid-sound-kits button small {
+  font-family: var(--mono);
+  font-size: 8px;
+  color: var(--muted);
+}
+.vid-sound-kits button:hover,
+.vid-sound-kits button.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg-soft));
+}
+.vid-sound-kits .vid-sound-star {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--muted);
+}
+.vid-sound-kits .vid-sound-star.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.vid-sound-hero p {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.vid-sound-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.vid-sound-nav {
+  flex: none;
+  width: 176px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 8px;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+}
+.vid-sound-nav button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dim);
+  font-size: 10.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.vid-sound-nav button:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.vid-sound-nav button.on {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--fg);
+}
+.vid-sound-nav button.kit {
+  color: var(--accent);
+  font-family: var(--display);
+  font-weight: var(--display-font-weight);
+  font-size: 11.5px;
+}
+.vid-sound-nav small {
+  font-family: var(--mono);
+  font-size: 8px;
+  color: var(--muted);
+}
+.vid-sound-nav-sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--line);
+}
+.vid-sound-navrow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.vid-sound-navrow button.kit {
+  flex: 1;
+  min-width: 0;
+}
+.vid-sound-nav button.vid-sound-navstar {
+  flex: none;
+  padding: 5px 6px;
+  color: var(--muted);
+}
+.vid-sound-nav button.vid-sound-navstar.on {
+  background: transparent;
+  color: var(--accent);
+}
+.vid-sound-results {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 12px 14px 18px;
+  overflow-y: auto;
+}
+.vid-sound-group h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 8px;
+  font-family: var(--display);
+  font-weight: var(--display-font-weight);
+  font-size: 12px;
+  color: var(--fg);
+}
+.vid-sound-group h3.kit {
+  color: var(--accent);
+}
+.vid-sound-group h3 .mono {
+  font-family: var(--mono);
+  font-size: 8px;
+  color: var(--muted);
+}
+.vid-sound-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+}
+.vid-sound-item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--dim);
+}
+.vid-sound-item:hover {
+  border-color: var(--line-strong);
+  background: var(--hover);
+  color: var(--fg);
+}
+.vid-sound-item.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+  color: var(--fg);
+}
+.vid-sound-choose {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 4px 7px 9px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 10.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.vid-sound-choose span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vid-sound-choose svg {
+  flex: none;
+  color: var(--accent);
+}
+.vid-sound-play {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-right: 4px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--bg-soft);
+  color: var(--dim);
+  cursor: pointer;
+}
+.vid-sound-play:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.vid-sound-empty {
+  margin: 24px 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* MIDI effects dialog */
+.vid-midi-head {
+  flex-wrap: wrap;
+}
+.vid-fx-modal {
+  width: min(760px, 100%);
+  height: min(560px, 100%);
+}
+.vid-fx-nav {
+  width: 192px;
+}
+.vid-fx-item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 6px;
+}
+.vid-fx-item:hover {
+  background: var(--hover);
+}
+.vid-fx-item.on {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.vid-fx-pick {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 4px 7px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  font-size: 10.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.vid-fx-item.on .vid-fx-pick {
+  color: var(--fg);
+}
+.vid-fx-star {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.vid-fx-star:hover {
+  color: var(--fg);
+}
+.vid-fx-star.on {
+  color: var(--accent);
+}
+.vid-fx-dot {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-right: 4px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+}
+.vid-fx-dot.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+  color: var(--accent);
+}
+.vid-fx-dot.static {
+  cursor: default;
+}
+.vid-fx-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px 18px;
+  overflow-y: auto;
+}
+.vid-fx-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.vid-fx-head h3 {
+  margin: 0 0 3px;
+  font-family: var(--display);
+  font-weight: var(--display-font-weight);
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  color: var(--fg);
+}
+.vid-fx-head p {
+  margin: 0;
+  max-width: 420px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.vid-fx-toggle {
+  flex: none;
+}
+.vid-fx-toggle.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.vid-fx-controls {
+  display: grid;
+  gap: 10px;
+}
+.vid-fx-row {
+  display: grid;
+  grid-template-columns: 118px 1fr 68px;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--dim);
+}
+.vid-fx-row input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.vid-fx-row .val {
+  text-align: right;
+  color: var(--fg);
+  font-size: 10px;
+}
+.vid-fx-select {
+  display: grid;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--dim);
+}
+.vid-fx-select .field {
+  max-width: 220px;
+}
+.vid-fx-foot {
+  margin: auto 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 10px;
+}
+@media (max-width: 640px) {
+  .vid-sound-scrim {
+    padding: 10px;
+  }
+  .vid-sound-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .vid-sound-search {
+    order: 3;
+    max-width: none;
+    flex-basis: 100%;
+  }
+  .vid-sound-nav {
+    width: 124px;
+  }
+  .vid-sound-grid {
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  }
 }
 
 .vid-panel {
@@ -911,6 +1475,7 @@
   background: transparent;
   color: var(--muted);
   font-family: var(--display);
+  font-weight: var(--display-font-weight);
   font-size: 10px;
 }
 .vid-track-name:focus {
@@ -1196,4 +1761,341 @@
   .vid-track-heads {
     flex-basis: 108px;
   }
+}
+
+/* ------------------------------------------------------------------ *
+ * Rhythm lane (step buttons, one row per bar)
+ * ------------------------------------------------------------------ */
+.vid-rhythm {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.vid-rhythm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.vid-rhythm-caption {
+  font-family: var(--display);
+  font-weight: var(--display-font-weight);
+  font-size: 12px;
+  color: var(--fg);
+}
+.vid-rhythm-legend {
+  font-size: 9px;
+  color: var(--muted);
+}
+.vid-rhythm-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.vid-rhythm-bars {
+  display: grid;
+  gap: 10px;
+}
+.vid-rhythm-bar-block {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg-soft);
+}
+.vid-rhythm-bar-block.alt {
+  background: color-mix(in srgb, var(--accent) 5%, var(--bg-soft));
+}
+.vid-rhythm-bar-label {
+  flex: none;
+  width: 38px;
+  display: grid;
+  gap: 2px;
+  font-size: 8px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.vid-rhythm-bar-label b {
+  font-family: var(--display);
+  font-weight: var(--display-font-weight);
+  font-size: 15px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--fg);
+}
+.vid-rhythm-steps {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 4px;
+}
+.vid-rhythm-step {
+  position: relative;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--panel);
+  cursor: pointer;
+  transition:
+    background 0.1s ease,
+    border-color 0.1s ease,
+    transform 0.08s ease;
+}
+.vid-rhythm-step.beat {
+  margin-left: 5px;
+}
+.vid-rhythm-step::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--line-strong);
+  transform: translate(-50%, -50%);
+}
+.vid-rhythm-step:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.vid-rhythm-step.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 82%, var(--panel));
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.vid-rhythm-step.on::after {
+  background: #06090c;
+}
+.vid-rhythm-step:active:not(:disabled) {
+  transform: scale(0.94);
+}
+.vid-rhythm-step:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+.vid-rhythm-step:disabled::after {
+  background: transparent;
+}
+@media (max-width: 720px) {
+  .vid-rhythm-step {
+    height: 28px;
+    border-radius: 6px;
+  }
+  .vid-rhythm-steps {
+    gap: 3px;
+  }
+  .vid-rhythm-step.beat {
+    margin-left: 3px;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Trax: tempo, mixer, loop, MIDI tools, export rows
+ * ------------------------------------------------------------------ */
+.vid-history {
+  display: flex;
+  gap: 1px;
+  flex: none;
+}
+.vid-history .iconbtn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.vid-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--dim);
+  cursor: pointer;
+}
+.vid-check input {
+  accent-color: var(--accent);
+}
+.vid-loop-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.vid-export-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.vid-track-heads {
+  flex-basis: 190px;
+}
+.vid-track-head {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px 4px;
+  box-sizing: border-box;
+}
+.vid-track-top {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.vid-track-mix {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 3px 0 17px;
+}
+.vid-track-mix input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  height: 10px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.vid-track-solo .mono {
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+}
+.vid-track-solo.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent);
+}
+.vid-loop-region {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  border-left: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  border-right: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  pointer-events: none;
+}
+.vid-loop-region.on {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.vid-midi-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-soft);
+}
+.vid-midi-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.vid-midi-tool input[type='range'] {
+  width: 84px;
+  accent-color: var(--accent);
+}
+.vid-midi-tool .field {
+  padding: 3px 5px;
+  font-size: 10px;
+}
+.vid-midi-tool .mono {
+  min-width: 32px;
+  font-size: 9px;
+  color: var(--dim);
+}
+.vid-midi-tool-sep {
+  width: 1px;
+  height: 18px;
+  background: var(--line);
+}
+.vid-midi-tool-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.vid-midi-tool-group .btn.sm {
+  padding: 3px 7px;
+  font-size: 9px;
+}
+.vid-midi-row.in-scale {
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+.vid-midi-row.out-scale {
+  background: rgba(0, 0, 0, 0.16);
+}
+.vid-midi-note.sel {
+  outline: 1.5px solid #fff;
+  outline-offset: -1px;
+  z-index: 3;
+}
+.vid-midi-note.soft {
+  opacity: 0.72;
+}
+@media (max-width: 720px) {
+  .vid-track-heads {
+    flex-basis: 150px;
+  }
+  .vid-midi-tool input[type='range'] {
+    width: 64px;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Trax: video editing (trim, split, text, snapping, crossfade)
+ * ------------------------------------------------------------------ */
+.vid-clip.text {
+  background: linear-gradient(180deg, color-mix(in srgb, #9b7bff 34%, var(--panel)), color-mix(in srgb, #6a4bd6 26%, var(--panel)));
+  border-color: color-mix(in srgb, #9b7bff 55%, transparent);
+}
+.vid-clip-trim.left {
+  right: auto;
+  left: 0;
+}
+.vid-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.vid-text-layer {
+  z-index: 4;
+}
+.vid-text-card {
+  max-width: 92%;
+  border-radius: 0.12em;
+  font-family: var(--display);
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  white-space: pre-wrap;
+  transform-origin: 50% 50%;
+  pointer-events: none;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+}
+textarea.field {
+  resize: vertical;
+  min-height: 44px;
+  font: inherit;
+}
+.vid-layer.vid-text-layer.on {
+  pointer-events: auto;
+}
+.vid-clip.multi {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 1px;
 }

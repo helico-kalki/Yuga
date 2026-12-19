@@ -9,8 +9,25 @@ const s = (family: string, group: FontDef['group'] = 'Sans', label = family): Fo
   family,
   label,
   group,
-  stack: `"${family}", ui-sans-serif, system-ui, sans-serif`,
+  stack:
+    group === 'Mono'
+      ? `"${family} Variable", "${family}", ui-monospace, SFMono-Regular, monospace`
+      : `"${family}", ui-sans-serif, system-ui, sans-serif`,
 });
+
+/** The default font of the operating system and its monospace companion. */
+const SYSTEM_SANS: FontDef = {
+  family: 'System',
+  label: 'System',
+  group: 'Sans',
+  stack: `ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif`,
+};
+const SYSTEM_MONO: FontDef = {
+  family: 'System Mono',
+  label: 'System Mono',
+  group: 'Mono',
+  stack: `ui-monospace, SFMono-Regular, 'Cascadia Mono', Consolas, monospace`,
+};
 
 export const FONTS: FontDef[] = [
   {
@@ -39,6 +56,8 @@ export const FONTS: FontDef[] = [
   s('JetBrains Mono', 'Mono'),
   s('Space Mono', 'Mono'),
   s('DM Mono', 'Mono'),
+  SYSTEM_SANS,
+  SYSTEM_MONO,
 ];
 
 /** The five typefaces the text editor offers, all self-hosted or loaded. */
@@ -69,6 +88,8 @@ export const TEXT_FONTS: FontDef[] = [
     group: 'Serif',
     stack: `"Instrument Serif", ui-serif, Georgia, serif`,
   },
+  SYSTEM_SANS,
+  SYSTEM_MONO,
 ];
 
 /**

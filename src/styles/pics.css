@@ -22,7 +22,7 @@
 .pics-empty h1 {
   font-family: var(--display);
   font-size: 30px;
-  font-weight: var(--fw-medium);
+  font-weight: var(--display-fw-medium);
   letter-spacing: -0.03em;
 }
 
@@ -886,6 +886,7 @@
 }
 .pics-drop-title {
   font-family: var(--display);
+  font-weight: var(--display-font-weight);
   font-size: 19px;
   letter-spacing: -0.02em;
   color: var(--fg);
@@ -1607,6 +1608,7 @@
   padding: 12px 14px;
   border-bottom: 1px solid var(--line);
   font-family: var(--display);
+  font-weight: var(--display-font-weight);
   font-size: 15px;
 }
 .pics-modal-body {

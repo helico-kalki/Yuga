@@ -17,6 +17,7 @@ import {
   Copy,
   Eraser,
   Highlighter,
+  Loader2,
   Mail,
   Minus,
   MousePointer2,
@@ -26,6 +27,7 @@ import {
   Play,
   Plus,
   RotateCw,
+  ScanLine,
   SlidersHorizontal,
   Spline,
   Square,
@@ -63,6 +65,9 @@ import { WeatherView } from './WeatherView';
 import { StockView } from './StockView';
 import { MathTableView } from './MathTableView';
 import { MediaSourceDialog } from './MediaSourceDialog';
+import { scanFilePage } from './docScan';
+import { toast } from '../lib/toast';
+import { uid } from '../lib/utils';
 import { PollView, QuizView } from './ChoiceWidgets';
 import { useWorkspaceData } from './widgetData';
 import {
@@ -87,7 +92,7 @@ import {
   widgetMeta,
   widgetTitle,
 } from './widgets';
-import type { NotePoint, NoteStroke, ShapeKind, WidgetElement } from './types';
+import type { ImageElement, NotePoint, NoteStroke, ShapeKind, WidgetElement } from './types';
 
 /* ------------------------------------------------------------------ */
 /* tiny helpers                                                       */
@@ -2843,6 +2848,76 @@ function MediaWidget({ el, kind }: { el: WidgetElement; kind: 'audio' | 'video' 
   );
 }
 
+function PdfWidget({ el }: { el: WidgetElement }) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const scanFiles = async (files: FileList) => {
+    setBusy(true);
+    try {
+      const maxWidth = Math.min(560, Math.max(240, el.w || 420));
+      const images: ImageElement[] = [];
+      let y = el.y;
+      for (const file of Array.from(files)) {
+        const page = await scanFilePage(file);
+        const width = maxWidth;
+        const height = Math.round(width * (page.height / Math.max(1, page.width)));
+        images.push({
+          id: uid('i_'),
+          type: 'image',
+          x: el.x,
+          y,
+          w: width,
+          h: height,
+          src: page.src,
+          radius: 8,
+          underlay: true,
+        });
+        y += height + 16;
+      }
+      if (!images.length) return;
+      useDocStore.getState().addElements(images, [el.id], 'back');
+      toast(tr('Dokument gescannt'));
+    } catch {
+      toast(tr('Scan fehlgeschlagen'), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (el.src) {
+    return <embed className="w-pdf" src={el.src} type="application/pdf" data-widget-hit />;
+  }
+
+  return (
+    <div className="w-pdf-empty" data-widget-hit>
+      <span>{tr('PDF im Inspector importieren oder Dokument scannen')}</span>
+      <button
+        className="btn sm"
+        disabled={busy}
+        onClick={() => inputRef.current?.click()}
+      >
+        {busy ? <Loader2 className="spin" size={12} /> : <ScanLine size={12} />}
+        {busy ? tr('Scan wird verarbeitet …') : tr('Dokument scannen')}
+      </button>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        multiple
+        disabled={busy}
+        style={{ display: 'none' }}
+        onChange={(event) => {
+          const files = event.target.files;
+          event.target.value = '';
+          if (files?.length) void scanFiles(files);
+        }}
+      />
+    </div>
+  );
+}
+
 function WidgetBody({
   el,
   onPatch,
@@ -3131,11 +3206,7 @@ function WidgetBody({
         />
       );
     case 'pdf':
-      return el.src ? (
-        <embed className="w-pdf" src={el.src} type="application/pdf" data-widget-hit />
-      ) : (
-        <MediaPlaceholder label={tr('PDF im Inspector importieren')} />
-      );
+      return <PdfWidget el={el} />;
     case 'site':
       return el.src || el.url ? (
         <iframe

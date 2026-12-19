@@ -1,17 +1,16 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   Check,
   Clock,
   Cloud,
+  ChevronDown,
   CloudSun,
-  FolderOpen,
   PieChart,
   History,
   Keyboard,
   Languages,
-  List,
   Map as MapIcon,
   Moon,
   MonitorSmartphone,
@@ -22,8 +21,6 @@ import {
   Sun,
   Trash2,
   Type,
-  Unplug,
-  X,
 } from 'lucide-react';
 import {
   DEFAULT_SHORTCUTS,
@@ -36,6 +33,13 @@ import {
   DEFAULT_PRESSURE_CURVE,
   DEFAULT_PRESSURE_MAX,
   DEFAULT_PRESSURE_MIN,
+  DEFAULT_SNAP_RADIUS_X,
+  DEFAULT_SNAP_RADIUS_Y,
+  MIN_SNAP_RADIUS,
+  MAX_SNAP_RADIUS,
+  DEFAULT_SNAP_CANDIDATE_RADIUS,
+  MIN_SNAP_CANDIDATE_RADIUS,
+  MAX_SNAP_CANDIDATE_RADIUS,
   DEFAULT_MAP_LABEL_OPACITY,
   DEFAULT_MAP_STREET_OPACITY,
   DEFAULT_MAP_BIKE_OPACITY,
@@ -71,17 +75,12 @@ import {
   shortcutKeys,
   updateSettings,
   useSettings,
-  type CodeFont,
   type ShortcutId,
-  type UiFont,
 } from '../lib/settings';
+import { fontStack } from '../lib/fonts';
+import { FontMenu } from '../docs/FontMenu';
 import { useI18n, type MessageKey } from '../lib/i18n';
-import {
-  connectDataFolder,
-  disconnectDataFolder,
-  listFiles,
-  type WorkspaceFile,
-} from '../lib/storage';
+import { listFiles, type WorkspaceFile } from '../lib/storage';
 import {
   TAB_HISTORY_KEY,
   clearClosedTabs,
@@ -89,11 +88,6 @@ import {
   getClosedTabs,
   type ClosedTab,
 } from '../lib/tabHistory';
-import {
-  getDataFolderState,
-  reconnectDataFolder,
-  subscribeDataFolder,
-} from '../lib/dataFolder';
 import { appById } from '../lib/apps';
 import { readUsageStats, type UsageEntry } from '../lib/usageStats';
 import { useCloudSyncState } from '../lib/cloudSync';
@@ -110,34 +104,24 @@ const SHORTCUT_LABEL_KEYS: Record<ShortcutId, MessageKey> = {
   tabReopen: 'shortcut.tabReopen',
 };
 
-const FONT_OPTIONS: { value: UiFont; key: MessageKey }[] = [
-  { value: 'geist', key: 'settings.fontGeist' },
-  { value: 'geistOnly', key: 'settings.fontGeistOnly' },
-  { value: 'geistGrotesk', key: 'settings.fontGeistGrotesk' },
-  { value: 'monoMartian', key: 'settings.fontMonoMartian' },
-  { value: 'system', key: 'settings.fontSystem' },
-];
-
-const CODE_FONT_OPTIONS: { value: CodeFont; key: MessageKey }[] = [
-  { value: 'martian', key: 'settings.codeFontMartian' },
-  { value: 'jetbrains', key: 'settings.codeFontJetbrains' },
-  { value: 'system', key: 'settings.codeFontSystem' },
-];
-
-const SETTINGS_SECTIONS: { id: string; key: MessageKey }[] = [
-  { id: 'settings-sec-appearance', key: 'settings.appearance' },
-  { id: 'settings-sec-size', key: 'settings.size' },
-  { id: 'settings-sec-language', key: 'settings.language' },
-  { id: 'settings-sec-data-folder', key: 'settings.dataFolder' },
-  { id: 'settings-sec-cloud', key: 'settings.cloudSync' },
-  { id: 'settings-sec-font', key: 'settings.font' },
-  { id: 'settings-sec-history', key: 'settings.history' },
-  { id: 'settings-sec-pressure', key: 'settings.pressure' },
-  { id: 'settings-sec-map', key: 'settings.map' },
-  { id: 'settings-sec-navigation', key: 'settings.nav' },
-  { id: 'settings-sec-shortcuts', key: 'settings.shortcuts' },
-  { id: 'settings-sec-usage', key: 'settings.usage' },
-  { id: 'settings-sec-tab-history', key: 'settings.tabHistory' },
+const SETTINGS_SECTIONS: {
+  id: string;
+  key: MessageKey;
+  icon: ComponentType<{ size?: number }>;
+}[] = [
+  { id: 'settings-sec-usage', key: 'settings.usage', icon: Clock },
+  { id: 'settings-sec-tab-history', key: 'settings.tabHistory', icon: History },
+  { id: 'settings-sec-appearance', key: 'settings.appearance', icon: Sun },
+  { id: 'settings-sec-size', key: 'settings.size', icon: MonitorSmartphone },
+  { id: 'settings-sec-language', key: 'settings.language', icon: Languages },
+  { id: 'settings-sec-history', key: 'settings.history', icon: RotateCcw },
+  { id: 'settings-sec-cloud', key: 'settings.cloudSync', icon: Cloud },
+  { id: 'settings-sec-font', key: 'settings.font', icon: Type },
+  { id: 'settings-sec-pressure', key: 'settings.pressure', icon: PenTool },
+  { id: 'settings-sec-snap', key: 'settings.snap', icon: Settings2 },
+  { id: 'settings-sec-map', key: 'settings.map', icon: MapIcon },
+  { id: 'settings-sec-navigation', key: 'settings.nav', icon: Navigation },
+  { id: 'settings-sec-shortcuts', key: 'settings.shortcuts', icon: Keyboard },
 ];
 
 /** The UI size labels sit 30 points below the raw scale (1.3 × shows as 100 %). */
@@ -373,6 +357,7 @@ export function SettingsPage() {
   const [usageFiles, setUsageFiles] = useState<WorkspaceFile[]>([]);
   const [usagePeriod, setUsagePeriod] = useState<UsagePeriod>('7d');
   const [usageChart, setUsageChart] = useState<UsageChartType>('bar');
+  const [openPanels, setOpenPanels] = useState({ usage: false, tabHistory: false });
 
   useEffect(() => {
     let alive = true;
@@ -459,50 +444,8 @@ export function SettingsPage() {
     await forgetClosedTab(tab.path);
   };
   const [saved, setSaved] = useState(false);
-  const [navOpen, setNavOpen] = useState(false);
-  const folder = useSyncExternalStore(
-    subscribeDataFolder,
-    getDataFolderState,
-    getDataFolderState,
-  );
-  const [folderBusy, setFolderBusy] = useState(false);
-  const [folderNote, setFolderNote] = useState('');
   const cloud = useCloudSyncState();
   const percent = scaleLabel(settings.uiScale);
-
-  const chooseFolder = async () => {
-    setFolderBusy(true);
-    setFolderNote('');
-    try {
-      const result = await connectDataFolder();
-      if (result === 'imported') setFolderNote(t('settings.dataFolderImported'));
-      else if (result === 'seeded') setFolderNote(t('settings.dataFolderSeeded'));
-    } finally {
-      setFolderBusy(false);
-    }
-  };
-
-  const removeFolder = async () => {
-    setFolderBusy(true);
-    setFolderNote('');
-    try {
-      await disconnectDataFolder();
-      setFolderNote(t('settings.dataFolderDisconnected'));
-    } finally {
-      setFolderBusy(false);
-    }
-  };
-
-  const grantFolder = async () => {
-    setFolderBusy(true);
-    setFolderNote('');
-    try {
-      const ok = await reconnectDataFolder();
-      if (ok) setFolderNote(t('settings.dataFolderReconnected'));
-    } finally {
-      setFolderBusy(false);
-    }
-  };
 
   useEffect(() => {
     if (!saved) return;
@@ -554,8 +497,198 @@ export function SettingsPage() {
 
   return (
     <main className="settings-page">
-      <div className="settings-wrap">
-        <div className="settings-grid">
+      <div className="settings-layout">
+        <aside className="settings-side">
+          <nav className="settings-side-nav" aria-label={t('settings.quickNav')}>
+            <span className="settings-nav-title mono">{t('settings.quickNav')}</span>
+            {SETTINGS_SECTIONS.map((section) => (
+              <button
+                key={section.id}
+                onClick={() =>
+                  document
+                    .getElementById(section.id)
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }
+              >
+                <section.icon size={13} />
+                <span>{t(section.key)}</span>
+              </button>
+            ))}
+          </nav>
+        </aside>
+        <div className="settings-wrap">
+          <div className="settings-grid">
+            <section
+              className={`settings-card settings-collapsible${openPanels.usage ? ' settings-wide open' : ''}`}
+            >
+              <div className="settings-card-head settings-collapse-head">
+                <span className="settings-icon">
+                  <Clock />
+                </span>
+                <div>
+                  <h2 id="settings-sec-usage">{t('settings.usage')}</h2>
+                </div>
+                <button
+                  type="button"
+                  className="settings-collapse-toggle"
+                  aria-expanded={openPanels.usage}
+                  aria-label={t('settings.usage')}
+                  onClick={() =>
+                    setOpenPanels((panels) => ({ ...panels, usage: !panels.usage }))
+                  }
+                >
+                  <ChevronDown size={14} />
+                </button>
+              </div>
+              {openPanels.usage && (
+                <>
+                  <p className="settings-map-note">{t('settings.usageNote')}</p>
+                  <div className="usage-controls">
+                    <div
+                      className="usage-segment"
+                      role="group"
+                      aria-label={t('settings.usagePeriod')}
+                    >
+                      {([
+                        ['today', 'settings.usageToday'],
+                        ['7d', 'settings.usage7d'],
+                        ['30d', 'settings.usage30d'],
+                        ['all', 'settings.usageAll'],
+                      ] as const).map(([period, key]) => (
+                        <button
+                          key={period}
+                          className={usagePeriod === period ? 'active' : ''}
+                          onClick={() => setUsagePeriod(period)}
+                          aria-pressed={usagePeriod === period}
+                        >
+                          {t(key)}
+                        </button>
+                      ))}
+                    </div>
+                    <div
+                      className="usage-segment"
+                      role="group"
+                      aria-label={t('settings.usageChart')}
+                    >
+                      <button
+                        className={usageChart === 'pie' ? 'active' : ''}
+                        onClick={() => setUsageChart('pie')}
+                        aria-pressed={usageChart === 'pie'}
+                      >
+                        <PieChart size={12} /> {t('settings.usagePie')}
+                      </button>
+                      <button
+                        className={usageChart === 'bar' ? 'active' : ''}
+                        onClick={() => setUsageChart('bar')}
+                        aria-pressed={usageChart === 'bar'}
+                      >
+                        <BarChart3 size={12} /> {t('settings.usageBar')}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="usage-summary">
+                    <div>
+                      <span>{t('settings.usageScreenTime')}</span>
+                      <strong>{formatUsageTime(usageSeconds)}</strong>
+                    </div>
+                    <div>
+                      <span>{t('settings.usageOpened')}</span>
+                      <strong>{usageOpens}×</strong>
+                    </div>
+                  </div>
+                  <div className="usage-grid">
+                    <UsageChartPanel
+                      title={t('settings.usageByApp')}
+                      items={appUsage}
+                      mode={usageChart}
+                      otherLabel={t('settings.usageOther')}
+                    />
+                    <UsageChartPanel
+                      title={t('settings.usageByFile')}
+                      items={fileUsage}
+                      mode={usageChart}
+                      otherLabel={t('settings.usageOther')}
+                    />
+                  </div>
+                </>
+              )}
+            </section>
+
+            <section
+              className={`settings-card settings-collapsible${openPanels.tabHistory ? ' settings-wide open' : ''}`}
+            >
+              <div className="settings-card-head settings-collapse-head">
+                <span className="settings-icon">
+                  <History />
+                </span>
+                <div>
+                  <h2 id="settings-sec-tab-history">{t('settings.tabHistory')}</h2>
+                </div>
+                <button
+                  type="button"
+                  className="settings-collapse-toggle"
+                  aria-expanded={openPanels.tabHistory}
+                  aria-label={t('settings.tabHistory')}
+                  onClick={() =>
+                    setOpenPanels((panels) => ({
+                      ...panels,
+                      tabHistory: !panels.tabHistory,
+                    }))
+                  }
+                >
+                  <ChevronDown size={14} />
+                </button>
+              </div>
+              {openPanels.tabHistory && (
+                <>
+                  <p className="settings-map-note">{t('settings.tabHistoryNote')}</p>
+                  <div className="row" style={{ marginBottom: 8 }}>
+                    <button
+                      className="settings-reset"
+                      onClick={() => void clearClosedTabs()}
+                      disabled={!closedTabs.length}
+                    >
+                      <Trash2 size={12} /> {t('settings.tabHistoryClear')}
+                    </button>
+                  </div>
+                  {closedTabs.length ? (
+                    <div className="tab-history-list">
+                      {closedTabs.map((tab) => (
+                        <button
+                          key={tab.path}
+                          className="tab-history-row"
+                          onClick={() => void reopenTab(tab)}
+                          title={t('settings.tabHistoryOpen', {
+                            title: tab.title ?? tab.path,
+                          })}
+                        >
+                          <span className="tab-history-main">
+                            <span className="tab-history-title">{tab.title ?? tab.path}</span>
+                            <span className="tab-history-path mono">{tab.path}</span>
+                          </span>
+                          <span
+                            className="tab-history-time mono"
+                            aria-label={t('settings.tabHistoryClosed', {
+                              time: new Date(tab.closedAt).toLocaleTimeString(
+                                language === 'de' ? 'de-DE' : 'en-GB',
+                                { hour: '2-digit', minute: '2-digit' },
+                              ),
+                            })}
+                          >
+                            {new Date(tab.closedAt).toLocaleTimeString(
+                              language === 'de' ? 'de-DE' : 'en-GB',
+                              { hour: '2-digit', minute: '2-digit' },
+                            )}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="settings-map-note">{t('settings.tabHistoryEmpty')}</p>
+                  )}
+                </>
+              )}
+            </section>
           <section className="settings-card">
             <div className="settings-card-head">
               <span className="settings-icon">
@@ -689,78 +822,51 @@ export function SettingsPage() {
             </div>
           </section>
 
-          <section className="settings-card settings-wide">
+          <section className="settings-card">
             <div className="settings-card-head">
               <span className="settings-icon">
-                <FolderOpen />
+                <History />
               </span>
               <div>
-                <h2 id="settings-sec-data-folder">{t('settings.dataFolder')}</h2>
+                <h2 id="settings-sec-history">{t('settings.history')}</h2>
               </div>
             </div>
-            <p className="settings-map-note">{t('settings.dataFolderNote')}</p>
-            <div className="row" style={{ flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-              {folder.connected && (
-                <>
-                  <span className="mono" style={{ fontSize: 11, color: 'var(--dim)' }}>
-                    {folder.name}
-                  </span>
-                  <button
-                    className="btn sm"
-                    onClick={() => void chooseFolder()}
-                    disabled={folderBusy}
-                  >
-                    {t('settings.dataFolderChange')}
-                  </button>
-                  <button
-                    className="btn sm"
-                    onClick={() => void removeFolder()}
-                    disabled={folderBusy}
-                  >
-                    <Unplug size={12} /> {t('settings.dataFolderDisconnect')}
-                  </button>
-                </>
-              )}
-              {!folder.connected && folder.needsPermission && (
-                <>
-                  <span className="mono" style={{ fontSize: 11, color: 'var(--dim)' }}>
-                    {folder.name}
-                  </span>
-                  <button
-                    className="btn sm primary"
-                    onClick={() => void grantFolder()}
-                    disabled={folderBusy}
-                  >
-                    {t('settings.dataFolderReconnect')}
-                  </button>
-                  <button
-                    className="btn sm"
-                    onClick={() => void chooseFolder()}
-                    disabled={folderBusy}
-                  >
-                    {t('settings.dataFolderChange')}
-                  </button>
-                </>
-              )}
-              {!folder.connected && !folder.needsPermission && (
+            <div className="scale-control">
+              <div className="scale-value">
+                <span className="mono">{settings.undoLimit}</span>
                 <button
-                  className="btn sm primary"
-                  onClick={() => void chooseFolder()}
-                  disabled={!folder.supported || folderBusy}
+                  className="settings-reset"
+                  onClick={() => {
+                    updateSettings({ undoLimit: DEFAULT_UNDO_LIMIT });
+                    setSaved(true);
+                  }}
+                  disabled={settings.undoLimit === DEFAULT_UNDO_LIMIT}
                 >
-                  <FolderOpen size={12} /> {t('settings.dataFolderChoose')}
+                  {t('settings.standard')}
                 </button>
-              )}
+              </div>
+              <input
+                className="scale-range"
+                type="range"
+                min={MIN_UNDO_LIMIT}
+                max={MAX_UNDO_LIMIT}
+                step={10}
+                value={settings.undoLimit}
+                aria-label={t('settings.historyAria')}
+                onChange={(event) => {
+                  updateSettings({ undoLimit: Number(event.target.value) });
+                  setSaved(true);
+                }}
+              />
+              <div className="scale-marks mono">
+                <span>{MIN_UNDO_LIMIT}</span>
+                <span>{DEFAULT_UNDO_LIMIT} {t('settings.defaultMark')}</span>
+                <span>{MAX_UNDO_LIMIT}</span>
+              </div>
             </div>
-            {!folder.supported && (
-              <p className="settings-map-note">{t('settings.dataFolderUnsupported')}</p>
-            )}
-            {(folderNote || folder.error) && (
-              <p className="settings-map-note">{folder.error ?? folderNote}</p>
-            )}
           </section>
 
-          <section className="settings-card settings-wide">
+          <section className="settings-card">
             <div className="settings-card-head">
               <span className="settings-icon">
                 <Cloud />
@@ -807,39 +913,23 @@ export function SettingsPage() {
             </div>
             <div className="font-control">
               <span className="settings-field-label">{t('settings.uiFont')}</span>
-              <select
-                className="field settings-select"
-                value={settings.font}
-                aria-label={t('settings.uiFont')}
-                onChange={(event) => {
-                  updateSettings({ font: event.target.value as UiFont });
+              <FontMenu
+                value={settings.uiFont}
+                trigger={() => (
+                  <button
+                    type="button"
+                    className="field settings-select settings-font-btn"
+                    aria-label={t('settings.uiFont')}
+                    style={{ fontFamily: fontStack(settings.uiFont) }}
+                  >
+                    {settings.uiFont}
+                  </button>
+                )}
+                onPick={(family) => {
+                  updateSettings({ uiFont: family });
                   setSaved(true);
                 }}
-              >
-                {FONT_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {t(option.key)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="font-control">
-              <span className="settings-field-label">{t('settings.codeFont')}</span>
-              <select
-                className="field settings-select"
-                value={settings.codeFont}
-                aria-label={t('settings.codeFont')}
-                onChange={(event) => {
-                  updateSettings({ codeFont: event.target.value as CodeFont });
-                  setSaved(true);
-                }}
-              >
-                {CODE_FONT_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {t(option.key)}
-                  </option>
-                ))}
-              </select>
+              />
             </div>
             <div className="font-control">
               <div className="font-control-head">
@@ -866,6 +956,90 @@ export function SettingsPage() {
               </div>
             </div>
             <div className="font-control">
+              <span className="settings-field-label">{t('settings.monoFont')}</span>
+              <FontMenu
+                value={settings.monoFont}
+                trigger={() => (
+                  <button
+                    type="button"
+                    className="field settings-select settings-font-btn"
+                    aria-label={t('settings.monoFontAria')}
+                    style={{ fontFamily: fontStack(settings.monoFont) }}
+                  >
+                    {settings.monoFont}
+                  </button>
+                )}
+                onPick={(family) => {
+                  updateSettings({ monoFont: family });
+                  setSaved(true);
+                }}
+              />
+            </div>
+            <div className="font-control">
+              <span className="settings-field-label">{t('settings.displayFont')}</span>
+              <FontMenu
+                value={settings.displayFont}
+                trigger={() => (
+                  <button
+                    type="button"
+                    className="field settings-select settings-font-btn"
+                    aria-label={t('settings.displayFont')}
+                    style={{ fontFamily: fontStack(settings.displayFont) }}
+                  >
+                    {settings.displayFont}
+                  </button>
+                )}
+                onPick={(family) => {
+                  updateSettings({ displayFont: family });
+                  setSaved(true);
+                }}
+              />
+            </div>
+            <div className="font-control">
+              <div className="font-control-head">
+                <span className="settings-field-label">{t('settings.displayFontWeight')}</span>
+                <span className="font-weight-value mono">{settings.displayFontWeight}</span>
+              </div>
+              <input
+                className="scale-range"
+                type="range"
+                min={MIN_FONT_WEIGHT}
+                max={MAX_FONT_WEIGHT}
+                step={50}
+                value={settings.displayFontWeight}
+                aria-label={t('settings.displayFontWeightAria')}
+                onChange={(event) => {
+                  updateSettings({ displayFontWeight: Number(event.target.value) });
+                  setSaved(true);
+                }}
+              />
+              <div className="scale-marks mono">
+                <span>{MIN_FONT_WEIGHT}</span>
+                <span>{DEFAULT_FONT_WEIGHT}</span>
+                <span>{MAX_FONT_WEIGHT}</span>
+              </div>
+            </div>
+            <div className="font-control">
+              <span className="settings-field-label">{t('settings.codeFont')}</span>
+              <FontMenu
+                value={settings.codeFont}
+                trigger={() => (
+                  <button
+                    type="button"
+                    className="field settings-select settings-font-btn"
+                    aria-label={t('settings.codeFont')}
+                    style={{ fontFamily: fontStack(settings.codeFont) }}
+                  >
+                    {settings.codeFont}
+                  </button>
+                )}
+                onPick={(family) => {
+                  updateSettings({ codeFont: family });
+                  setSaved(true);
+                }}
+              />
+            </div>
+            <div className="font-control">
               <div className="font-control-head">
                 <span className="settings-field-label">{t('settings.codeFontWeight')}</span>
                 <span className="font-weight-value mono">{settings.codeFontWeight}</span>
@@ -887,50 +1061,6 @@ export function SettingsPage() {
                 <span>{MIN_CODE_FONT_WEIGHT}</span>
                 <span>{DEFAULT_CODE_FONT_WEIGHT}</span>
                 <span>{MAX_CODE_FONT_WEIGHT}</span>
-              </div>
-            </div>
-          </section>
-
-          <section className="settings-card">
-            <div className="settings-card-head">
-              <span className="settings-icon">
-                <History />
-              </span>
-              <div>
-                <h2 id="settings-sec-history">{t('settings.history')}</h2>
-              </div>
-            </div>
-            <div className="scale-control">
-              <div className="scale-value">
-                <span className="mono">{settings.undoLimit}</span>
-                <button
-                  className="settings-reset"
-                  onClick={() => {
-                    updateSettings({ undoLimit: DEFAULT_UNDO_LIMIT });
-                    setSaved(true);
-                  }}
-                  disabled={settings.undoLimit === DEFAULT_UNDO_LIMIT}
-                >
-                  {t('settings.standard')}
-                </button>
-              </div>
-              <input
-                className="scale-range"
-                type="range"
-                min={MIN_UNDO_LIMIT}
-                max={MAX_UNDO_LIMIT}
-                step={10}
-                value={settings.undoLimit}
-                aria-label={t('settings.historyAria')}
-                onChange={(event) => {
-                  updateSettings({ undoLimit: Number(event.target.value) });
-                  setSaved(true);
-                }}
-              />
-              <div className="scale-marks mono">
-                <span>{MIN_UNDO_LIMIT}</span>
-                <span>{DEFAULT_UNDO_LIMIT} {t('settings.defaultMark')}</span>
-                <span>{MAX_UNDO_LIMIT}</span>
               </div>
             </div>
           </section>
@@ -1017,6 +1147,88 @@ export function SettingsPage() {
               max={settings.pressureMax}
               curve={settings.pressureCurve}
             />
+          </section>
+
+          <section className="settings-card">
+            <div className="settings-card-head">
+              <span className="settings-icon">
+                <Settings2 />
+              </span>
+              <div>
+                <h2 id="settings-sec-snap">{t('settings.snap')}</h2>
+              </div>
+              <button
+                className="settings-reset settings-reset-all"
+                onClick={() => {
+                  updateSettings({
+                    snapRadiusX: DEFAULT_SNAP_RADIUS_X,
+                    snapRadiusY: DEFAULT_SNAP_RADIUS_Y,
+                    snapCandidateRadius: DEFAULT_SNAP_CANDIDATE_RADIUS,
+                  });
+                  setSaved(true);
+                }}
+                disabled={
+                  settings.snapRadiusX === DEFAULT_SNAP_RADIUS_X &&
+                  settings.snapRadiusY === DEFAULT_SNAP_RADIUS_Y &&
+                  settings.snapCandidateRadius === DEFAULT_SNAP_CANDIDATE_RADIUS
+                }
+              >
+                {t('settings.standard')}
+              </button>
+            </div>
+            <p className="settings-map-note">{t('settings.snapNote')}</p>
+            <div className="pressure-control">
+              <label className="pressure-row">
+                <span>{t('settings.snapRadiusX')}</span>
+                <input
+                  className="scale-range"
+                  type="range"
+                  min={MIN_SNAP_RADIUS}
+                  max={MAX_SNAP_RADIUS}
+                  step={1}
+                  value={settings.snapRadiusX}
+                  onChange={(event) => {
+                    updateSettings({ snapRadiusX: Number(event.target.value) });
+                    setSaved(true);
+                  }}
+                />
+                <span className="mono">{settings.snapRadiusX}</span>
+              </label>
+              <label className="pressure-row">
+                <span>{t('settings.snapRadiusY')}</span>
+                <input
+                  className="scale-range"
+                  type="range"
+                  min={MIN_SNAP_RADIUS}
+                  max={MAX_SNAP_RADIUS}
+                  step={1}
+                  value={settings.snapRadiusY}
+                  onChange={(event) => {
+                    updateSettings({ snapRadiusY: Number(event.target.value) });
+                    setSaved(true);
+                  }}
+                />
+                <span className="mono">{settings.snapRadiusY}</span>
+              </label>
+              <label className="pressure-row">
+                <span>{t('settings.snapCandidateRadius')}</span>
+                <input
+                  className="scale-range"
+                  type="range"
+                  min={MIN_SNAP_CANDIDATE_RADIUS}
+                  max={MAX_SNAP_CANDIDATE_RADIUS}
+                  step={1}
+                  value={settings.snapCandidateRadius}
+                  onChange={(event) => {
+                    updateSettings({
+                      snapCandidateRadius: Number(event.target.value),
+                    });
+                    setSaved(true);
+                  }}
+                />
+                <span className="mono">{settings.snapCandidateRadius}</span>
+              </label>
+            </div>
           </section>
 
           <section className="settings-card settings-wide">
@@ -1326,158 +1538,8 @@ export function SettingsPage() {
             </div>
           </section>
 
-          <section className="settings-card settings-wide">
-            <div className="settings-card-head">
-              <span className="settings-icon">
-                <Clock />
-              </span>
-              <div>
-                <h2 id="settings-sec-usage">{t('settings.usage')}</h2>
-              </div>
-            </div>
-            <p className="settings-map-note">{t('settings.usageNote')}</p>
-            <div className="usage-controls">
-              <div className="usage-segment" role="group" aria-label={t('settings.usagePeriod')}>
-                {([
-                  ['today', 'settings.usageToday'],
-                  ['7d', 'settings.usage7d'],
-                  ['30d', 'settings.usage30d'],
-                  ['all', 'settings.usageAll'],
-                ] as const).map(([period, key]) => (
-                  <button
-                    key={period}
-                    className={usagePeriod === period ? 'active' : ''}
-                    onClick={() => setUsagePeriod(period)}
-                    aria-pressed={usagePeriod === period}
-                  >
-                    {t(key)}
-                  </button>
-                ))}
-              </div>
-              <div className="usage-segment" role="group" aria-label={t('settings.usageChart')}>
-                <button
-                  className={usageChart === 'pie' ? 'active' : ''}
-                  onClick={() => setUsageChart('pie')}
-                  aria-pressed={usageChart === 'pie'}
-                >
-                  <PieChart size={12} /> {t('settings.usagePie')}
-                </button>
-                <button
-                  className={usageChart === 'bar' ? 'active' : ''}
-                  onClick={() => setUsageChart('bar')}
-                  aria-pressed={usageChart === 'bar'}
-                >
-                  <BarChart3 size={12} /> {t('settings.usageBar')}
-                </button>
-              </div>
-            </div>
-            <div className="usage-summary">
-              <div>
-                <span>{t('settings.usageScreenTime')}</span>
-                <strong>{formatUsageTime(usageSeconds)}</strong>
-              </div>
-              <div>
-                <span>{t('settings.usageOpened')}</span>
-                <strong>{usageOpens}×</strong>
-              </div>
-            </div>
-            <div className="usage-grid">
-              <UsageChartPanel
-                title={t('settings.usageByApp')}
-                items={appUsage}
-                mode={usageChart}
-                otherLabel={t('settings.usageOther')}
-              />
-              <UsageChartPanel
-                title={t('settings.usageByFile')}
-                items={fileUsage}
-                mode={usageChart}
-                otherLabel={t('settings.usageOther')}
-              />
-            </div>
-          </section>
-
-          <section className="settings-card settings-wide">
-            <div className="settings-card-head">
-              <span className="settings-icon">
-                <History />
-              </span>
-              <div>
-                <h2 id="settings-sec-tab-history">{t('settings.tabHistory')}</h2>
-              </div>
-              <button
-                className="settings-reset settings-reset-all"
-                onClick={() => void clearClosedTabs()}
-                disabled={!closedTabs.length}
-              >
-                <Trash2 size={12} /> {t('settings.tabHistoryClear')}
-              </button>
-            </div>
-            <p className="settings-map-note">{t('settings.tabHistoryNote')}</p>
-            {closedTabs.length ? (
-              <div className="tab-history-list">
-                {closedTabs.map((tab) => (
-                  <button
-                    key={tab.path}
-                    className="tab-history-row"
-                    onClick={() => void reopenTab(tab)}
-                    title={t('settings.tabHistoryOpen', { title: tab.title ?? tab.path })}
-                  >
-                    <span className="tab-history-main">
-                      <span className="tab-history-title">{tab.title ?? tab.path}</span>
-                      <span className="tab-history-path mono">{tab.path}</span>
-                    </span>
-                    <span
-                      className="tab-history-time mono"
-                      aria-label={t('settings.tabHistoryClosed', {
-                        time: new Date(tab.closedAt).toLocaleTimeString(
-                          language === 'de' ? 'de-DE' : 'en-GB',
-                          { hour: '2-digit', minute: '2-digit' },
-                        ),
-                      })}
-                    >
-                      {new Date(tab.closedAt).toLocaleTimeString(
-                        language === 'de' ? 'de-DE' : 'en-GB',
-                        { hour: '2-digit', minute: '2-digit' },
-                      )}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p className="settings-map-note">{t('settings.tabHistoryEmpty')}</p>
-            )}
-          </section>
+          </div>
         </div>
-      </div>
-      <div className={`settings-nav-overlay${navOpen ? ' open' : ''}`}>
-        {navOpen && (
-          <nav className="settings-nav-panel" aria-label={t('settings.quickNav')}>
-            <span className="settings-nav-title mono">{t('settings.quickNav')}</span>
-            {SETTINGS_SECTIONS.map((section) => (
-              <button
-                key={section.id}
-                onClick={() => {
-                  document
-                    .getElementById(section.id)
-                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                  setNavOpen(false);
-                }}
-              >
-                {t(section.key)}
-              </button>
-            ))}
-          </nav>
-        )}
-        <button
-          className={`settings-nav-toggle${navOpen ? ' on' : ''}`}
-          onClick={() => setNavOpen((open) => !open)}
-          title={t('settings.quickNav')}
-          aria-label={t('settings.quickNav')}
-          aria-expanded={navOpen}
-        >
-          {navOpen ? <X /> : <List />}
-        </button>
       </div>
     </main>
   );

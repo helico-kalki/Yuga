@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { announceRemoteFile } from './collab';
 import {
   applyRemoteFile,
   applyRemoteFileDelete,
@@ -290,6 +291,8 @@ async function pullRemote(key: string, meta: RemoteMeta, index: SyncIndex): Prom
     const file = JSON.parse(value) as WorkspaceFile;
     if (!file || typeof file.id !== 'string') return;
     await applyRemoteFile(file);
+    /* Same live update as a save from another tab on this device. */
+    announceRemoteFile(file);
   } else if (key === 'folders') {
     const folders = JSON.parse(value) as WorkspaceFolder[];
     if (!Array.isArray(folders)) return;

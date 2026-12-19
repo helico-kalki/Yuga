@@ -624,6 +624,74 @@ async function cloud(request, env, pathname) {
   return json('Not found.', 404);
 }
 
+/**
+ * One Durable Object per open file: relays collaboration messages between
+ * every connected tab and device. Clients send self-describing JSON strings;
+ * the room copies each message to all other sockets and keeps no state.
+ */
+export class CollabRoom {
+  constructor(state) {
+    this.state = state;
+  }
+
+  async fetch(request) {
+    if ((request.headers.get('Upgrade') ?? '').toLowerCase() !== 'websocket') {
+      return json('Expected a WebSocket upgrade.', 426);
+    }
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+    this.state.acceptWebSocket(server);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  webSocketMessage(sender, message) {
+    for (const peer of this.state.getWebSockets()) {
+      if (peer === sender) continue;
+      try {
+        peer.send(message);
+      } catch {
+        /* dropped peers are cleaned up by the runtime */
+      }
+    }
+  }
+
+  webSocketClose(ws, code, reason) {
+    try {
+      ws.close(code, reason);
+    } catch {
+      /* already closed */
+    }
+  }
+
+  webSocketError(ws) {
+    try {
+      ws.close();
+    } catch {
+      /* already closed */
+    }
+  }
+}
+
+async function collab(request, env, pathname) {
+  const prefix = '/api/collab/';
+  const raw = pathname.slice(prefix.length);
+  let fileId;
+  try {
+    fileId = decodeURIComponent(raw);
+  } catch {
+    return json('Invalid file id.', 400);
+  }
+  if (!fileId || fileId.length > MAX_KEY_LENGTH) {
+    return json('Invalid file id.', 400);
+  }
+  if ((request.headers.get('Upgrade') ?? '').toLowerCase() !== 'websocket') {
+    return json('Expected a WebSocket upgrade.', 426);
+  }
+  if (!env.COLLAB) return json('Collaboration is not configured.', 503);
+  const room = env.COLLAB.get(env.COLLAB.idFromName(fileId));
+  return room.fetch(request);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -632,6 +700,9 @@ export default {
     }
     if (url.pathname === '/api/cloud' || url.pathname.startsWith('/api/cloud/')) {
       return cloud(request, env, url.pathname);
+    }
+    if (url.pathname.startsWith('/api/collab/')) {
+      return collab(request, env, url.pathname);
     }
     if (isApiPath(url.pathname)) return proxyApi(request, env);
     return env.ASSETS.fetch(request);

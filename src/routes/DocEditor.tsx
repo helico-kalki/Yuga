@@ -6,6 +6,7 @@ import {
   FileJson,
   Files,
   PanelRight,
+  Play,
   Settings2,
   Terminal as TerminalIcon,
   X,
@@ -310,6 +311,16 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
             title={tr('Seiten-Werkzeuge')}
           >
             <Files />
+          </button>
+        )}
+        {doc.mode === 'canvas' && (
+          <button
+            className="iconbtn"
+            disabled={!(doc.scenes ?? []).some((scene) => !scene.excluded)}
+            onClick={() => window.dispatchEvent(new CustomEvent('yuga:present-scene'))}
+            title={tr('Szenen präsentieren')}
+          >
+            <Play size={15} />
           </button>
         )}
         {doc.mode === 'canvas' && (

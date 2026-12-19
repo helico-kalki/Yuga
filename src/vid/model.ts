@@ -4,6 +4,7 @@ import {
   type VidClip,
   type VidDoc,
   type VidKeyframeProperty,
+  type VidScaleMode,
   type VidTrack,
 } from './types';
 
@@ -141,11 +142,29 @@ export function normalizeClip(clip: VidClip): VidClip {
     fadeOut,
     opacity: clamp(clip.opacity ?? 1, 0, 1),
   };
-  if (clip.kind === 'image') {
+  if (clip.kind === 'image' || clip.kind === 'video' || clip.kind === 'text') {
     next.scale = clamp(clip.scale ?? 1, 0.1, 4);
     next.x = clamp(clip.x ?? 0, -100, 100);
     next.y = clamp(clip.y ?? 0, -100, 100);
     next.rotation = clamp(clip.rotation ?? 0, -180, 180);
+  }
+  if (clip.kind === 'video' || clip.kind === 'audio') {
+    next.inPoint = Math.max(0, clip.inPoint ?? 0);
+    next.speed = clamp(clip.speed ?? 1, 0.25, 4);
+  } else {
+    delete next.inPoint;
+    delete next.speed;
+  }
+  if (clip.kind === 'video' || clip.kind === 'image') {
+    next.brightness = clamp(clip.brightness ?? 1, 0.2, 3);
+    next.contrast = clamp(clip.contrast ?? 1, 0.2, 3);
+    next.saturation = clamp(clip.saturation ?? 1, 0, 3);
+    next.hue = clamp(clip.hue ?? 0, -180, 180);
+  } else {
+    delete next.brightness;
+    delete next.contrast;
+    delete next.saturation;
+    delete next.hue;
   }
   if (keyframes.length) next.keyframes = keyframes;
   else delete next.keyframes;
@@ -153,7 +172,92 @@ export function normalizeClip(clip: VidClip): VidClip {
 }
 
 export function createTrack(name = 'Track 1'): VidTrack {
-  return { id: trackId(), name, muted: false };
+  return { id: trackId(), name, muted: false, volume: 1, pan: 0, solo: false };
+}
+
+/** Tempo, time signature and grid helpers; missing fields fall back to 120 BPM 4/4. */
+export const bpmOf = (doc: VidDoc) =>
+  clamp(Number(doc.bpm) || 120, 20, 300);
+export const beatsPerBarOf = (doc: VidDoc) =>
+  clamp(Math.round(Number(doc.beatsPerBar) || 4), 1, 16);
+export const beatUnitOf = (doc: VidDoc) => {
+  const unit = Number(doc.beatUnit);
+  return [2, 4, 8, 16].includes(unit) ? unit : 4;
+};
+/** One quarter note in seconds. */
+export const quarterSeconds = (doc: VidDoc) => 60 / bpmOf(doc);
+/** One beat of the time signature in seconds. */
+export const beatSeconds = (doc: VidDoc) =>
+  quarterSeconds(doc) * (4 / beatUnitOf(doc));
+/** One bar in seconds. */
+export const barSeconds = (doc: VidDoc) =>
+  beatSeconds(doc) * beatsPerBarOf(doc);
+/** One 16th note in seconds. */
+export const stepSeconds = (doc: VidDoc) => quarterSeconds(doc) / 4;
+/** Number of 16th steps in one bar. */
+export const stepsPerBarOf = (doc: VidDoc) =>
+  Math.max(1, Math.round(beatsPerBarOf(doc) * (16 / beatUnitOf(doc))));
+
+export const DEFAULT_KEY = 'C';
+export const KEYS = [
+  'C',
+  'C#',
+  'D',
+  'D#',
+  'E',
+  'F',
+  'F#',
+  'G',
+  'G#',
+  'A',
+  'A#',
+  'B',
+] as const;
+const KEY_PITCH_CLASS: Record<string, number> = {
+  C: 0,
+  'C#': 1,
+  D: 2,
+  'D#': 3,
+  E: 4,
+  F: 5,
+  'F#': 6,
+  G: 7,
+  'G#': 8,
+  A: 9,
+  'A#': 10,
+  B: 11,
+};
+export const keyPitchClass = (doc: VidDoc) =>
+  KEY_PITCH_CLASS[(doc.key ?? DEFAULT_KEY).toUpperCase()] ?? 0;
+
+/** Pitch classes of the selected key and scale; empty when the scale is off. */
+export function scalePitchClasses(doc: VidDoc): Set<number> {
+  const mode: VidScaleMode = doc.scale ?? 'off';
+  if (mode === 'off') return new Set();
+  const steps = mode === 'minor' ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11];
+  const root = keyPitchClass(doc);
+  return new Set(steps.map((step) => (root + step) % 12));
+}
+
+/** Track that decides whether a clip makes sound (mute and solo). */
+export function trackAudible(doc: VidDoc, clip: VidClip) {
+  const track = doc.tracks.find((item) => item.id === clip.trackId);
+  if (!track) return true;
+  const anySolo = doc.tracks.some((item) => item.solo);
+  if (anySolo) return !!track.solo;
+  return !track.muted;
+}
+
+/** Track gain multiplied onto the clip gain; 0 when the track is silent. */
+export function trackGain(doc: VidDoc, clip: VidClip) {
+  if (!trackAudible(doc, clip)) return 0;
+  const track = doc.tracks.find((item) => item.id === clip.trackId);
+  return clamp(track?.volume ?? 1, 0, 2);
+}
+
+export function trackPan(doc: VidDoc, clip: VidClip) {
+  const track = doc.tracks.find((item) => item.id === clip.trackId);
+  return clamp(track?.pan ?? 0, -1, 1);
 }
 
 export function createVidDoc(): VidDoc {

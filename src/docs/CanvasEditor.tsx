@@ -18,8 +18,13 @@ import {
   ClipboardPaste,
   Download,
   Eraser,
+  Eye,
+  EyeOff,
   Flashlight,
+  Grid2x2,
   Lasso,
+  Magnet,
+  LayoutGrid,
   Minus,
   Square,
   GripHorizontal,
@@ -67,6 +72,7 @@ import { paletteById, withAlpha } from '../lib/palettes';
 import { clamp, copyText, download, slugify, uid } from '../lib/utils';
 import { createFile, getPref, setPref } from '../lib/storage';
 import { toast } from '../lib/toast';
+import { getSettings } from '../lib/settings';
 import { useBarDragScroll } from '../lib/useBarDragScroll';
 import {
   LASER_CAPPED_LENGTH,
@@ -77,15 +83,15 @@ import {
 import { attachPinchZoom } from '../lib/pinchZoom';
 import { ColorPanel, ColorPicker } from './ColorPicker';
 import { FlyoutSwatch } from './FlyoutSwatch';
-import { ElementControls, Inspector } from './Inspector';
+import { ElementControls, Inspector, MirroringIcon } from './Inspector';
 import { InsertMenu } from './InsertMenu';
 import { ScenePresenter } from './ScenePresenter';
 import { WidgetView } from './WidgetView';
 import { MediaSourceDialog } from './MediaSourceDialog';
 import { createWidget, widgetTitle } from './widgets';
-import { CANVAS_GRID, SCENE_GRID, sceneFromViewport } from './scenes';
+import { CANVAS_GRID, SCENE_GRID, sceneFromViewport, sceneTitle } from './scenes';
 import { addTableColumn, addTableRow } from './tableOps';
-import { canvasSvg, printHtml, svgToJpeg, svgToPdf, svgToPng } from './export';
+import { canvasSvg, printHtml, sceneSvg, svgToJpeg, svgToPdf, svgToPng } from './export';
 import { useDocStore, type CanvasStyle, type Tool } from './store';
 import { isTextual } from './types';
 import type {
@@ -98,6 +104,7 @@ import type {
   LineElement,
   LineLink,
   LineHeadKind,
+  NodeMirroring,
   NoteElement,
   NoteTextRange,
   ShapeElement,
@@ -111,7 +118,6 @@ import type {
 import {
   ANCHOR_IDS,
   anchorPoint,
-  connectionGeometry,
   DEFAULT_SPEECH_TAIL,
   DEFAULT_THOUGHT_BUBBLES,
   elementBounds,
@@ -180,6 +186,10 @@ type SnapGuide = {
 };
 
 const SNAP_PX = 6;
+
+/** Synced from the zoom-overlay toggles each render. */
+let nodeSnapEnabled = true;
+let gridSnapEnabled = true;
 
 /** Bright marker inks, shown instead of the general palette swatches. */
 const HIGHLIGHTER_SWATCHES = [
@@ -701,8 +711,24 @@ function SelectionFlyout({
   const tx = useUiText();
   const horizontal = dock === 'top' || dock === 'bottom';
   const [ratiosOpen, setRatiosOpen] = useState(false);
-  const currentRatio =
-    SELECTION_RATIOS.find((ratio) => ratio.id === ratioId) ?? SELECTION_RATIOS[0];
+  const currentRatio = selectionRatioFor(ratioId);
+  const customMatch = CUSTOM_RATIO_RE.exec(ratioId);
+  const [customW, setCustomW] = useState(customMatch?.[1] ?? '');
+  const [customH, setCustomH] = useState(customMatch?.[2] ?? '');
+  const customWidthValue = Number(customW.replace(',', '.'));
+  const customHeightValue = Number(customH.replace(',', '.'));
+  const customValid =
+    customW.trim() !== '' &&
+    customH.trim() !== '' &&
+    Number.isFinite(customWidthValue) &&
+    Number.isFinite(customHeightValue) &&
+    customWidthValue > 0 &&
+    customHeightValue > 0;
+  const applyCustomRatio = () => {
+    if (!customValid) return;
+    setRatiosOpen(false);
+    onRatio(`custom:${customWidthValue}:${customHeightValue}`);
+  };
   return (
     <div
       className={`pen-flyout selection-flyout dock-${dock} ${
@@ -767,6 +793,48 @@ function SelectionFlyout({
                   {ratioId === ratio.id && <Check className="ratio-check" />}
                 </button>
               ))}
+              <div className="selection-menu-sep" />
+              <form
+                className={`selection-custom${ratioId.startsWith('custom:') ? ' on' : ''}`}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  applyCustomRatio();
+                }}
+              >
+                <span className="selection-custom-label">{tx('Benutzerdefiniert')}</span>
+                <div className="selection-custom-fields">
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="any"
+                    inputMode="decimal"
+                    value={customW}
+                    placeholder="W"
+                    aria-label={tx('Breite')}
+                    onChange={(event) => setCustomW(event.target.value)}
+                  />
+                  <span className="selection-custom-colon">:</span>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="any"
+                    inputMode="decimal"
+                    value={customH}
+                    placeholder="H"
+                    aria-label={tx('Höhe')}
+                    onChange={(event) => setCustomH(event.target.value)}
+                  />
+                  <button
+                    type="submit"
+                    className="selection-custom-apply"
+                    disabled={!customValid}
+                    title={tx('Anwenden')}
+                    aria-label={tx('Anwenden')}
+                  >
+                    <Check size={11} />
+                  </button>
+                </div>
+              </form>
             </div>
           )}
         </div>
@@ -780,20 +848,22 @@ function SelectionFlyout({
         >
           <Clapperboard />
         </button>
-        {mode === 'rect' && (
-          <button
-            className={`selection-ratio-btn selection-scene-toggle${
-              sceneFromSelection ? ' on' : ''
-            }`}
-            title={tx('Szene aus Auswahl erstellen')}
-            aria-label={tx('Szene aus Auswahl erstellen')}
-            aria-pressed={sceneFromSelection}
-            onClick={() => onSceneFromSelection(!sceneFromSelection)}
-          >
-            <Clapperboard />
-            <span>{tx('Szene')}</span>
-          </button>
-        )}
+        <button
+          className={`selection-ratio-btn selection-scene-toggle${
+            sceneFromSelection ? ' on' : ''
+          }`}
+          title={tx('Szene aus Auswahl erstellen')}
+          aria-label={tx('Szene aus Auswahl erstellen')}
+          aria-pressed={sceneFromSelection}
+          onClick={() => {
+            const next = !sceneFromSelection;
+            if (next && mode !== 'rect') onMode('rect');
+            onSceneFromSelection(next);
+          }}
+        >
+          <Clapperboard />
+          <span>{tx('Szene')}</span>
+        </button>
       </div>
     </div>
   );
@@ -1873,6 +1943,7 @@ function ObjectFlyout({
             icon={<Sun />}
             alpha={style.shapeShadowAlpha}
             onAlpha={(v) => onChange({ shapeShadowAlpha: v })}
+            swatchAlpha={0.5}
             onChange={(v) => onChange({ shapeShadowColor: v })}
             title={tx('Schattenfarbe')}
           />
@@ -2200,6 +2271,7 @@ function ObjectFlyout({
                     icon={<Sun />}
                     alpha={style.textShadowAlpha}
                     onAlpha={(v) => onChange({ textShadowAlpha: v })}
+                    swatchAlpha={0.5}
                     onChange={(v) => onChange({ textShadowColor: v })}
                     title={tx('Schattenfarbe')}
                   />
@@ -2343,6 +2415,7 @@ function ObjectFlyout({
                   icon={<Sun />}
                   alpha={style.vectorShadowAlpha}
                   onAlpha={(v) => onChange({ vectorShadowAlpha: v })}
+                  swatchAlpha={0.5}
                   onChange={(v) => onChange({ vectorShadowColor: v })}
                   title={tx('Schattenfarbe')}
                 />
@@ -2445,6 +2518,9 @@ const snapAxis = (
 
 /** Snap a whole box to the canvas grid, then override with scene magnets. */
 const snapBoxPosition = (box: Rect, scenes: CanvasScene[], zoom: number) => {
+  if (!gridSnapEnabled) {
+    return { x: Math.round(box.x), y: Math.round(box.y), guide: null as SnapGuide | null };
+  }
   const threshold = SNAP_PX / Math.max(0.01, zoom);
   const x = snapAxis(box.x, box.w, scenes, 'x', threshold);
   const y = snapAxis(box.y, box.h, scenes, 'y', threshold);
@@ -2465,12 +2541,247 @@ const snapEdge = (
   axis: 'x' | 'y',
   zoom: number,
 ) => {
+  if (!gridSnapEnabled) return { value: Math.round(value), guide: null as SnapGuide | null };
   const target = snapAxis(value, 0, scenes, axis, SNAP_PX / Math.max(0.01, zoom));
   if (target) return { value: target.at, guide: snapGuideFor(target, axis) };
   return {
     value: Math.round(value / CANVAS_GRID) * CANVAS_GRID,
     guide: null as SnapGuide | null,
   };
+};
+
+type NodeSnapTarget = { x: number; y: number; scene?: boolean };
+
+/** Scene centers win over element nodes: a closer node never replaces them. */
+const preferSnapTarget = (
+  current: { scene: boolean; distance: number } | null,
+  candidate: { scene: boolean; distance: number },
+): boolean => {
+  if (!current) return true;
+  if (candidate.scene !== current.scene) return candidate.scene;
+  return candidate.distance < current.distance;
+};
+
+/** World positions of every snap node: line ends, path nodes, points, the
+ *  eight connection nodes of other elements and the centers of scenes. */
+const nodeSnapTargets = (
+  elements: DocElement[],
+  exclude?: Set<string>,
+  excludeElementIds?: Set<string>,
+  scenes?: CanvasScene[],
+): NodeSnapTarget[] => {
+  const targets: NodeSnapTarget[] = [];
+  const push = (key: string, x: number, y: number, scene = false) => {
+    if (exclude?.has(key)) return;
+    targets.push(scene ? { x, y, scene: true } : { x, y });
+  };
+  for (const el of elements) {
+    if (excludeElementIds?.has(el.id)) continue;
+    if (el.type === 'line') {
+      if (el.vectorPoint) {
+        push(`${el.id}:p`, el.x, el.y);
+        continue;
+      }
+      push(`${el.id}:s`, el.x, el.y);
+      push(`${el.id}:e`, el.x + el.w, el.y + el.h);
+      (el.nodes ?? []).forEach(([nx, ny], index) =>
+        push(`${el.id}:n${index}`, el.x + nx, el.y + ny),
+      );
+      continue;
+    }
+    /* Connectors and ink strokes have no connection nodes. */
+    if (el.type === 'stroke') continue;
+    const bounds = elementBounds(el);
+    for (const anchor of ANCHOR_IDS) {
+      const point = anchorPoint(bounds, anchor);
+      push(`${el.id}:a${anchor}`, point.x, point.y);
+    }
+  }
+  for (const scene of scenes ?? []) {
+    push(`scene:${scene.id}`, scene.x + scene.w / 2, scene.y + scene.h / 2, true);
+  }
+  return targets;
+};
+
+/** Snap a node to the x/y axes of other nodes and show those axes as guides. */
+const snapNodePoint = (
+  point: Point,
+  targets: NodeSnapTarget[],
+  zoom: number,
+): { point: Point; guide: SnapGuide | null } => {
+  if (!nodeSnapEnabled) return { point, guide: null };
+  const settings = getSettings();
+  const scale = Math.max(0.01, zoom);
+  const thresholdX = settings.snapRadiusX / scale;
+  const thresholdY = settings.snapRadiusY / scale;
+  const reach = settings.snapCandidateRadius / scale;
+  let nearX: { at: number; from: number; distance: number; scene: boolean } | null = null;
+  let nearY: { at: number; from: number; distance: number; scene: boolean } | null = null;
+  for (const target of targets) {
+    const scene = target.scene === true;
+    const dx = target.x - point.x;
+    const dy = target.y - point.y;
+    if (Math.hypot(dx, dy) > reach) continue;
+    if (Math.abs(dx) <= thresholdX && preferSnapTarget(nearX, { scene, distance: Math.abs(dx) })) {
+      nearX = { at: target.x, from: target.y, distance: Math.abs(dx), scene };
+    }
+    if (Math.abs(dy) <= thresholdY && preferSnapTarget(nearY, { scene, distance: Math.abs(dy) })) {
+      nearY = { at: target.y, from: target.x, distance: Math.abs(dy), scene };
+    }
+  }
+  const x = nearX ? nearX.at : point.x;
+  const y = nearY ? nearY.at : point.y;
+  const pad = 18;
+  const guide: SnapGuide = {};
+  if (nearX) {
+    guide.x = {
+      at: nearX.at,
+      from: Math.min(nearX.from, y) - pad,
+      to: Math.max(nearX.from, y) + pad,
+    };
+  }
+  if (nearY) {
+    guide.y = {
+      at: nearY.at,
+      from: Math.min(nearY.from, x) - pad,
+      to: Math.max(nearY.from, x) + pad,
+    };
+  }
+  return { point: { x, y }, guide: guide.x || guide.y ? guide : null };
+};
+
+/** Snap the connection nodes of moving boxes to the x/y axes of other nodes. */
+const snapBoxesToNodes = (
+  boxes: Rect[],
+  targets: NodeSnapTarget[],
+  zoom: number,
+): { dx: number; dy: number; guide: SnapGuide | null } => {
+  if (!nodeSnapEnabled) return { dx: 0, dy: 0, guide: null };
+  const settings = getSettings();
+  const scale = Math.max(0.01, zoom);
+  const thresholdX = settings.snapRadiusX / scale;
+  const thresholdY = settings.snapRadiusY / scale;
+  const reach = settings.snapCandidateRadius / scale;
+  let bestX: {
+    delta: number;
+    at: number;
+    from: number;
+    nodeCross: number;
+    distance: number;
+    scene: boolean;
+  } | null = null;
+  let bestY: {
+    delta: number;
+    at: number;
+    from: number;
+    nodeCross: number;
+    distance: number;
+    scene: boolean;
+  } | null = null;
+  for (const box of boxes) {
+    for (const anchor of ANCHOR_IDS) {
+      const node = anchorPoint(box, anchor);
+      for (const target of targets) {
+        const scene = target.scene === true;
+        const dx = target.x - node.x;
+        const dyRaw = target.y - node.y;
+        if (Math.hypot(dx, dyRaw) > reach) continue;
+        const distanceX = Math.abs(dx);
+        if (distanceX <= thresholdX && preferSnapTarget(bestX, { scene, distance: distanceX })) {
+          bestX = {
+            delta: dx,
+            at: target.x,
+            from: target.y,
+            nodeCross: node.y,
+            distance: distanceX,
+            scene,
+          };
+        }
+        const dy = target.y - node.y;
+        const distanceY = Math.abs(dy);
+        if (distanceY <= thresholdY && preferSnapTarget(bestY, { scene, distance: distanceY })) {
+          bestY = {
+            delta: dy,
+            at: target.y,
+            from: target.x,
+            nodeCross: node.x,
+            distance: distanceY,
+            scene,
+          };
+        }
+      }
+    }
+  }
+  const pad = 18;
+  const guide: SnapGuide = {};
+  if (bestX) {
+    guide.x = {
+      at: bestX.at,
+      from: Math.min(bestX.from, bestX.nodeCross) - pad,
+      to: Math.max(bestX.from, bestX.nodeCross) + pad,
+    };
+  }
+  if (bestY) {
+    guide.y = {
+      at: bestY.at,
+      from: Math.min(bestY.from, bestY.nodeCross) - pad,
+      to: Math.max(bestY.from, bestY.nodeCross) + pad,
+    };
+  }
+  return {
+    dx: bestX?.delta ?? 0,
+    dy: bestY?.delta ?? 0,
+    guide: guide.x || guide.y ? guide : null,
+  };
+};
+
+/** Snap one edge value to the x/y axes of nearby nodes, with a guide. */
+const snapNodeAxis = (
+  value: number,
+  axis: 'x' | 'y',
+  targets: NodeSnapTarget[],
+  zoom: number,
+  cross: number,
+): { value: number; guide: SnapGuide } | null => {
+  if (!nodeSnapEnabled) return null;
+  const settings = getSettings();
+  const scale = Math.max(0.01, zoom);
+  const threshold = (axis === 'x' ? settings.snapRadiusX : settings.snapRadiusY) / scale;
+  const reach = settings.snapCandidateRadius / scale;
+  let best: { at: number; from: number; distance: number; scene: boolean } | null = null;
+  for (const target of targets) {
+    const scene = target.scene === true;
+    const at = axis === 'x' ? target.x : target.y;
+    const far = axis === 'x' ? target.y - cross : target.x - cross;
+    if (Math.hypot(at - value, far) > reach) continue;
+    const distance = Math.abs(at - value);
+    if (distance <= threshold && preferSnapTarget(best, { scene, distance })) {
+      best = { at, from: axis === 'x' ? target.y : target.x, distance, scene };
+    }
+  }
+  if (!best) return null;
+  const pad = 18;
+  return axis === 'x'
+    ? {
+        value: best.at,
+        guide: {
+          x: {
+            at: best.at,
+            from: Math.min(best.from, cross) - pad,
+            to: Math.max(best.from, cross) + pad,
+          },
+        },
+      }
+    : {
+        value: best.at,
+        guide: {
+          y: {
+            at: best.at,
+            from: Math.min(best.from, cross) - pad,
+            to: Math.max(best.from, cross) + pad,
+          },
+        },
+      };
 };
 
 const selectionBounds = (elements: DocElement[]): Rect => {
@@ -2561,6 +2872,23 @@ const SELECTION_RATIOS: SelectionRatio[] = [
   { id: '9:19.5', label: '9:19,5', w: 9, h: 19.5 },
 ];
 const DEFAULT_SELECTION_RATIO = '1:1';
+const CUSTOM_RATIO_RE = /^custom:(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/;
+
+/** Look up a preset ratio or decode a stored custom ratio id. */
+const selectionRatioFor = (id: string): SelectionRatio => {
+  const preset = SELECTION_RATIOS.find((ratio) => ratio.id === id);
+  if (preset) return preset;
+  const match = CUSTOM_RATIO_RE.exec(id);
+  if (match) {
+    const w = Number(match[1]);
+    const h = Number(match[2]);
+    if (w > 0 && h > 0) {
+      const label = `${Number(w.toFixed(2))}:${Number(h.toFixed(2))}`;
+      return { id, label, w, h };
+    }
+  }
+  return SELECTION_RATIOS[0];
+};
 
 /** Pixel box for a ratio icon that keeps the real width/height relation. */
 const ratioGlyphStyle = (ratio: SelectionRatio, max = 14) => {
@@ -2871,7 +3199,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const selected = useDocStore((s) => s.selected);
   const selectedNode = useDocStore((s) => s.selectedNode);
   const selectedScene = useDocStore((s) => s.selectedScene);
-  const connectingFrom = useDocStore((s) => s.connectingFrom);
   const canUndo = useDocStore((s) => s.past.length > 0);
   const canRedo = useDocStore((s) => s.future.length > 0);
   const view = doc.view;
@@ -2913,8 +3240,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const [flyout, setFlyout] = useState<
     'shape' | 'insert' | 'pen' | 'marker' | 'laser' | 'eraser' | 'vector' | 'text' | 'select' | null
   >(null);
-  const [connectCursor, setConnectCursor] = useState<Point | null>(null);
-  const [connectingAnchor, setConnectingAnchor] = useState<AnchorId | null>(null);
   const [linkPreview, setLinkPreview] = useState<{ id: string; anchor: AnchorId } | null>(null);
   const cursorRef = useRef<Point | null>(null);
   const coordRef = useRef<HTMLSpanElement | null>(null);
@@ -2928,6 +3253,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     x: number;
     y: number;
     selection?: boolean;
+    scene?: { id: string };
     lineNode?: { id: string; index: number };
     lineEnd?: { id: string; which: 'start' | 'end' };
   } | null>(null);
@@ -2975,6 +3301,11 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const laserSentAt = useRef(0);
   const laserSeq = useRef(0);
   const [rulers, setRulers] = useState(false);
+  const [showGrid, setShowGrid] = useState(true);
+  const [snapNodes, setSnapNodes] = useState(true);
+  const [snapGrid, setSnapGrid] = useState(true);
+  nodeSnapEnabled = snapNodes;
+  gridSnapEnabled = snapGrid;
   const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
   const laserTimer = useRef<number | undefined>(undefined);
 
@@ -3901,8 +4232,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         if (collabFile) publishLaserClear(collabFile);
         state.select([]);
         state.selectScene(null);
-        state.setConnectingFrom(null);
-        setConnectingAnchor(null);
         setFlyout(null);
         return;
       }
@@ -3954,7 +4283,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         r: 'shape',
         t: 'text',
         k: 'laser',
-        c: 'connect',
       };
       if (!mod && shortcuts[key]) setTool(shortcuts[key]);
     };
@@ -4019,11 +4347,18 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       28,
       Math.ceil(style.fontSize * style.textLineHeight + style.textPaddingY * 2 + 4),
     );
+    const docNow = useDocStore.getState().doc;
+    const elements = docNow?.elements ?? [];
+    const placed = snapNodePoint(
+      point,
+      nodeSnapTargets(elements, undefined, undefined, docNow?.scenes),
+      view.zoom,
+    ).point;
     const el: NoteElement = {
       id: uid('n_'),
       type: 'note',
-      x: Math.round(point.x - 120),
-      y: Math.round(point.y - height / 2),
+      x: Math.round(placed.x - 120),
+      y: Math.round(placed.y - height / 2),
       w: 260,
       h: height,
       text: '',
@@ -4124,11 +4459,9 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     };
     const store = useDocStore.getState();
     store.addElement(el);
-    /* Keep drawing: the merged vector tool stays active, while the new line is
-       ready for style and node edits in the inspector. */
+    /* Keep drawing: the merged vector tool stays active. */
     setTool('vector');
     store.select([el.id]);
-    if (!store.inspectorOpen) store.toggleInspector();
   };
 
   const finishVector = (closed: boolean) => {
@@ -4179,7 +4512,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       setVectorDraftLinks([]);
       setVectorCursor(null);
       setTool('select');
-      if (!store.inspectorOpen) store.toggleInspector();
       return;
     }
 
@@ -4229,7 +4561,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     /* Open paths keep the vector tool ready for the next line; a closed shape
        hands over to selection so its handles can be edited directly. */
     setTool(isClosed ? 'select' : 'vector');
-    if (!store.inspectorOpen) store.toggleInspector();
   };
 
   finishVectorRef.current = finishVector;
@@ -4286,6 +4617,40 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       nodeMirroring: mirroring.filter((_, i) => i !== index),
       nodeLinks: line.nodeLinks?.filter((_, i) => i !== index),
     });
+    state.selectNode(line.id, null);
+  };
+
+  /** Remove the first or last anchor of a node path; its neighbour becomes the new end. */
+  const removeLineEndNode = (line: LineElement, which: 'start' | 'end') => {
+    const nodes = line.nodes ?? [];
+    if (!nodes.length) return;
+    const state = useDocStore.getState();
+    state.pushHistory();
+    if (which === 'start') {
+      const [nx, ny] = nodes[0];
+      const x = line.x + nx;
+      const y = line.y + ny;
+      state.updateElement(line.id, {
+        x,
+        y,
+        w: line.x + line.w - x,
+        h: line.y + line.h - y,
+        nodes: nodes.slice(1).map(([px, py]) => [px - nx, py - ny] as [number, number]),
+        nodeMirroring: line.nodeMirroring?.slice(1),
+        nodeLinks: line.nodeLinks?.slice(1),
+        startLink: undefined,
+      });
+    } else {
+      const last = nodes[nodes.length - 1];
+      state.updateElement(line.id, {
+        w: last[0],
+        h: last[1],
+        nodes: nodes.slice(0, -1),
+        nodeMirroring: line.nodeMirroring?.slice(0, -1),
+        nodeLinks: line.nodeLinks?.slice(0, -1),
+        endLink: undefined,
+      });
+    }
     state.selectNode(line.id, null);
   };
 
@@ -4358,7 +4723,14 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   };
 
   const insertWidget = (kind: WidgetKind) => {
-    const el = createWidget(kind, worldCenter(), {
+    const docNow = useDocStore.getState().doc;
+    const elements = docNow?.elements ?? [];
+    const center = snapNodePoint(
+      worldCenter(),
+      nodeSnapTargets(elements, undefined, undefined, docNow?.scenes),
+      view.zoom,
+    ).point;
+    const el = createWidget(kind, center, {
       ink: style.textColor,
       accent: p.accent,
       background: p.background,
@@ -4571,7 +4943,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       | null;
     /* The wrapper hitboxes overlap on small elements; snap to the truly
        nearest node instead of whichever wrapper happens to be on top. */
-    if (anchorId && (state.tool === 'vector' || state.tool === 'connect')) {
+    if (anchorId && state.tool === 'vector') {
       const nearest = nearestAnchor(world);
       if (nearest) {
         targetId = nearest.id;
@@ -4682,10 +5054,18 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           ids = [hit.id];
         }
         state.select(ids);
-        /* Edge clicks always reveal the inspector. Plain shapes and media
-           have no inner controls, so their whole body can do the same. */
-        const openOnBody = hit.type !== 'widget';
-        if ((edgeHit || openOnBody) && hit.type !== 'widget' && !state.inspectorOpen)
+        /* Edge clicks always reveal the inspector. Text and media have no
+           inner controls, so their whole body can do the same. Shapes keep
+           the sidebar closed until the user opens it. */
+        const openOnBody = hit.type !== 'widget' && hit.type !== 'shape';
+        /* Lines and vectors keep the sidebar closed; their handles and
+           contexts carry the controls. */
+        if (
+          (edgeHit || openOnBody) &&
+          hit.type !== 'widget' &&
+          hit.type !== 'line' &&
+          !state.inspectorOpen
+        )
           state.toggleInspector();
         const positions = new Map<string, Point>();
         for (const el of d.elements) {
@@ -4730,8 +5110,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       }
       if (selectedScene) state.selectScene(null);
       if (selectionMode === 'rect') {
-        const ratio =
-          SELECTION_RATIOS.find((item) => item.id === selectionRatioId) ?? SELECTION_RATIOS[0];
+        const ratio = selectionRatioFor(selectionRatioId);
         state.select([]);
         stage.setPointerCapture(e.pointerId);
         gesture.current = {
@@ -4776,7 +5155,15 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         const rawStart =
           element && anchorId ? anchorPoint(elementBounds(element), anchorId) : world;
         const nearestStart = nearestAnchor(rawStart);
-        const start = nearestStart ? nearestStart.position : rawStart;
+        const placedStart = nearestStart
+          ? { point: nearestStart.position, guide: null }
+          : snapNodePoint(
+              rawStart,
+              nodeSnapTargets(d.elements, undefined, undefined, d.scenes),
+              view.zoom,
+            );
+        const start = placedStart.point;
+        setSnapGuide(placedStart.guide);
         gesture.current = {
           kind: 'line',
           start,
@@ -4807,7 +5194,13 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         fromId: null,
         appendToVector: true,
       };
-      setVectorCursor(world);
+      setVectorCursor(
+        snapNodePoint(
+          world,
+          [...nodeSnapTargets(d.elements, undefined, undefined, d.scenes), ...points],
+          view.zoom,
+        ).point,
+      );
       return;
     }
 
@@ -4836,8 +5229,15 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
 
     if (currentTool === 'shape') {
       stage.setPointerCapture(e.pointerId);
-      gesture.current = { kind: 'shape', start: world, shape: style.shape };
-      setDraftRect({ x: world.x, y: world.y, w: 0, h: 0 });
+      const startSnap = snapNodePoint(
+        world,
+        nodeSnapTargets(d.elements, undefined, undefined, d.scenes),
+        view.zoom,
+      );
+      const start = startSnap.point;
+      gesture.current = { kind: 'shape', start, shape: style.shape };
+      setDraftRect({ x: start.x, y: start.y, w: 0, h: 0 });
+      setSnapGuide(startSnap.guide);
       return;
     }
 
@@ -4852,37 +5252,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       return;
     }
 
-    if (currentTool === 'connect') {
-      const targetElement = targetId
-        ? d.elements.find((element) => element.id === targetId)
-        : null;
-      if (targetElement?.type === 'line' || targetElement?.type === 'stroke') {
-        state.setConnectingFrom(null);
-        setConnectingAnchor(null);
-        return;
-      }
-      if (targetId) {
-        if (!state.connectingFrom) {
-          state.setConnectingFrom(targetId);
-          setConnectingAnchor(anchorId ?? null);
-          state.select([targetId]);
-        } else {
-          state.addConnection(
-            state.connectingFrom,
-            targetId,
-            connectingAnchor ?? undefined,
-            anchorId ?? undefined,
-          );
-          state.setConnectingFrom(null);
-          setConnectingAnchor(null);
-          state.select([]);
-        }
-      } else {
-        state.setConnectingFrom(null);
-        setConnectingAnchor(null);
-      }
-      return;
-    }
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -4890,12 +5259,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     const state = useDocStore.getState();
     const world = toWorld(e.clientX, e.clientY);
     updateCursor(world);
-
-    if (state.tool === 'connect' && state.connectingFrom) {
-      setConnectCursor(world);
-    } else if (connectCursor) {
-      setConnectCursor(null);
-    }
 
     if (g && (g.kind === 'endpoint' || g.kind === 'line-node')) {
       const nearest = nearestAnchor(world, g.start.id);
@@ -4910,7 +5273,23 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       setLinkPreview(null);
     }
 
-    if (!g && state.tool === 'vector') setVectorCursor(world);
+    if (!g && state.tool === 'vector') {
+      const d = state.doc;
+      if (d) {
+        const snapped = snapNodePoint(
+          world,
+          [
+            ...nodeSnapTargets(d.elements, undefined, undefined, d.scenes),
+            ...(vectorDraftRef.current ?? []),
+          ],
+          d.view.zoom,
+        );
+        setVectorCursor(snapped.point);
+        setSnapGuide(snapped.guide);
+      } else {
+        setVectorCursor(world);
+      }
+    }
 
     if (!g) return;
     switch (g.kind) {
@@ -4930,19 +5309,53 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         }
         if (!g.recorded) break;
         const d = state.doc!;
-        const snapped = snapBoxPosition(
-          {
-            x: g.startBounds.x + dx,
-            y: g.startBounds.y + dy,
-            w: g.startBounds.w,
-            h: g.startBounds.h,
-          },
-          d.scenes ?? [],
-          d.view.zoom,
-        );
-        setSnapGuide(snapped.guide);
-        const ndx = snapped.x - g.startBounds.x;
-        const ndy = snapped.y - g.startBounds.y;
+        const movingIds = new Set(g.positions.keys());
+        /* Widgets, shapes and text boxes move freely in 1px steps instead of
+           snapping to the grid. */
+        const freeDrag =
+          movingIds.size > 0 &&
+          d.elements
+            .filter((el) => movingIds.has(el.id))
+            .every(
+              (el) => el.type === 'widget' || el.type === 'shape' || el.type === 'note',
+            );
+        let snappedX: number;
+        let snappedY: number;
+        let guideOverride: SnapGuide | null;
+        if (freeDrag) {
+          const movingElements = d.elements.filter((el) => movingIds.has(el.id));
+          const boxes = movingElements.map((el) => {
+            const b = elementBounds(el);
+            return { x: b.x + dx, y: b.y + dy, w: b.w, h: b.h };
+          });
+          const nodeSnap = snapBoxesToNodes(
+            boxes,
+            nodeSnapTargets(d.elements, undefined, movingIds, d.scenes),
+            d.view.zoom,
+          );
+          const totalX = g.startBounds.x + dx + nodeSnap.dx;
+          const totalY = g.startBounds.y + dy + nodeSnap.dy;
+          snappedX = nodeSnap.guide?.x ? totalX : Math.round(totalX);
+          snappedY = nodeSnap.guide?.y ? totalY : Math.round(totalY);
+          guideOverride = nodeSnap.guide;
+        } else {
+          const snapped = snapBoxPosition(
+            {
+              x: g.startBounds.x + dx,
+              y: g.startBounds.y + dy,
+              w: g.startBounds.w,
+              h: g.startBounds.h,
+            },
+            d.scenes ?? [],
+            d.view.zoom,
+          );
+          snappedX = snapped.x;
+          snappedY = snapped.y;
+          guideOverride = snapped.guide;
+        }
+        setSnapGuide(guideOverride);
+        const ndx = snappedX - g.startBounds.x;
+        const ndy = snappedY - g.startBounds.y;
         const moving = new Set(g.positions.keys());
         for (const [id, pos] of g.positions) {
           const current = d.elements.find((el) => el.id === id);
@@ -5045,24 +5458,52 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         break;
       }
       case 'shape': {
+        const d = state.doc;
+        const snapped = d
+          ? snapNodePoint(world, nodeSnapTargets(d.elements, undefined, undefined, d.scenes), d.view.zoom)
+          : { point: world, guide: null };
+        setSnapGuide(snapped.guide);
+        let point = snapped.point;
+        if (e && e.shiftKey) {
+          const side = Math.max(
+            Math.abs(point.x - g.start.x),
+            Math.abs(point.y - g.start.y),
+          );
+          point = {
+            x: g.start.x + (point.x >= g.start.x ? side : -side),
+            y: g.start.y + (point.y >= g.start.y ? side : -side),
+          };
+        }
         setDraftRect({
-          x: Math.min(g.start.x, world.x),
-          y: Math.min(g.start.y, world.y),
-          w: Math.abs(world.x - g.start.x),
-          h: Math.abs(world.y - g.start.y),
+          x: Math.min(g.start.x, point.x),
+          y: Math.min(g.start.y, point.y),
+          w: Math.abs(point.x - g.start.x),
+          h: Math.abs(point.y - g.start.y),
         });
         break;
       }
       case 'line': {
+        const d = state.doc;
+        const snapped = d
+          ? snapNodePoint(
+              world,
+              [
+                ...nodeSnapTargets(d.elements, undefined, undefined, d.scenes),
+                ...(vectorDraftRef.current ?? []),
+              ],
+              d.view.zoom,
+            )
+          : { point: world, guide: null };
+        setSnapGuide(snapped.guide);
         if (g.appendToVector) {
-          setVectorCursor(world);
+          setVectorCursor(snapped.point);
           break;
         }
         setDraftLine({
           x: g.start.x,
           y: g.start.y,
-          w: world.x - g.start.x,
-          h: world.y - g.start.y,
+          w: snapped.point.x - g.start.x,
+          h: snapped.point.y - g.start.y,
         });
         break;
       }
@@ -5072,6 +5513,9 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         break;
       }
       case 'resize': {
+        const resizeEl = state.doc?.elements.find((el) => el.id === g.id);
+        const squareResize =
+          e.shiftKey && (resizeEl?.type === 'shape' || resizeEl?.type === 'widget');
         if (g.rotation) {
           const sx = g.corner.includes('e') ? 1 : -1;
           const sy = g.corner.includes('s') ? 1 : -1;
@@ -5084,8 +5528,13 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
             world.y - g.startWorld.y,
             -g.rotation,
           );
-          const width = Math.max(16, g.start.w + sx * delta.x);
-          const height = Math.max(16, g.start.h + sy * delta.y);
+          let width = Math.max(16, g.start.w + sx * delta.x);
+          let height = Math.max(16, g.start.h + sy * delta.y);
+          if (squareResize) {
+            const side = Math.max(width, height);
+            width = side;
+            height = side;
+          }
           const fixedWorld = rotatePoint(
             {
               x: startCenter.x - (sx * g.start.w) / 2,
@@ -5125,25 +5574,52 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         let top = y;
         let bottom = y + h;
         const guide: SnapGuide = {};
+        const nodeTargets = nodeSnapTargets(d.elements, undefined, new Set([g.id]), d.scenes);
+        const crossY = (top + bottom) / 2;
+        const crossX = (left + right) / 2;
         if (g.corner.includes('w')) {
-          const edge = snapEdge(left, scenes, 'x', d.view.zoom);
-          left = edge.value;
-          if (edge.guide?.x) guide.x = edge.guide.x;
+          const node = snapNodeAxis(left, 'x', nodeTargets, d.view.zoom, crossY);
+          if (node) {
+            left = node.value;
+            if (node.guide.x) guide.x = node.guide.x;
+          } else {
+            const edge = snapEdge(left, scenes, 'x', d.view.zoom);
+            left = edge.value;
+            if (edge.guide?.x) guide.x = edge.guide.x;
+          }
         }
         if (g.corner.includes('e')) {
-          const edge = snapEdge(right, scenes, 'x', d.view.zoom);
-          right = edge.value;
-          if (edge.guide?.x) guide.x = edge.guide.x;
+          const node = snapNodeAxis(right, 'x', nodeTargets, d.view.zoom, crossY);
+          if (node) {
+            right = node.value;
+            if (node.guide.x) guide.x = node.guide.x;
+          } else {
+            const edge = snapEdge(right, scenes, 'x', d.view.zoom);
+            right = edge.value;
+            if (edge.guide?.x) guide.x = edge.guide.x;
+          }
         }
         if (g.corner.includes('n')) {
-          const edge = snapEdge(top, scenes, 'y', d.view.zoom);
-          top = edge.value;
-          if (edge.guide?.y) guide.y = edge.guide.y;
+          const node = snapNodeAxis(top, 'y', nodeTargets, d.view.zoom, crossX);
+          if (node) {
+            top = node.value;
+            if (node.guide.y) guide.y = node.guide.y;
+          } else {
+            const edge = snapEdge(top, scenes, 'y', d.view.zoom);
+            top = edge.value;
+            if (edge.guide?.y) guide.y = edge.guide.y;
+          }
         }
         if (g.corner.includes('s')) {
-          const edge = snapEdge(bottom, scenes, 'y', d.view.zoom);
-          bottom = edge.value;
-          if (edge.guide?.y) guide.y = edge.guide.y;
+          const node = snapNodeAxis(bottom, 'y', nodeTargets, d.view.zoom, crossX);
+          if (node) {
+            bottom = node.value;
+            if (node.guide.y) guide.y = node.guide.y;
+          } else {
+            const edge = snapEdge(bottom, scenes, 'y', d.view.zoom);
+            bottom = edge.value;
+            if (edge.guide?.y) guide.y = edge.guide.y;
+          }
         }
         if (right - left < 16) {
           if (g.corner.includes('w')) left = right - 16;
@@ -5160,6 +5636,15 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           w: Math.max(16, Math.round(right - left)),
           h: Math.max(16, Math.round(bottom - top)),
         };
+        if (squareResize) {
+          const side = Math.max(box.w, box.h);
+          const anchorRight = box.x + box.w;
+          const anchorBottom = box.y + box.h;
+          if (g.corner.includes('w')) box.x = anchorRight - side;
+          if (g.corner.includes('n')) box.y = anchorBottom - side;
+          box.w = side;
+          box.h = side;
+        }
         if (g.stroke) {
           const sx = box.w / Math.max(1, g.start.w);
           const sy = box.h / Math.max(1, g.start.h);
@@ -5206,17 +5691,33 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       }
       case 'endpoint': {
         const el = g.start;
+        const d = state.doc!;
+        const exclude = new Set([`${el.id}:${g.which === 'start' ? 's' : 'e'}`]);
+        const snapped = snapNodePoint(
+          world,
+          nodeSnapTargets(d.elements, exclude, undefined, d.scenes),
+          d.view.zoom,
+        );
+        setSnapGuide(snapped.guide);
         if (g.which === 'start') {
+          const x = Math.round(snapped.point.x);
+          const y = Math.round(snapped.point.y);
+          const dx = x - el.x;
+          const dy = y - el.y;
+          const nodes = el.nodes?.length
+            ? el.nodes.map(([nx, ny]) => [nx - dx, ny - dy] as [number, number])
+            : undefined;
           state.updateElement(el.id, {
-            x: Math.round(world.x),
-            y: Math.round(world.y),
-            w: Math.round(el.x + el.w - world.x),
-            h: Math.round(el.y + el.h - world.y),
+            x,
+            y,
+            w: Math.round(el.x + el.w - x),
+            h: Math.round(el.y + el.h - y),
+            ...(nodes ? { nodes } : {}),
           });
         } else {
           state.updateElement(el.id, {
-            w: Math.round(world.x - el.x),
-            h: Math.round(world.y - el.y),
+            w: Math.round(snapped.point.x - el.x),
+            h: Math.round(snapped.point.y - el.y),
           });
         }
         break;
@@ -5244,10 +5745,18 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       }
       case 'line-node': {
         const el = g.start;
+        const d = state.doc!;
         const nodes = [...(el.nodes ?? [])];
+        const exclude = new Set([`${el.id}:n${g.index}`]);
+        const snapped = snapNodePoint(
+          world,
+          nodeSnapTargets(d.elements, exclude, undefined, d.scenes),
+          d.view.zoom,
+        );
+        setSnapGuide(snapped.guide);
         nodes[g.index] = [
-          Math.round(world.x - el.x),
-          Math.round(world.y - el.y),
+          Math.round(snapped.point.x - el.x),
+          Math.round(snapped.point.y - el.y),
         ];
         state.updateElement(el.id, { nodes });
         break;
@@ -5544,7 +6053,14 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
             4 / Math.max(0.01, view.zoom)
           ) {
             const nearest = nearestAnchor(end);
-            const nextPoint = nearest ? nearest.position : end;
+            const placed = nearest
+              ? { point: nearest.position, guide: null }
+              : snapNodePoint(
+                  end,
+                  [...nodeSnapTargets(doc.elements, undefined, undefined, doc.scenes), ...points],
+                  view.zoom,
+                );
+            const nextPoint = placed.point;
             const nextLink = nearest ? { id: nearest.id, anchor: nearest.anchor } : null;
             setVectorDraft([...points, nextPoint]);
             setVectorDraftLinks((current) => {
@@ -5581,6 +6097,12 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           toId = nearestTo.id;
           toAnchor = nearestTo.anchor;
           end = nearestTo.position;
+        } else {
+          end = snapNodePoint(
+            end,
+            nodeSnapTargets(doc.elements, undefined, undefined, doc.scenes),
+            view.zoom,
+          ).point;
         }
         const startLink =
           g.fromId && g.fromAnchor
@@ -5590,11 +6112,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           toId && toAnchor && toId !== g.fromId
             ? { id: toId, anchor: toAnchor }
             : undefined;
-        /* Dragging from one element anchor to another creates a linked curve. */
-        if (startLink && endLink) {
-          state.addConnection(g.fromId!, toId!, g.fromAnchor, toAnchor ?? undefined);
-          break;
-        }
         if (Math.hypot(end.x - g.start.x, end.y - g.start.y) > 6) {
           createLine(g.start, end, { startLink, endLink });
         } else {
@@ -5671,6 +6188,17 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const onContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     const target = e.target as HTMLElement;
+    /* The scene name tab above a frame and the selected scene border open
+       the scene menu instead of the canvas or element menu. */
+    const sceneHit =
+      target.closest('[data-scene-label]')?.closest('[data-scene-id]') ??
+      target.closest('.scene-selection[data-scene-id]');
+    const sceneHitId = sceneHit?.getAttribute('data-scene-id');
+    if (sceneHitId) {
+      useDocStore.getState().selectScene(sceneHitId);
+      setContextMenu({ x: e.clientX, y: e.clientY, scene: { id: sceneHitId } });
+      return;
+    }
     const nodeAttr = target
       .closest('[data-line-node]')
       ?.getAttribute('data-line-node');
@@ -5692,7 +6220,92 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         return;
       }
     }
-    const targetId = target.closest('[data-el-id]')?.getAttribute('data-el-id');
+    /* A right-click near a node of the selected line/vector belongs to that
+       node, not to the element menu. The handle is small, so this also covers
+       right-clicks just beside it and zoomed out. */
+    const state = useDocStore.getState();
+    const targetElId = target.closest('[data-el-id]')?.getAttribute('data-el-id') ?? null;
+    const singleId = state.selected.length === 1 ? state.selected[0] : null;
+    const singleLine =
+      singleId && state.doc
+        ? state.doc.elements.find((el) => el.id === singleId)
+        : null;
+    if (
+      singleLine?.type === 'line' &&
+      !singleLine.vectorPoint &&
+      targetElId === singleLine.id
+    ) {
+      const world = toWorld(e.clientX, e.clientY);
+      const reach = 14 / Math.max(0.01, state.doc?.view.zoom ?? 1);
+      let bestNode: { index: number; distance: number } | null = null;
+      const nodes = singleLine.nodes ?? [];
+      const nodeCandidates = nodes.map(([nx, ny], index) => ({
+        index,
+        x: singleLine.x + nx,
+        y: singleLine.y + ny,
+      }));
+      if (nodes.length > 0) {
+        nodeCandidates.push(
+          { index: -1, x: singleLine.x, y: singleLine.y },
+          {
+            index: nodes.length,
+            x: singleLine.x + singleLine.w,
+            y: singleLine.y + singleLine.h,
+          },
+        );
+      }
+      for (const candidate of nodeCandidates) {
+        const distance = Math.hypot(candidate.x - world.x, candidate.y - world.y);
+        if (distance <= reach && (!bestNode || distance < bestNode.distance)) {
+          bestNode = { index: candidate.index, distance };
+        }
+      }
+      if (bestNode) {
+        const index = bestNode.index;
+        state.selectNode(singleLine.id, index);
+        setContextMenu({
+          x: e.clientX,
+          y: e.clientY,
+          lineNode: { id: singleLine.id, index },
+        });
+        return;
+      }
+      const ends: { which: 'start' | 'end'; x: number; y: number }[] = [];
+      if (singleLine.startLink) {
+        ends.push({ which: 'start', x: singleLine.x, y: singleLine.y });
+      }
+      if (singleLine.endLink) {
+        ends.push({
+          which: 'end',
+          x: singleLine.x + singleLine.w,
+          y: singleLine.y + singleLine.h,
+        });
+      }
+      let bestEnd: { which: 'start' | 'end'; distance: number } | null = null;
+      for (const end of ends) {
+        const distance = Math.hypot(end.x - world.x, end.y - world.y);
+        if (distance <= reach && (!bestEnd || distance < bestEnd.distance)) {
+          bestEnd = { which: end.which, distance };
+        }
+      }
+      if (bestEnd) {
+        const which = bestEnd.which;
+        state.select([singleLine.id]);
+        setContextMenu({
+          x: e.clientX,
+          y: e.clientY,
+          lineEnd: { id: singleLine.id, which },
+        });
+        return;
+      }
+    }
+    /* The vector tool owns right-clicks on elements so its line-end menus do
+       not clash with the element context menu. */
+    if (useDocStore.getState().tool === 'vector') {
+      setContextMenu(null);
+      return;
+    }
+    const targetId = targetElId;
     if (targetId) {
       const state = useDocStore.getState();
       if (!state.selected.includes(targetId)) state.select([targetId]);
@@ -5847,15 +6460,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
             ? 'grab'
             : 'default';
 
-  const fromEl = connectingFrom
-    ? doc.elements.find((el) => el.id === connectingFrom)
-    : null;
-  const fromAnchorPosition =
-    fromEl && connectingAnchor ? anchorPoint(elementBounds(fromEl), connectingAnchor) : null;
-  const fromPoint = fromEl
-    ? (fromAnchorPosition ?? { x: fromEl.x + fromEl.w / 2, y: fromEl.y + fromEl.h / 2 })
-    : null;
-
   const rulerX = rulers ? rulerTicks(view.x, view.zoom, stageSize.w) : [];
   const rulerY = rulers ? rulerTicks(view.y, view.zoom, stageSize.h) : [];
   const lastLaserStroke = laser[laser.length - 1];
@@ -5871,7 +6475,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         />
       )}
       <div
-        className={`canvas-stage grid ${space ? 'panning' : ''}`}
+        className={`canvas-stage ${showGrid ? 'grid' : ''} ${space ? 'panning' : ''}`}
         ref={stageRef}
         style={{
           background: p.background,
@@ -5889,7 +6493,13 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        onPointerLeave={() => updateCursor(null)}
+        onPointerLeave={() => {
+          updateCursor(null);
+          if (!gesture.current) {
+            setSnapGuide(null);
+            setVectorCursor(null);
+          }
+        }}
         onDoubleClick={onDoubleClick}
         onContextMenu={onContextMenu}
       >
@@ -6034,42 +6644,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
             );
           })}
           <svg className="canvas-ink" width="1" height="1">
-            {doc.connections.map((c) => {
-              const a = doc.elements.find((el) => el.id === c.from);
-              const b = doc.elements.find((el) => el.id === c.to);
-              if (!a || !b) return null;
-              const g = connectionGeometry(
-                elementBounds(a),
-                elementBounds(b),
-                c.fromAnchor,
-                c.toAnchor,
-              );
-              return (
-                <g key={c.id}>
-                  <path
-                    d={g.d}
-                    fill="none"
-                    stroke={p.muted}
-                    strokeOpacity="0.65"
-                    strokeWidth={1.4}
-                    strokeDasharray="5 5"
-                  />
-                  <circle cx={g.ax} cy={g.ay} r={3} fill={p.accent} />
-                  <circle cx={g.bx} cy={g.by} r={3} fill={p.accent} />
-                </g>
-              );
-            })}
-
-            {fromPoint && connectCursor && (
-              <path
-                d={`M ${fromPoint.x} ${fromPoint.y} L ${connectCursor.x} ${connectCursor.y}`}
-                stroke={p.accent}
-                strokeWidth={1.4}
-                strokeDasharray="5 5"
-                fill="none"
-              />
-            )}
-
             {visibleElements.map((el) => {
               if (el.type === 'stroke') {
                 return <InkStroke key={el.id} element={el} />;
@@ -6251,7 +6825,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
             return null;
           })}
 
-          {(tool === 'vector' || tool === 'connect' || single?.type === 'line') &&
+          {(tool === 'vector' || single?.type === 'line') &&
             visibleElements.map((el) => {
               /* Connectors and ink strokes have no connection nodes. */
               if (el.type === 'line' || el.type === 'stroke') return null;
@@ -6262,10 +6836,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                   <span
                     key={`anchor-${el.id}-${anchor}`}
                     className={`canvas-anchor${
-                      (connectingFrom === el.id && connectingAnchor === anchor) ||
-                      (linkPreview?.id === el.id && linkPreview.anchor === anchor)
-                        ? ' on'
-                        : ''
+                      linkPreview?.id === el.id && linkPreview.anchor === anchor ? ' on' : ''
                     }`}
                     data-el-id={el.id}
                     data-anchor={anchor}
@@ -6313,6 +6884,29 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                   height: scene.h,
                 }}
               >
+                <button
+                  className={`scene-present-toggle${scene.excluded ? ' off' : ''}`}
+                  title={
+                    scene.excluded
+                      ? tx('Szene in Präsentation aufnehmen')
+                      : tx('Szene aus Präsentation ausschließen')
+                  }
+                  aria-label={
+                    scene.excluded
+                      ? tx('Szene in Präsentation aufnehmen')
+                      : tx('Szene aus Präsentation ausschließen')
+                  }
+                  aria-pressed={!scene.excluded}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    useDocStore
+                      .getState()
+                      .updateScene(scene.id, { excluded: !scene.excluded }, true);
+                  }}
+                >
+                  {scene.excluded ? <EyeOff size={10} /> : <Eye size={10} />}
+                </button>
                 <div
                   className="scene-resize-handle"
                   data-scene-handle
@@ -6941,6 +7535,70 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                             ? linkedElement.text.trim().slice(0, 24) || tx('Notiz')
                             : tx(linkedElement.type)
                         : tx('Element');
+                      if (nodes.length > 0) {
+                        const nodeIndex = which === 'start' ? -1 : nodes.length;
+                        const isSelectedNode =
+                          selectedNode?.id === line.id && selectedNode.index === nodeIndex;
+                        return (
+                          <div
+                            key={which}
+                            className="handle"
+                            data-line-node={`${line.id}:${nodeIndex}`}
+                            data-line-end={`${line.id}:${which}`}
+                            title={tx(
+                              'Knoten auswählen und ziehen · Doppelklick entfernt · Rechtsklick löst Verbindung',
+                            )}
+                            style={{
+                              left: lx - (isSelectedNode ? 8 : 7),
+                              top: ly - (isSelectedNode ? 8 : 7),
+                              width: isSelectedNode ? 16 : 14,
+                              height: isSelectedNode ? 16 : 14,
+                              borderRadius: '50%',
+                              background: isSelectedNode
+                                ? 'var(--doc-bg)'
+                                : 'var(--doc-accent)',
+                              borderColor: isSelectedNode
+                                ? 'var(--doc-accent)'
+                                : 'var(--doc-bg)',
+                              borderWidth: isSelectedNode ? 2 : 1,
+                              cursor: 'move',
+                              zIndex: 26,
+                            }}
+                            onPointerDown={(e) => {
+                              if (e.button !== 0) {
+                                e.stopPropagation();
+                                return;
+                              }
+                              e.preventDefault();
+                              e.stopPropagation();
+                              const state = useDocStore.getState();
+                              state.selectNode(line.id, nodeIndex);
+                              state.pushHistory();
+                              stageRef.current?.setPointerCapture(e.pointerId);
+                              gesture.current = {
+                                kind: 'endpoint',
+                                id: line.id,
+                                which,
+                                start: line,
+                              };
+                            }}
+                            onContextMenu={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              useDocStore.getState().selectNode(line.id, nodeIndex);
+                              setContextMenu({
+                                x: e.clientX,
+                                y: e.clientY,
+                                lineNode: { id: line.id, index: nodeIndex },
+                              });
+                            }}
+                            onDoubleClick={(e) => {
+                              e.stopPropagation();
+                              removeLineEndNode(line, which);
+                            }}
+                          />
+                        );
+                      }
                       return (
                         <div
                           key={which}
@@ -7096,7 +7754,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                             e.stopPropagation();
                             const state = useDocStore.getState();
                             state.selectNode(line.id, index);
-                            if (!state.inspectorOpen) state.toggleInspector();
                             state.pushHistory();
                             stageRef.current?.setPointerCapture(e.pointerId);
                             gesture.current = {
@@ -7277,13 +7934,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           )}
         </div>
 
-        {tool === 'connect' && fromEl && (
-          <div className="connect-hint">
-            <span style={{ color: 'var(--accent)' }}>{tx('Verbinden:')}</span>{' '}
-            {tx('zweiten Anker anklicken · ESC abbrechen')}
-          </div>
-        )}
-
         <div className="canvas-zoom zoom-chip">
           <button
             className="iconbtn"
@@ -7317,22 +7967,34 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           >
             <Ruler />
           </button>
+          <button
+            className={`iconbtn ${snapNodes ? 'on' : ''}`}
+            onClick={() => setSnapNodes((value) => !value)}
+            title={tx('Knoten-Rastung')}
+            aria-pressed={snapNodes}
+          >
+            <Magnet />
+          </button>
+          <button
+            className={`iconbtn ${snapGrid ? 'on' : ''}`}
+            onClick={() => setSnapGrid((value) => !value)}
+            title={tx('Raster-Rastung')}
+            aria-pressed={snapGrid}
+          >
+            <LayoutGrid />
+          </button>
+          <button
+            className={`iconbtn ${showGrid ? 'on' : ''}`}
+            onClick={() => setShowGrid((value) => !value)}
+            title={tx('Raster anzeigen')}
+            aria-pressed={showGrid}
+          >
+            <Grid2x2 />
+          </button>
           <span className="zoom-sep" />
           <span ref={coordRef} className="zoom-pos mono">
             x — · y —
           </span>
-          <span className="zoom-sep" />
-          <button
-            className="iconbtn"
-            disabled={!(doc.scenes ?? []).some((scene) => !scene.excluded)}
-            onClick={() => {
-              setPresentFrom(selectedScene);
-              setPresenting(true);
-            }}
-            title={tx('Szenen präsentieren')}
-          >
-            <Play />
-          </button>
         </div>
 
         <div
@@ -7614,11 +8276,72 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
 
       {contextMenu && (
         <div
-          className="ctx-menu"
+          className={`ctx-menu${contextMenu.lineNode ? ' node-menu' : ''}`}
           style={{ left: contextMenu.x, top: contextMenu.y }}
           onMouseDown={(e) => e.stopPropagation()}
         >
-          {contextMenu.selection ? (
+          {contextMenu.scene ? (
+            (() => {
+              const scenes = doc.scenes ?? [];
+              const index = scenes.findIndex((item) => item.id === contextMenu.scene!.id);
+              const scene = index >= 0 ? scenes[index] : null;
+              if (!scene) return null;
+              return (
+                <>
+                  <div className="ctx-menu-title mono">
+                    {tx('Szene')} {String(index + 1).padStart(2, '0')}
+                  </div>
+                  <button
+                    className="menu-item"
+                    disabled={!!scene.excluded}
+                    onClick={() => {
+                      const state = useDocStore.getState();
+                      state.selectScene(scene.id);
+                      setPresentFrom(scene.id);
+                      setPresenting(true);
+                      setContextMenu(null);
+                    }}
+                  >
+                    <Play /> {tx('Ab hier präsentieren')}
+                  </button>
+                  <button
+                    className="menu-item"
+                    onClick={() => {
+                      const name = slugify(sceneTitle(doc, scene, index)) || `Scene-${index + 1}`;
+                      download(`${name}.svg`, sceneSvg(doc, scene), 'image/svg+xml;charset=utf-8');
+                      setContextMenu(null);
+                    }}
+                  >
+                    <Download /> {tx('Szene als SVG exportieren')}
+                  </button>
+                  <button
+                    className="menu-item"
+                    onClick={() => {
+                      useDocStore
+                        .getState()
+                        .updateScene(scene.id, { excluded: !scene.excluded }, true);
+                      setContextMenu(null);
+                    }}
+                  >
+                    {scene.excluded ? <Eye /> : <EyeOff />}{' '}
+                    {scene.excluded
+                      ? tx('Szene in Präsentation aufnehmen')
+                      : tx('Szene aus Präsentation ausschließen')}
+                  </button>
+                  <div className="menu-sep" />
+                  <button
+                    className="menu-item danger"
+                    onClick={() => {
+                      useDocStore.getState().deleteScene(scene.id);
+                      setContextMenu(null);
+                    }}
+                  >
+                    <Trash2 /> {tx('Szene löschen')}
+                  </button>
+                </>
+              );
+            })()
+          ) : contextMenu.selection ? (
             <>
               <button
                 className="menu-item"
@@ -7674,17 +8397,72 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               const line = doc.elements.find((el) => el.id === contextMenu.lineNode!.id);
               if (!line || line.type !== 'line') return null;
               const index = contextMenu.lineNode.index;
-              const linked = !!line.nodeLinks?.[index];
+              const nodeCount = line.nodes?.length ?? 0;
+              const isStartNode = index === -1;
+              const isEndNode = index === nodeCount;
+              const isEndNodeVirtual = isStartNode || isEndNode;
+              const linked = isStartNode
+                ? !!line.startLink
+                : isEndNode
+                  ? !!line.endLink
+                  : !!line.nodeLinks?.[index];
+              const mirroring = line.nodeMirroring?.[index] ?? 'free';
+              const setMirroring = (mode: NodeMirroring) => {
+                const store = useDocStore.getState();
+                const fresh = store.doc?.elements.find((el) => el.id === line.id);
+                if (!fresh || fresh.type !== 'line') return;
+                const next = Array.from(
+                  { length: fresh.nodes?.length ?? 0 },
+                  (_, i) => fresh.nodeMirroring?.[i] ?? 'free',
+                );
+                next[index] = mode;
+                store.updateElement(fresh.id, { nodeMirroring: next }, true);
+                setContextMenu(null);
+              };
               return (
                 <>
                   <div className="ctx-menu-title mono">
-                    {tx('Knoten')} {index + 1}
+                    {tx('Knoten')} {isStartNode ? 1 : index + 2}
                   </div>
+                  {!isEndNodeVirtual && (
+                  <div className="ctx-anim-row">
+                    <div className="mini-seg">
+                      {(['free', 'smooth', 'symmetric'] as const).map((mode) => (
+                        <button
+                          key={mode}
+                          className={mirroring === mode ? 'on' : ''}
+                          title={tx(
+                            mode === 'free'
+                              ? 'Frei'
+                              : mode === 'smooth'
+                                ? 'Weich'
+                                : 'Symmetrisch',
+                          )}
+                          aria-label={tx(
+                            mode === 'free'
+                              ? 'Frei'
+                              : mode === 'smooth'
+                                ? 'Weich'
+                                : 'Symmetrisch',
+                          )}
+                          onClick={() => setMirroring(mode)}
+                        >
+                          <MirroringIcon mode={mode} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  )}
+                  <div className="menu-sep" />
                   {linked && (
                     <button
                       className="menu-item"
                       onClick={() => {
-                        unlinkLineNode(line, index);
+                        if (isEndNodeVirtual) {
+                          unlinkLineEnd(line, isStartNode ? 'start' : 'end');
+                        } else {
+                          unlinkLineNode(line, index);
+                        }
                         setContextMenu(null);
                       }}
                     >
@@ -7694,7 +8472,11 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                   <button
                     className="menu-item danger"
                     onClick={() => {
-                      removeLineNode(line, index);
+                      if (isEndNodeVirtual) {
+                        removeLineEndNode(line, isStartNode ? 'start' : 'end');
+                      } else {
+                        removeLineNode(line, index);
+                      }
                       setContextMenu(null);
                     }}
                   >

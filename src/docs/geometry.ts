@@ -1445,15 +1445,63 @@ function lineGeometryBase(el: LineElement): LineGeometry {
           };
         },
       );
-      let path = `M ${first[0]} ${first[1]}`;
-      for (let i = 0; i < anchors.length - 1; i += 1) {
+      const radius = Math.max(0, el.cornerRadius ?? 0);
+      const closed = !!el.closed;
+      const count = anchors.length;
+      const isCorner = (index: number) => {
+        if (index === 0 || index === count - 1) return closed;
+        return (mirrors[index - 1] ?? 'free') === 'free';
+      };
+      const trims = anchors.map((point, index) => {
+        if (!closed && (index === 0 || index === count - 1)) return 0;
+        if (radius <= 0 || !isCorner(index)) return 0;
+        const prevPoint = anchors[(index - 1 + count) % count];
+        const nextPoint = anchors[(index + 1) % count];
+        const before = Math.hypot(prevPoint[0] - point[0], prevPoint[1] - point[1]);
+        const after = Math.hypot(nextPoint[0] - point[0], nextPoint[1] - point[1]);
+        return Math.min(radius, before / 2, after / 2);
+      });
+      const along = (
+        from: [number, number],
+        to: [number, number],
+        amount: number,
+      ): [number, number] => {
+        const dx = to[0] - from[0];
+        const dy = to[1] - from[1];
+        const length = Math.hypot(dx, dy);
+        if (length < 1e-6 || amount <= 0) return from;
+        const t = amount / length;
+        return [from[0] + dx * t, from[1] + dy * t];
+      };
+      const startPoint =
+        trims[0] > 0 ? along(anchors[0], anchors[1], trims[0]) : anchors[0];
+      const segments = closed ? count : count - 1;
+      let path = `M ${startPoint[0]} ${startPoint[1]}`;
+      for (let i = 0; i < segments; i += 1) {
         const p1 = anchors[i];
-        const p2 = anchors[i + 1];
-        const c1x = p1[0] + handles[i].out[0];
-        const c1y = p1[1] + handles[i].out[1];
-        const c2x = p2[0] + handles[i + 1].in[0];
-        const c2y = p2[1] + handles[i + 1].in[1];
-        path += ` C ${c1x} ${c1y} ${c2x} ${c2y} ${p2[0]} ${p2[1]}`;
+        const p2 = anchors[(i + 1) % count];
+        const from =
+          i === 0
+            ? startPoint
+            : trims[i] > 0
+              ? along(p1, p2, trims[i])
+              : p1;
+        const cornerIndex = (i + 1) % count;
+        const to =
+          trims[cornerIndex] > 0
+            ? along(p2, p1, trims[cornerIndex])
+            : p2;
+        const c1x = from[0] + handles[i].out[0];
+        const c1y = from[1] + handles[i].out[1];
+        const c2x = to[0] + handles[cornerIndex].in[0];
+        const c2y = to[1] + handles[cornerIndex].in[1];
+        path += ` C ${c1x} ${c1y} ${c2x} ${c2y} ${to[0]} ${to[1]}`;
+        if (trims[cornerIndex] > 0 && (closed || cornerIndex < count - 1)) {
+          const corner = anchors[cornerIndex];
+          const nextAnchor = anchors[(cornerIndex + 1) % count];
+          const after = along(corner, nextAnchor, trims[cornerIndex]);
+          path += ` Q ${corner[0]} ${corner[1]} ${after[0]} ${after[1]}`;
+        }
       }
       const startOut = handles[0].out;
       const endIn = handles[handles.length - 1].in;

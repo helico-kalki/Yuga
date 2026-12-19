@@ -57,6 +57,7 @@ import {
 import type { FormDoc, FormObject, FormSketch } from '../form/types';
 import { createPicsFile } from '../pics/model';
 import { createVidFile } from '../vid/model';
+import { INSTRUMENT_GROUPS } from '../vid/soundLibrary';
 import { createCodeFile } from '../code/model';
 import { PICS_DEFAULTS } from '../pics/types';
 
@@ -94,17 +95,23 @@ const KNOWN = new Set([
   'remove-page',
   'set-font',
   'add-shape',
-  'connect-elements',
   'add-scene',
   'clear-canvas',
   'add-track',
   'remove-track',
   'rename-track',
   'mute-track',
+  'set-track',
+  'quantize-clip',
+  'insert-chord',
+  'toggle-favorite',
   'set-background',
   'set-size',
   'remove-clip',
   'set-clip',
+  'add-text',
+  'split-clip',
+  'extract-audio',
   'clear-timeline',
   'set-zoom',
   'set-center',
@@ -415,8 +422,6 @@ export function describeAiAction(action: AiAction): string {
       const label = attrOf(action, 'text', 'label');
       return `Shape: ${attrOf(action, 'shape') || 'rect'}${label ? ` — ${label}` : ''}`;
     }
-    case 'connect-elements':
-      return 'Connect elements';
     case 'add-scene':
       return `Scene: ${attrOf(action, 'name') || '…'}`;
     case 'clear-canvas':
@@ -429,6 +434,14 @@ export function describeAiAction(action: AiAction): string {
       return `Track: ${attrOf(action, 'name') || '…'}`;
     case 'mute-track':
       return `Mute: ${attrOf(action, 'name', 'match') || '…'}`;
+    case 'toggle-favorite':
+      return `Favorite: ${attrOf(action, 'name', 'value') || '…'}`;
+    case 'set-track':
+      return `Track: ${attrOf(action, 'name', 'match') || '…'} ${attrOf(action, 'property') || '?'} = ${attrOf(action, 'value') || '?'}`;
+    case 'quantize-clip':
+      return `Quantize: ${attrOf(action, 'match', 'name') || '…'}`;
+    case 'insert-chord':
+      return `Chord: ${attrOf(action, 'root', 'value') || 'C'} ${attrOf(action, 'type') || 'major'}`;
     case 'set-background':
       return `Background: ${describeValue(action)}`;
     case 'set-size':
@@ -436,7 +449,13 @@ export function describeAiAction(action: AiAction): string {
     case 'remove-clip':
       return `Remove clip: ${attrOf(action, 'match', 'name') || '…'}`;
     case 'set-clip':
-      return `Clip: ${attrOf(action, 'property') || '?'} = ${attrOf(action, 'value') || '?'}`;
+      return `Clip: ${attrOf(action, 'match', 'name') || '…'} ${attrOf(action, 'property') || '?'} = ${attrOf(action, 'value') || '?'}`;
+    case 'add-text':
+      return `Text: ${(attrOf(action, 'text', 'label', 'value') || '').slice(0, 28)}`;
+    case 'split-clip':
+      return `Split: ${attrOf(action, 'match', 'name') || '…'} @ ${attrOf(action, 'at') || '?'}s`;
+    case 'extract-audio':
+      return `Extract audio: ${attrOf(action, 'match', 'name') || '…'}`;
     case 'clear-timeline':
       return 'Clear timeline';
     case 'set-zoom':
@@ -547,10 +566,9 @@ export function appActionHelp(app: AppId): string[] | null {
           .join(', ')}.`,
         '[[add-note text="..."]] — add a sticky note (optional x, y, w, h).',
         '[[add-shape shape="ellipse" fill="#E8DFD0" x="80" y="80" w="240" h="160" text="Label"]] — add a shape with a centered label; shape is rect, ellipse, triangle, diamond, star, ngon, drop, heart, speech, thought, lightning, moon, scroll, scrollHorizontal, flag, arrow, rightTriangle, parallelogram, trapezoid, cuboid, ellipsoid, cylinder, beveledRect, isoCuboid, gear, prism or nhedron (4 tetrahedron, 6 cube, 8 octahedron, 12 dodecahedron, 20 icosahedron). [[set-element id="..." property="text" value="Label"]] changes the label of a shape.',
-        '[[remove-element id="..."]] / [[set-element id="..." property="fill" value="#ff0000"]] — delete or change one element. match="some text" works instead of id. Set property="minimizable" value="true" on a closed vector shape to make it minimizable.',
-        '[[connect-elements from="id1" to="id2"]] — draw a connection between two elements.',
+        '[[remove-element id="..."]] / [[set-element id="..." property="fill" value="#ff0000"]] — delete or change one element. match="some text" works instead of id. Set property="minimizable" value="true" on a closed vector shape to make it minimizable, or property="cornerRadius" value="12" on a vector line to round its corners.',
         '[[add-scene name="Intro" x="0" y="0" w="1280" h="720"]] — add a presentation frame.',
-        '[[clear-canvas]] — delete all elements, connections and scenes.',
+        '[[clear-canvas]] — delete all elements and scenes.',
         field,
         title,
       ];
@@ -573,7 +591,17 @@ export function appActionHelp(app: AppId): string[] | null {
         '[[rename-track name="Music" match="Audio 1"]] / [[remove-track match="Audio 1"]] / [[mute-track match="Audio 1" value="true"]] — edit tracks.',
         '[[set-background value="#101010"]] — stage background.',
         '[[set-size width="1920" height="1080"]] — project size.',
-        '[[set-clip match="clip name" property="volume" value="0.5"]] — property is volume, opacity, start or duration.',
+        '[[set-clip match="clip name" property="volume" value="0.5"]] — property is volume, opacity, start, duration, inPoint, speed, fit (contain/cover), brightness, contrast, saturation, hue, fadeIn, fadeOut, x, y, scale, rotation, text, fontSize, color, background or sound. sound is a sound-library id such as hs-kick, techno-peak-kick, fc-kick, 808-core or piano.',
+        '[[add-text text="Title" at="0" duration="3"]] — add a text clip; optional size, color, background and track.',
+        '[[split-clip match="clip name" at="2.5"]] — split a clip at a timeline time in seconds.',
+        '[[extract-audio match="clip name"]] — move the sound of a video clip onto its own audio clip.',
+        '[[set-clip match="MIDI clip" property="effects.reverb.on" value="true"]] — MIDI effects: master, distortion, bitcrush, sidechain, chorus, flanger, reverb, delay, autotune, filter, compressor. Params include on, mix, drive, amount, rate, depth, size, time, feedback, speed, strength, cutoff, resonance, threshold, ratio, attack, release, gain.',
+        '[[set-field path="previewMinimized" value="true"]] — collapse the clip preview to an audio-only bar that keeps play/pause and length.',
+        '[[set-field path="bpm" value="128"]] — project tempo. Other fields: beatsPerBar and beatUnit (time signature), metronome and countIn (true/false), swing (0–0.6), key (C, D, …), scale (off, major, minor), loop.start, loop.end, loop.on.',
+        '[[set-track match="Track 1" property="volume" value="0.8"]] — track property is name, volume (0–2), pan (-1–1), solo or mute.',
+        '[[quantize-clip match="MIDI clip" grid="0.125"]] — snap the notes of a MIDI clip to the grid in seconds.',
+        '[[insert-chord match="MIDI clip" root="C" type="major" at="0"]] — add a major or minor triad; optional duration in seconds.',
+        '[[toggle-favorite kind="kit" name="Hardstyle Kits"]] — pin or unpin a sound kit (kind="kit") or a MIDI effect (kind="effect", name="reverb"). Favorites appear first in the pickers.',
         '[[remove-clip match="clip name"]] — delete a clip.',
         '[[clear-timeline]] — remove all clips.',
         field,
@@ -658,7 +686,7 @@ export function workspaceActionHelp(compact = false, additiveOnly = false): stri
     '[[add-database name="Rezepte" icon="🍳" color="#c0507a"]] — create a database in the database app.',
     '[[add-table database="Rezepte" name="Kochbuch" template="cookbook"]] — add a table to the named database (first database when omitted); template is tags, contacts, dictionary, priorities or cookbook.',
     '[[add-entry table="Kochbuch" name="Pasta" icon="🍝" values="Portionen=2"]] — add an entry to the named table (the only table when omitted); values sets field values, semicolons separate them.',
-    '[[set-setting key="theme" value="light"]] — theme, language, font, uiScale, undoLimit, pressureMin/Max/Curve, osmHue/Saturation/Brightness/Contrast or mapStreetOpacity/mapLabelOpacity/mapBikeOpacity.',
+    '[[set-setting key="theme" value="light"]] — theme, language, uiFont, displayFont, codeFont, monoFont, displayFontWeight, uiScale, undoLimit, pressureMin/Max/Curve, osmHue/Saturation/Brightness/Contrast, mapStreetOpacity/mapLabelOpacity/mapBikeOpacity or snapRadiusX/snapRadiusY/snapCandidateRadius.',
   ];
 }
 
@@ -950,6 +978,7 @@ const NUMBER_PROPS = new Set([
   'fontSize',
   'strokeWidth',
   'radius',
+  'cornerRadius',
   'padding',
   'sides',
   'alpha',
@@ -1059,7 +1088,11 @@ function setPath(data: Record<string, unknown>, path: string, value: unknown): R
 const SETTING_KEYS = new Set([
   'theme',
   'language',
-  'font',
+  'uiFont',
+  'displayFont',
+  'codeFont',
+  'monoFont',
+  'displayFontWeight',
   'uiScale',
   'undoLimit',
   'pressureMin',
@@ -1072,6 +1105,9 @@ const SETTING_KEYS = new Set([
   'mapStreetOpacity',
   'mapLabelOpacity',
   'mapBikeOpacity',
+  'snapRadiusX',
+  'snapRadiusY',
+  'snapCandidateRadius',
 ]);
 
 /** File-system, task, calendar, mail and settings actions (no context file). */
@@ -1847,23 +1883,6 @@ export async function applyAiAction(
     return done ? kind : null;
   }
 
-  if (action.type === 'connect-elements') {
-    if (file.app !== 'canvas') return null;
-    const from = attrOf(action, 'from');
-    const to = attrOf(action, 'to');
-    if (!from || !to) return null;
-    const elements = allElements((file.data ?? {}) as AnyRecord);
-    if (!elements.some((el) => el.id === from) || !elements.some((el) => el.id === to)) return null;
-    const done = await patchData(file.id, (data) => ({
-      ...data,
-      connections: [
-        ...(Array.isArray(data.connections) ? (data.connections as unknown[]) : []),
-        { id: uid('c_'), from, to },
-      ],
-    }));
-    return done ? 'connected' : null;
-  }
-
   if (action.type === 'add-scene') {
     if (file.app !== 'canvas') return null;
     const name = attrOf(action, 'name') ?? 'Scene';
@@ -1979,6 +1998,193 @@ export async function applyAiAction(
     return done ? note : null;
   }
 
+  if (action.type === 'toggle-favorite') {
+    if (file.app !== 'vid') return null;
+    const kindRaw = (attrOf(action, 'kind') ?? '').toLowerCase();
+    const kind = kindRaw.startsWith('kit')
+      ? 'kits'
+      : kindRaw.startsWith('effect')
+        ? 'effects'
+        : null;
+    if (!kind) return null;
+    const wanted = (attrOf(action, 'name', 'value') ?? '').trim();
+    if (!wanted) return null;
+    let resolved: string | null = null;
+    if (kind === 'kits') {
+      const match = INSTRUMENT_GROUPS.find(
+        (group) =>
+          group.kit &&
+          (group.label.toLowerCase() === wanted.toLowerCase() ||
+            group.label.toLowerCase().startsWith(wanted.toLowerCase())),
+      );
+      if (match) resolved = match.label;
+    } else {
+      const effects = [
+        'master',
+        'distortion',
+        'bitcrush',
+        'sidechain',
+        'chorus',
+        'flanger',
+        'reverb',
+        'delay',
+        'autotune',
+        'filter',
+        'compressor',
+      ];
+      resolved = effects.find((id) => id === wanted.toLowerCase()) ?? null;
+    }
+    if (!resolved) return null;
+    const name = resolved;
+    let added = false;
+    const done = await patchData(file.id, (data) => {
+      const favorites = {
+        ...((data.favorites as Record<string, unknown> | undefined) ?? {}),
+      };
+      const list = Array.isArray(favorites[kind])
+        ? (favorites[kind] as string[])
+        : [];
+      added = !list.includes(name);
+      favorites[kind] = added
+        ? [...list, name]
+        : list.filter((entry) => entry !== name);
+      return { ...data, favorites };
+    });
+    return done
+      ? `${added ? 'Favorite' : 'Unfavorite'} ${kind === 'kits' ? 'kit' : 'effect'}: ${name}`
+      : null;
+  }
+
+  if (action.type === 'set-track') {
+    if (file.app !== 'vid') return null;
+    const match = (attrOf(action, 'match', 'name') ?? '').trim().toLowerCase();
+    if (!match) return null;
+    const property = (attrOf(action, 'property', 'prop') ?? '').toLowerCase();
+    const raw = attrOf(action, 'value') ?? '';
+    let note: string | null = null;
+    const done = await patchData(file.id, (data) => {
+      const tracks = Array.isArray(data.tracks)
+        ? (data.tracks as Record<string, unknown>[])
+        : [];
+      const target = tracks.find(
+        (track) =>
+          String(track.id ?? '').toLowerCase() === match ||
+          String(track.name ?? '').toLowerCase().includes(match),
+      );
+      if (!target) return data;
+      const nextTrack: Record<string, unknown> = { ...target };
+      if (property === 'name') {
+        if (!raw.trim()) return data;
+        nextTrack.name = raw.trim();
+        note = raw.trim();
+      } else if (property === 'volume' || property === 'pan') {
+        const num = Number(raw.replace(',', '.'));
+        if (!Number.isFinite(num)) return data;
+        nextTrack[property] =
+          property === 'volume'
+            ? Math.min(2, Math.max(0, num))
+            : Math.min(1, Math.max(-1, num));
+        note = `${property} = ${String(nextTrack[property])}`;
+      } else if (property === 'solo' || property === 'mute' || property === 'muted') {
+        const on = !['false', 'off', 'no', '0'].includes(raw.toLowerCase());
+        const key = property === 'mute' ? 'muted' : property;
+        nextTrack[key] = on;
+        note = `${key} = ${on ? 'true' : 'false'}`;
+      } else {
+        return data;
+      }
+      return {
+        ...data,
+        tracks: tracks.map((track) => (track.id === target.id ? nextTrack : track)),
+      };
+    });
+    return done ? note : null;
+  }
+
+  if (action.type === 'quantize-clip' || action.type === 'insert-chord') {
+    if (file.app !== 'vid') return null;
+    const match = (attrOf(action, 'match', 'name') ?? '').trim().toLowerCase();
+    if (!match) return null;
+    let note: string | null = null;
+    const done = await patchData(file.id, (data) => {
+      const clips = Array.isArray(data.clips)
+        ? (data.clips as Record<string, unknown>[])
+        : [];
+      const target = clips.find(
+        (clip) =>
+          clip.kind === 'midi' &&
+          (String(clip.id ?? '').toLowerCase() === match ||
+            String(clip.name ?? '').toLowerCase().includes(match)),
+      );
+      if (!target) return data;
+      const notes = Array.isArray(target.notes)
+        ? (target.notes as Record<string, unknown>[])
+        : [];
+      if (action.type === 'quantize-clip') {
+        const grid = Number(attrOf(action, 'grid', 'value') ?? '0.25');
+        if (!Number.isFinite(grid) || grid <= 0) return data;
+        const quantized = notes.map((item) => {
+          const start = Math.round(Number(item.start ?? 0) / grid) * grid;
+          const duration = Math.max(
+            grid,
+            Math.round(Number(item.duration ?? grid) / grid) * grid,
+          );
+          return {
+            ...item,
+            start: Number(start.toFixed(4)),
+            duration: Number(duration.toFixed(4)),
+          };
+        });
+        note = `quantized ${quantized.length} notes`;
+        return {
+          ...data,
+          clips: clips.map((clip) =>
+            clip.id === target.id ? { ...clip, notes: quantized } : clip,
+          ),
+        };
+      }
+      const rootNames: Record<string, number> = {
+        C: 0,
+        'C#': 1,
+        D: 2,
+        'D#': 3,
+        E: 4,
+        F: 5,
+        'F#': 6,
+        G: 7,
+        'G#': 8,
+        A: 9,
+        'A#': 10,
+        B: 11,
+      };
+      const rootRaw = (attrOf(action, 'root', 'key') ?? 'C').toUpperCase();
+      const root = rootNames[rootRaw];
+      if (root === undefined) return data;
+      const kind = (attrOf(action, 'type', 'value') ?? 'major').toLowerCase();
+      const steps = kind.startsWith('min') ? [0, 3, 7] : [0, 4, 7];
+      const at = Math.max(0, Number(attrOf(action, 'at') ?? '0') || 0);
+      const duration = Math.max(
+        0.05,
+        Number(attrOf(action, 'duration') ?? '0.5') || 0.5,
+      );
+      const added = steps.map((step, index) => ({
+        id: `note_${Date.now().toString(36)}_${index}`,
+        pitch: 60 + root + step,
+        start: at,
+        duration,
+        velocity: 0.8,
+      }));
+      note = `${kind.startsWith('min') ? 'minor' : 'major'} chord on ${rootRaw}`;
+      return {
+        ...data,
+        clips: clips.map((clip) =>
+          clip.id === target.id ? { ...clip, notes: [...notes, ...added] } : clip,
+        ),
+      };
+    });
+    return done ? note : null;
+  }
+
   if (action.type === 'set-background') {
     if (file.app !== 'vid') return null;
     const color = attrOf(action, 'color', 'value') ?? value;
@@ -2002,6 +2208,139 @@ export async function applyAiAction(
     return done ? `${width || '?'} × ${height || '?'}` : null;
   }
 
+  if (action.type === 'add-text') {
+    if (file.app !== 'vid') return null;
+    const text = (attrOf(action, 'text', 'label', 'value') ?? 'Title').slice(0, 200);
+    const at = Math.max(0, Number(attrOf(action, 'at') ?? '0') || 0);
+    const duration = Math.max(0.5, Number(attrOf(action, 'duration') ?? '3') || 3);
+    const done = await patchData(file.id, (data) => {
+      const clips = Array.isArray(data.clips) ? (data.clips as Record<string, unknown>[]) : [];
+      const tracks = Array.isArray(data.tracks) ? (data.tracks as Record<string, unknown>[]) : [];
+      const trackName = (attrOf(action, 'track', 'trackId') ?? '').toLowerCase();
+      const track =
+        tracks.find(
+          (item) =>
+            String(item.id ?? '').toLowerCase() === trackName ||
+            String(item.name ?? '').toLowerCase().includes(trackName),
+        ) ?? tracks[0];
+      const clip = {
+        id: uid('clip_'),
+        kind: 'text',
+        name: text.slice(0, 40),
+        text,
+        src: '',
+        trackId: track?.id,
+        start: at,
+        duration,
+        volume: 1,
+        opacity: 1,
+        fontSize: Math.min(400, Math.max(8, Number(attrOf(action, 'size', 'fontSize') ?? '64') || 64)),
+        color: attrOf(action, 'color') ?? '#ffffff',
+        background: attrOf(action, 'background') ?? 'transparent',
+        x: 0,
+        y: 0,
+        scale: 1,
+        rotation: 0,
+      };
+      return { ...data, clips: [...clips, clip] };
+    });
+    return done ? `text: ${text.slice(0, 28)}` : null;
+  }
+
+  if (action.type === 'split-clip') {
+    if (file.app !== 'vid') return null;
+    const match = (attrOf(action, 'match', 'name') ?? '').trim().toLowerCase();
+    const at = Number(attrOf(action, 'at', 'value') ?? '');
+    if (!match || !Number.isFinite(at)) return null;
+    let note: string | null = null;
+    const done = await patchData(file.id, (data) => {
+      const clips = Array.isArray(data.clips) ? (data.clips as Record<string, unknown>[]) : [];
+      const target = clips.find(
+        (clip) =>
+          String(clip.id ?? '').toLowerCase() === match ||
+          String(clip.name ?? '').toLowerCase().includes(match),
+      );
+      if (!target) return data;
+      const start = Number(target.start ?? 0);
+      const duration = Number(target.duration ?? 0);
+      if (at <= start + 0.05 || at >= start + duration - 0.05) return data;
+      const offset = at - start;
+      const timed = target.kind === 'video' || target.kind === 'audio';
+      const speed = Number(target.speed ?? 1) || 1;
+      const left = { ...target, duration: offset, fadeOut: 0 };
+      const right = {
+        ...target,
+        id: uid('clip_'),
+        start: at,
+        duration: duration - offset,
+        fadeIn: 0,
+        ...(timed ? { inPoint: Number(target.inPoint ?? 0) + offset * speed } : {}),
+      };
+      note = `split at ${at}s`;
+      return {
+        ...data,
+        clips: clips.flatMap((clip) => (clip.id === target.id ? [left, right] : [clip])),
+      };
+    });
+    return done ? note : null;
+  }
+
+  if (action.type === 'extract-audio') {
+    if (file.app !== 'vid') return null;
+    const match = (attrOf(action, 'match', 'name') ?? '').trim().toLowerCase();
+    if (!match) return null;
+    let note: string | null = null;
+    const done = await patchData(file.id, (data) => {
+      const clips = Array.isArray(data.clips) ? (data.clips as Record<string, unknown>[]) : [];
+      const tracks = Array.isArray(data.tracks) ? (data.tracks as Record<string, unknown>[]) : [];
+      const target = clips.find(
+        (clip) =>
+          clip.kind === 'video' &&
+          (String(clip.id ?? '').toLowerCase() === match ||
+            String(clip.name ?? '').toLowerCase().includes(match)),
+      );
+      if (!target) return data;
+      let track = tracks.find((item) => item.id !== target.trackId);
+      const nextTracks = [...tracks];
+      if (!track) {
+        track = { id: uid('track_'), name: 'Audio', muted: false, volume: 1, pan: 0, solo: false };
+        nextTracks.push(track);
+      }
+      const audio = {
+        ...target,
+        id: uid('clip_'),
+        kind: 'audio',
+        name: `${String(target.name ?? 'Video')} (Audio)`,
+        trackId: track.id,
+        opacity: 1,
+        x: undefined,
+        y: undefined,
+        scale: undefined,
+        rotation: undefined,
+        notes: undefined,
+        effects: undefined,
+        project: undefined,
+        brightness: undefined,
+        contrast: undefined,
+        saturation: undefined,
+        hue: undefined,
+        fit: undefined,
+      };
+      note = `extracted audio from ${String(target.name ?? 'video')}`;
+      return {
+        ...data,
+        tracks: nextTracks,
+        clips: [
+          ...clips.map((clip) =>
+            clip.id === target.id ? { ...clip, volume: 0 } : clip,
+          ),
+          audio,
+        ],
+      };
+    });
+    return done ? note : null;
+  }
+
   if (action.type === 'remove-clip' || action.type === 'set-clip') {
     if (file.app !== 'vid') return null;
     const match = (attrOf(action, 'match', 'name', 'value') ?? '').trim().toLowerCase();
@@ -2020,15 +2359,113 @@ export async function applyAiAction(
         return { ...data, clips: clips.filter((clip) => clip.id !== target.id) };
       }
       const property = (attrOf(action, 'property', 'prop') ?? '').toLowerCase();
-      const raw = Number((attrOf(action, 'value') ?? '').replace(',', '.'));
-      if (!['volume', 'opacity', 'start', 'duration'].includes(property) || !Number.isFinite(raw)) {
+      const rawValue = attrOf(action, 'value') ?? '';
+      if (property.startsWith('effects.')) {
+        if (target.kind !== 'midi') return data;
+        const [, effect, field] = property.split('.');
+        if (
+          !effect ||
+          !field ||
+          !/^[a-z0-9]+$/.test(effect) ||
+          !/^[a-z0-9]+$/.test(field)
+        ) {
+          return data;
+        }
+        const effects = {
+          ...((target.effects as Record<string, unknown> | undefined) ?? {}),
+        };
+        const bucket = {
+          ...((effects[effect] as Record<string, unknown> | undefined) ?? {}),
+        };
+        bucket[field] = coerceValue(rawValue);
+        effects[effect] = bucket;
+        note = `effects.${effect}.${field} = ${rawValue}`;
+        return {
+          ...data,
+          clips: clips.map((clip) =>
+            clip.id === target.id ? { ...clip, effects } : clip,
+          ),
+        };
+      }
+      if (property === 'sound') {
+        if (target.kind !== 'midi') return data;
+        const sound = rawValue.trim().toLowerCase();
+        if (!/^[a-z0-9-]+$/.test(sound)) return data;
+        note = `sound = ${sound}`;
+        return {
+          ...data,
+          clips: clips.map((clip) =>
+            clip.id === target.id ? { ...clip, sound } : clip,
+          ),
+        };
+      }
+      if (property === 'fit') {
+        const fit = rawValue.trim().toLowerCase();
+        if (!['contain', 'cover'].includes(fit)) return data;
+        note = `fit = ${fit}`;
+        return {
+          ...data,
+          clips: clips.map((clip) =>
+            clip.id === target.id ? { ...clip, fit } : clip,
+          ),
+        };
+      }
+      if (property === 'text' || property === 'color' || property === 'background') {
+        note = `${property} = ${rawValue}`;
+        return {
+          ...data,
+          clips: clips.map((clip) =>
+            clip.id === target.id ? { ...clip, [property]: rawValue } : clip,
+          ),
+        };
+      }
+      const raw = Number(rawValue.replace(',', '.'));
+      if (
+        ![
+          'volume',
+          'opacity',
+          'start',
+          'duration',
+          'inPoint',
+          'speed',
+          'fadeIn',
+          'fadeOut',
+          'x',
+          'y',
+          'scale',
+          'rotation',
+          'fontSize',
+          'brightness',
+          'contrast',
+          'saturation',
+          'hue',
+        ].includes(property) ||
+        !Number.isFinite(raw)
+      ) {
         return data;
       }
-      const safe = property === 'volume' || property === 'opacity'
-        ? Math.min(1, Math.max(0, raw))
-        : property === 'duration'
-          ? Math.max(0.1, raw)
-          : Math.max(0, raw);
+      const safe =
+        property === 'volume' || property === 'opacity'
+          ? Math.min(1, Math.max(0, raw))
+          : property === 'duration'
+            ? Math.max(0.1, raw)
+            : property === 'speed'
+              ? Math.min(4, Math.max(0.25, raw))
+              : property === 'scale'
+                ? Math.min(4, Math.max(0.1, raw))
+                : property === 'x' || property === 'y'
+                  ? Math.min(100, Math.max(-100, raw))
+                  : property === 'rotation'
+                    ? Math.min(180, Math.max(-180, raw))
+                    : property === 'fontSize'
+                      ? Math.min(400, Math.max(8, raw))
+                      : property === 'brightness' || property === 'contrast'
+                        ? Math.min(3, Math.max(0.2, raw))
+                        : property === 'saturation'
+                          ? Math.min(3, Math.max(0, raw))
+                          : property === 'hue'
+                            ? Math.min(180, Math.max(-180, raw))
+                            : Math.max(0, raw);
       note = `${property} = ${safe}`;
       return {
         ...data,

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Clapperboard, Download, Eye, EyeOff, Play, Plus, Trash2 } from 'lucide-react';
+import { Clapperboard, Download, Eye, EyeOff, Trash2 } from 'lucide-react';
 import { useUiText } from '../lib/i18n';
 import { download, slugify } from '../lib/utils';
 import { useDocStore } from './store';
@@ -54,12 +54,6 @@ export function ScenesPanel() {
       'custom')
     : 'custom';
 
-  const addScene = () =>
-    window.dispatchEvent(new CustomEvent('yuga:add-scene'));
-
-  const present = (id?: string) =>
-    window.dispatchEvent(new CustomEvent('yuga:present-scene', { detail: { id } }));
-
   const exportScene = (item: CanvasScene, index: number) => {
     const name = slugify(sceneTitle(doc, item, index)) || `Szene-${index + 1}`;
     download(`${name}.svg`, sceneSvg(doc, item), 'image/svg+xml;charset=utf-8');
@@ -97,20 +91,6 @@ export function ScenesPanel() {
             ? scenes.length
             : `${includedScenes.length}/${scenes.length}`}
         </span>
-      </div>
-
-      <div className="scene-actions">
-        <button className="btn sm" style={{ flex: 1 }} onClick={addScene} title={tx('Neue Szene aus der aktuellen Ansicht')}>
-          <Plus size={12} /> {tx('Aus Ansicht')}
-        </button>
-        <button
-          className="btn sm"
-          disabled={includedScenes.length === 0}
-          onClick={() => present(scene && !scene.excluded ? scene.id : undefined)}
-          title={tx('Szenen präsentieren')}
-        >
-          <Play size={12} /> {tx('Präsentieren')}
-        </button>
       </div>
 
       {scenes.length > 0 && (

@@ -3,20 +3,6 @@ import type { AppId } from './apps';
 import { migrateLegacyFile } from './legacy';
 import { uid } from './utils';
 import { publishFile } from './collab';
-import {
-  DATA_FILES_DIR,
-  DATA_FOLDERS_FILE,
-  DATA_PREFS_FILE,
-  folderHasData,
-  forgetDataFolder,
-  getDataFolder,
-  listJsonFiles,
-  pickDataFolder,
-  readJsonFile,
-  removePath,
-  restoreDataFolder,
-  writeJsonFile,
-} from './dataFolder';
 
 export interface WorkspaceFile<T = unknown> {
   id: string;
@@ -114,12 +100,6 @@ function open() {
   return dbPromise;
 }
 
-/** The connected data folder, after the remembered handle was restored. */
-async function activeFolder(): Promise<FileSystemDirectoryHandle | null> {
-  await restoreDataFolder();
-  return getDataFolder();
-}
-
 const emit = () => {
   window.dispatchEvent(new CustomEvent('yuga:files-changed'));
   // The desk runs in the parent frame and keeps tab chips in sync.
@@ -173,25 +153,14 @@ export function onFoldersChanged(cb: () => void) {
 }
 
 export async function listFiles(app?: AppId): Promise<WorkspaceFile[]> {
-  const folder = await activeFolder();
-  const files: WorkspaceFile[] = folder
-    ? await listJsonFiles<WorkspaceFile>(folder, DATA_FILES_DIR)
-    : await (async () => {
-        const db = await open();
-        return db ? await db.getAll(FILES) : [...memory.values()];
-      })();
+  const db = await open();
+  const files: WorkspaceFile[] = db ? await db.getAll(FILES) : [...memory.values()];
   return files
     .filter((f) => !f.trashedAt && (!app || f.app === app))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 export async function getFile<T = unknown>(id: string): Promise<WorkspaceFile<T> | undefined> {
-  const folder = await activeFolder();
-  if (folder) {
-    return (
-      (await readJsonFile<WorkspaceFile<T>>(folder, [DATA_FILES_DIR, `${id}.json`])) ?? undefined
-    );
-  }
   const db = await open();
   const file = db
     ? ((await db.get(FILES, id)) as WorkspaceFile<T> | undefined)
@@ -201,14 +170,9 @@ export async function getFile<T = unknown>(id: string): Promise<WorkspaceFile<T>
 
 export async function putFile<T = unknown>(file: WorkspaceFile<T>): Promise<void> {
   const next = { ...file, updatedAt: Date.now() };
-  const folder = await activeFolder();
-  if (folder) {
-    await writeJsonFile(folder, [DATA_FILES_DIR, `${next.id}.json`], next);
-  } else {
-    const db = await open();
-    if (db) await db.put(FILES, next);
-    else memory.set(next.id, next);
-  }
+  const db = await open();
+  if (db) await db.put(FILES, next);
+  else memory.set(next.id, next);
   emit();
   notifyChange({ key: `file/${next.id}`, kind: 'file', at: next.updatedAt });
   publishFile(next as WorkspaceFile);
@@ -229,14 +193,9 @@ export async function createFile<T = unknown>(
 }
 
 export async function deleteFile(id: string): Promise<void> {
-  const folder = await activeFolder();
-  if (folder) {
-    await removePath(folder, [DATA_FILES_DIR, `${id}.json`]);
-  } else {
-    const db = await open();
-    if (db) await db.delete(FILES, id);
-    else memory.delete(id);
-  }
+  const db = await open();
+  if (db) await db.delete(FILES, id);
+  else memory.delete(id);
   emit();
   notifyChange({ key: `file/${id}`, kind: 'file', at: Date.now(), deleted: true });
 }
@@ -247,10 +206,6 @@ export async function deleteFile(id: string): Promise<void> {
  */
 
 async function readFile(id: string): Promise<WorkspaceFile | undefined> {
-  const folder = await activeFolder();
-  if (folder) {
-    return (await readJsonFile<WorkspaceFile>(folder, [DATA_FILES_DIR, `${id}.json`])) ?? undefined;
-  }
   const db = await open();
   return db
     ? ((await db.get(FILES, id)) as WorkspaceFile | undefined)
@@ -258,14 +213,9 @@ async function readFile(id: string): Promise<WorkspaceFile | undefined> {
 }
 
 async function writeFile(file: WorkspaceFile): Promise<void> {
-  const folder = await activeFolder();
-  if (folder) {
-    await writeJsonFile(folder, [DATA_FILES_DIR, `${file.id}.json`], file);
-  } else {
-    const db = await open();
-    if (db) await db.put(FILES, file);
-    else memory.set(file.id, file);
-  }
+  const db = await open();
+  if (db) await db.put(FILES, file);
+  else memory.set(file.id, file);
   emit();
   notifyChange({ key: `file/${file.id}`, kind: 'file', at: Date.now() });
 }
@@ -290,13 +240,8 @@ export async function restoreFile(id: string): Promise<void> {
 }
 
 export async function listTrash(): Promise<WorkspaceFile[]> {
-  const folder = await activeFolder();
-  const files: WorkspaceFile[] = folder
-    ? await listJsonFiles<WorkspaceFile>(folder, DATA_FILES_DIR)
-    : await (async () => {
-        const db = await open();
-        return db ? await db.getAll(FILES) : [...memory.values()];
-      })();
+  const db = await open();
+  const files: WorkspaceFile[] = db ? await db.getAll(FILES) : [...memory.values()];
   return files
     .filter((file) => Boolean(file.trashedAt))
     .sort((a, b) => (b.trashedAt ?? 0) - (a.trashedAt ?? 0));
@@ -310,14 +255,6 @@ export async function emptyTrash(): Promise<void> {
 
 /** Rename a file without treating the rename as a document edit. */
 export async function renameFile(id: string, name: string): Promise<void> {
-  const folder = await activeFolder();
-  if (folder) {
-    const file = await readJsonFile<WorkspaceFile>(folder, [DATA_FILES_DIR, `${id}.json`]);
-    if (!file) return;
-    await writeJsonFile(folder, [DATA_FILES_DIR, `${id}.json`], { ...file, name });
-    emit();
-    return;
-  }
   const db = await open();
   const file = db
     ? ((await db.get(FILES, id)) as WorkspaceFile | undefined)
@@ -343,14 +280,6 @@ export async function updateFileMeta(
     }
     return { ...file, meta };
   };
-  const folder = await activeFolder();
-  if (folder) {
-    const file = await readJsonFile<WorkspaceFile>(folder, [DATA_FILES_DIR, `${id}.json`]);
-    if (!file) return;
-    await writeJsonFile(folder, [DATA_FILES_DIR, `${id}.json`], apply(file));
-    emit();
-    return;
-  }
   const db = await open();
   const file = db
     ? ((await db.get(FILES, id)) as WorkspaceFile | undefined)
@@ -364,36 +293,25 @@ export async function updateFileMeta(
 }
 
 async function readFolders(): Promise<WorkspaceFolder[]> {
-  const folder = await activeFolder();
-  if (folder) {
-    return (await readJsonFile<WorkspaceFolder[]>(folder, [DATA_FOLDERS_FILE])) ?? [];
-  }
   const db = await open();
   return db ? await db.getAll(FOLDERS) : [...memoryFolders.values()];
 }
 
 async function writeFolders(folders: WorkspaceFolder[], notify = true): Promise<void> {
-  const folder = await activeFolder();
-  if (folder) {
-    await writeJsonFile(folder, [DATA_FOLDERS_FILE], folders);
+  const db = await open();
+  if (db) {
+    const tx = db.transaction(FOLDERS, 'readwrite');
+    await tx.store.clear();
+    for (const item of folders) await tx.store.put(item);
+    await tx.done;
   } else {
-    const db = await open();
-    if (db) {
-      const tx = db.transaction(FOLDERS, 'readwrite');
-      await tx.store.clear();
-      for (const item of folders) await tx.store.put(item);
-      await tx.done;
-    } else {
-      memoryFolders.clear();
-      for (const item of folders) memoryFolders.set(item.id, item);
-    }
+    memoryFolders.clear();
+    for (const item of folders) memoryFolders.set(item.id, item);
   }
   if (notify) notifyChange({ key: 'folders', kind: 'folders', at: Date.now() });
 }
 
 async function readAllFiles(): Promise<WorkspaceFile[]> {
-  const folder = await activeFolder();
-  if (folder) return listJsonFiles<WorkspaceFile>(folder, DATA_FILES_DIR);
   const db = await open();
   return db ? await db.getAll(FILES) : [...memory.values()];
 }
@@ -483,10 +401,6 @@ export async function deleteFolder(id: string): Promise<void> {
 }
 
 async function readPrefs(): Promise<Record<string, unknown>> {
-  const folder = await activeFolder();
-  if (folder) {
-    return (await readJsonFile<Record<string, unknown>>(folder, [DATA_PREFS_FILE])) ?? {};
-  }
   const db = await open();
   if (!db) {
     const rows: Record<string, unknown> = {};
@@ -510,11 +424,6 @@ async function readPrefs(): Promise<Record<string, unknown>> {
 }
 
 async function writePrefs(prefs: Record<string, unknown>): Promise<void> {
-  const folder = await activeFolder();
-  if (folder) {
-    await writeJsonFile(folder, [DATA_PREFS_FILE], prefs);
-    return;
-  }
   const db = await open();
   if (!db) {
     for (const [key, value] of Object.entries(prefs)) {
@@ -547,123 +456,6 @@ export async function setPref<T = unknown>(key: string, value: T): Promise<void>
   }
 }
 
-/* ------------------------------------------------------------------ *
- * On-disk data folder (File System Access API)
- *
- * The folder becomes the source of truth:
- *   files/<id>.json   one JSON file per workspace file
- *   folders.json      library folders
- *   prefs.json        workspace preferences (tasks, events, mail, …)
- * Connecting an empty folder writes the current browser data into it;
- * connecting an existing Yuga folder imports it.
- * ------------------------------------------------------------------ */
-
-async function seedFolder(dir: FileSystemDirectoryHandle): Promise<void> {
-  const db = await open();
-  const files: WorkspaceFile[] = db ? await db.getAll(FILES) : [...memory.values()];
-  for (const file of files) {
-    await writeJsonFile(dir, [DATA_FILES_DIR, `${file.id}.json`], file);
-  }
-  const folders: WorkspaceFolder[] = db ? await db.getAll(FOLDERS) : [...memoryFolders.values()];
-  await writeJsonFile(dir, [DATA_FOLDERS_FILE], folders);
-  /* Read prefs from their original place: the folder is already active here. */
-  const prefs: Record<string, unknown> = {};
-  if (db) {
-    for (const row of (await db.getAll(PREFS)) as { key: string; value: unknown }[]) {
-      prefs[row.key] = row.value;
-    }
-  } else {
-    try {
-      for (let index = 0; index < localStorage.length; index += 1) {
-        const storageKey = localStorage.key(index);
-        if (!storageKey?.startsWith('yuga:pref:')) continue;
-        const raw = localStorage.getItem(storageKey);
-        if (raw) prefs[storageKey.slice('yuga:pref:'.length)] = JSON.parse(raw);
-      }
-    } catch {
-      /* seed what we can */
-    }
-  }
-  await writeJsonFile(dir, [DATA_PREFS_FILE], prefs);
-}
-
-async function importFolderIntoLocal(dir: FileSystemDirectoryHandle): Promise<void> {
-  const files = await listJsonFiles<WorkspaceFile>(dir, DATA_FILES_DIR);
-  const folders = (await readJsonFile<WorkspaceFolder[]>(dir, [DATA_FOLDERS_FILE])) ?? [];
-  const prefs = (await readJsonFile<Record<string, unknown>>(dir, [DATA_PREFS_FILE])) ?? {};
-  const db = await open();
-  if (db) {
-    const tx = db.transaction([FILES, FOLDERS, PREFS], 'readwrite');
-    await tx.objectStore(FILES).clear();
-    await tx.objectStore(FOLDERS).clear();
-    await tx.objectStore(PREFS).clear();
-    for (const file of files) await tx.objectStore(FILES).put(file);
-    for (const folder of folders) await tx.objectStore(FOLDERS).put(folder);
-    for (const [key, value] of Object.entries(prefs)) {
-      await tx.objectStore(PREFS).put({ key, value });
-    }
-    await tx.done;
-  } else {
-    memory.clear();
-    memoryFolders.clear();
-    for (const file of files) memory.set(file.id, file);
-    for (const folder of folders) memoryFolders.set(folder.id, folder);
-    for (const [key, value] of Object.entries(prefs)) {
-      localStorage.setItem('yuga:pref:' + key, JSON.stringify(value));
-    }
-  }
-}
-
-function announceWorkspaceChange() {
-  emit();
-  emitFolders();
-  window.dispatchEvent(new CustomEvent('yuga:prefs-changed', { detail: {} }));
-}
-
-/**
- * Ask the user for a folder and use it from now on. Resolves null when the
- * picker was cancelled. Returns whether existing folder data was imported or
- * the current workspace was written into the folder.
- */
-/** Mirror one connected data folder into another ("change folder"). */
-async function copyFolderInto(
-  source: FileSystemDirectoryHandle,
-  target: FileSystemDirectoryHandle,
-): Promise<void> {
-  const files = await listJsonFiles<WorkspaceFile>(source, DATA_FILES_DIR);
-  for (const file of files) {
-    await writeJsonFile(target, [DATA_FILES_DIR, `${file.id}.json`], file);
-  }
-  const folders =
-    (await readJsonFile<WorkspaceFolder[]>(source, [DATA_FOLDERS_FILE])) ?? [];
-  await writeJsonFile(target, [DATA_FOLDERS_FILE], folders);
-  const prefs =
-    (await readJsonFile<Record<string, unknown>>(source, [DATA_PREFS_FILE])) ?? {};
-  await writeJsonFile(target, [DATA_PREFS_FILE], prefs);
-}
-
-export async function connectDataFolder(): Promise<'seeded' | 'imported' | null> {
-  /* Switching folders copies the current one, not the stale browser copy. */
-  const previous = getDataFolder();
-  const dir = await pickDataFolder();
-  if (!dir) return null;
-  const imported = await folderHasData(dir);
-  if (!imported) {
-    if (previous) await copyFolderInto(previous, dir);
-    else await seedFolder(dir);
-  }
-  announceWorkspaceChange();
-  return imported ? 'imported' : 'seeded';
-}
-
-/** Copy the folder's contents back into the browser, then stop using it. */
-export async function disconnectDataFolder(): Promise<void> {
-  const dir = getDataFolder();
-  if (dir) await importFolderIntoLocal(dir);
-  await forgetDataFolder();
-  announceWorkspaceChange();
-}
-
 export const storageIsMemory = () => memoryMode;
 
 /* Cloud sync helpers ----------------------------------------------------
@@ -690,27 +482,17 @@ export async function getAllPrefs(): Promise<Record<string, unknown>> {
 
 /** Write a file from the cloud with its stored updatedAt unchanged. */
 export async function applyRemoteFile(file: WorkspaceFile): Promise<void> {
-  const folder = await activeFolder();
-  if (folder) {
-    await writeJsonFile(folder, [DATA_FILES_DIR, `${file.id}.json`], file);
-  } else {
-    const db = await open();
-    if (db) await db.put(FILES, file);
-    else memory.set(file.id, file);
-  }
+  const db = await open();
+  if (db) await db.put(FILES, file);
+  else memory.set(file.id, file);
   emit();
 }
 
 /** Remove a file because another device deleted it. */
 export async function applyRemoteFileDelete(id: string): Promise<void> {
-  const folder = await activeFolder();
-  if (folder) {
-    await removePath(folder, [DATA_FILES_DIR, `${id}.json`]);
-  } else {
-    const db = await open();
-    if (db) await db.delete(FILES, id);
-    else memory.delete(id);
-  }
+  const db = await open();
+  if (db) await db.delete(FILES, id);
+  else memory.delete(id);
   emit();
 }
 
@@ -726,6 +508,9 @@ export async function applyRemotePref(key: string, value: unknown | null): Promi
   else prefs[key] = value;
   await writePrefs(prefs);
   window.dispatchEvent(new CustomEvent('yuga:prefs-changed', { detail: { key } }));
+  if (key === 'usage.stats.v1' || key.startsWith('usage.stats.')) {
+    window.dispatchEvent(new CustomEvent('yuga:usage-changed'));
+  }
   try {
     const channel = new BroadcastChannel('yuga:prefs-changed');
     channel.postMessage({ key });

@@ -3,8 +3,6 @@ import {
   AlignCenter,
   AlignLeft,
   AlignRight,
-  ArrowDown,
-  ArrowUp,
   Bold,
   Check,
   GripVertical,
@@ -14,7 +12,6 @@ import {
   LocateFixed,
   Minus,
   Plus,
-  Trash2,
   X,
 } from 'lucide-react';
 import { FONTS, FONT_SIZES, normalizeFont } from '../lib/fonts';
@@ -100,24 +97,6 @@ const SHAPES: { id: ShapeKind; label: string; path: string }[] = [
   })),
 ];
 
-function MirroringIcon({ mode }: { mode: NodeMirroring }) {
-  return (
-    <svg width="18" height="12" viewBox="0 0 20 12" aria-hidden="true">
-      <path d="M2 6h16" stroke="currentColor" strokeWidth="1" opacity="0.35" />
-      {mode === 'free' && (
-        <path d="M10 6 4 2M10 6l6 2" stroke="currentColor" strokeWidth="1.4" />
-      )}
-      {mode === 'smooth' && (
-        <path d="M10 6 3 3M10 6l5 2" stroke="currentColor" strokeWidth="1.4" />
-      )}
-      {mode === 'symmetric' && (
-        <path d="M10 6 4 2M10 6l6 4" stroke="currentColor" strokeWidth="1.4" />
-      )}
-      <circle cx="10" cy="6" r="1.8" fill="currentColor" />
-    </svg>
-  );
-}
-
 function ColorField({
   label,
   value,
@@ -147,6 +126,25 @@ function ColorField({
         onAlpha={onAlpha}
       />
     </div>
+  );
+}
+
+/** Small glyph for the three node mirroring modes. */
+export function MirroringIcon({ mode }: { mode: NodeMirroring }) {
+  return (
+    <svg width="18" height="12" viewBox="0 0 20 12" aria-hidden="true">
+      <path d="M2 6h16" stroke="currentColor" strokeWidth="1" opacity="0.35" />
+      {mode === 'free' && (
+        <path d="M10 6 4 2M10 6l6 2" stroke="currentColor" strokeWidth="1.4" />
+      )}
+      {mode === 'smooth' && (
+        <path d="M10 6 3 3M10 6l5 2" stroke="currentColor" strokeWidth="1.4" />
+      )}
+      {mode === 'symmetric' && (
+        <path d="M10 6 4 2M10 6l6 4" stroke="currentColor" strokeWidth="1.4" />
+      )}
+      <circle cx="10" cy="6" r="1.8" fill="currentColor" />
+    </svg>
   );
 }
 
@@ -358,7 +356,6 @@ interface InspectorProps {
 export function Inspector({
   pageElement,
   onPagePatch,
-  onPageArrange,
   onPageClose,
 }: InspectorProps = {}) {
   const tx = useUiText();
@@ -494,58 +491,6 @@ export function Inspector({
           </div>
           {el.type !== 'widget' && el.type !== 'shape' && (
             <ElementControls el={el} patchEl={patchEl} />
-          )}
-          {el.type !== 'widget' && el.type !== 'shape' && (
-          <div className="insp-sec">
-            <div className="insp-sec-title">{tx('Anordnung')}</div>
-            <div className="row">
-              <button
-                className="btn sm"
-                style={{ flex: 1 }}
-                onClick={() =>
-                  pageEditing
-                    ? onPageArrange?.('front')
-                    : useDocStore.getState().reorderSelected('front')
-                }
-              >
-                <ArrowUp /> {tx('Nach vorn')}
-              </button>
-              <button
-                className="btn sm"
-                style={{ flex: 1 }}
-                onClick={() =>
-                  pageEditing
-                    ? onPageArrange?.('back')
-                    : useDocStore.getState().reorderSelected('back')
-                }
-              >
-                <ArrowDown /> {tx('Nach hinten')}
-              </button>
-            </div>
-            <div className="row">
-              <button
-                className="btn sm"
-                style={{ flex: 1 }}
-                onClick={() =>
-                  pageEditing
-                    ? onPageArrange?.('duplicate')
-                    : useDocStore.getState().duplicateSelected()
-                }
-              >
-                {tx('Duplizieren')}
-              </button>
-              <button
-                className="btn sm danger"
-                onClick={() =>
-                  pageEditing
-                    ? onPageArrange?.('delete')
-                    : useDocStore.getState().deleteSelected()
-                }
-              >
-                <Trash2 /> {tx('Löschen')}
-              </button>
-            </div>
-          </div>
           )}
         </>
       ) : (
@@ -744,7 +689,6 @@ export function ElementControls({
   bare?: boolean;
 }) {
   const tx = useUiText();
-  const activeNode = useDocStore((s) => s.selectedNode);
   const doc = useDocStore((s) => s.doc);
   if (el.type === 'note') {
     const note = el as NoteElement;
@@ -1020,46 +964,37 @@ export function ElementControls({
       return (
         <div className="insp-sec">
           <div className="insp-sec-title">{tx('Vektorpunkt')}</div>
-          <ColorField
-            label={tx('Farbe')}
-            value={line.color}
-            onChange={(v) => patchEl({ color: v } as Partial<DocElement>)}
-          />
-          <div className="insp-field">
-            <span>{tx('Größe')}</span>
-            <div className="range-row" style={{ width: 126 }}>
-              <input
-                type="range"
-                min={1}
-                max={10}
-                step={0.5}
-                value={line.width}
-                onChange={(e) =>
-                  patchEl({ width: Number(e.target.value) } as Partial<DocElement>)
-                }
+          {bare && (
+            <>
+              <ColorField
+                label={tx('Farbe')}
+                value={line.color}
+                onChange={(v) => patchEl({ color: v } as Partial<DocElement>)}
               />
-              <span className="val">{line.width}</span>
-            </div>
-          </div>
+              <div className="insp-field">
+                <span>{tx('Größe')}</span>
+                <div className="range-row" style={{ width: 126 }}>
+                  <input
+                    type="range"
+                    min={1}
+                    max={10}
+                    step={0.5}
+                    value={line.width}
+                    onChange={(e) =>
+                      patchEl({ width: Number(e.target.value) } as Partial<DocElement>)
+                    }
+                  />
+                  <span className="val">{line.width}</span>
+                </div>
+              </div>
+            </>
+          )}
           <p className="insp-empty" style={{ padding: 0 }}>
             {tx('Punkt mit dem Auswahlwerkzeug verschieben.')}
           </p>
         </div>
       );
     }
-    const nodeIndex =
-      activeNode?.id === line.id && activeNode.index < (line.nodes?.length ?? 0)
-        ? activeNode.index
-        : -1;
-    const nodeMirroring = line.nodeMirroring?.[nodeIndex] ?? 'free';
-    const setNodeMirroring = (mode: NodeMirroring) => {
-      const next = [...(line.nodeMirroring ?? [])];
-      for (let i = 0; i < (line.nodes?.length ?? 0); i += 1) {
-        if (!next[i]) next[i] = 'free';
-      }
-      next[nodeIndex] = mode;
-      patchEl({ nodeMirroring: next } as Partial<DocElement>, true);
-    };
     const anchorName = (anchor: AnchorId) =>
       tx(
         ({
@@ -1099,11 +1034,7 @@ export function ElementControls({
     };
     return (
       <div className="insp-sec">
-        <div className="insp-sec-title">
-          {nodeIndex >= 0
-            ? `${tx('Linie')} · ${tx('Knoten')} ${nodeIndex + 1}`
-            : tx('Linie')}
-        </div>
+        <div className="insp-sec-title">{tx('Linie')}</div>
         <div className="line-links">
           <div className="line-links-title">
             <Link2 size={10} /> {tx('Verbindungen')}
@@ -1173,38 +1104,13 @@ export function ElementControls({
             </div>
           )}
         </div>
-        {nodeIndex >= 0 && (
+        {bare && (
           <>
-            <div className="insp-field">
-              <span>{tx('Spiegelung')}</span>
-              <div className="mini-seg" style={{ width: 126 }}>
-                {(['free', 'smooth', 'symmetric'] as const).map((mode) => (
-                  <button
-                    key={mode}
-                    className={nodeMirroring === mode ? 'on' : ''}
-                    title={tx(
-                      mode === 'free' ? 'Frei' : mode === 'smooth' ? 'Weich' : 'Symmetrisch',
-                    )}
-                    aria-label={tx(
-                      mode === 'free' ? 'Frei' : mode === 'smooth' ? 'Weich' : 'Symmetrisch',
-                    )}
-                    onClick={() => setNodeMirroring(mode)}
-                  >
-                    <MirroringIcon mode={mode} />
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="insp-empty" style={{ padding: '0 0 8px' }}>
-              {tx('Gilt nur für diesen Knoten.')}
-            </div>
-          </>
-        )}
-        <ColorField
-          label={tx('Farbe')}
-          value={line.color}
-          onChange={(v) => patchEl({ color: v } as Partial<DocElement>)}
-        />
+            <ColorField
+              label={tx('Farbe')}
+              value={line.color}
+              onChange={(v) => patchEl({ color: v } as Partial<DocElement>)}
+            />
         <div className="insp-field">
           <span>{tx('Stärke')}</span>
           <div className="range-row" style={{ width: 126 }}>
@@ -1289,6 +1195,26 @@ export function ElementControls({
             {(line.nodes?.length ?? 0) + 2}
           </span>
         </div>
+        {((line.nodes?.length ?? 0) > 0 || line.closed) && (
+          <div className="insp-field">
+            <span>{tx('Eckenradius')}</span>
+            <div className="range-row" style={{ width: 126 }}>
+              <input
+                type="range"
+                min={0}
+                max={80}
+                step={1}
+                value={line.cornerRadius ?? 0}
+                onChange={(e) =>
+                  patchEl({
+                    cornerRadius: Number(e.target.value),
+                  } as Partial<DocElement>)
+                }
+              />
+              <span className="val">{Math.round(line.cornerRadius ?? 0)}</span>
+            </div>
+          </div>
+        )}
         {(line.nodes?.length ?? 0) === 0 && line.curve !== 0 && (
           <>
             <div className="insp-field">
@@ -1312,13 +1238,15 @@ export function ElementControls({
             </p>
           </>
         )}
-        <LineStyleField
-          value={lineStyleOf(line)}
-          disabled={!!line.vectorPoint}
-          onChange={(v) =>
-            patchEl({ lineStyle: v, dashed: v !== 'solid' } as Partial<DocElement>, true)
-          }
-        />
+            <LineStyleField
+              value={lineStyleOf(line)}
+              disabled={!!line.vectorPoint}
+              onChange={(v) =>
+                patchEl({ lineStyle: v, dashed: v !== 'solid' } as Partial<DocElement>, true)
+              }
+            />
+          </>
+        )}
         <p className="insp-empty" style={{ padding: 0 }}>
           {tx('Knoten über das + auf der Linie hinzufügen; Doppelklick auf einen Knoten entfernt ihn.')}
         </p>

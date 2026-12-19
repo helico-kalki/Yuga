@@ -73,7 +73,7 @@ import { ContextMenu, type ContextMenuItem } from '../components/ContextMenu';
 import { getFile, getPref, putFile, setPref, type WorkspaceFile } from '../lib/storage';
 import { download, slugify } from '../lib/utils';
 import { toast } from '../lib/toast';
-import { FONTS } from '../lib/fonts';
+import { FONTS, fontStack } from '../lib/fonts';
 import { pressureWidth } from '../lib/settings';
 import { createPicsDoc, createPicsFile, picsExcerpt } from '../pics/model';
 import { openTerminalForFile } from '../lib/openTerminal';
@@ -3395,7 +3395,7 @@ export function PicsPage() {
     ctx.globalAlpha = alpha;
     ctx.fillStyle = paintColor.current;
     ctx.textBaseline = 'top';
-    ctx.font = `${textBold ? '700 ' : ''}${textSize}px "${textFont}", system-ui, sans-serif`;
+    ctx.font = `${textBold ? '700 ' : ''}${textSize}px ${fontStack(textFont)}`;
     text.split('\n').forEach((line, index) => {
       ctx.fillText(line, draft.x, draft.y + index * textSize * 1.25);
     });
@@ -4827,7 +4827,7 @@ export function PicsPage() {
                     top: textDraft.y * view.zoom,
                     color: paintColor.current,
                     fontSize: textSize * view.zoom,
-                    fontFamily: `"${textFont}", system-ui, sans-serif`,
+                    fontFamily: fontStack(textFont),
                     fontWeight: textBold ? 700 : 400,
                   }}
                   placeholder={tr('Text tippen…')}

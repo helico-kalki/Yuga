@@ -15,14 +15,24 @@ import {
   Image as ImageIcon,
   LayoutGrid,
   Loader2,
+  Magnet,
+  Maximize2,
+  Mic,
+  Minimize2,
   Music,
   Pause,
   Play,
   Plus,
+  Redo2,
+  Scissors,
   SkipBack,
   SkipForward,
+  SlidersHorizontal,
+  Square,
   Terminal as TerminalIcon,
   Trash2,
+  Type,
+  Undo2,
   Volume2,
   VolumeX,
   X,
@@ -40,18 +50,36 @@ import { tr } from '../lib/i18n';
 import { openTerminalForFile } from '../lib/openTerminal';
 import { useFileUpdated } from '../lib/aiActions';
 import {
+  barSeconds,
+  beatSeconds,
+  beatsPerBarOf,
+  beatUnitOf,
+  bpmOf,
   clipAlpha,
   clipGain,
   clipValue,
   createTrack,
   createVidFile,
+  KEYS,
   KEYFRAME_RANGE,
+  keyPitchClass,
   normalizeClip,
   normalizeVidDoc,
+  quarterSeconds,
+  scalePitchClasses,
+  stepSeconds,
+  trackAudible,
+  trackGain,
+  trackPan,
   vidExcerpt,
 } from '../vid/model';
+import { buildMidiFile, parseMidiFile } from '../vid/midiFile';
+import { encodeWav } from '../vid/wav';
+import { MidiEffectsDialog } from '../vid/MidiEffectsDialog';
 import { Notation } from '../vid/Notation';
+import { RhythmLane } from '../vid/RhythmLane';
 import { SoundSelect } from '../vid/SoundSelect';
+import { hasActiveMidiEffects, midiEffectsOf } from '../vid/effects';
 import { instrumentForClip, scheduleMidi } from '../vid/sounds';
 import type { Doc } from '../docs/types';
 import type { PicsDoc } from '../pics/types';
@@ -62,6 +90,7 @@ import type {
   VidKeyframe,
   VidKeyframeProperty,
   VidMidiNote,
+  VidScaleMode,
 } from '../vid/types';
 
 type SaveState = 'saved' | 'saving' | 'dirty';
@@ -72,9 +101,30 @@ type VidContextMenu = {
   time: number;
   trackId?: string | null;
 };
+interface MediaAudioNode {
+  source: MediaElementAudioSourceNode;
+  gain: GainNode;
+  panner: StereoPannerNode;
+}
+
 type DragState =
-  | { kind: 'move'; id: string; startX: number; start: number }
-  | { kind: 'trim'; id: string; startX: number; duration: number }
+  | {
+      kind: 'move';
+      id: string;
+      startX: number;
+      start: number;
+      others?: { id: string; start: number }[];
+    }
+  | { kind: 'trim'; id: string; startX: number; duration: number; start: number }
+  | {
+      kind: 'trimLeft';
+      id: string;
+      startX: number;
+      start: number;
+      duration: number;
+      inPoint: number;
+      speed: number;
+    }
   | {
       kind: 'keyframe';
       id: string;
@@ -137,7 +187,9 @@ const keyframePropertiesFor = (clip: VidClip): VidKeyframeProperty[] => {
     case 'image':
       return ['x', 'y', 'scale', 'rotation', 'opacity'];
     case 'video':
-      return ['opacity', 'volume'];
+      return ['x', 'y', 'scale', 'rotation', 'opacity', 'volume'];
+    case 'text':
+      return ['x', 'y', 'scale', 'rotation', 'opacity'];
     case 'midi':
       return ['opacity', 'volume'];
     case 'audio':
@@ -147,12 +199,19 @@ const keyframePropertiesFor = (clip: VidClip): VidKeyframeProperty[] => {
   }
 };
 
+/** CSS/Canvas colour filter for image and video clips. */
+const colorFilter = (clip: VidClip) =>
+  `brightness(${clip.brightness ?? 1}) contrast(${clip.contrast ?? 1}) saturate(${clip.saturation ?? 1}) hue-rotate(${clip.hue ?? 0}deg)`;
+
 const imageTransform = (clip: VidClip, time: number) =>
   `translate(${clipValue(clip, 'x', time)}%, ${clipValue(clip, 'y', time)}%) rotate(${clipValue(
     clip,
     'rotation',
     time,
   )}deg) scale(${clipValue(clip, 'scale', time)})`;
+/** Source time inside a trimmed and sped-up media clip. */
+const clipSourceTime = (clip: VidClip, local: number) =>
+  (clip.inPoint ?? 0) + local * (clip.speed ?? 1);
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const noteName = (pitch: number) => `${NOTE_NAMES[pitch % 12]}${Math.floor(pitch / 12) - 1}`;
 const snapNote = (value: number) => Math.round(value / 0.25) * 0.25;
@@ -208,7 +267,20 @@ export function VidPage() {
   const [rendering, setRendering] = useState(false);
   const [progress, setProgress] = useState(0);
   const [midiOpen, setMidiOpen] = useState<string | null>(null);
-  const [midiView, setMidiView] = useState<'roll' | 'score'>('roll');
+  const [effectsClip, setEffectsClip] = useState<string | null>(null);
+  const [midiAudition, setMidiAudition] = useState(false);
+  const [midiView, setMidiView] = useState<'roll' | 'score' | 'rhythm'>('roll');
+  const [midiSelection, setMidiSelection] = useState<string[]>([]);
+  const [midiVelocity, setMidiVelocity] = useState(0.8);
+  const [midiInsertAt, setMidiInsertAt] = useState(0);
+  const [clipboardReady, setClipboardReady] = useState(false);
+  const [quantizeGrid, setQuantizeGrid] = useState<'quarter' | 'eighth' | 'sixteenth'>('sixteenth');
+  const [recording, setRecording] = useState(false);
+  const [countingIn, setCountingIn] = useState(false);
+  const [exportingAudio, setExportingAudio] = useState(false);
+  const [historyTick, setHistoryTick] = useState(0);
+  const [snapTimeline, setSnapTimeline] = useState(true);
+  const [multiSelected, setMultiSelected] = useState<string[]>([]);
   const [activeTrack, setActiveTrack] = useState<string | null>(null);
   const [selectedKeyframe, setSelectedKeyframe] = useState<string | null>(null);
   const [imageSizes, setImageSizes] = useState<
@@ -226,6 +298,26 @@ export function VidPage() {
   } | null>(null);
 
   const mediaInput = useRef<HTMLInputElement>(null);
+  const midiInput = useRef<HTMLInputElement>(null);
+  const historyRef = useRef<{ past: VidDoc[]; future: VidDoc[]; lastAt: number }>({
+    past: [],
+    future: [],
+    lastAt: 0,
+  });
+  const recordingRef = useRef<MediaRecorder | null>(null);
+  const recordStreamRef = useRef<MediaStream | null>(null);
+  const recordChunksRef = useRef<Blob[]>([]);
+  const recordStartRef = useRef(0);
+  const midiClipboardRef = useRef<VidMidiNote[]>([]);
+  const clipClipboardRef = useRef<VidClip[]>([]);
+  const selectedRef = useRef<string | null>(null);
+  const midiOpenRef = useRef<string | null>(null);
+  const multiSelectedRef = useRef<string[]>([]);
+  const midiSelectionRef = useRef<string[]>([]);
+  const midiInsertAtRef = useRef(0);
+  const midiVelocityRef = useRef(0.8);
+  const countTimerRef = useRef<number | undefined>(undefined);
+  const mediaAudioRef = useRef(new Map<string, MediaAudioNode>());
   const mediaPlacement = useRef<{
     start?: number;
     trackId?: string | null;
@@ -246,6 +338,7 @@ export function VidPage() {
     | { kind: 'move' | 'resize'; id: string; x: number; y: number; note: VidMidiNote }
     | null
   >(null);
+  const midiAuditionTimer = useRef<number | undefined>(undefined);
   const playheadRef = useRef(0);
   const docRef = useRef<VidDoc | null>(null);
   const latestRef = useRef<{ file: WorkspaceFile<VidDoc> | null; doc: VidDoc | null; title: string }>({
@@ -259,10 +352,24 @@ export function VidPage() {
   docRef.current = doc;
   playheadRef.current = playhead;
   latestRef.current = { file, doc, title };
+  midiSelectionRef.current = midiSelection;
+  midiInsertAtRef.current = midiInsertAt;
+  midiVelocityRef.current = midiVelocity;
+  selectedRef.current = selected;
+  midiOpenRef.current = midiOpen;
+  multiSelectedRef.current = multiSelected;
 
-  /* The chat can rename the project from its own tab. */
+  /* The chat can rename or edit the project from its own tab. */
   useFileUpdated(file?.id, (update) => {
     if (update.name) setTitle(update.name);
+    const data = update.data as Partial<VidDoc> | undefined;
+    if (!data) return;
+    setDoc((current) => {
+      if (!current) return current;
+      const next = normalizeVidDoc({ ...current, ...data });
+      docRef.current = next;
+      return next;
+    });
   });
 
   useEffect(() => {
@@ -388,10 +495,75 @@ export function VidPage() {
     openTerminalForFile(navigate, current.file.id);
   };
 
-  const update = (changes: Partial<VidDoc>) => {
+  /** Push the current document to the undo stack, coalescing quick edits. */
+  const remember = (current: VidDoc) => {
+    const history = historyRef.current;
+    const now = performance.now();
+    if (now - history.lastAt < 450 && history.past.length) {
+      history.lastAt = now;
+      return;
+    }
+    history.past.push(current);
+    if (history.past.length > 80) history.past.shift();
+    history.future = [];
+    history.lastAt = now;
+    setHistoryTick((tick) => tick + 1);
+  };
+
+  const markDirty = () => {
     dirtyRef.current = true;
     setSaveState('dirty');
-    setDoc((current) => (current ? { ...current, ...changes } : current));
+  };
+
+  /** Apply a document change, remember the old state and mark the file dirty. */
+  const commit = (updater: (current: VidDoc) => VidDoc) => {
+    const current = docRef.current;
+    if (!current) return;
+    const next = updater(current);
+    if (next === current) return;
+    remember(current);
+    docRef.current = next;
+    markDirty();
+    setDoc(next);
+  };
+
+  const update = (changes: Partial<VidDoc>) => {
+    commit((current) => ({ ...current, ...changes }));
+  };
+
+  const undo = () => {
+    const history = historyRef.current;
+    const current = docRef.current;
+    if (!current || !history.past.length) return;
+    const previous = history.past.pop() as VidDoc;
+    history.future.push(current);
+    history.lastAt = 0;
+    docRef.current = previous;
+    setDoc(previous);
+    markDirty();
+    setHistoryTick((tick) => tick + 1);
+  };
+
+  const redo = () => {
+    const history = historyRef.current;
+    const current = docRef.current;
+    if (!current || !history.future.length) return;
+    const next = history.future.pop() as VidDoc;
+    history.past.push(current);
+    history.lastAt = 0;
+    docRef.current = next;
+    setDoc(next);
+    markDirty();
+    setHistoryTick((tick) => tick + 1);
+  };
+
+  const toggleFavorite = (kind: 'kits' | 'effects', name: string) => {
+    if (!doc) return;
+    const current = doc.favorites?.[kind] ?? [];
+    const next = current.includes(name)
+      ? current.filter((entry) => entry !== name)
+      : [...current, name];
+    update({ favorites: { ...doc.favorites, [kind]: next } });
   };
 
   /** Re-render project clips when their Pix or Canvas source has changed. */
@@ -448,18 +620,30 @@ export function VidPage() {
   };
 
   const patchClip = (clipId: string, changes: Partial<VidClip>) => {
-    setDoc((current) =>
-      current
-        ? {
-            ...current,
-            clips: current.clips.map((clip) =>
-              clip.id === clipId ? normalizeClip({ ...clip, ...changes }) : clip,
-            ),
-          }
-        : current,
-    );
-    dirtyRef.current = true;
-    setSaveState('dirty');
+    commit((current) => ({
+      ...current,
+      clips: current.clips.map((clip) =>
+        clip.id === clipId ? normalizeClip({ ...clip, ...changes }) : clip,
+      ),
+    }));
+  };
+
+  const updateClipNotes = (
+    clipId: string,
+    updater: (notes: VidMidiNote[]) => VidMidiNote[],
+  ) => {
+    commit((current) => {
+      const clip = current.clips.find((item) => item.id === clipId);
+      if (!clip || clip.kind !== 'midi') return current;
+      const notes = updater(clip.notes ?? []);
+      if (notes === (clip.notes ?? [])) return current;
+      return {
+        ...current,
+        clips: current.clips.map((item) =>
+          item.id === clipId ? normalizeClip({ ...item, notes }) : item,
+        ),
+      };
+    });
   };
 
   const addAllKeyframes = (clip: VidClip) => {
@@ -582,7 +766,69 @@ export function VidPage() {
   const trackIndexFor = (clip: VidClip) =>
     Math.max(0, doc?.tracks.findIndex((track) => track.id === clip.trackId) ?? 0);
   const isMuted = (clip: VidClip) =>
-    doc?.tracks.find((track) => track.id === clip.trackId)?.muted ?? false;
+    doc ? !trackAudible(doc, clip) : false;
+
+  const toggleTrackSolo = (trackId: string) => {
+    if (!doc) return;
+    if (playing) {
+      setPlaying(false);
+      stopMidi();
+    }
+    update({
+      tracks: doc.tracks.map((track) =>
+        track.id === trackId ? { ...track, solo: !track.solo } : track,
+      ),
+    });
+  };
+
+  /** Change tempo and keep MIDI notes on the same beats. */
+  const changeTempo = (nextBpm: number) => {
+    const current = docRef.current;
+    if (!current) return;
+    const bpm = clamp(nextBpm, 20, 300);
+    const oldBpm = bpmOf(current);
+    if (Math.abs(bpm - oldBpm) < 0.01) return;
+    const ratio = oldBpm / bpm;
+    commit((data) => ({
+      ...data,
+      bpm,
+      ...(data.loop
+        ? {
+            loop: {
+              ...data.loop,
+              start: data.loop.start * ratio,
+              end: data.loop.end * ratio,
+            },
+          }
+        : {}),
+      clips: data.clips.map((clip) =>
+        clip.kind === 'midi'
+          ? normalizeClip({
+              ...clip,
+              start: clip.start * ratio,
+              duration: clip.duration * ratio,
+              notes: clip.notes?.map((note) => ({
+                ...note,
+                start: note.start * ratio,
+                duration: note.duration * ratio,
+              })),
+            })
+          : clip,
+      ),
+    }));
+  };
+
+  const updateTrackMix = (
+    trackId: string,
+    changes: { volume?: number; pan?: number },
+  ) => {
+    if (!doc) return;
+    update({
+      tracks: doc.tracks.map((track) =>
+        track.id === trackId ? { ...track, ...changes } : track,
+      ),
+    });
+  };
 
   const addTrack = () => {
     if (!doc) return;
@@ -638,15 +884,72 @@ export function VidPage() {
     (clip) => playhead >= clip.start && playhead < clip.start + clip.duration,
   );
 
+  /** Snap a timeline time to clip edges, the playhead and zero. */
+  const snapTime = (value: number, ignoreId?: string) => {
+    const current = docRef.current;
+    if (!current) return Math.max(0, value);
+    const distance = 9 / PPS;
+    const targets = [0, playheadRef.current];
+    for (const clip of current.clips) {
+      if (clip.id === ignoreId) continue;
+      targets.push(clip.start, clip.start + clip.duration);
+    }
+    let best = value;
+    let bestDistance = distance;
+    for (const target of targets) {
+      const diff = Math.abs(target - value);
+      if (diff < bestDistance) {
+        best = target;
+        bestDistance = diff;
+      }
+    }
+    return Math.max(0, best);
+  };
+
+  /** Route one media element through gain and pan nodes for live track mixing. */
+  const ensureMediaAudio = (clipId: string, el: HTMLMediaElement) => {
+    const existing = mediaAudioRef.current.get(clipId);
+    if (existing) return existing;
+    if (!audioRef.current) audioRef.current = new AudioContext();
+    const ctx = audioRef.current;
+    try {
+      const source = ctx.createMediaElementSource(el);
+      const gain = ctx.createGain();
+      const panner = ctx.createStereoPanner();
+      source.connect(gain);
+      gain.connect(panner);
+      panner.connect(ctx.destination);
+      const node = { source, gain, panner };
+      mediaAudioRef.current.set(clipId, node);
+      return node;
+    } catch {
+      return null;
+    }
+  };
+
   const syncMedia = (time: number, shouldPlay: boolean) => {
-    for (const clip of docRef.current?.clips ?? []) {
+    const current = docRef.current;
+    for (const clip of current?.clips ?? []) {
       const el = mediaRefs.current.get(clip.id);
       if (!el || clip.kind === 'image') continue;
       const inside = time >= clip.start && time < clip.start + clip.duration;
       if (inside) {
         const local = clamp(time - clip.start, 0, Math.max(0, clip.duration - 0.05));
-        if (Math.abs(el.currentTime - local) > 0.25) el.currentTime = local;
-        el.volume = isMuted(clip) ? 0 : clipGain(clip, time);
+        const sourceTime = clipSourceTime(clip, local);
+        if (Math.abs(el.currentTime - sourceTime) > 0.25) el.currentTime = sourceTime;
+        if (el.playbackRate !== (clip.speed ?? 1)) el.playbackRate = clip.speed ?? 1;
+        const gainValue = current
+          ? clipGain(clip, time) * trackGain(current, clip)
+          : clipGain(clip, time);
+        const node = audioRef.current ? ensureMediaAudio(clip.id, el) : null;
+        if (node && current) {
+          el.volume = 1;
+          el.muted = false;
+          node.gain.gain.value = gainValue;
+          node.panner.pan.value = trackPan(current, clip);
+        } else {
+          el.volume = clamp(gainValue, 0, 1);
+        }
         if (shouldPlay) void el.play().catch(() => undefined);
         else el.pause();
       } else {
@@ -656,6 +959,10 @@ export function VidPage() {
   };
 
   const stopMidi = () => {
+    if (midiAuditionTimer.current) {
+      window.clearTimeout(midiAuditionTimer.current);
+      midiAuditionTimer.current = undefined;
+    }
     for (const osc of midiNodesRef.current) {
       try {
         osc.stop();
@@ -664,10 +971,77 @@ export function VidPage() {
       }
     }
     midiNodesRef.current = [];
+    setMidiAudition(false);
   };
 
-  const startMidi = (from: number) => {
-    if (!doc) return;
+  const toggleMidiAudition = (clip: VidClip) => {
+    if (midiAudition) {
+      stopMidi();
+      return;
+    }
+    setPlaying(false);
+    stopMidi();
+    if (!audioRef.current) audioRef.current = new AudioContext();
+    const ctx = audioRef.current;
+    void ctx.resume().catch(() => undefined);
+    const sources = scheduleMidi(
+      ctx,
+      ctx.destination,
+      [clip],
+      clip.start,
+      ctx.currentTime + 0.05,
+      doc
+        ? {
+            gain: (item) => trackGain(doc, item),
+            pan: (item) => trackPan(doc, item),
+            swing: doc.swing ?? 0,
+            step: stepSeconds(doc),
+          }
+        : undefined,
+    );
+    midiNodesRef.current = sources;
+    setMidiAudition(true);
+    midiAuditionTimer.current = window.setTimeout(() => {
+      if (midiNodesRef.current === sources) {
+        midiNodesRef.current = [];
+        setMidiAudition(false);
+      }
+      midiAuditionTimer.current = undefined;
+    }, (clip.duration + 0.5) * 1000);
+  };
+
+  const clickAt = (ctx: AudioContext, when: number, accent: boolean) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.value = accent ? 1400 : 900;
+    gain.gain.setValueAtTime(0.0001, when);
+    gain.gain.linearRampToValueAtTime(accent ? 0.16 : 0.1, when + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0001, when + 0.07);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(when);
+    osc.stop(when + 0.09);
+    midiNodesRef.current.push(osc);
+  };
+
+  const scheduleClicks = (from: number, to: number, at: number) => {
+    const current = docRef.current;
+    if (!current?.metronome || !audioRef.current || to <= from) return;
+    const beat = beatSeconds(current);
+    const barBeats = beatsPerBarOf(current);
+    const ctx = audioRef.current;
+    const first = Math.ceil((from - 1e-3) / beat);
+    for (let index = Math.max(0, first); index * beat < to - 1e-3; index += 1) {
+      const when = at + index * beat - from;
+      if (when < ctx.currentTime) continue;
+      clickAt(ctx, when, index % barBeats === 0);
+    }
+  };
+
+  const startMidi = (from: number, at?: number) => {
+    const current = docRef.current ?? doc;
+    if (!current) return;
     if (!audioRef.current) audioRef.current = new AudioContext();
     const ctx = audioRef.current;
     void ctx.resume().catch(() => undefined);
@@ -675,10 +1049,47 @@ export function VidPage() {
     midiNodesRef.current = scheduleMidi(
       ctx,
       ctx.destination,
-      doc.clips.filter((clip) => !isMuted(clip)),
+      current.clips.filter((clip) => trackGain(current, clip) > 0),
       from,
-      ctx.currentTime + 0.06,
+      at ?? ctx.currentTime + 0.06,
+      {
+        gain: (clip) => trackGain(current, clip),
+        pan: (clip) => trackPan(current, clip),
+        swing: current.swing ?? 0,
+        step: stepSeconds(current),
+      },
     );
+  };
+
+  const loopRange = (source: VidDoc | null) => {
+    const loop = source?.loop;
+    if (!source || !loop || !loop.on) return null;
+    const end = Math.min(Math.max(loop.end, loop.start + 0.1), total);
+    if (end <= loop.start + 0.05) return null;
+    return { start: Math.max(0, loop.start), end };
+  };
+
+  const beginPlayback = (from: number) => {
+    const current = docRef.current;
+    if (!current) return;
+    if (!audioRef.current) audioRef.current = new AudioContext();
+    const ctx = audioRef.current;
+    void ctx.resume().catch(() => undefined);
+    stopMidi();
+    const at = ctx.currentTime + 0.06;
+    startMidi(from, at);
+    const loop = loopRange(current);
+    scheduleClicks(from, loop ? loop.end : total, at);
+    syncMedia(from, true);
+    setPlaying(true);
+  };
+
+  const stopCountIn = () => {
+    if (countTimerRef.current) {
+      window.clearTimeout(countTimerRef.current);
+      countTimerRef.current = undefined;
+    }
+    setCountingIn(false);
   };
 
   useEffect(() => {
@@ -691,6 +1102,22 @@ export function VidPage() {
     const tick = (now: number) => {
       const next = playheadRef.current + (now - last) / 1000;
       last = now;
+      const current = docRef.current;
+      const loop = loopRange(current);
+      if (loop && next >= loop.end) {
+        playheadRef.current = loop.start;
+        setPlayhead(loop.start);
+        if (audioRef.current) {
+          const ctx = audioRef.current;
+          void ctx.resume().catch(() => undefined);
+          const at = ctx.currentTime + 0.05;
+          startMidi(loop.start, at);
+          scheduleClicks(loop.start, loop.end, at);
+        }
+        syncMedia(loop.start, true);
+        raf = requestAnimationFrame(tick);
+        return;
+      }
       if (next >= total) {
         setPlayhead(total);
         setPlaying(false);
@@ -721,7 +1148,194 @@ export function VidPage() {
   useEffect(() => {
     if (!midiOpen) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMidiOpen(null);
+      if (event.key === 'Escape') {
+        if (effectsClip) return;
+        stopMidi();
+        setMidiOpen(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [midiOpen, effectsClip]);
+
+  /* Undo and redo shortcuts outside of text fields. */
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const mod = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+      if (mod) {
+        if (key === 'z') {
+          event.preventDefault();
+          if (event.shiftKey) redo();
+          else undo();
+          return;
+        }
+        if (key === 'y') {
+          event.preventDefault();
+          redo();
+          return;
+        }
+        if (midiOpenRef.current) return;
+        if (key === 'c') {
+          event.preventDefault();
+          copySelectedClip();
+        } else if (key === 'v') {
+          event.preventDefault();
+          pasteClip();
+        } else if (key === 's') {
+          const current = docRef.current;
+          const clip = current?.clips.find((item) => item.id === selectedRef.current);
+          if (clip) {
+            event.preventDefault();
+            splitClipAtPlayhead(clip);
+          }
+        }
+        return;
+      }
+      if (midiOpenRef.current) return;
+      if (key === 's') {
+        const current = docRef.current;
+        const clip = current?.clips.find((item) => item.id === selectedRef.current);
+        if (clip) {
+          event.preventDefault();
+          splitClipAtPlayhead(clip);
+        }
+      }
+    };
+    const onDelete = (event: KeyboardEvent) => {
+      if (event.key !== 'Delete' && event.key !== 'Backspace') return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (midiOpenRef.current) return;
+      const current = docRef.current;
+      if (!current) return;
+      const ids = [selectedRef.current, ...multiSelectedRef.current].filter(
+        (id): id is string => !!id && current.clips.some((clip) => clip.id === id),
+      );
+      if (ids.length) {
+        event.preventDefault();
+        removeClips([...new Set(ids)]);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onDelete);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onDelete);
+    };
+  }, []);
+
+  /* Note editing shortcuts while the MIDI editor is open. */
+  useEffect(() => {
+    if (!midiOpen) return;
+    const selectedIds = () => midiSelectionRef.current;
+    const copySelection = () => {
+      const clip = docRef.current?.clips.find((item) => item.id === midiOpen);
+      if (!clip) return;
+      const ids = new Set(selectedIds());
+      const picked = (clip.notes ?? []).filter((note) => ids.has(note.id));
+      if (picked.length) {
+        midiClipboardRef.current = picked.map((note) => ({ ...note }));
+        setClipboardReady(true);
+      }
+    };
+    const deleteSelection = () => {
+      const ids = new Set(selectedIds());
+      if (!ids.size) return;
+      updateClipNotes(midiOpen, (notes) => notes.filter((note) => !ids.has(note.id)));
+      setMidiSelection([]);
+    };
+    const pasteClipboard = () => {
+      const clip = docRef.current?.clips.find((item) => item.id === midiOpen);
+      const copied = midiClipboardRef.current;
+      if (!clip || !copied.length) return;
+      const base = Math.min(...copied.map((note) => note.start));
+      const at = midiInsertAtRef.current;
+      const grid = stepSeconds(docRef.current as VidDoc);
+      const added = copied.map((note, index) => ({
+        ...note,
+        id: `note_${Math.random().toString(36).slice(2, 9)}_${index}`,
+        start: clamp(at + (note.start - base), 0, Math.max(0, clip.duration - note.duration)),
+      }));
+      void grid;
+      updateClipNotes(midiOpen, (notes) => [...notes, ...added]);
+      setMidiSelection(added.map((note) => note.id));
+    };
+    const nudge = (event: KeyboardEvent) => {
+      const clip = docRef.current?.clips.find((item) => item.id === midiOpen);
+      const ids = new Set(selectedIds());
+      if (!clip || !ids.size) return;
+      const current = docRef.current as VidDoc;
+      const grid = stepSeconds(current);
+      const dx =
+        event.key === 'ArrowLeft' ? -grid : event.key === 'ArrowRight' ? grid : 0;
+      const dy =
+        event.key === 'ArrowDown' ? -1 : event.key === 'ArrowUp' ? 1 : 0;
+      if (!dx && !dy) return;
+      event.preventDefault();
+      updateClipNotes(midiOpen, (notes) =>
+        notes.map((note) =>
+          ids.has(note.id)
+            ? {
+                ...note,
+                start: clamp(
+                  Math.round((note.start + dx) / grid) * grid,
+                  0,
+                  Math.max(0, clip.duration - note.duration),
+                ),
+                pitch: clamp(note.pitch + dy, 0, 127),
+              }
+            : note,
+        ),
+      );
+    };
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const mod = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+      if (mod && key === 'a') {
+        const clip = docRef.current?.clips.find((item) => item.id === midiOpen);
+        event.preventDefault();
+        setMidiSelection((clip?.notes ?? []).map((note) => note.id));
+      } else if (mod && key === 'c') {
+        event.preventDefault();
+        copySelection();
+      } else if (mod && key === 'v') {
+        event.preventDefault();
+        pasteClipboard();
+      } else if (event.key === 'Delete' || event.key === 'Backspace') {
+        event.preventDefault();
+        deleteSelection();
+      } else if (event.key.startsWith('Arrow')) {
+        nudge(event);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -746,7 +1360,8 @@ export function VidPage() {
   }, [contextMenu]);
 
   const toggle = () => {
-    if (playing) {
+    if (playing || countingIn) {
+      stopCountIn();
       setPlaying(false);
       stopMidi();
       return;
@@ -756,8 +1371,26 @@ export function VidPage() {
       playheadRef.current = 0;
       setPlayhead(0);
     }
-    startMidi(from);
-    setPlaying(true);
+    const current = docRef.current;
+    if (current?.countIn) {
+      if (!audioRef.current) audioRef.current = new AudioContext();
+      const ctx = audioRef.current;
+      void ctx.resume().catch(() => undefined);
+      const beat = beatSeconds(current);
+      const barBeats = beatsPerBarOf(current);
+      const at = ctx.currentTime + 0.08;
+      for (let index = 0; index < barBeats; index += 1) {
+        clickAt(ctx, at + index * beat, index === 0);
+      }
+      setCountingIn(true);
+      countTimerRef.current = window.setTimeout(() => {
+        countTimerRef.current = undefined;
+        setCountingIn(false);
+        beginPlayback(from);
+      }, Math.round(barSeconds(current) * 1000));
+      return;
+    }
+    beginPlayback(from);
   };
 
   const addMedia = async (
@@ -871,6 +1504,128 @@ export function VidPage() {
     return { time, trackId: doc.tracks[index]?.id ?? null };
   };
 
+  const addText = (at = playhead) => {
+    if (!doc) return;
+    const clip: VidClip = {
+      id: uid(),
+      kind: 'text',
+      name: tr('Titel'),
+      text: tr('Titel'),
+      src: '',
+      trackId: trackIdForNewClip ?? undefined,
+      start: Math.max(0, at),
+      duration: 3,
+      volume: 1,
+      opacity: 1,
+      fontSize: Math.round(doc.height / 9),
+      color: '#ffffff',
+      background: 'transparent',
+      x: 0,
+      y: 0,
+      scale: 1,
+      rotation: 0,
+    };
+    update({ clips: [...doc.clips, clip] });
+    setSelected(clip.id);
+  };
+
+  const splitClipAtPlayhead = (clip: VidClip) => {
+    if (!doc) return;
+    if (
+      playhead <= clip.start + 0.05 ||
+      playhead >= clip.start + clip.duration - 0.05
+    ) {
+      toast(tr('Abspielkopf muss im Clip liegen'), 'error');
+      return;
+    }
+    const offset = playhead - clip.start;
+    const speed = clip.speed ?? 1;
+    const timed = clip.kind === 'video' || clip.kind === 'audio';
+    const leftNotes =
+      clip.kind === 'midi'
+        ? (clip.notes ?? [])
+            .filter((note) => note.start < offset)
+            .map((note) => ({
+              ...note,
+              duration: Math.min(note.duration, offset - note.start),
+            }))
+            .filter((note) => note.duration > 0.01)
+        : clip.notes;
+    const rightNotes =
+      clip.kind === 'midi'
+        ? (clip.notes ?? [])
+            .filter((note) => note.start + note.duration > offset + 0.001)
+            .map((note) =>
+              note.start >= offset
+                ? { ...note, id: `note_${Math.random().toString(36).slice(2, 9)}`, start: note.start - offset }
+                : {
+                    ...note,
+                    id: `note_${Math.random().toString(36).slice(2, 9)}`,
+                    start: 0,
+                    duration: note.start + note.duration - offset,
+                  },
+            )
+        : clip.notes;
+    const left: VidClip = normalizeClip({
+      ...clip,
+      duration: offset,
+      fadeOut: 0,
+      notes: leftNotes,
+      keyframes: (clip.keyframes ?? []).filter((key) => key.at <= offset),
+    });
+    const right: VidClip = normalizeClip({
+      ...clip,
+      id: uid(),
+      start: playhead,
+      duration: clip.duration - offset,
+      fadeIn: 0,
+      inPoint: timed ? (clip.inPoint ?? 0) + offset * speed : undefined,
+      notes: rightNotes,
+      keyframes: (clip.keyframes ?? [])
+        .filter((key) => key.at >= offset)
+        .map((key) => ({
+          ...key,
+          id: uid(),
+          at: key.at - offset,
+        })),
+    });
+    update({
+      clips: doc.clips.flatMap((item) =>
+        item.id === clip.id ? [left, right] : [item],
+      ),
+    });
+    setSelected(right.id);
+  };
+
+  const crossfadeWithNext = (clip: VidClip) => {
+    if (!doc) return;
+    const end = clip.start + clip.duration;
+    const next = doc.clips
+      .filter(
+        (item) =>
+          item.id !== clip.id &&
+          item.trackId === clip.trackId &&
+          item.start >= clip.start + 0.01 &&
+          Math.abs(item.start - end) < 0.75,
+      )
+      .sort((a, b) => a.start - b.start)[0];
+    if (!next) {
+      toast(tr('Kein anschließender Clip auf der Spur'), 'error');
+      return;
+    }
+    const overlap = Math.min(0.6, clip.duration / 2, next.duration / 2);
+    update({
+      clips: doc.clips.map((item) =>
+        item.id === clip.id
+          ? normalizeClip({ ...clip, fadeOut: overlap })
+          : item.id === next.id
+            ? normalizeClip({ ...next, start: end - overlap, fadeIn: overlap })
+            : item,
+      ),
+    });
+    toast(tr('Überblendung gesetzt'));
+  };
+
   const addMidi = (at = playhead) => {
     if (!doc) return;
     setPlaying(false);
@@ -885,46 +1640,250 @@ export function VidPage() {
       duration: 4,
       volume: 0.9,
       sound: 'piano',
-      notes: [
-        { id: uid(), pitch: 60, start: 0, duration: 0.5, velocity: 0.8 },
-        { id: uid(), pitch: 64, start: 0.75, duration: 0.5, velocity: 0.8 },
-        { id: uid(), pitch: 67, start: 1.5, duration: 0.75, velocity: 0.8 },
-      ],
+      notes: [],
     };
     update({ clips: [...doc.clips, clip] });
     setSelected(clip.id);
+    setMidiSelection([]);
+    setMidiInsertAt(0);
     setMidiOpen(clip.id);
   };
 
   const updateNotes = (clipId: string, notes: VidMidiNote[]) => {
-    patchClip(clipId, { notes });
+    updateClipNotes(clipId, () => notes);
   };
 
-  const removeClip = (clipId: string) => {
+  const copyMidiSelection = (clip: VidClip) => {
+    const ids = new Set(midiSelection);
+    const picked = (clip.notes ?? []).filter((note) => ids.has(note.id));
+    if (picked.length) {
+      midiClipboardRef.current = picked.map((note) => ({ ...note }));
+      setClipboardReady(true);
+    }
+  };
+
+  const pasteMidiClipboard = (clip: VidClip) => {
+    const copied = midiClipboardRef.current;
+    if (!copied.length || !doc) return;
+    const base = Math.min(...copied.map((note) => note.start));
+    const grid = stepSeconds(doc);
+    const added = copied.map((note, index) => ({
+      ...note,
+      id: `note_${Math.random().toString(36).slice(2, 9)}_${index}`,
+      start: clamp(
+        Math.round((midiInsertAt + (note.start - base)) / grid) * grid,
+        0,
+        Math.max(0, clip.duration - note.duration),
+      ),
+    }));
+    updateClipNotes(clip.id, (notes) => [...notes, ...added]);
+    setMidiSelection(added.map((note) => note.id));
+  };
+
+  const deleteMidiSelection = (clip: VidClip) => {
+    const ids = new Set(midiSelection);
+    if (!ids.size) return;
+    updateClipNotes(clip.id, (notes) => notes.filter((note) => !ids.has(note.id)));
+    setMidiSelection([]);
+  };
+
+  const quantizeMidi = (clip: VidClip) => {
     if (!doc) return;
-    mediaRefs.current.delete(clipId);
-    if (midiOpen === clipId) setMidiOpen(null);
-    if (playing) {
+    const quarter = quarterSeconds(doc);
+    const grid =
+      quantizeGrid === 'quarter'
+        ? quarter
+        : quantizeGrid === 'eighth'
+          ? quarter / 2
+          : quarter / 4;
+    const ids = new Set(midiSelection);
+    updateClipNotes(clip.id, (notes) =>
+      notes.map((note) => {
+        if (ids.size && !ids.has(note.id)) return note;
+        const start = clamp(
+          Math.round(note.start / grid) * grid,
+          0,
+          Math.max(0, clip.duration - note.duration),
+        );
+        const duration = clamp(
+          Math.max(grid, Math.round(note.duration / grid) * grid),
+          grid,
+          Math.max(grid, clip.duration - start),
+        );
+        return { ...note, start, duration };
+      }),
+    );
+  };
+
+  const insertChord = (clip: VidClip, type: 'major' | 'minor') => {
+    if (!doc) return;
+    const root = keyPitchClass(doc) + 60;
+    const steps = type === 'major' ? [0, 4, 7] : [0, 3, 7];
+    const grid = stepSeconds(doc);
+    const start = clamp(
+      Math.round(midiInsertAt / grid) * grid,
+      0,
+      Math.max(0, clip.duration - grid * 2),
+    );
+    const added = steps.map((step, index) => ({
+      id: `note_${Math.random().toString(36).slice(2, 9)}_${index}`,
+      pitch: clamp(root + step, 0, 127),
+      start,
+      duration: Math.min(grid * 4, clip.duration - start),
+      velocity: midiVelocity,
+    }));
+    updateClipNotes(clip.id, (notes) => [...notes, ...added]);
+    setMidiSelection(added.map((note) => note.id));
+  };
+
+  const removeClips = (ids: string[]) => {
+    const current = docRef.current;
+    if (!current || !ids.length) return;
+    const idSet = new Set(ids);
+    for (const clipId of ids) {
+      const audioNode = mediaAudioRef.current.get(clipId);
+      if (audioNode) {
+        try {
+          audioNode.source.disconnect();
+          audioNode.gain.disconnect();
+          audioNode.panner.disconnect();
+        } catch {
+          /* already disconnected */
+        }
+        mediaAudioRef.current.delete(clipId);
+      }
+      mediaRefs.current.delete(clipId);
+    }
+    if (midiOpen && idSet.has(midiOpen)) setMidiOpen(null);
+    if (effectsClip && idSet.has(effectsClip)) setEffectsClip(null);
+    if (playing || midiAudition) {
       setPlaying(false);
       stopMidi();
     }
-    update({ clips: doc.clips.filter((clip) => clip.id !== clipId) });
-    if (selected === clipId) setSelected(null);
+    commit((data) => ({
+      ...data,
+      clips: data.clips.filter((clip) => !idSet.has(clip.id)),
+    }));
+    if (selected && idSet.has(selected)) setSelected(null);
+    setMultiSelected((list) => list.filter((id) => !idSet.has(id)));
   };
 
-  const duplicateClip = (clip: VidClip) => {
-    if (!doc) return;
-    const copy: VidClip = {
+  const removeClip = (clipId: string) => removeClips([clipId]);
+
+  const rippleDelete = (clip: VidClip) => {
+    const current = docRef.current;
+    if (!current) return;
+    removeClips([clip.id]);
+    commit((data) => ({
+      ...data,
+      clips: data.clips.map((item) =>
+        item.id !== clip.id &&
+        item.trackId === clip.trackId &&
+        item.start >= clip.start + clip.duration - 0.001
+          ? { ...item, start: Math.max(0, item.start - clip.duration) }
+          : item,
+      ),
+    }));
+  };
+
+  const extractAudioFromVideo = (clip: VidClip) => {
+    const current = docRef.current;
+    if (!current || clip.kind !== 'video') return;
+    let target = current.tracks.find((track) => track.id !== clip.trackId);
+    const tracks = [...current.tracks];
+    if (!target) {
+      target = createTrack('Audio');
+      tracks.push(target);
+    }
+    const audioClip: VidClip = {
       ...clip,
       id: uid(),
-      start: Math.max(0, clip.start + clip.duration),
-      keyframes: clip.keyframes?.map((key) => ({ ...key, id: uid() })),
-      notes: clip.notes?.map((note) => ({ ...note, id: uid() })),
-      project: clip.project ? { ...clip.project } : undefined,
+      kind: 'audio',
+      name: `${clip.name} (${tr('Audio')})`,
+      trackId: target.id,
+      volume: clip.volume,
+      opacity: 1,
+      x: undefined,
+      y: undefined,
+      scale: undefined,
+      rotation: undefined,
+      keyframes: clip.keyframes
+        ?.filter((key) => key.property === 'volume')
+        .map((key) => ({ ...key, id: uid() })),
+      notes: undefined,
+      effects: undefined,
+      project: undefined,
+      brightness: undefined,
+      contrast: undefined,
+      saturation: undefined,
+      hue: undefined,
+      fit: undefined,
     };
+    commit((data) => ({
+      ...data,
+      tracks,
+      clips: [
+        ...data.clips.map((item) =>
+          item.id === clip.id ? normalizeClip({ ...item, volume: 0 }) : item,
+        ),
+        normalizeClip(audioClip),
+      ],
+    }));
+    setActiveTrack(target.id);
+    setSelected(audioClip.id);
+    setMultiSelected([]);
+  };
+
+  const cloneClip = (clip: VidClip, startAt: number): VidClip => ({
+    ...clip,
+    id: uid(),
+    start: startAt,
+    keyframes: clip.keyframes?.map((key) => ({ ...key, id: uid() })),
+    notes: clip.notes?.map((note) => ({ ...note, id: uid() })),
+    project: clip.project ? { ...clip.project } : undefined,
+  });
+
+  const duplicateClip = (clip: VidClip, startAt?: number) => {
+    if (!doc) return;
+    const copy = cloneClip(clip, startAt ?? Math.max(0, clip.start + clip.duration));
     update({ clips: [...doc.clips, copy] });
     setSelected(copy.id);
+    setMultiSelected([]);
     setContextMenu(null);
+    return copy;
+  };
+
+  const copySelectedClip = () => {
+    const current = docRef.current;
+    if (!current) return;
+    const ids = new Set(
+      [selectedRef.current, ...multiSelectedRef.current].filter(
+        (id): id is string => !!id,
+      ),
+    );
+    const clips = current.clips.filter((clip) => ids.has(clip.id));
+    if (!clips.length) return;
+    clipClipboardRef.current = clips.map((clip) => ({
+      ...clip,
+      keyframes: clip.keyframes?.map((key) => ({ ...key })),
+      notes: clip.notes?.map((note) => ({ ...note })),
+      project: clip.project ? { ...clip.project } : undefined,
+    }));
+  };
+
+  const pasteClip = () => {
+    const copied = clipClipboardRef.current;
+    if (!copied.length) return;
+    const base = Math.min(...copied.map((clip) => clip.start));
+    const at = Math.max(0, playheadRef.current);
+    const pasted = copied.map((clip) =>
+      cloneClip(clip, Math.max(0, at + (clip.start - base))),
+    );
+    commit((current) => ({ ...current, clips: [...current.clips, ...pasted] }));
+    if (pasted[0]) {
+      setSelected(pasted[0].id);
+      setMultiSelected(pasted.slice(1).map((clip) => clip.id));
+    }
   };
 
   const seekTo = (time: number) => {
@@ -936,6 +1895,226 @@ export function VidPage() {
   const insertMediaAt = (time: number, trackId?: string | null) => {
     mediaPlacement.current = { start: Math.max(0, time), trackId };
     mediaInput.current?.click();
+  };
+
+  /* ---------------------------------------------------------- *
+   * Microphone recording, WAV export and MIDI files.
+   * ---------------------------------------------------------- */
+  const recordStartMsRef = useRef(0);
+
+  const startRecording = async () => {
+    if (!doc || recording) return;
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      toast(tr('Mikrofon nicht verfügbar'), 'error');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      recordChunksRef.current = [];
+      recordStartRef.current = Math.max(0, playheadRef.current);
+      recordStartMsRef.current = performance.now();
+      recorder.ondataavailable = (event) => {
+        if (event.data.size) recordChunksRef.current.push(event.data);
+      };
+      recorder.onstop = async () => {
+        const chunks = recordChunksRef.current;
+        recordChunksRef.current = [];
+        recordStreamRef.current?.getTracks().forEach((track) => track.stop());
+        recordStreamRef.current = null;
+        recordingRef.current = null;
+        setRecording(false);
+        const elapsed = Math.max(0.2, (performance.now() - recordStartMsRef.current) / 1000);
+        if (!chunks.length) return;
+        const current = docRef.current;
+        if (!current) return;
+        const type = recorder.mimeType || 'audio/webm';
+        const src = await readAsDataUrl(
+          new File(chunks, 'recording.webm', { type }),
+        );
+        const clip: VidClip = {
+          id: uid(),
+          kind: 'audio',
+          name: tr('Aufnahme'),
+          src,
+          trackId: activeTrack ?? current.tracks[0]?.id ?? undefined,
+          start: recordStartRef.current,
+          duration: elapsed,
+          volume: 1,
+          opacity: 1,
+        };
+        update({ clips: [...current.clips, clip] });
+        setSelected(clip.id);
+      };
+      recordStreamRef.current = stream;
+      recordingRef.current = recorder;
+      recorder.start(250);
+      setRecording(true);
+    } catch {
+      toast(tr('Mikrofon nicht verfügbar'), 'error');
+    }
+  };
+
+  const stopRecording = () => {
+    recordingRef.current?.stop();
+  };
+
+  const exportWav = async () => {
+    if (!doc || !doc.clips.length || exportingAudio) return;
+    if (typeof AudioContext === 'undefined') {
+      toast(tr('Dieser Browser kann nicht exportieren'), 'error');
+      return;
+    }
+    setExportingAudio(true);
+    setPlaying(false);
+    stopMidi();
+    const ctx = new AudioContext();
+    await ctx.resume().catch(() => undefined);
+    const master = ctx.createGain();
+    master.gain.value = 1;
+    const processor = ctx.createScriptProcessor(4096, 2, 1);
+    const chunks: Float32Array[] = [];
+    processor.onaudioprocess = (event) => {
+      const left = event.inputBuffer.getChannelData(0);
+      const right =
+        event.inputBuffer.numberOfChannels > 1 ? event.inputBuffer.getChannelData(1) : left;
+      const mix = new Float32Array(left.length);
+      for (let i = 0; i < left.length; i += 1) mix[i] = (left[i] + right[i]) * 0.5;
+      chunks.push(mix);
+    };
+    master.connect(processor);
+    processor.connect(ctx.destination);
+    const lead = 0.12;
+    const startedAt = ctx.currentTime + lead;
+    scheduleMidi(
+      ctx,
+      master,
+      doc.clips.filter((clip) => trackGain(doc, clip) > 0),
+      0,
+      startedAt,
+      {
+        gain: (clip) => trackGain(doc, clip),
+        pan: (clip) => trackPan(doc, clip),
+        swing: doc.swing ?? 0,
+        step: stepSeconds(doc),
+      },
+    );
+    const media: { clipId: string; el: HTMLMediaElement; gain: GainNode }[] = [];
+    for (const clip of doc.clips) {
+      if (clip.kind === 'image' || clip.kind === 'midi' || clip.kind === 'text') continue;
+      const el = document.createElement(clip.kind === 'video' ? 'video' : 'audio');
+      el.src = clip.src;
+      el.preload = 'auto';
+      el.load();
+      try {
+        const source = ctx.createMediaElementSource(el);
+        const gain = ctx.createGain();
+        const panner = ctx.createStereoPanner();
+        source.connect(gain);
+        gain.connect(panner);
+        panner.connect(master);
+        panner.pan.value = trackPan(doc, clip);
+        media.push({ clipId: clip.id, el, gain });
+      } catch {
+        /* media element without audio */
+      }
+    }
+    const duration = Math.max(0.5, total);
+    const started = performance.now() + lead * 1000;
+    setProgress(0);
+    await new Promise<void>((resolve) => {
+      const tick = (now: number) => {
+        const t = (now - started) / 1000;
+        setProgress(clamp(t / duration, 0, 1));
+        for (const clip of doc.clips) {
+          if (clip.kind === 'image' || clip.kind === 'midi' || clip.kind === 'text') continue;
+          const entry = media.find((item) => item.clipId === clip.id);
+          if (!entry) continue;
+          const inside = t >= clip.start && t < clip.start + clip.duration;
+          if (inside) {
+            const local = t - clip.start;
+            const sourceTime = clipSourceTime(clip, Math.max(0, local));
+            if (entry.el.currentTime < sourceTime - 0.15 || entry.el.currentTime > sourceTime + 0.15) {
+              entry.el.currentTime = Math.max(0, sourceTime);
+            }
+            if (entry.el.paused) void entry.el.play().catch(() => undefined);
+            entry.el.playbackRate = clip.speed ?? 1;
+            entry.gain.gain.value = clipGain(clip, t) * trackGain(doc, clip);
+          } else if (!entry.el.paused) {
+            entry.el.pause();
+          }
+        }
+        if (t < duration) requestAnimationFrame(tick);
+        else resolve();
+      };
+      requestAnimationFrame(tick);
+    });
+    processor.onaudioprocess = null;
+    for (const entry of media) entry.el.pause();
+    await ctx.close().catch(() => undefined);
+    setExportingAudio(false);
+    setProgress(1);
+    const wav = encodeWav(chunks, ctx.sampleRate);
+    download(slugify(title || 'track') + '.wav', wav, 'audio/wav');
+    toast(tr('Audio exportiert'));
+  };
+
+  const exportMidi = () => {
+    if (!doc) return;
+    const midiClips = doc.clips.filter(
+      (clip) => clip.kind === 'midi' && (clip.notes?.length ?? 0) > 0,
+    );
+    if (!midiClips.length) {
+      toast(tr('Keine MIDI-Noten'), 'error');
+      return;
+    }
+    download(slugify(title || 'track') + '.mid', buildMidiFile(doc, midiClips), 'audio/midi');
+    toast(tr('MIDI exportiert'));
+  };
+
+  const importMidiFile = async (file: File) => {
+    if (!doc) return;
+    try {
+      const parsed = parseMidiFile(await file.arrayBuffer());
+      if (!parsed.tracks.length) {
+        toast(tr('Keine Noten in der MIDI-Datei'), 'error');
+        return;
+      }
+      const tracks = [...doc.tracks];
+      const clips = [...doc.clips];
+      const at = Math.max(0, playheadRef.current);
+      const added: VidClip[] = [];
+      parsed.tracks.forEach((parsedTrack, index) => {
+        const track = tracks[index] ?? createTrack(`MIDI ${index + 1}`);
+        if (!tracks[index]) tracks.push(track);
+        const duration = Math.max(1, Math.ceil(parsedTrack.end * 8) / 8);
+        const clip: VidClip = {
+          id: uid(),
+          kind: 'midi',
+          name: parsedTrack.name,
+          src: '',
+          trackId: track.id,
+          start: at,
+          duration,
+          volume: 0.9,
+          sound: 'piano',
+          notes: parsedTrack.notes,
+        };
+        added.push(clip);
+        clips.push(clip);
+      });
+      update({
+        tracks,
+        clips,
+        bpm: parsed.bpm,
+        beatsPerBar: parsed.beatsPerBar,
+        beatUnit: parsed.beatUnit,
+      });
+      if (added[0]) setSelected(added[0].id);
+      toast(tr('MIDI importiert'));
+    } catch {
+      toast(tr('MIDI-Datei konnte nicht gelesen werden'), 'error');
+    }
   };
 
   /* ---------------------------------------------------------- *
@@ -965,10 +2144,12 @@ export function VidPage() {
     const sources: AudioNode[] = [];
 
     for (const clip of [...doc.clips].sort((a, b) => trackIndexFor(b) - trackIndexFor(a))) {
-      if (clip.kind === 'image') {
-        const image = new Image();
-        image.src = clip.src;
-        images.set(clip.id, image);
+      if (clip.kind === 'image' || clip.kind === 'text') {
+        if (clip.kind === 'image') {
+          const image = new Image();
+          image.src = clip.src;
+          images.set(clip.id, image);
+        }
         continue;
       }
       if (clip.kind === 'midi') continue;
@@ -984,7 +2165,10 @@ export function VidPage() {
       if (audioCtx && destination && !muted) {
         try {
           const source = audioCtx.createMediaElementSource(el);
-          source.connect(destination);
+          const panner = audioCtx.createStereoPanner();
+          panner.pan.value = trackPan(doc, clip);
+          source.connect(panner);
+          panner.connect(destination);
           sources.push(source);
         } catch {
           /* a media element without audio simply contributes no track */
@@ -1014,9 +2198,15 @@ export function VidPage() {
       scheduleMidi(
         audioCtx,
         destination,
-        doc.clips.filter((clip) => !isMuted(clip)),
+        doc.clips.filter((clip) => trackGain(doc, clip) > 0),
         0,
         audioCtx.currentTime + lead,
+        {
+          gain: (clip) => trackGain(doc, clip),
+          pan: (clip) => trackPan(doc, clip),
+          swing: doc.swing ?? 0,
+          step: stepSeconds(doc),
+        },
       );
     }
 
@@ -1031,14 +2221,16 @@ export function VidPage() {
         const inside = t >= clip.start && t < clip.start + clip.duration;
         const alpha = clipAlpha(clip, t);
         const el = media.get(clip.id);
-        if (el && clip.kind !== 'image') {
+        if (el && (clip.kind === 'video' || clip.kind === 'audio')) {
           const local = t - clip.start;
           if (inside) {
-            if (el.currentTime < local - 0.15 || el.currentTime > local + 0.15) {
-              el.currentTime = Math.max(0, local);
+            const sourceTime = clipSourceTime(clip, Math.max(0, local));
+            if (el.currentTime < sourceTime - 0.15 || el.currentTime > sourceTime + 0.15) {
+              el.currentTime = Math.max(0, sourceTime);
             }
             if (el.paused) void el.play().catch(() => undefined);
-            el.volume = isMuted(clip) ? 0 : clipGain(clip, t);
+            el.playbackRate = clip.speed ?? 1;
+            el.volume = clamp(clipGain(clip, t) * trackGain(doc, clip), 0, 1);
           } else if (!el.paused) {
             el.pause();
           }
@@ -1046,25 +2238,72 @@ export function VidPage() {
         if (!inside) continue;
         ctx.globalAlpha = alpha;
         if (clip.kind === 'video' && el instanceof HTMLVideoElement) {
-          const scale = Math.min(width / el.videoWidth, height / el.videoHeight);
-          const w = el.videoWidth * scale;
-          const h = el.videoHeight * scale;
-          if (w && h) ctx.drawImage(el, (width - w) / 2, (height - h) / 2, w, h);
+          const fitScale =
+            clip.fit === 'cover'
+              ? Math.max(width / el.videoWidth, height / el.videoHeight)
+              : Math.min(width / el.videoWidth, height / el.videoHeight);
+          const scale = clipValue(clip, 'scale', t);
+          const w = el.videoWidth * fitScale * scale;
+          const h = el.videoHeight * fitScale * scale;
+          const x = (clipValue(clip, 'x', t) / 100) * width;
+          const y = (clipValue(clip, 'y', t) / 100) * height;
+          if (w && h) {
+            ctx.save();
+            ctx.filter = colorFilter(clip);
+            ctx.translate(width / 2 + x, height / 2 + y);
+            ctx.rotate((clipValue(clip, 'rotation', t) * Math.PI) / 180);
+            ctx.drawImage(el, -w / 2, -h / 2, w, h);
+            ctx.restore();
+          }
         } else if (clip.kind === 'image') {
           const img = images.get(clip.id);
           if (img?.complete && img.naturalWidth) {
-            const fit = Math.min(width / img.naturalWidth, height / img.naturalHeight);
+            const fit =
+              clip.fit === 'cover'
+                ? Math.max(width / img.naturalWidth, height / img.naturalHeight)
+                : Math.min(width / img.naturalWidth, height / img.naturalHeight);
             const scale = clipValue(clip, 'scale', t);
             const w = img.naturalWidth * fit * scale;
             const h = img.naturalHeight * fit * scale;
             const x = (clipValue(clip, 'x', t) / 100) * width;
             const y = (clipValue(clip, 'y', t) / 100) * height;
             ctx.save();
+            ctx.filter = colorFilter(clip);
             ctx.translate(width / 2 + x, height / 2 + y);
             ctx.rotate((clipValue(clip, 'rotation', t) * Math.PI) / 180);
             ctx.drawImage(img, -w / 2, -h / 2, w, h);
             ctx.restore();
           }
+        } else if (clip.kind === 'text') {
+          const fontSize = Math.max(8, clip.fontSize ?? 64);
+          const lines = (clip.text ?? clip.name ?? '').split('\n');
+          const scale = clipValue(clip, 'scale', t);
+          const x = (clipValue(clip, 'x', t) / 100) * width;
+          const y = (clipValue(clip, 'y', t) / 100) * height;
+          ctx.save();
+          ctx.filter = colorFilter(clip);
+          ctx.translate(width / 2 + x, height / 2 + y);
+          ctx.rotate((clipValue(clip, 'rotation', t) * Math.PI) / 180);
+          ctx.scale(scale, scale);
+          ctx.font = `700 ${fontSize}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const lineHeight = fontSize * 1.2;
+          const boxWidth = Math.max(...lines.map((line) => ctx.measureText(line || ' ').width)) + fontSize * 0.8;
+          const boxHeight = lineHeight * lines.length + fontSize * 0.4;
+          if (clip.background && clip.background !== 'transparent') {
+            ctx.fillStyle = clip.background;
+            ctx.fillRect(-boxWidth / 2, -boxHeight / 2, boxWidth, boxHeight);
+          }
+          ctx.fillStyle = clip.color || '#ffffff';
+          lines.forEach((line, index) => {
+            ctx.fillText(
+              line,
+              0,
+              (index - (lines.length - 1) / 2) * lineHeight,
+            );
+          });
+          ctx.restore();
         }
         ctx.globalAlpha = 1;
       }
@@ -1139,6 +2378,11 @@ export function VidPage() {
     selectedClip?.keyframes?.find((key) => key.id === selectedKeyframe) ?? null;
   const selectedKeyInput = selectedKey ? keyframeInput(selectedKey) : null;
   const midiClip = doc.clips.find((clip) => clip.id === midiOpen && clip.kind === 'midi') ?? null;
+  const midiGrid = stepSeconds(doc);
+  const scalePitches = scalePitchClasses(doc);
+  const selectedNoteSet = new Set(midiSelection);
+  const effectsTarget =
+    doc.clips.find((clip) => clip.id === effectsClip && clip.kind === 'midi') ?? null;
   const midiRows = Array.from({ length: MIDI_HIGH - MIDI_LOW + 1 }, (_, index) => MIDI_HIGH - index);
   const status =
     saveState === 'saving'
@@ -1146,9 +2390,33 @@ export function VidPage() {
       : saveState === 'dirty'
         ? tr('ungespeichert')
         : tr('gespeichert');
+  const playbar = (
+    <div className="vid-playbar">
+      <button
+        className="iconbtn"
+        onClick={() => {
+          setPlayhead(0);
+          setPlaying(false);
+        }}
+        title={tr('Zum Anfang')}
+      >
+        <SkipBack size={15} />
+      </button>
+      <button
+        className="vid-play"
+        onClick={toggle}
+        title={playing || countingIn ? tr('Pause') : tr('Abspielen')}
+      >
+        {playing || countingIn ? <Pause size={16} /> : <Play size={16} />}
+      </button>
+      <span className="mono vid-time">
+        {playhead.toFixed(2)} / {total.toFixed(2)} s
+      </span>
+    </div>
+  );
 
   return (
-    <main className="vid">
+    <main className={`vid ${doc.previewMinimized ? 'preview-min' : ''}`}>
       <div className="vid-head">
         <button className="iconbtn" onClick={() => navigate('/?app=vid')} title={tr('Files')}>
           <ArrowLeft size={16} />
@@ -1167,7 +2435,38 @@ export function VidPage() {
           />
         </div>
         <span className={`vid-save mono ${saveState}`}>{status}</span>
+        <div className="vid-history">
+          <button
+            type="button"
+            className="iconbtn"
+            onClick={undo}
+            disabled={!historyRef.current.past.length}
+            title={`${tr('Rückgängig')} (Ctrl+Z)`}
+            aria-label={tr('Rückgängig')}
+          >
+            <Undo2 size={14} />
+          </button>
+          <button
+            type="button"
+            className="iconbtn"
+            onClick={redo}
+            disabled={!historyRef.current.future.length}
+            title={`${tr('Wiederholen')} (Ctrl+Shift+Z)`}
+            aria-label={tr('Wiederholen')}
+          >
+            <Redo2 size={14} />
+          </button>
+        </div>
         <div className="vid-head-actions">
+          <button
+            type="button"
+            className={`btn sm ${recording ? 'primary' : ''}`}
+            onClick={() => (recording ? stopRecording() : void startRecording())}
+            title={recording ? tr('Aufnahme stoppen') : tr('Audio aufnehmen')}
+          >
+            {recording ? <Square size={12} /> : <Mic size={13} />}
+            {recording ? tr('Stopp') : tr('Aufnehmen')}
+          </button>
           <button
             className="btn sm"
             onClick={() => void openTerminalForTrack()}
@@ -1189,6 +2488,9 @@ export function VidPage() {
           <button className="btn sm" onClick={() => addMidi()} title={tr('MIDI-Clip anlegen')}>
             <Music size={13} /> MIDI
           </button>
+          <button className="btn sm" onClick={() => addText()} title={tr('Text hinzufügen')}>
+            <Type size={13} /> {tr('Text')}
+          </button>
           <button className="btn primary sm" onClick={() => void render()} disabled={!doc.clips.length || rendering}>
             {rendering ? <Loader2 className="spin" size={13} /> : <Download size={13} />}
             {rendering ? `${Math.round(progress * 100)} %` : 'WebM'}
@@ -1198,13 +2500,41 @@ export function VidPage() {
 
       <div className="vid-body">
         <div
-          className="vid-preview"
+          className={`vid-preview ${doc.previewMinimized ? 'min' : ''}`}
           onDragOver={(event) => event.preventDefault()}
           onDrop={(event) => {
             event.preventDefault();
             if (event.dataTransfer.files?.length) void addMedia(event.dataTransfer.files);
           }}
         >
+          {!doc.previewMinimized && (
+            <button
+              type="button"
+              className="iconbtn vid-preview-toggle"
+              onClick={() => update({ previewMinimized: true })}
+              title={tr('Clip-Bereich minimieren')}
+              aria-label={tr('Clip-Bereich minimieren')}
+            >
+              <Minimize2 size={14} />
+            </button>
+          )}
+          {doc.previewMinimized && (
+            <div className="vid-mini-bar">
+              {playbar}
+              <span className="mono vid-mini-length">
+                {tr('Länge')} {total.toFixed(2)} s
+              </span>
+              <button
+                type="button"
+                className="iconbtn"
+                onClick={() => update({ previewMinimized: false })}
+                title={tr('Clip-Bereich erweitern')}
+                aria-label={tr('Clip-Bereich erweitern')}
+              >
+                <Maximize2 size={14} />
+              </button>
+            </div>
+          )}
           <div className="vid-canvas" ref={canvasRef}>
           <div
             className="vid-stage"
@@ -1246,6 +2576,32 @@ export function VidPage() {
                   </div>
                 );
               }
+              if (clip.kind === 'text') {
+                const fontPx =
+                  (clip.fontSize ?? 64) * ((stageSize?.width ?? doc.width) / doc.width);
+                const hasBackground = !!clip.background && clip.background !== 'transparent';
+                return (
+                  <div
+                    key={clip.id}
+                    className={`vid-layer vid-text-layer ${inside ? 'on' : ''}`}
+                    style={inside ? { opacity: alpha } : undefined}
+                    onPointerDown={() => setSelected(clip.id)}
+                  >
+                    <div
+                      className="vid-text-card"
+                      style={{
+                        transform: imageTransform(clip, playhead),
+                        color: clip.color || '#ffffff',
+                        background: hasBackground ? clip.background : 'transparent',
+                        fontSize: `${fontPx}px`,
+                        padding: hasBackground ? '0.18em 0.4em' : 0,
+                      }}
+                    >
+                      {clip.text ?? clip.name}
+                    </div>
+                  </div>
+                );
+              }
               return (
                 <div
                   key={clip.id}
@@ -1269,13 +2625,23 @@ export function VidPage() {
                       src={clip.src}
                       preload="auto"
                       playsInline
+                      style={{
+                        transform: imageTransform(clip, playhead),
+                        objectFit: clip.fit === 'cover' ? 'cover' : 'contain',
+                        filter: colorFilter(clip),
+                      }}
+                      onPointerDown={() => setSelected(clip.id)}
                       onLoadedMetadata={() => syncMedia(playheadRef.current, false)}
                     />
                   ) : (
                     <img
                       src={clip.src}
                       alt={clip.name}
-                      style={{ transform: imageTransform(clip, playhead) }}
+                      style={{
+                        transform: imageTransform(clip, playhead),
+                        objectFit: clip.fit === 'cover' ? 'cover' : 'contain',
+                        filter: colorFilter(clip),
+                      }}
                       onPointerDown={() => setSelected(clip.id)}
                       onLoad={(event) => {
                         const image = event.currentTarget;
@@ -1377,17 +2743,7 @@ export function VidPage() {
                 <span className="mono">{tr('klicken oder hierher ziehen')}</span>
               </button>
             )}
-            <div className="vid-playbar">
-              <button className="iconbtn" onClick={() => { setPlayhead(0); setPlaying(false); }} title={tr('Zum Anfang')}>
-                <SkipBack size={15} />
-              </button>
-              <button className="vid-play" onClick={toggle} title={playing ? tr('Pause') : tr('Abspielen')}>
-                {playing ? <Pause size={16} /> : <Play size={16} />}
-              </button>
-              <span className="mono vid-time">
-                {playhead.toFixed(2)} / {total.toFixed(2)} s
-              </span>
-            </div>
+            {playbar}
           </div>
           </div>
           <div className="vid-preview-meta mono">
@@ -1411,7 +2767,7 @@ export function VidPage() {
               <div className="vid-row">
                 <span>{tr('Typ')}</span>
                 <span className="mono">
-                  {selectedClip.kind === 'video' ? <Film size={12} /> : selectedClip.kind === 'audio' || selectedClip.kind === 'midi' ? <Music size={12} /> : <ImageIcon size={12} />}
+                  {selectedClip.kind === 'video' ? <Film size={12} /> : selectedClip.kind === 'text' ? <Type size={12} /> : selectedClip.kind === 'audio' || selectedClip.kind === 'midi' ? <Music size={12} /> : <ImageIcon size={12} />}
                   {selectedClip.kind}
                 </span>
               </div>
@@ -1432,16 +2788,60 @@ export function VidPage() {
                   ))}
                 </select>
               </label>
+              <div className="vid-edit-actions">
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => splitClipAtPlayhead(selectedClip)}
+                  title={`${tr('Teilen')} (S)`}
+                >
+                  <Scissors size={12} /> {tr('Teilen')}
+                </button>
+                {selectedClip.kind !== 'midi' && (
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => crossfadeWithNext(selectedClip)}
+                    title={tr('Mit dem nächsten Clip überblenden')}
+                  >
+                    {tr('Überblenden')}
+                  </button>
+                )}
+                {selectedClip.kind === 'video' && (
+                  <button
+                    type="button"
+                    className="btn sm"
+                    onClick={() => extractAudioFromVideo(selectedClip)}
+                    title={tr('Audio dieses Videos als eigenen Clip trennen')}
+                  >
+                    <Music size={12} /> {tr('Audio trennen')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => rippleDelete(selectedClip)}
+                  title={tr('Clip löschen und spätere Clips nachrücken')}
+                >
+                  <Trash2 size={12} /> {tr('Ripple löschen')}
+                </button>
+              </div>
               {selectedClip.kind === 'midi' && (
                 <>
-                  <button className="btn sm" onClick={() => { setPlaying(false); stopMidi(); setMidiOpen(selectedClip.id); }}>
+                  <button className="btn sm" onClick={() => { setPlaying(false); stopMidi(); setMidiSelection([]); setMidiInsertAt(0); setMidiOpen(selectedClip.id); }}>
                     <Music size={12} /> {tr('MIDI bearbeiten')}
+                  </button>
+                  <button className="btn sm" onClick={() => setEffectsClip(selectedClip.id)}>
+                    <SlidersHorizontal size={12} /> {tr('Effekte')}
+                    {hasActiveMidiEffects(selectedClip) ? ' •' : ''}
                   </button>
                   <label className="vid-field">
                     <span>{tr('Klang')}</span>
                     <SoundSelect
                       value={instrumentForClip(selectedClip)}
                       onChange={(sound) => patchClip(selectedClip.id, { sound })}
+                      favoriteKits={doc.favorites?.kits}
+                      onToggleKitFavorite={(kit) => toggleFavorite('kits', kit)}
                     />
                   </label>
                 </>
@@ -1472,7 +2872,78 @@ export function VidPage() {
                   }
                 />
               </label>
-              {selectedClip.kind === 'image' && (
+              {selectedClip.kind === 'text' && (
+                <>
+                  <label className="vid-field">
+                    <span>{tr('Text')}</span>
+                    <textarea
+                      className="field"
+                      rows={2}
+                      value={selectedClip.text ?? ''}
+                      onChange={(event) =>
+                        patchClip(selectedClip.id, { text: event.target.value })
+                      }
+                    />
+                  </label>
+                  <div className="vid-fade-fields">
+                    <label className="vid-field">
+                      <span>{tr('Schriftgröße')}</span>
+                      <input
+                        className="field"
+                        type="number"
+                        min={8}
+                        max={400}
+                        value={Math.round(selectedClip.fontSize ?? 64)}
+                        onChange={(event) =>
+                          patchClip(selectedClip.id, {
+                            fontSize: clamp(Number(event.target.value) || 64, 8, 400),
+                          })
+                        }
+                      />
+                    </label>
+                    <label className="vid-field">
+                      <span>{tr('Farbe')}</span>
+                      <input
+                        type="color"
+                        value={selectedClip.color || '#ffffff'}
+                        onChange={(event) =>
+                          patchClip(selectedClip.id, { color: event.target.value })
+                        }
+                      />
+                    </label>
+                  </div>
+                  <label className="vid-check">
+                    <input
+                      type="checkbox"
+                      checked={
+                        !!selectedClip.background &&
+                        selectedClip.background !== 'transparent'
+                      }
+                      onChange={(event) =>
+                        patchClip(selectedClip.id, {
+                          background: event.target.checked ? '#000000' : 'transparent',
+                        })
+                      }
+                    />
+                    <span>{tr('Hintergrund')}</span>
+                  </label>
+                  {selectedClip.background && selectedClip.background !== 'transparent' && (
+                    <label className="vid-field">
+                      <span>{tr('Hintergrundfarbe')}</span>
+                      <input
+                        type="color"
+                        value={selectedClip.background}
+                        onChange={(event) =>
+                          patchClip(selectedClip.id, { background: event.target.value })
+                        }
+                      />
+                    </label>
+                  )}
+                </>
+              )}
+              {(selectedClip.kind === 'image' ||
+                selectedClip.kind === 'video' ||
+                selectedClip.kind === 'text') && (
                 <>
                   <div className="vid-panel-head mono" style={{ marginTop: 4 }}>
                     {tr('Geometrie')}
@@ -1548,6 +3019,108 @@ export function VidPage() {
                         patchClip(selectedClip.id, { rotation: Number(event.target.value) || 0 })
                       }
                     />
+                  </label>
+                  {(selectedClip.kind === 'image' || selectedClip.kind === 'video') && (
+                    <label className="vid-field">
+                      <span>{tr('Bildfüllung')}</span>
+                      <select
+                        className="field"
+                        value={selectedClip.fit ?? 'contain'}
+                        onChange={(event) =>
+                          patchClip(selectedClip.id, {
+                            fit: event.target.value as 'contain' | 'cover',
+                          })
+                        }
+                      >
+                        <option value="contain">{tr('Einpassen')}</option>
+                        <option value="cover">{tr('Füllen')}</option>
+                      </select>
+                    </label>
+                  )}
+                </>
+              )}
+              {(selectedClip.kind === 'video' || selectedClip.kind === 'audio') && (
+                <label className="vid-field">
+                  <span>{tr('Geschwindigkeit')} (×)</span>
+                  <input
+                    type="range"
+                    min={0.25}
+                    max={4}
+                    step={0.05}
+                    value={selectedClip.speed ?? 1}
+                    onChange={(event) =>
+                      patchClip(selectedClip.id, { speed: Number(event.target.value) })
+                    }
+                  />
+                  <span className="mono">{(selectedClip.speed ?? 1).toFixed(2)}×</span>
+                </label>
+              )}
+              {(selectedClip.kind === 'image' || selectedClip.kind === 'video') && (
+                <>
+                  <div className="vid-panel-head mono" style={{ marginTop: 4 }}>
+                    {tr('Farbe')}
+                  </div>
+                  <label className="vid-field">
+                    <span>{tr('Helligkeit')}</span>
+                    <input
+                      type="range"
+                      min={0.2}
+                      max={3}
+                      step={0.01}
+                      value={selectedClip.brightness ?? 1}
+                      onChange={(event) =>
+                        patchClip(selectedClip.id, { brightness: Number(event.target.value) })
+                      }
+                    />
+                    <span className="mono">
+                      {Math.round((selectedClip.brightness ?? 1) * 100)} %
+                    </span>
+                  </label>
+                  <label className="vid-field">
+                    <span>{tr('Kontrast')}</span>
+                    <input
+                      type="range"
+                      min={0.2}
+                      max={3}
+                      step={0.01}
+                      value={selectedClip.contrast ?? 1}
+                      onChange={(event) =>
+                        patchClip(selectedClip.id, { contrast: Number(event.target.value) })
+                      }
+                    />
+                    <span className="mono">
+                      {Math.round((selectedClip.contrast ?? 1) * 100)} %
+                    </span>
+                  </label>
+                  <label className="vid-field">
+                    <span>{tr('Sättigung')}</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={3}
+                      step={0.01}
+                      value={selectedClip.saturation ?? 1}
+                      onChange={(event) =>
+                        patchClip(selectedClip.id, { saturation: Number(event.target.value) })
+                      }
+                    />
+                    <span className="mono">
+                      {Math.round((selectedClip.saturation ?? 1) * 100)} %
+                    </span>
+                  </label>
+                  <label className="vid-field">
+                    <span>{tr('Farbton')}</span>
+                    <input
+                      type="range"
+                      min={-180}
+                      max={180}
+                      step={1}
+                      value={selectedClip.hue ?? 0}
+                      onChange={(event) =>
+                        patchClip(selectedClip.id, { hue: Number(event.target.value) })
+                      }
+                    />
+                    <span className="mono">{Math.round(selectedClip.hue ?? 0)}°</span>
                   </label>
                 </>
               )}
@@ -1787,6 +3360,125 @@ export function VidPage() {
               onChange={(event) => update({ background: event.target.value })}
             />
           </label>
+          <label className="vid-field">
+            <span>{tr('Tempo (BPM)')}</span>
+            <input
+              className="field"
+              type="number"
+              min={20}
+              max={300}
+              value={bpmOf(doc)}
+              onChange={(event) =>
+                changeTempo(Number(event.target.value) || 120)
+              }
+            />
+          </label>
+          <label className="vid-field">
+            <span>{tr('Taktart')}</span>
+            <select
+              className="field"
+              value={`${beatsPerBarOf(doc)}/${beatUnitOf(doc)}`}
+              onChange={(event) => {
+                const [beats, unit] = event.target.value.split('/').map(Number);
+                update({ beatsPerBar: beats, beatUnit: unit });
+              }}
+            >
+              {['4/4', '3/4', '2/4', '6/8', '5/4', '7/8', '12/8'].map((sig) => (
+                <option key={sig} value={sig}>
+                  {sig}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="vid-check">
+            <input
+              type="checkbox"
+              checked={!!doc.metronome}
+              onChange={(event) => update({ metronome: event.target.checked })}
+            />
+            <span>{tr('Metronom')}</span>
+          </label>
+          <label className="vid-check">
+            <input
+              type="checkbox"
+              checked={!!doc.countIn}
+              onChange={(event) => update({ countIn: event.target.checked })}
+            />
+            <span>{tr('Einzählen')}</span>
+          </label>
+          <label className="vid-check">
+            <input
+              type="checkbox"
+              checked={!!doc.loop?.on}
+              onChange={(event) => {
+                const current = doc.loop ?? {
+                  start: 0,
+                  end: Math.max(1, Math.min(total, 4)),
+                  on: false,
+                };
+                update({ loop: { ...current, on: event.target.checked } });
+              }}
+            />
+            <span>{tr('Loop')}</span>
+          </label>
+          <div className="vid-loop-fields">
+            <label className="vid-field">
+              <span>{tr('Loop-Start')}</span>
+              <input
+                className="field"
+                type="number"
+                min={0}
+                step={0.1}
+                value={doc.loop?.start ?? 0}
+                onChange={(event) => {
+                  const start = Math.max(0, Number(event.target.value) || 0);
+                  const current = doc.loop ?? { start: 0, end: total, on: false };
+                  update({ loop: { ...current, start } });
+                }}
+              />
+            </label>
+            <label className="vid-field">
+              <span>{tr('Loop-Ende')}</span>
+              <input
+                className="field"
+                type="number"
+                min={0.1}
+                step={0.1}
+                value={doc.loop?.end ?? Math.min(total, 4)}
+                onChange={(event) => {
+                  const end = Math.max(0.1, Number(event.target.value) || 0.1);
+                  const current = doc.loop ?? { start: 0, end: total, on: false };
+                  update({ loop: { ...current, end } });
+                }}
+              />
+            </label>
+          </div>
+          <div className="vid-export-row">
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => void exportWav()}
+              disabled={!doc.clips.length || exportingAudio}
+            >
+              {exportingAudio ? <Loader2 className="spin" size={12} /> : <Download size={12} />}
+              {exportingAudio ? `${Math.round(progress * 100)} %` : 'Audio (WAV)'}
+            </button>
+            <button
+              type="button"
+              className="btn sm"
+              onClick={exportMidi}
+              disabled={!doc.clips.some((clip) => clip.kind === 'midi')}
+            >
+              <Download size={12} /> MIDI
+            </button>
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => midiInput.current?.click()}
+            >
+              <Plus size={12} /> {tr('MIDI laden')}
+            </button>
+          </div>
         </aside>
       </div>
 
@@ -1800,6 +3492,15 @@ export function VidPage() {
             <span>
               {doc.clips.length} {tr(doc.clips.length === 1 ? 'Clip' : 'Clips')}
             </span>
+            <button
+              type="button"
+              className={`btn sm ${snapTimeline ? 'primary' : ''}`}
+              onClick={() => setSnapTimeline((value) => !value)}
+              title={tr('An Clip-Kanten und Abspielkopf einrasten')}
+              aria-pressed={snapTimeline}
+            >
+              <Magnet size={12} /> {tr('Einrasten')}
+            </button>
             <button className="btn sm" onClick={addTrack} title={tr('Spur hinzufügen')}>
               <Plus size={12} /> {tr('Track')}
             </button>
@@ -1811,39 +3512,83 @@ export function VidPage() {
             {doc.tracks.map((track, index) => (
               <div
                 key={track.id}
-                className={`vid-track-head ${activeTrack === track.id ? 'on' : ''} ${track.muted ? 'muted' : ''}`}
+                className={`vid-track-head ${activeTrack === track.id ? 'on' : ''} ${!trackAudible(doc, { trackId: track.id } as VidClip) ? 'muted' : ''}`}
                 style={{ height: TRACK_H }}
                 onClick={() => setActiveTrack(track.id)}
               >
-                <span className="mono vid-track-index">{index + 1}</span>
-                <input
-                  className="vid-track-name"
-                  value={track.name}
-                  aria-label={tr('Spurname')}
-                  onFocus={() => setActiveTrack(track.id)}
-                  onChange={(event) => renameTrack(track.id, event.target.value)}
-                />
-                <button
-                  className={`iconbtn ${track.muted ? 'on' : ''}`}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    toggleTrackMute(track.id);
-                  }}
-                  title={tr(track.muted ? 'Spur laut schalten' : 'Spur stummschalten')}
-                >
-                  {track.muted ? <VolumeX size={12} /> : <Volume2 size={12} />}
-                </button>
-                <button
-                  className="iconbtn"
-                  disabled={doc.tracks.length <= 1}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    removeTrack(track.id);
-                  }}
-                  title={tr('Spur löschen')}
-                >
-                  <Trash2 size={12} />
-                </button>
+                <div className="vid-track-top">
+                  <span className="mono vid-track-index">{index + 1}</span>
+                  <input
+                    className="vid-track-name"
+                    value={track.name}
+                    aria-label={tr('Spurname')}
+                    onFocus={() => setActiveTrack(track.id)}
+                    onChange={(event) => renameTrack(track.id, event.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className={`iconbtn vid-track-solo ${track.solo ? 'on' : ''}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      toggleTrackSolo(track.id);
+                    }}
+                    title={tr(track.solo ? 'Solo aus' : 'Solo')}
+                    aria-pressed={!!track.solo}
+                  >
+                    <span className="mono">S</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`iconbtn ${track.muted ? 'on' : ''}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      toggleTrackMute(track.id);
+                    }}
+                    title={tr(track.muted ? 'Spur laut schalten' : 'Spur stummschalten')}
+                  >
+                    {track.muted ? <VolumeX size={12} /> : <Volume2 size={12} />}
+                  </button>
+                  <button
+                    type="button"
+                    className="iconbtn"
+                    disabled={doc.tracks.length <= 1}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      removeTrack(track.id);
+                    }}
+                    title={tr('Spur löschen')}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </div>
+                <div className="vid-track-mix">
+                  <input
+                    type="range"
+                    min={0}
+                    max={2}
+                    step={0.01}
+                    value={track.volume ?? 1}
+                    title={`${tr('Lautstärke')} ${Math.round((track.volume ?? 1) * 100)} %`}
+                    aria-label={`${tr('Lautstärke')}: ${track.name}`}
+                    onClick={(event) => event.stopPropagation()}
+                    onChange={(event) =>
+                      updateTrackMix(track.id, { volume: Number(event.target.value) })
+                    }
+                  />
+                  <input
+                    type="range"
+                    min={-1}
+                    max={1}
+                    step={0.05}
+                    value={track.pan ?? 0}
+                    title={`${tr('Panorama')} ${Math.round((track.pan ?? 0) * 100)}`}
+                    aria-label={`${tr('Panorama')}: ${track.name}`}
+                    onClick={(event) => event.stopPropagation()}
+                    onChange={(event) =>
+                      updateTrackMix(track.id, { pan: Number(event.target.value) })
+                    }
+                  />
+                </div>
               </div>
             ))}
           </div>
@@ -1929,11 +3674,12 @@ export function VidPage() {
                 const inPx = Math.min(clipWidth, fadeIn * PPS);
                 const outPx = Math.min(clipWidth, fadeOut * PPS);
                 const isSelected = selected === clip.id;
+                const isMulti = multiSelected.includes(clip.id);
                 return (
                   <div
                     key={clip.id}
                     data-clip={clip.id}
-                    className={`vid-clip ${clip.kind} ${isSelected ? 'on' : ''} ${isMuted(clip) ? 'muted' : ''}`}
+                    className={`vid-clip ${clip.kind} ${isSelected || isMulti ? 'on' : ''} ${isMulti ? 'multi' : ''} ${isMuted(clip) ? 'muted' : ''}`}
                     style={{
                       top: trackIndex * TRACK_H + 5,
                       left: clip.start * PPS,
@@ -1953,7 +3699,29 @@ export function VidPage() {
                     }}
                     onPointerDown={(event) => {
                       event.stopPropagation();
+                      if (event.shiftKey || event.ctrlKey || event.metaKey) {
+                        setMultiSelected((current) =>
+                          current.includes(clip.id)
+                            ? current.filter((id) => id !== clip.id)
+                            : [...current, clip.id],
+                        );
+                        return;
+                      }
+                      const groupIds =
+                        selected === clip.id
+                          ? [clip.id, ...multiSelected]
+                          : multiSelected.includes(clip.id)
+                            ? [clip.id, ...(selected ? [selected] : []), ...multiSelected]
+                            : [clip.id];
+                      const others = [...new Set(groupIds)]
+                        .filter((id) => id !== clip.id)
+                        .map((id) => {
+                          const other = doc.clips.find((item) => item.id === id);
+                          return other ? { id, start: other.start } : null;
+                        })
+                        .filter((item): item is { id: string; start: number } => !!item);
                       setSelected(clip.id);
+                      setMultiSelected([]);
                       setActiveTrack(clip.trackId ?? null);
                       try {
                         event.currentTarget.setPointerCapture(event.pointerId);
@@ -1965,25 +3733,44 @@ export function VidPage() {
                         id: clip.id,
                         startX: event.clientX,
                         start: clip.start,
+                        ...(others.length ? { others } : {}),
                       };
                     }}
                     onPointerMove={(event) => {
                       const state = drag.current;
                       if (!state || state.kind !== 'move' || state.id !== clip.id) return;
-                      const next = Math.max(0, state.start + (event.clientX - state.startX) / PPS);
+                      const raw = Math.max(0, state.start + (event.clientX - state.startX) / PPS);
+                      let next = raw;
+                      if (snapTimeline) {
+                        const snappedStart = snapTime(raw, clip.id);
+                        const snappedEnd = snapTime(raw + clip.duration, clip.id) - clip.duration;
+                        next =
+                          Math.abs(snappedStart - raw) <= Math.abs(snappedEnd - raw)
+                            ? snappedStart
+                            : snappedEnd;
+                        next = Math.max(0, next);
+                      }
                       patchClip(clip.id, { start: Number(next.toFixed(2)) });
-                      const tracksEl = event.currentTarget.closest('.vid-tracks');
-                      if (tracksEl instanceof HTMLElement) {
-                        const rect = tracksEl.getBoundingClientRect();
-                        const index = clamp(
-                          Math.floor((event.clientY - rect.top) / TRACK_H),
-                          0,
-                          doc.tracks.length - 1,
-                        );
-                        const trackId = doc.tracks[index]?.id;
-                        if (trackId && trackId !== clip.trackId) {
-                          patchClip(clip.id, { trackId });
-                          setActiveTrack(trackId);
+                      const delta = next - state.start;
+                      for (const other of state.others ?? []) {
+                        patchClip(other.id, {
+                          start: Number(Math.max(0, other.start + delta).toFixed(2)),
+                        });
+                      }
+                      if (!state.others?.length) {
+                        const tracksEl = event.currentTarget.closest('.vid-tracks');
+                        if (tracksEl instanceof HTMLElement) {
+                          const rect = tracksEl.getBoundingClientRect();
+                          const index = clamp(
+                            Math.floor((event.clientY - rect.top) / TRACK_H),
+                            0,
+                            doc.tracks.length - 1,
+                          );
+                          const trackId = doc.tracks[index]?.id;
+                          if (trackId && trackId !== clip.trackId) {
+                            patchClip(clip.id, { trackId });
+                            setActiveTrack(trackId);
+                          }
                         }
                       }
                     }}
@@ -1994,6 +3781,8 @@ export function VidPage() {
                     <span className="vid-clip-name">
                       {clip.kind === 'video' ? (
                         <Film size={11} />
+                      ) : clip.kind === 'text' ? (
+                        <Type size={11} />
                       ) : clip.kind === 'audio' || clip.kind === 'midi' ? (
                         <Music size={11} />
                       ) : clip.project ? (
@@ -2021,6 +3810,53 @@ export function VidPage() {
                       </svg>
                     )}
                     <span
+                      className="vid-clip-trim left"
+                      title={tr('Anfang kürzen')}
+                      onPointerDown={(event) => {
+                        event.stopPropagation();
+                        setSelected(clip.id);
+                        try {
+                          event.currentTarget.setPointerCapture(event.pointerId);
+                        } catch {
+                          /* synthetic pointers have no capture target */
+                        }
+                        drag.current = {
+                          kind: 'trimLeft',
+                          id: clip.id,
+                          startX: event.clientX,
+                          start: clip.start,
+                          duration: clip.duration,
+                          inPoint: clip.inPoint ?? 0,
+                          speed: clip.speed ?? 1,
+                        };
+                      }}
+                      onPointerMove={(event) => {
+                        const state = drag.current;
+                        if (!state || state.kind !== 'trimLeft' || state.id !== clip.id) return;
+                        const delta = (event.clientX - state.startX) / PPS;
+                        const timed = clip.kind === 'video' || clip.kind === 'audio';
+                        const minStart = timed
+                          ? Math.max(0, state.start - state.inPoint / Math.max(0.01, state.speed))
+                          : 0;
+                        const maxStart = state.start + state.duration - 0.2;
+                        let nextStart = clamp(state.start + delta, minStart, maxStart);
+                        if (snapTimeline) {
+                          nextStart = clamp(snapTime(nextStart, clip.id), minStart, maxStart);
+                        }
+                        const moved = nextStart - state.start;
+                        const duration = Math.max(0.1, state.duration - moved);
+                        const inPoint = Math.max(0, state.inPoint + moved * state.speed);
+                        patchClip(clip.id, {
+                          start: Number(nextStart.toFixed(3)),
+                          duration: Number(duration.toFixed(3)),
+                          ...(timed ? { inPoint: Number(inPoint.toFixed(3)) } : {}),
+                        });
+                      }}
+                      onPointerUp={() => {
+                        drag.current = null;
+                      }}
+                    />
+                    <span
                       className="vid-clip-trim"
                       onPointerDown={(event) => {
                         event.stopPropagation();
@@ -2034,13 +3870,18 @@ export function VidPage() {
                           kind: 'trim',
                           id: clip.id,
                           startX: event.clientX,
+                          start: clip.start,
                           duration: clip.duration,
                         };
                       }}
                       onPointerMove={(event) => {
                         const state = drag.current;
                         if (!state || state.kind !== 'trim' || state.id !== clip.id) return;
-                        const next = Math.max(0.2, state.duration + (event.clientX - state.startX) / PPS);
+                        const raw = Math.max(0.2, state.duration + (event.clientX - state.startX) / PPS);
+                        let next = raw;
+                        if (snapTimeline) {
+                          next = Math.max(0.2, snapTime(state.start + raw, clip.id) - state.start);
+                        }
                         patchClip(clip.id, { duration: Number(next.toFixed(2)) });
                       }}
                       onPointerUp={() => {
@@ -2118,6 +3959,16 @@ export function VidPage() {
                   }}
                 />
               )}
+              {doc.loop && doc.loop.end > doc.loop.start && (
+                <div
+                  className={`vid-loop-region ${doc.loop.on ? 'on' : ''}`}
+                  style={{
+                    left: Math.max(0, doc.loop.start) * PPS,
+                    width: Math.max(4, (doc.loop.end - doc.loop.start) * PPS),
+                  }}
+                  title={tr('Loop')}
+                />
+              )}
               <div className="vid-playhead" style={{ left: playhead * PPS }} />
             </div>
           </div>
@@ -2135,6 +3986,17 @@ export function VidPage() {
             void addMedia(event.target.files, mediaPlacement.current ?? undefined);
           }
           mediaPlacement.current = null;
+          event.target.value = '';
+        }}
+      />
+      <input
+        ref={midiInput}
+        type="file"
+        accept=".mid,.midi,audio/midi"
+        style={{ display: 'none' }}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) void importMidiFile(file);
           event.target.value = '';
         }}
       />
@@ -2159,6 +4021,27 @@ export function VidPage() {
             <>
               <button
                 className="menu-item"
+                onClick={() => {
+                  splitClipAtPlayhead(contextClip);
+                  setContextMenu(null);
+                }}
+                role="menuitem"
+              >
+                <Scissors /> {tr('Teilen')}
+              </button>
+              <button
+                className="menu-item"
+                onClick={() => {
+                  setSelected(contextClip.id);
+                  copySelectedClip();
+                  setContextMenu(null);
+                }}
+                role="menuitem"
+              >
+                <CopyPlus /> {tr('Kopieren')}
+              </button>
+              <button
+                className="menu-item"
                 onClick={() => duplicateClip(contextClip)}
                 role="menuitem"
               >
@@ -2171,6 +4054,8 @@ export function VidPage() {
                     setSelected(contextClip.id);
                     setPlaying(false);
                     stopMidi();
+                    setMidiSelection([]);
+                    setMidiInsertAt(0);
                     setMidiOpen(contextClip.id);
                     setContextMenu(null);
                   }}
@@ -2233,6 +4118,17 @@ export function VidPage() {
                 role="menuitem"
               >
                 <Music /> {tr('MIDI-Clip')}
+              </button>
+              <button
+                className="menu-item"
+                onClick={() => {
+                  setActiveTrack(contextMenu.trackId ?? null);
+                  addText(contextMenu.time);
+                  setContextMenu(null);
+                }}
+                role="menuitem"
+              >
+                <Type /> {tr('Text')}
               </button>
               <button
                 className="menu-item"
@@ -2367,14 +4263,39 @@ export function VidPage() {
                 >
                   {tr('Notation')}
                 </button>
+                <button
+                  data-view="rhythm"
+                  className={midiView === 'rhythm' ? 'on' : ''}
+                  onClick={() => setMidiView('rhythm')}
+                >
+                  {tr('Rhythmusspur')}
+                </button>
               </div>
               <label className="vid-midi-wave">
                 {tr('Klang')}
                 <SoundSelect
                   value={instrumentForClip(midiClip)}
                   onChange={(sound) => patchClip(midiClip.id, { sound })}
+                  favoriteKits={doc.favorites?.kits}
+                  onToggleKitFavorite={(kit) => toggleFavorite('kits', kit)}
                 />
               </label>
+              <button
+                className={`btn sm ${midiAudition ? 'primary' : ''}`}
+                onClick={() => toggleMidiAudition(midiClip)}
+                title={midiAudition ? tr('Pause') : tr('Abspielen')}
+              >
+                {midiAudition ? <Pause size={12} /> : <Play size={12} />}
+                {midiAudition ? tr('Pause') : tr('Abspielen')}
+              </button>
+              <button
+                className="btn sm"
+                onClick={() => setEffectsClip(midiClip.id)}
+                title={tr('MIDI-Effekte')}
+              >
+                <SlidersHorizontal size={12} /> {tr('Effekte')}
+                {hasActiveMidiEffects(midiClip) ? ' •' : ''}
+              </button>
               <button
                 className="btn sm"
                 onClick={() => updateNotes(midiClip.id, [])}
@@ -2382,9 +4303,158 @@ export function VidPage() {
               >
                 <Trash2 size={12} /> {tr('Noten löschen')}
               </button>
-              <button className="iconbtn" onClick={() => setMidiOpen(null)} title={tr('Schließen')}>
+              <button
+                className="iconbtn"
+                onClick={() => {
+                  stopMidi();
+                  setMidiOpen(null);
+                }}
+                title={tr('Schließen')}
+              >
                 <X size={15} />
               </button>
+            </div>
+
+            <div className="vid-midi-tools">
+              <label className="vid-midi-tool">
+                <span>{tr('Anschlagstärke')}</span>
+                <input
+                  type="range"
+                  min={0.05}
+                  max={1}
+                  step={0.01}
+                  value={midiVelocity}
+                  aria-label={tr('Anschlagstärke')}
+                  onChange={(event) => {
+                    const value = Number(event.target.value);
+                    setMidiVelocity(value);
+                    const ids = new Set(midiSelection);
+                    if (ids.size) {
+                      updateClipNotes(midiClip.id, (notes) =>
+                        notes.map((note) =>
+                          ids.has(note.id) ? { ...note, velocity: value } : note,
+                        ),
+                      );
+                    }
+                  }}
+                />
+                <span className="mono">{Math.round(midiVelocity * 100)} %</span>
+              </label>
+              <span className="vid-midi-tool-sep" />
+              <label className="vid-midi-tool">
+                <span>{tr('Raster')}</span>
+                <select
+                  className="field"
+                  value={quantizeGrid}
+                  aria-label={tr('Raster')}
+                  onChange={(event) =>
+                    setQuantizeGrid(
+                      event.target.value as 'quarter' | 'eighth' | 'sixteenth',
+                    )
+                  }
+                >
+                  <option value="quarter">{tr('Viertel')}</option>
+                  <option value="eighth">{tr('Achtel')}</option>
+                  <option value="sixteenth">{tr('Sechzehntel')}</option>
+                </select>
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => quantizeMidi(midiClip)}
+                  title={tr('Noten auf das Raster ziehen')}
+                >
+                  {tr('Quantisieren')}
+                </button>
+              </label>
+              <label className="vid-midi-tool">
+                <span>{tr('Swing')}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={0.6}
+                  step={0.01}
+                  value={doc.swing ?? 0}
+                  aria-label={tr('Swing')}
+                  onChange={(event) => update({ swing: Number(event.target.value) })}
+                />
+                <span className="mono">{Math.round((doc.swing ?? 0) * 100)} %</span>
+              </label>
+              <span className="vid-midi-tool-sep" />
+              <div className="vid-midi-tool-group">
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => copyMidiSelection(midiClip)}
+                  disabled={!midiSelection.length}
+                  title={`${tr('Kopieren')} (Ctrl+C)`}
+                >
+                  {tr('Kopieren')}
+                </button>
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => pasteMidiClipboard(midiClip)}
+                  disabled={!clipboardReady}
+                  title={`${tr('Einfügen')} (Ctrl+V)`}
+                >
+                  {tr('Einfügen')}
+                </button>
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => deleteMidiSelection(midiClip)}
+                  disabled={!midiSelection.length}
+                  title={`${tr('Auswahl löschen')} (Entf)`}
+                >
+                  {tr('Auswahl löschen')}
+                </button>
+              </div>
+              <span className="vid-midi-tool-sep" />
+              <label className="vid-midi-tool">
+                <span>{tr('Tonart')}</span>
+                <select
+                  className="field"
+                  value={doc.key ?? 'C'}
+                  aria-label={tr('Tonart')}
+                  onChange={(event) => update({ key: event.target.value })}
+                >
+                  {KEYS.map((key) => (
+                    <option key={key} value={key}>
+                      {key}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="field"
+                  value={doc.scale ?? 'off'}
+                  aria-label={tr('Skala')}
+                  onChange={(event) =>
+                    update({ scale: event.target.value as VidScaleMode })
+                  }
+                >
+                  <option value="off">{tr('Aus')}</option>
+                  <option value="major">{tr('Dur')}</option>
+                  <option value="minor">{tr('Moll')}</option>
+                </select>
+              </label>
+              <div className="vid-midi-tool-group">
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => insertChord(midiClip, 'major')}
+                  title={tr('Dur-Akkord einfügen')}
+                >
+                  + {tr('Dur-Akkord')}
+                </button>
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => insertChord(midiClip, 'minor')}
+                  title={tr('Moll-Akkord einfügen')}
+                >
+                  + {tr('Moll-Akkord')}
+                </button>
+              </div>
             </div>
 
             <div className="vid-midi-body">
@@ -2405,7 +4475,7 @@ export function VidPage() {
                 className="vid-midi-grid"
                 style={{
                   height: midiRows.length * ROW_H,
-                  backgroundSize: `${(0.25 / midiClip.duration) * 100}% 100%, 100% ${ROW_H}px`,
+                  backgroundSize: `${(midiGrid / midiClip.duration) * 100}% 100%, 100% ${ROW_H}px`,
                 }}
                 onPointerDown={(event) => {
                   if ((event.target as HTMLElement).closest('.vid-midi-note')) return;
@@ -2414,39 +4484,55 @@ export function VidPage() {
                   const y = event.clientY - rect.top;
                   const pitch = clamp(MIDI_HIGH - Math.floor(y / ROW_H), MIDI_LOW, MIDI_HIGH - 1);
                   const start = clamp(
-                    snapNote((x / rect.width) * midiClip.duration),
+                    Math.round((x / rect.width) * midiClip.duration / midiGrid) * midiGrid,
                     0,
                     Math.max(0, midiClip.duration - 0.25),
                   );
-                  updateNotes(midiClip.id, [
-                    ...(midiClip.notes ?? []),
-                    { id: uid(), pitch, start, duration: 0.5, velocity: 0.8 },
+                  setMidiInsertAt(start);
+                  updateClipNotes(midiClip.id, (notes) => [
+                    ...notes,
+                    { id: uid(), pitch, start, duration: 0.5, velocity: midiVelocity },
                   ]);
                 }}
               >
                 {midiRows.map((pitch) => (
                   <span
                     key={pitch}
-                    className={`vid-midi-row ${NOTE_NAMES[pitch % 12].includes('#') ? 'black' : ''}`}
+                    className={`vid-midi-row ${NOTE_NAMES[pitch % 12].includes('#') ? 'black' : ''} ${
+                      scalePitches.size ? (scalePitches.has(pitch % 12) ? 'in-scale' : 'out-scale') : ''
+                    }`}
                     style={{ top: (MIDI_HIGH - pitch) * ROW_H, height: ROW_H }}
                   />
                 ))}
                 {(midiClip.notes ?? []).map((note) => (
                   <div
                     key={note.id}
-                    className="vid-midi-note"
+                    className={`vid-midi-note ${selectedNoteSet.has(note.id) ? 'sel' : ''} ${note.velocity < 0.5 ? 'soft' : ''}`}
                     style={{
                       left: `${(note.start / midiClip.duration) * 100}%`,
                       width: `${Math.max(1.5, (note.duration / midiClip.duration) * 100)}%`,
                       top: (MIDI_HIGH - note.pitch) * ROW_H + 1,
                       height: ROW_H - 2,
                     }}
-                    title={`${noteName(note.pitch)} · ${note.start.toFixed(2)}s`}
-                    onDoubleClick={() =>
-                      updateNotes(midiClip.id, (midiClip.notes ?? []).filter((n) => n.id !== note.id))
-                    }
+                    title={`${noteName(note.pitch)} · ${note.start.toFixed(2)}s · ${Math.round(note.velocity * 127)}`}
+                    onDoubleClick={(event) => {
+                      event.stopPropagation();
+                      updateClipNotes(midiClip.id, (notes) => notes.filter((n) => n.id !== note.id));
+                      setMidiSelection((current) => current.filter((id) => id !== note.id));
+                    }}
                     onPointerDown={(event) => {
                       event.stopPropagation();
+                      setMidiInsertAt(note.start);
+                      if (event.shiftKey || event.ctrlKey || event.metaKey) {
+                        setMidiSelection((current) =>
+                          current.includes(note.id)
+                            ? current.filter((id) => id !== note.id)
+                            : [...current, note.id],
+                        );
+                        return;
+                      }
+                      setMidiSelection([note.id]);
+                      setMidiVelocity(note.velocity);
                       try {
                         event.currentTarget.setPointerCapture(event.pointerId);
                       } catch {
@@ -2469,7 +4555,7 @@ export function VidPage() {
                       const dx = ((event.clientX - state.x) / rect.width) * midiClip.duration;
                       const dy = Math.round((event.clientY - state.y) / ROW_H);
                       const start = clamp(
-                        snapNote(state.note.start + dx),
+                        Math.round((state.note.start + dx) / midiGrid) * midiGrid,
                         0,
                         Math.max(0, midiClip.duration - state.note.duration),
                       );
@@ -2511,8 +4597,8 @@ export function VidPage() {
                         const rect = grid.getBoundingClientRect();
                         const dx = ((event.clientX - state.x) / rect.width) * midiClip.duration;
                         const duration = clamp(
-                          snapNote(state.note.duration + dx),
-                          0.25,
+                          Math.max(midiGrid, Math.round((state.note.duration + dx) / midiGrid) * midiGrid),
+                          midiGrid,
                           midiClip.duration - state.note.start,
                         );
                         updateNotes(
@@ -2530,10 +4616,22 @@ export function VidPage() {
                 ))}
               </div>
                 </>
-              ) : (
+              ) : midiView === 'score' ? (
                 <Notation
                   notes={midiClip.notes ?? []}
                   duration={midiClip.duration}
+                  bpm={bpmOf(doc)}
+                  beatsPerBar={beatsPerBarOf(doc)}
+                  beatUnit={beatUnitOf(doc)}
+                  onChange={(notes) => updateNotes(midiClip.id, notes)}
+                />
+              ) : (
+                <RhythmLane
+                  notes={midiClip.notes ?? []}
+                  duration={midiClip.duration}
+                  bpm={bpmOf(doc)}
+                  beatsPerBar={beatsPerBarOf(doc)}
+                  beatUnit={beatUnitOf(doc)}
                   onChange={(notes) => updateNotes(midiClip.id, notes)}
                 />
               )}
@@ -2542,10 +4640,22 @@ export function VidPage() {
             <div className="vid-midi-foot mono">
               {midiView === 'roll'
                 ? tr('Klick: Note hinzufügen · Ziehen: Tonhöhe/Position · Rechter Rand: Länge · Doppelklick: löschen')
-                : tr('Klick: Note hinzufügen · Ziehen: Tonhöhe/Position · Doppelklick: löschen · Dauer unten wählen')}
+                : midiView === 'score'
+                  ? tr('Klick: Note hinzufügen · Ziehen: Tonhöhe/Position · Doppelklick: löschen · Dauer unten wählen')
+                  : tr('Klick: Schritt an- oder ausschalten · 16tel-Raster')}
             </div>
           </div>
         </div>
+      )}
+
+      {effectsTarget && (
+        <MidiEffectsDialog
+          effects={midiEffectsOf(effectsTarget)}
+          onChange={(effects) => patchClip(effectsTarget.id, { effects })}
+          onClose={() => setEffectsClip(null)}
+          favorites={doc?.favorites?.effects}
+          onToggleFavorite={(effect) => toggleFavorite('effects', effect)}
+        />
       )}
     </main>
   );

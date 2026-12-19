@@ -1,6 +1,6 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 19. Dezember 2026 · Version 0.11.133
+Stand: 19. Dezember 2026 · Version 0.11.178
 
 ## 1. Was gebaut wurde
 
@@ -415,6 +415,256 @@ Akzent, Text und Schattenfarbe.
 
 0.11.108 nutzt als Standard-Konturfarbe von Widgets die Text-Variable der
 Palette.
+
+0.11.178 ergänzt im Widget **Datei-Ausdruck** die Funktion **Dokument scannen**:
+Ein Foto oder eine Bilddatei wird lokal in einen kontrastreichen Graustufen-Scan
+umgewandelt und als seitenfüllendes Bildelement anstelle des Widgets eingefügt.
+Mehrere Bilder werden als Seiten untereinander gestapelt. Der Scan ist im
+Inspector und direkt am leeren Widget verfügbar. Die Scan-Logik liegt jetzt
+gemeinsam in `src/docs/docScan.ts`.
+
+0.11.177 ergänzt in Trax weitere Videofunktionen: Bild und Video erhalten eine
+Farbkorrektur mit Helligkeit, Kontrast, Sättigung und Farbton (wirkt in
+Vorschau und WebM-Render). Clips lassen sich per Umschalt- oder Strg-Klick
+mehrfach auswählen, gemeinsam verschieben, kopieren, einfügen und löschen.
+**Audio trennen** legt den Ton eines Videos als eigenen Audio-Clip auf eine
+andere Spur und schaltet das Video stumm. **Ripple löschen** entfernt einen Clip
+und zieht spätere Clips auf derselben Spur nach links. Die neuen Clip-Felder sind
+per `set-clip` steuerbar, `extract-audio` ergänzt den AI-Katalog.
+
+0.11.176 ergänzt in Trax zentrale Videofunktionen: Clips lassen sich am
+Abspielkopf teilen (S oder Kontextmenü) und an beiden Kanten kürzen; bei Video
+und Audio merkt sich der linke Schnitt den Startpunkt (`inPoint`). Die
+Timeline rastet an Clip-Kanten, Abspielkopf und Null ein (Schalter
+**Einrasten**). Video und Bild haben jetzt X/Y, Skalierung, Drehung, Bildfüllung
+(`contain`/`cover`) und Keyframes; Video und Audio haben eine Geschwindigkeit
+(0,25–4×). Text-Clips (Schaltfläche **Text**) zeigen Titel im Vorschau-Bild und
+im WebM-Render, mit Text, Schriftgröße, Farbe und Hintergrund. **Überblenden**
+legt einen echten Überblendungsbereich zwischen zwei benachbarten Clips an.
+Strg+C/Strg+V kopieren und fügen Clips ein, Entf löscht den ausgewählten Clip.
+Alle neuen Clip-Felder sind per `set-clip` steuerbar; `add-text` und
+`split-clip` ergänzen den AI-Katalog.
+
+0.11.175 ergänzt in Trax die wichtigsten Musikfunktionen: Tempo (BPM) und
+Taktart steuern Raster, Notation und Rhythmusspur; eine Tempoänderung hält
+MIDI-Noten auf denselben Schlägen. Metronom, Einzählen und eine
+Loop-Region auf der Timeline helfen beim Üben und Wiederholen. Der Verlauf
+speichert Änderungen für Rückgängig/Wiederholen (Strg+Z / Strg+Umschalt+Z).
+Der MIDI-Editor hat eine Werkzeugleiste mit Anschlagstärke, Raster und
+Quantisieren, Swing, Kopieren/Einfügen/Löschen, Tonart/Skala-Hervorhebung und
+Akkord-Schaltflächen (Dur/Moll). Mehrere Noten lassen sich per Umschalt- oder
+Strg-Klick auswählen und mit den Pfeiltasten verschieben. Spuren haben jetzt
+Lautstärke, Panorama und Solo; alle vier Regler wirken in Vorschau, WebM und
+WAV. Neue Aufnahmen kommen über das Mikrofon auf die Timeline. Audio lässt
+sich als WAV exportieren, MIDI als .mid exportieren und importieren. Projekt-
+felder (`bpm`, `beatsPerBar`, `beatUnit`, `metronome`, `countIn`, `swing`, `key`,
+`scale`, `loop`) sind per `set-field` oder AI-Aktionen `set-track`, `quantize-clip`
+und `insert-chord` erreichbar.
+
+0.11.174 macht die Rhythmusspur im MIDI-Editor zu einem Schritt-Raster: Pro
+Takt gibt es 16 Klick-Schalter (16tel), die Noten an dieser Stelle ein- und
+ausschalten. Ziehen und Größenänderung entfallen.
+
+0.11.173 ergänzt in Trax Favoriten für Genre-Kits der Klangbibliothek und für
+MIDI-Effekte: Ein Stern auf dem Kit bzw. Effekt heftet es oben an, Favoriten
+erscheinen zuerst und werden im Projekt unter `favorites.kits` und
+`favorites.effects` gespeichert (`[[toggle-favorite kind="kit" name="Hardstyle Kits"]]`).
+Der MIDI-Editor hat eine dritte Ansicht **Rhythmusspur**: Sie zeigt alle Noten
+als Balken auf einer Spur, gruppiert nach Takt, und bearbeitet nur Position und
+Länge.
+
+0.11.172 legt neue MIDI-Clips in Trax leer an: Sie starten ohne Beispielnoten.
+
+0.11.171 rundet in Canvas die Ecken von Vektor- und Linienzügen ab: Das neue
+Feld **Eckenradius** im Inspector glättet spitze Knoten, auch bei geschlossenen
+Formen; `set-element property="cornerRadius"` steuert es per AI. Die Zoom-Leiste
+hat jetzt einen Schalter zum Ein- und Ausblenden des Punktrasters. In Trax
+bekommen MIDI-Clips einen Effekt-Dialog mit Master, Verzerrung, Bitcrusher,
+Sidechain, Chorus, Flanger, Hall, Echo (Delay), Autotune, Filter und
+Kompressor; die Effekte wirken live beim Abspielen und beim WebM-Rendern und
+werden als `effects` am Clip gespeichert (`set-clip property="effects.reverb.on"`).
+Jeder Klang im Sound-Dialog hat einen Probe-Knopf, und der MIDI-Editor hat
+Abspielen/Pause.
+
+0.11.170 lässt in Trax den Clip-Bereich (die Vorschau) für Audio-Arbeit
+minimieren: Ein Knopf blendet die Bühne aus und lässt eine schmale Leiste mit
+Abspielen/Pause, Zeitanzeige und Gesamtlänge stehen; der Zustand wird als
+`previewMinimized` im Projekt gespeichert. Der Klangwähler ist jetzt ein
+eigener Dialog mit Suche und Kategorien: Hardstyle-, Techno- und
+Frenchcore-Kits stehen vorn, dazu Bass, 808, Drums & Machines, Synths, Keys,
+Orchestral und Guitar. Die AI-Action `set-clip` akzeptiert `property="sound"`.
+
+0.11.169 behebt auf dem iPad, dass der Inhalt eines Fensters breiter als das
+Fenster wurde: Die App-Iframes sind mit `width: 1px; min-width: 100%` an die
+Fenstergröße gebunden, damit iOS Safari sie nicht auf die Breite ihres
+scrollbaren Inhalts aufzieht.
+
+0.11.168 behandelt Start- und Endpunkt von Vektorformen mit Knoten wie
+normale Knoten: gleiche Darstellung, Auswahl, Ziehen mit Snapping,
+Doppelklick entfernt den Endpunkt (der Nachbarknoten rückt nach), und das
+Rechtsklick-Menü ist das Knotenmenü. Beim Ziehen des Startpunkts bleiben
+die übrigen Knoten an ihrem Ort.
+
+0.11.167 verschiebt die Auswahl **Beschriftungen** direkt unter den
+Regler für die Oberflächenschriftstärke.
+
+0.11.166 macht die Schrift der kleinen Beschriftungen (z. B.
+„INTERFACE“ in den Einstellungen) wählbar: Die Karte **Schrift** hat
+eine neue Auswahl **Beschriftungen** (`monoFont`), die `--mono` setzt.
+Sie ist auch per `[[set-setting key="monoFont"]]` erreichbar.
+
+0.11.165 ändert den Standard-Kurzbefehl zum Wiederöffnen des letzten
+geschlossenen Tabs auf **Strg+Alt+Umschalt+T**, weil **Strg+Alt+T** in
+Chromium den geteilten Bildschirm öffnet. Gespeicherte alte Standardwerte
+werden automatisch umgestellt.
+
+0.11.164 ordnet die Einstellungen neu: Der Regler für die
+Oberflächenschriftstärke steht direkt unter der Auswahl der
+Oberflächenschrift, und die Karte **Schrift** steht neben **Cloud-Sync**.
+
+0.11.163 zeigt in der linken Schnellnavigation der Einstellungen zu jedem
+Abschnitt ein passendes Symbol an.
+
+0.11.162 ändert das Erscheinungsbild **Moderat** von Moosgrün auf neutrales
+Dunkelgrau mit der Basisfarbe `#1a1a1e`, und die Karte **Undo Limit** steht
+in den Einstellungen jetzt neben **Sprache**.
+
+0.11.161 nutzt für die **Code-Schrift** dasselbe Schriftmenü mit Vorschau
+wie für Oberfläche und Überschriften (Auswahl aus der gemeinsamen Liste,
+alte Werte werden zugeordnet). Zusätzlich gibt es einen eigenen Regler
+**Überschriften-Schriftstärke** (300–700), der die Gewichte aller Elemente
+mit Anzeigeschrift steuert (`--display-font-weight`).
+
+0.11.160 ergänzt die Schriftauswahl in allen Apps (Dox, Canvas, Settings,
+Pix, Inspector) um **System** (Systemschrift) und **System Mono**
+(System-Monospace).
+
+0.11.159 trennt die Schrift der Oberfläche in zwei eigene Einstellungen:
+**Oberfläche** (Fließtext) und **Überschriften** (Titel/Anzeige). Beide
+wählen ihre Schriftart über dasselbe Schriftmenü wie Text in Dox und Canvas
+(Vorschau-Liste statt Ausklappliste). Alte Schrift-Paare werden beim Laden
+zugeordnet. Die KI-Aktion `set-setting` kennt dafür `uiFont`, `displayFont`
+und `codeFont`.
+
+0.11.158 stellt **Nutzungsstatistik** und **Tab-Verlauf** als erste Karten in
+den Einstellungen oben an und standardmäßig eingeklappt dar (aufklappen über
+den Pfeil). Die Nutzungsstatistik wird jetzt pro Gerät gespeichert und über
+Cloud-Sync zusammengerechnet, sodass Geräte einander nicht überschreiben.
+
+0.11.157 entfernt den **Datenordner** vollständig: Der Abschnitt in den
+Einstellungen, die Ordner-Auswahl, die Speicherung auf der Festplatte und die
+zugehörigen Hilfsdateien entfallen. Der Workspace liegt wieder nur im Browser
+(IndexedDB).
+
+0.11.156 macht die Einstellungsseite kompakter (kleinere Abstände, Karten und
+Bedienelemente) und ersetzt die schwebende Schnellnavigation durch eine feste
+Navigationsspalte links mit allen Abschnitten. Auf schmalen Bildschirmen wird
+daraus eine waagerechte Leiste über den Karten.
+
+0.11.155 ergänzt in den Einstellungen für Knoten-Rasten den **Kandidaten-Radius**
+(Bildschirm-Pixel, standardmäßig 160): Nur Knoten in diesem radialen Abstand
+zählen als Rast-Kandidaten. Knoten außerhalb werden ignoriert. Der Wert ist
+auch per KI-Aktion `set-setting` änderbar.
+
+0.11.154 lässt Szenen-Mittelpunkte beim Knoten-Rasten Vorrang vor allen
+Element-Knoten haben: Liegt ein Szenen-Mittelpunkt in Reichweite, rastet die
+Bewegung dorthin, auch wenn ein Element-Knoten näher wäre.
+
+0.11.153 hält beim Größe-Ändern von Formen und Widgets mit gedrückter
+Umschalttaste Breite und Höhe immer im Verhältnis 1:1 (auch beim Aufziehen
+einer neuen Form). Im Seitenverhältnis-Menü der Rechteck-Auswahl gibt es nun
+ein eigenes Feld **Benutzerdefiniert** für Breite:Höhe (z. B. 5:3), das wie die
+Vorgaben mit Umschalttaste auf das Auswahlrechteck angewendet wird.
+
+0.11.152 macht Szenen auf der Canvas bedienbarer: Der Szenen-Schalter im
+Auswahl-Overlay ist immer sichtbar (schaltet bei Bedarf auf Rechteck-Auswahl
+um), und die Auswahl einer Szene zeigt oben rechts einen Augen-Schalter für
+„Enthalten/Ausgeschlossen“. Rechtsklick auf das SZENE-X-Rechteck über einer
+Szene oder auf ihren Auswahlrahmen öffnet ein Szenen-Kontextmenü (Ab hier
+präsentieren, als SVG exportieren, in Präsentation aufnehmen/ausschließen,
+Szene löschen). Die Mittelpunkte der Szenen sind jetzt Knoten-Rastziele.
+Knoten-Rasten ist standardmäßig auf 12 px je Achse reduziert (0–500,
+Schritt 1); der alte Standardwert 300 wird beim Laden einmalig auf 12 gesetzt.
+
+0.11.151 entfernt die Element-zu-Element-Verbindungen (gestrichelte Bögen
+zwischen Ankern ohne Linie, früher über die Taste C oder Ziehen zwischen zwei
+Ankern): Verbindungen gibt es nur noch als echte Linien. Alte `connections`
+werden beim Laden geleert und weder gezeichnet noch exportiert; die
+KI-Aktion `connect-elements` entfällt. Das Knoten-Kontextmenü ist kompakter
+(118 px statt 176 px Breite).
+
+0.11.150 erweitert die Live-Zusammenarbeit von Tabs auf mehrere Geräte: Der
+Worker stellt pro Datei einen Durable Object (`CollabRoom`) als WebSocket-Brücke
+unter `/api/collab/<fileId>` bereit, über die Cursor, Auswahl, Laser, Präsenz
+und Datei-Speicherungen genauso laufen wie zwischen Tabs. Ankommende Dateien
+werden lokal gespeichert; Cloud-Sync meldet gepullte Dateien ebenfalls an
+offene Editoren. `wrangler.jsonc` braucht die Bindung `COLLAB` und die
+Migration `collab-v1`; die Cursor-Beschriftung heißt jetzt „Peer“.
+
+0.11.149 entfernt im Szenen-Abschnitt der Seitenleiste die Knöpfe
+**Aus Ansicht** und **Präsentieren**.
+
+0.11.148 entfernt die Beschriftung „Spiegelung“ über den Spiegelungs-Symbolen
+im Knoten-Kontextmenü.
+
+0.11.147 entfernt den Abschnitt **Anordnung** (Nach vorn, Nach hinten,
+Duplizieren, Löschen) aus der Seitenleiste, weil dieselben Befehle im
+Rechtsklick-Kontextmenü stehen, und zeigt die **Knoten-Spiegelung** im
+Knoten-Kontextmenü wieder als drei Symbol-Knöpfe (Frei/Weich/Symmetrisch).
+
+0.11.146 verschiebt die **Knoten-Spiegelung** (Frei/Weich/Symmetrisch) in das
+Rechtsklick-Kontextmenü eines Vektor-Knotens. Aus der Linien-Seitenleiste
+entfallen Spiegelung, Farbe, Stärke, Pfeilspitzen, Geschlossen/Füllung,
+Biegung und Linienstil; dort bleiben nur die Verbindungen und der Hinweis
+(Stilregler stehen weiter im Element-Flyout). Beim Auswählen einer Linie/eines
+Vektors oder ihrer Knoten öffnet sich die Seitenleiste nicht mehr.
+
+0.11.145 gibt bei ausgewählter Linie/einem ausgewählten Vektor dem Knoten-
+Kontextmenü Vorrang: Ein Rechtsklick auf oder nah an einem Knoten (14 Bild-
+schirm-Pixel) öffnet das Knoten-Menü statt des Element-Menüs, auch bei
+verkleinertem Zoom. Weit weg vom Knoten bleibt das Element-Menü.
+
+0.11.144 öffnet die Seitenleiste nach dem Platzieren einer Linie/eines Vektors
+nicht mehr automatisch und sperrt im Vektor-/Linien-Werkzeug das Element-
+Kontextmenü, damit die Endpunkt-Menüs nicht kollidieren.
+
+0.11.143 fügt der Zoom-Leiste Schalter für **Knoten-Rastung** und
+**Raster-Rastung** hinzu; der Präsentieren-Knopf sitzt jetzt in der oberen
+Leiste.
+
+0.11.142 ergänzt in den Einstellungen den **Knoten-Rastradius** für X und Y
+(Standard 12, 0–500 Bildschirm-Pixel; in 0.11.152 von 300 gesenkt); alle
+Knoten-Rastfunktionen des Canvas nutzen diese Werte. Die KI-Aktion `set-setting` kennt `snapRadiusX` und
+`snapRadiusY`.
+
+0.11.141 rastet das Verschieben von Formen, Textboxen und Widgets an den
+Knoten-Achsen anderer Elemente ein und zeigt die Führungslinien; ohne Treffer
+bleibt die freie 1-px-Bewegung.
+
+0.11.140 bewegen auch Formen und Textboxen frei in 1-px-Schritten, wie
+Widgets, ohne Raster- oder Szenen-Rasten.
+
+0.11.139 lässt Widgets auf dem Canvas frei in 1-px-Schritten wandern, ohne
+Raster- oder Szenen-Rasten.
+
+0.11.138 nutzt das Knoten-Rasten auch beim Erstellen und Größe-Ändern von
+Formen, Textboxen und Widgets: Die Kanten rasten an den x-/y-Achsen der
+Knoten anderer Elemente ein und zeigen die Führungslinien.
+
+0.11.137 erweitert das Knoten-Rasten auf die acht Verbindungsknoten
+(Ecken und Mittelpunkte) von Formen, Textboxen, Widgets und anderen
+Canvas-Elementen: Vektor-Knoten rasten an deren x- und y-Achsen ein.
+
+0.11.136 öffnet die Seitenleiste beim Auswählen einer Form auf dem Canvas
+nicht mehr automatisch; sie bleibt geschlossen, bis der Nutzer sie selbst
+öffnet.
+
+0.11.135 setzt im Schattenfarben-Picker die Deckkraft auf 50 %, sobald eine
+Standardfarbe gewählt wird (Form, Text, Vektor und Widget-Schatten).
+
+0.11.134 richtet **Vektor-Knoten** an unsichtbaren Achsen anderer Knoten aus:
+Beim Ziehen und Platzieren eines Knotens erscheinen die x- und y-Achsen
+naher Knoten als Führungslinien, und der Knoten rastet dort ein.
 
 0.11.133 ergänzt für Formen, Texte und Vektoren einen **Deckkraft-Regler**
 (Schatten-Alpha) im Schattenfarben-Picker.

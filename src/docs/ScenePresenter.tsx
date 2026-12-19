@@ -6,8 +6,6 @@ import { fontStack } from '../lib/fonts';
 import { dashArray, lineStyleOf } from '../lib/lineStyle';
 import { paletteById, withAlpha } from '../lib/palettes';
 import {
-  connectionGeometry,
-  elementBounds,
   lineArrowDirections,
   lineGeometry,
   lineRenderPath,
@@ -248,30 +246,6 @@ function SceneShellContent({
   return (
     <>
             <svg className="scene-ink" width={scene.w} height={scene.h}>
-              {doc.connections.map((connection) => {
-                if (!visible.has(connection.from) || !visible.has(connection.to)) return null;
-                const a = doc.elements.find((el) => el.id === connection.from);
-                const b = doc.elements.find((el) => el.id === connection.to);
-                if (!a || !b) return null;
-                const g = connectionGeometry(
-                  elementBounds(a),
-                  elementBounds(b),
-                  connection.fromAnchor,
-                  connection.toAnchor,
-                );
-                return (
-                  <path
-                    key={connection.id}
-                    d={g.d}
-                    transform={`translate(${-scene.x} ${-scene.y})`}
-                    fill="none"
-                    stroke={p.muted}
-                    strokeOpacity="0.65"
-                    strokeWidth="1.4"
-                    strokeDasharray="5 5"
-                  />
-                );
-              })}
               {elements.map((el) => {
                 if (!visible.has(el.id)) return null;
                 if (el.type === 'stroke') {

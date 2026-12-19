@@ -221,6 +221,8 @@ export interface LineElement extends BaseElement {
   nodes?: [number, number][];
   /** Handle mirroring per intermediate node; missing values stay sharp. */
   nodeMirroring?: NodeMirroring[];
+  /** Smoothing radius (px) applied to sharp corners of the vector path. */
+  cornerRadius?: number;
   /** Closed vector paths join the last anchor back to the first. */
   closed?: boolean;
   /** Fill for closed vector paths; open lines never use it. */

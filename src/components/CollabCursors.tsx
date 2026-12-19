@@ -257,8 +257,8 @@ export function CollabCursors() {
       window.removeEventListener('resize', scheduleSelection);
       window.clearTimeout(selectionTimer);
       window.clearInterval(prune);
-      unsubscribe();
       publishLeave(fileId);
+      unsubscribe();
     };
   }, [fileId]);
 
@@ -366,7 +366,7 @@ export function CollabCursors() {
               />
             </svg>
             <span className="collab-cursor-label" style={{ background: color }}>
-              Tab {id.slice(0, 4)}
+              Peer {id.slice(0, 4)}
             </span>
           </div>
         );
