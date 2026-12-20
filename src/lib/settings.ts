@@ -486,9 +486,10 @@ function apply(settings: Settings) {
   root.lang = settings.language;
   root.style.colorScheme = settings.theme === 'light' ? 'light' : 'dark';
   /* An iframe is already scaled by the desk host; scaling it again would
-     double every screen. Only the outermost document owns the UI scale. */
+     double every screen. Only the outermost document owns the UI scale.
+     Touch devices use the same per-device setting as desktop. */
   const top = window.self === window.top;
-  root.style.setProperty('--ui', top && !isTouchUi() ? String(settings.uiScale) : '1');
+  root.style.setProperty('--ui', top ? String(settings.uiScale) : '1');
   root.style.setProperty('--font-weight', String(settings.fontWeight));
   const weight = (delta: number) =>
     String(Math.min(900, settings.fontWeight + delta));
@@ -545,6 +546,9 @@ function save(settings: Settings, remoteAt?: number) {
   }
 }
 
+/** Settings are stored in English and shared; UI scale stays per device. */
+const SHARED_SETTINGS_OMIT = new Set<keyof Settings>(['uiScale']);
+
 /** Current settings JSON and local change time for cloud sync. */
 export function getSettingsForSync(): { value: string; ts: number } | null {
   if (typeof window === 'undefined') return null;
@@ -552,8 +556,12 @@ export function getSettingsForSync(): { value: string; ts: number } | null {
     const stored = window.localStorage.getItem(STORAGE_KEY);
     if (!stored) return null;
     const ts = Number(window.localStorage.getItem(UPDATED_KEY)) || 0;
-    /* Send the normalized settings, never legacy ids such as `martian`. */
-    return { value: JSON.stringify(getSettings()), ts };
+    /* Send the normalized settings, never legacy ids such as `martian`.
+       The UI scale differs per device, so it never leaves the device. */
+    const settings = getSettings();
+    const shared: Partial<Settings> = { ...settings };
+    for (const key of SHARED_SETTINGS_OMIT) delete shared[key];
+    return { value: JSON.stringify(shared), ts };
   } catch {
     return null;
   }
@@ -568,7 +576,12 @@ export function applyRemoteSettings(raw: string, updatedAt: number) {
     return;
   }
   if (!parsed || typeof parsed !== 'object') return;
-  save(normalize(parsed as Partial<Settings>), updatedAt);
+  /* Keep the local UI scale: screen size and touch input differ per device. */
+  const localScale = getSettings().uiScale;
+  save(
+    normalize({ ...(parsed as Partial<Settings>), uiScale: localScale }),
+    updatedAt,
+  );
 }
 
 export function updateSettings(

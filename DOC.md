@@ -1,6 +1,6 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 20. Dezember 2026 · Version 0.11.197
+Stand: 20. Dezember 2026 · Version 0.11.202
 
 ## 1. Was gebaut wurde
 
@@ -415,6 +415,16 @@ Akzent, Text und Schattenfarbe.
 
 0.11.108 nutzt als Standard-Konturfarbe von Widgets die Text-Variable der
 Palette.
+
+0.11.202 zeichnet Peer-Cursor im Canvas in Dokumentkoordinaten, damit sie auf jedem Bildschirm, jeder Fenstergröße und jeder UI-Skalierung auf demselben Punkt sitzen; außerhalb des Canvas richten sich Zeiger, Auswahl und Cursor nach der sichtbaren Layout-Größe ohne Scrollleisten. Die aktiven Schalter für Knoten-Rastung, Raster-Rastung und Raster anzeigen nutzen die Canvas-App-Farbe (Hellblau) statt der Theme-Akzentfarbe. Die UI-Größe wird nicht mehr über Cloud-Sync übertragen und gilt jetzt auch auf iPad und Touch-Geräten, sodass dort die eigene Geräteeinstellung wirkt.
+
+0.11.201 erlaubt beim Anlegen einer Datei eine Palette direkt in der Aktion: `[[create-file app="canvas" name="..." palette="Signal"]]` setzt das Theme schon beim Erstellen für Text- und Canvas-Dateien. Die Aktionshilfe für das KI-Terminal nennt die verfügbaren Paletten auch ohne Dateikontext; das Modell vergisst die Palette nicht mehr, und ein danach erzeugtes `set-theme` wirkt auf die neu angelegte Datei.
+
+0.11.200 erlaubt mehrere Pfade als Kontext im KI-Terminal. Jeder Kontextpfad erscheint als eigener Chip mit Entfernen-Knopf; ein `+`-Chip öffnet eine durchsuchbare Dateiliste zum Hinzufügen. `/cd <nr|name>` fügt eine Datei zum Kontext hinzu, `/cd ..` leert den Kontext. Das Modell bekommt alle Kontextdateien und nur deren Aktionen; alte Chats mit einzelnem Kontext werden automatisch umgestellt.
+
+0.11.199 öffnet beim Klick auf einen Eintrag der Taskleiste im Desk immer einen neuen Tab, auch wenn die Seite schon in einem Tab offen ist. Das gilt für Terminal, Dateien, Einstellungen und alle anderen Taskleisten-Einträge, im Desktop-Dock und im mobilen Taskleisten-Dialog.
+
+0.11.198 veröffentlicht Yuga auf dem Raspberry Pi unter `https://<pi-name>.<tailnet>.ts.net:4173`. `SETUP.md` und `docs/LOCAL_BACKEND.md` nutzen dafür `sudo tailscale serve --bg --https=4173 4173` und erklären, wie eine alte Serve-Regel auf Port 443 entfernt wird.
 
 0.11.197 lässt **Mail** das ganze Fenster ausfüllen: Die Seite hat keinen Rand und keine maximale Breite mehr, und die drei Spalten dehnen sich auf die volle Fensterbreite und -höhe aus. Auch eingebettet im Desk reicht Mail bis an alle Kanten.
 

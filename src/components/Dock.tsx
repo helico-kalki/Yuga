@@ -144,7 +144,11 @@ export function Dock() {
   const openPath = (path: string, title: string) => {
     setOpen(false);
     if (onDesk) {
-      window.dispatchEvent(new CustomEvent('yuga:open-tab', { detail: { path, title } }));
+      /* Taskbar clicks always open a new tab, also for pages that are already
+         open in another tab. */
+      window.dispatchEvent(
+        new CustomEvent('yuga:open-tab', { detail: { path, title, newTab: true } }),
+      );
       return;
     }
     navigate(path);

@@ -11,11 +11,11 @@ export function emptyPage(): JSONContent {
   };
 }
 
-export function createDoc(mode: DocMode): Doc {
+export function createDoc(mode: DocMode, palette = 'mono'): Doc {
   const base: Doc = {
     version: 1,
     mode,
-    palette: 'mono',
+    palette,
     page: emptyPage(),
     elements: [],
     connections: [],
@@ -39,8 +39,9 @@ export function docPages(doc: Doc): JSONContent[] {
 export async function createDocFile(
   mode: DocMode,
   title = mode === 'page' ? 'Doc' : 'Canvas',
+  palette = 'mono',
 ): Promise<WorkspaceFile<Doc>> {
-  const data = createDoc(mode);
+  const data = createDoc(mode, palette);
   return createFile<Doc>({
     app: mode === 'page' ? 'text' : 'canvas',
     name: title,

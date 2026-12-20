@@ -13,6 +13,12 @@ import {
 } from '../lib/collab';
 
 type PeerCursor = { x: number; y: number; at: number };
+
+/** Layout viewport size without scrollbars; fixed percentages use the same box. */
+const viewportSize = () => ({
+  w: Math.max(1, document.documentElement.clientWidth || window.innerWidth),
+  h: Math.max(1, document.documentElement.clientHeight || window.innerHeight),
+});
 type LaserMode = 'infinite' | 'capped' | 'point';
 type LaserStroke = { id: number; points: { x: number; y: number }[] };
 type PeerLaser = {
@@ -26,8 +32,7 @@ const colorFor = collabColor;
 
 /** Cap normalized points by their projected screen length. */
 const capLaserPoints = (points: { x: number; y: number }[]) => {
-  const width = Math.max(1, window.innerWidth);
-  const height = Math.max(1, window.innerHeight);
+  const { w: width, h: height } = viewportSize();
   let length = 0;
   for (let index = points.length - 1; index > 0; index -= 1) {
     length += Math.hypot(
@@ -76,11 +81,13 @@ export function CollabCursors() {
       const now = performance.now();
       if (now - lastSent < 45) return;
       lastSent = now;
-      publishCursor(
-        fileId,
-        event.clientX / Math.max(1, window.innerWidth),
-        event.clientY / Math.max(1, window.innerHeight),
-      );
+      /* The canvas publishes document coordinates itself so its cursor
+         stays exact on every screen size. */
+      if ((event.target as Element | null)?.closest?.('[data-collab-surface="canvas"]')) {
+        return;
+      }
+      const { w, h } = viewportSize();
+      publishCursor(fileId, event.clientX / w, event.clientY / h);
     };
     const leave = () => publishLeave(fileId);
     let selectionTimer = 0;
@@ -88,16 +95,17 @@ export function CollabCursors() {
       const selection = window.getSelection();
       const rects: CollabRect[] = [];
       let caret: CollabRect | null = null;
+      const { w, h } = viewportSize();
       if (selection && selection.rangeCount > 0) {
         const range = selection.getRangeAt(0);
         if (!selection.isCollapsed) {
           for (const rect of Array.from(range.getClientRects())) {
             if (rect.width < 1 || rect.height < 1) continue;
             rects.push({
-              x: rect.left / Math.max(1, window.innerWidth),
-              y: rect.top / Math.max(1, window.innerHeight),
-              w: rect.width / Math.max(1, window.innerWidth),
-              h: rect.height / Math.max(1, window.innerHeight),
+              x: rect.left / w,
+              y: rect.top / h,
+              w: rect.width / w,
+              h: rect.height / h,
             });
           }
         } else {
@@ -112,10 +120,10 @@ export function CollabCursors() {
           }
           if (rect.height > 0) {
             caret = {
-              x: rect.left / Math.max(1, window.innerWidth),
-              y: rect.top / Math.max(1, window.innerHeight),
+              x: rect.left / w,
+              y: rect.top / h,
               w: 0,
-              h: rect.height / Math.max(1, window.innerHeight),
+              h: rect.height / h,
             };
           }
         }
@@ -129,10 +137,20 @@ export function CollabCursors() {
     };
     const unsubscribe = subscribeCollab(fileId, (message) => {
       if (message.type === 'cursor') {
-        setPeers((current) => ({
-          ...current,
-          [message.sender]: { x: message.x, y: message.y, at: Date.now() },
-        }));
+        if (message.space === 'canvas') {
+          /* Drawn by the canvas editor in document coordinates. */
+          setPeers((current) => {
+            if (!(message.sender in current)) return current;
+            const next = { ...current };
+            delete next[message.sender];
+            return next;
+          });
+        } else {
+          setPeers((current) => ({
+            ...current,
+            [message.sender]: { x: message.x, y: message.y, at: Date.now() },
+          }));
+        }
       } else if (message.type === 'selection') {
         setSelections((current) => ({ ...current, [message.sender]: message.rects }));
       } else if (message.type === 'caret') {

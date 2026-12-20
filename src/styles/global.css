@@ -2481,12 +2481,24 @@ button.folder-pill {
   position: fixed;
   z-index: 2147483000;
   pointer-events: none;
-  transform: translate(-2px, -2px);
+  /* Put the arrow tip on the peer's exact position. */
+  transform: translate(-3px, -1.65px);
   transition:
     left 60ms linear,
     top 60ms linear;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
 }
+.canvas-peer-cursor {
+  position: absolute;
+  z-index: 38;
+  pointer-events: none;
+  transform: translate(-3px, -1.65px);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+  transition:
+    left 60ms linear,
+    top 60ms linear;
+}
+.canvas-peer-cursor-label,
 .collab-cursor-label {
   position: absolute;
   left: 15px;

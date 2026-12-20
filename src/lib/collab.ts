@@ -23,7 +23,15 @@ type CollabBase = { sender: string; /** Dedupes a message that arrives twice. */
 export type CollabMessage =
   | (CollabBase & { type: 'file'; file: WorkspaceFile })
   | (CollabBase & { type: 'presence' })
-  | (CollabBase & { type: 'cursor'; x: number; y: number })
+  | (CollabBase & {
+      type: 'cursor';
+      x: number;
+      y: number;
+      /** Canvas cursors carry document coordinates so every screen size agrees. */
+      space?: 'canvas';
+      wx?: number;
+      wy?: number;
+    })
   | (CollabBase & { type: 'selection'; rects: CollabRect[] })
   | (CollabBase & { type: 'caret'; rect: CollabRect | null })
   | (CollabBase & {
@@ -321,8 +329,19 @@ export function publishPresence(fileId: string) {
   post(fileId, { type: 'presence', sender });
 }
 
-export function publishCursor(fileId: string, x: number, y: number) {
-  post(fileId, { type: 'cursor', sender, x, y });
+export function publishCursor(
+  fileId: string,
+  x: number,
+  y: number,
+  world?: { space: 'canvas'; x: number; y: number },
+) {
+  post(fileId, {
+    type: 'cursor',
+    sender,
+    x,
+    y,
+    ...(world ? { space: world.space, wx: world.x, wy: world.y } : {}),
+  });
 }
 
 export function publishSelection(fileId: string, rects: CollabRect[]) {

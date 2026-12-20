@@ -44,6 +44,7 @@ import { appById } from '../lib/apps';
 import { fileTypeName } from '../lib/fileTypes';
 import { filePath } from '../lib/fileRoutes';
 import { listFiles, type WorkspaceFile } from '../lib/storage';
+import { getPalettes } from '../lib/palettes';
 import { formatDate } from '../lib/utils';
 import { createDocFile } from '../docs/model';
 import { createPicsFile } from '../pics/model';
@@ -97,8 +98,8 @@ interface TerminalSession {
   updatedAt: number;
   messages: ChatMessage[];
   conversation: AiMessage[];
-  /** File that `/cd` narrowed the context to, if any. */
-  contextFileId: string | null;
+  /** Files added as context (workspace paths). Empty = workspace root. */
+  contextFileIds: string[];
   /** "No file context" toggle: the model sees no files at all. */
   noContext: boolean;
 }
@@ -233,7 +234,7 @@ const newSession = (): TerminalSession => ({
   updatedAt: Date.now(),
   messages: [],
   conversation: [],
-  contextFileId: null,
+  contextFileIds: [],
   noContext: false,
 });
 
@@ -241,17 +242,30 @@ function readSessions(): TerminalSession[] {
   try {
     const raw = localStorage.getItem(SESSIONS_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as TerminalSession[];
+      const parsed = JSON.parse(raw) as (Partial<TerminalSession> & {
+        id?: string;
+        contextFileId?: string | null;
+        contextFileIds?: unknown;
+      })[];
       const sessions = (Array.isArray(parsed) ? parsed : [])
-        .filter((row): row is TerminalSession => Boolean(row?.id))
-        .map((row) => ({
-          ...newSession(),
-          ...row,
-          messages: Array.isArray(row.messages) ? row.messages : [],
-          conversation: Array.isArray(row.conversation) ? row.conversation : [],
-          contextFileId: row.contextFileId ?? null,
-          noContext: Boolean(row.noContext),
-        }));
+        .filter((row): row is Partial<TerminalSession> & { id: string } => Boolean(row?.id))
+        .map((row) => {
+          const legacyId = (row as { contextFileId?: string | null }).contextFileId;
+          const ids = Array.isArray(row.contextFileIds)
+            ? row.contextFileIds.filter((id): id is string => typeof id === 'string')
+            : legacyId
+              ? [legacyId]
+              : [];
+          return {
+            ...newSession(),
+            ...row,
+            id: row.id,
+            messages: Array.isArray(row.messages) ? row.messages : [],
+            conversation: Array.isArray(row.conversation) ? row.conversation : [],
+            contextFileIds: ids,
+            noContext: Boolean(row.noContext),
+          } as TerminalSession;
+        });
       if (sessions.length) return sessions;
     }
   } catch {
@@ -292,6 +306,8 @@ export function TerminalPage() {
   const [history, setHistory] = useState<string[]>([]);
   const [aiMenu, setAiMenu] = useState(false);
   const [sessionsOpen, setSessionsOpen] = useState(false);
+  const [contextMenuOpen, setContextMenuOpen] = useState(false);
+  const [contextQuery, setContextQuery] = useState('');
   const [cachedModel, setCachedModel] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [streamingId, setStreamingId] = useState<string | null>(null);
@@ -354,6 +370,24 @@ export function TerminalPage() {
     return () => window.clearTimeout(timer);
   }, [sessions]);
 
+  /* Close the context path picker on outside clicks. */
+  useEffect(() => {
+    if (!contextMenuOpen) return;
+    const close = (event: PointerEvent) => {
+      if (event.target instanceof Element && event.target.closest('.term-context-wrap')) return;
+      setContextMenuOpen(false);
+    };
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setContextMenuOpen(false);
+    };
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('keydown', onEscape);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('keydown', onEscape);
+    };
+  }, [contextMenuOpen]);
+
   /* Close the model menu on outside clicks. */
   useEffect(() => {
     if (!aiMenu) return;
@@ -383,11 +417,17 @@ export function TerminalPage() {
   const messages = activeSession.messages;
   /* With the context toggle off nothing may be read from or written to a
      file, even if this session used one before. */
-  const contextFile =
-    !activeSession.noContext && activeSession.contextFileId
-      ? files.find((file) => file.id === activeSession.contextFileId)
-      : undefined;
-  const contextPath = contextFile ? `/${contextFile.name}` : ROOT;
+  const sessionContextFiles = activeSession.contextFileIds
+    .map((id) => files.find((file) => file.id === id))
+    .filter((file): file is WorkspaceFile => Boolean(file));
+  const contextFiles = activeSession.noContext ? [] : sessionContextFiles;
+  const primaryContextFile = contextFiles[0];
+  const contextPath =
+    sessionContextFiles.length === 0
+      ? ROOT
+      : sessionContextFiles.length === 1
+        ? `/${sessionContextFiles[0].name}`
+        : `/${sessionContextFiles[0].name} +${sessionContextFiles.length - 1}`;
 
   const updateSession = (id: string, patch: (session: TerminalSession) => TerminalSession) =>
     setSessions((prev) => prev.map((session) => (session.id === id ? patch(session) : session)));
@@ -448,17 +488,19 @@ export function TerminalPage() {
       'You are a concise assistant in the Yuga workspace.',
       'Answer in short, readable prose; code goes in triple backticks.',
     ];
-    const file =
-      !session.noContext && session.contextFileId
-        ? filesRef.current.find((row) => row.id === session.contextFileId)
-        : undefined;
+    const contextFiles = session.noContext
+      ? []
+      : session.contextFileIds
+          .map((id) => filesRef.current.find((row) => row.id === id))
+          .filter((file): file is WorkspaceFile => Boolean(file));
+    const file = contextFiles[0];
     let actions: string[] = [];
     if (session.noContext) {
       lines.push(
         'File context is switched off. Do not assume anything about workspace files or their contents.',
       );
       actions = workspaceActionHelp(false, true);
-    } else if (file) {
+    } else if (contextFiles.length === 1 && file) {
       const text = fileText(file).slice(0, 6000);
       lines.push(
         `The user is working in ${file.name} (${appById(file.app)?.name ?? file.app}).`,
@@ -479,7 +521,34 @@ export function TerminalPage() {
       /* Code answers need the file itself; documents are described by their
          ids and fields instead, which keeps Qwen's 4096-token window intact. */
       if (file.app === 'code') lines.push('```', text.slice(0, 3000), '```');
-    } else if (session.contextFileId) {
+    } else if (contextFiles.length > 1) {
+      const codeFiles = contextFiles.filter((row) => row.app === 'code');
+      const names = contextFiles
+        .map((row) => `${row.name} (${appById(row.app)?.name ?? row.app})`)
+        .join(', ');
+      lines.push(
+        `The user is working with these files as context: ${names}.`,
+        'Treat these files as the whole context. Do not mention other workspace files.',
+      );
+      if (codeFiles.length) {
+        lines.push(
+          'When the user asks you to change a code file, reply with the complete updated file in one ``` block so it can be applied directly.',
+        );
+      }
+      actions = [
+        ...new Set([
+          ...contextFiles.flatMap((row) => appActionHelp(row.app) ?? []),
+          ...workspaceActionHelp(true),
+        ]),
+      ];
+      for (const row of contextFiles) {
+        lines.push(...fileChatSummary(row));
+        if (row.app === 'code') {
+          const budget = Math.max(1200, Math.floor(3000 / codeFiles.length));
+          lines.push(`File: ${row.name}`, '```', fileText(row).slice(0, budget), '```');
+        }
+      }
+    } else if (session.contextFileIds.length) {
       lines.push('File context: none.');
       actions = workspaceActionHelp();
     } else {
@@ -546,14 +615,20 @@ export function TerminalPage() {
       });
       /* Recover a clear map request when the small model forgot the action. */
       const contextSession = sessionsRef.current.find((item) => item.id === sessionId);
-      const contextFile =
+      const contextFiles =
         contextSession && !contextSession.noContext
-          ? filesRef.current.find((row) => row.id === contextSession.contextFileId)
-          : undefined;
-      const fallback = contextFile
-        ? (fallbackActionForPrompt(answer, prompt, contextFile) ??
-          fallbackRemoveActionForPrompt(answer, prompt, contextFile))
-        : null;
+          ? contextSession.contextFileIds
+              .map((id) => filesRef.current.find((row) => row.id === id))
+              .filter((file): file is WorkspaceFile => Boolean(file))
+          : [];
+      const contextFile = contextFiles[0];
+      let fallback: string | null = null;
+      for (const row of contextFiles) {
+        fallback =
+          fallbackActionForPrompt(answer, prompt, row) ??
+          fallbackRemoveActionForPrompt(answer, prompt, row);
+        if (fallback) break;
+      }
       const finalAnswer = fallback ? `${answer}\n${fallback}` : answer;
       if (fallback) appendTo(sessionId, targetId, `\n${fallback}`);
       updateSession(sessionId, (current) => ({
@@ -570,9 +645,30 @@ export function TerminalPage() {
         const queued = splitActions(finalAnswer).actions;
         if (queued.length) {
           let applied = 0;
-          for (const action of queued) {
-            const result = await applyAiAction(contextFile?.id ?? null, action);
+          /* A newly created file becomes the target of the actions after it.
+             Keep the palette the user named when the model forgot it. */
+          let actionFileId = contextFile?.id ?? null;
+          const promptPalette = getPalettes().find((palette) => {
+            const escaped = palette.name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            return new RegExp(`(^|[^a-z0-9])${escaped}($|[^a-z0-9])`).test(prompt.toLowerCase());
+          });
+          for (const rawAction of queued) {
+            const action =
+              rawAction.type === 'create-file' &&
+              !rawAction.attrs?.palette &&
+              !rawAction.attrs?.theme &&
+              promptPalette
+                ? {
+                    ...rawAction,
+                    attrs: { ...(rawAction.attrs ?? {}), palette: promptPalette.name },
+                  }
+                : rawAction;
+            const result = await applyAiAction(actionFileId, action);
             if (result) applied += 1;
+            if (action.type === 'create-file' && result) {
+              const created = (await listFiles()).find((row) => row.name === result);
+              if (created) actionFileId = created.id;
+            }
           }
           push(
             sessionId,
@@ -604,13 +700,14 @@ export function TerminalPage() {
   const useRoot = (sessionId: string) => {
     updateSession(sessionId, (session) => ({
       ...session,
-      contextFileId: null,
+      contextFileIds: [],
       updatedAt: Date.now(),
     }));
     push(sessionId, 'system', t('terminal.contextRoot'));
   };
 
-  const useFile = (sessionId: string, file: WorkspaceFile) => {
+  /** Add one workspace file to the context; the same path is never added twice. */
+  const addContextFile = (sessionId: string, file: WorkspaceFile) => {
     /* The handover can arrive before the file list finished loading; keep the
        file in memory so the prompt already knows its actions. */
     if (!filesRef.current.some((row) => row.id === file.id)) {
@@ -619,10 +716,25 @@ export function TerminalPage() {
     }
     updateSession(sessionId, (session) => ({
       ...session,
-      contextFileId: file.id,
+      contextFileIds: session.contextFileIds.includes(file.id)
+        ? session.contextFileIds
+        : [...session.contextFileIds, file.id],
+      noContext: false,
       updatedAt: Date.now(),
     }));
     push(sessionId, 'system', t('terminal.contextFile', { name: file.name }));
+  };
+
+  const removeContextFile = (sessionId: string, fileId: string) => {
+    updateSession(sessionId, (session) => ({
+      ...session,
+      contextFileIds: session.contextFileIds.filter((id) => id !== fileId),
+      updatedAt: Date.now(),
+    }));
+  };
+
+  const useFile = (sessionId: string, file: WorkspaceFile) => {
+    addContextFile(sessionId, file);
   };
 
   /* Opening a file must not replace the terminal tab. Inside the desk the
@@ -651,7 +763,7 @@ export function TerminalPage() {
     const session: TerminalSession = {
       ...newSession(),
       title: file.name,
-      contextFileId: file.id,
+      contextFileIds: [file.id],
     };
     setSessions((prev) => [session, ...prev]);
     setActiveId(session.id);
@@ -760,10 +872,10 @@ export function TerminalPage() {
     if (cmd === 'ls') {
       /* /pwd output leads the listing, so /ls says where it looks. */
       const session = sessionsRef.current.find((row) => row.id === sessionId);
-      const context = session?.contextFileId
-        ? filesRef.current.find((row) => row.id === session.contextFileId)
-        : undefined;
-      const head = context ? `/${context.name}` : ROOT;
+      const context = (session?.contextFileIds ?? [])
+        .map((id) => filesRef.current.find((row) => row.id === id))
+        .filter((row): row is WorkspaceFile => Boolean(row));
+      const head = context.length ? context.map((row) => `/${row.name}`).join(' ') : ROOT;
       if (!filesRef.current.length) {
         push(sessionId, 'system', `${head}\n${t('terminal.noFiles')}`, true);
         return;
@@ -784,22 +896,30 @@ export function TerminalPage() {
     if (cmd === 'grep') {
       const needle = arg.trim();
       const session = sessionsRef.current.find((row) => row.id === sessionId);
-      /* Inside a file, /grep only looks at that file. At the root it searches all. */
-      const scoped = session?.contextFileId
-        ? filesRef.current.find((row) => row.id === session.contextFileId)
-        : undefined;
-      const scope = scoped ? [scoped] : filesRef.current;
+      /* Inside context files, /grep only looks at those files. At the root it searches all. */
+      const scoped = (session?.contextFileIds ?? [])
+        .map((id) => filesRef.current.find((row) => row.id === id))
+        .filter((row): row is WorkspaceFile => Boolean(row));
+      const scope = scoped.length ? scoped : filesRef.current;
+      const where = scoped.length
+        ? scoped.map((row) => `/${row.name}`).join(' ')
+        : `${scope.length} files`;
       if (!needle) {
         push(
           sessionId,
           'system',
-          scoped ? `Usage: /grep <text>  (in /${scoped.name})` : 'Usage: /grep <text>',
+          scoped.length
+            ? `Usage: /grep <text>  (in ${where})`
+            : 'Usage: /grep <text>',
           true,
         );
         return;
       }
-      if (scoped && typeof (scoped.data as { content?: unknown } | null)?.content !== 'string') {
-        push(sessionId, 'system', `/${scoped.name} has no text to search.`, true);
+      if (
+        scoped.length === 1 &&
+        typeof (scoped[0].data as { content?: unknown } | null)?.content !== 'string'
+      ) {
+        push(sessionId, 'system', `/${scoped[0].name} has no text to search.`, true);
         return;
       }
       const lower = needle.toLowerCase();
@@ -815,7 +935,6 @@ export function TerminalPage() {
           }
         });
       }
-      const where = scoped ? `/${scoped.name}` : `${scope.length} files`;
       push(
         sessionId,
         'system',
@@ -909,8 +1028,8 @@ export function TerminalPage() {
       const session = sessionsRef.current.find((row) => row.id === sessionId);
       const file = arg
         ? findFile(arg)
-        : session?.contextFileId
-          ? filesRef.current.find((row) => row.id === session.contextFileId)
+        : session?.contextFileIds[0]
+          ? filesRef.current.find((row) => row.id === session.contextFileIds[0])
           : undefined;
       if (!file) {
         push(sessionId, 'error', t('terminal.fileNotFound', { arg: arg || '—' }));
@@ -1344,8 +1463,11 @@ export function TerminalPage() {
                       {session.title || t('terminal.newChat')}
                     </span>
                     <span className="term-session-meta mono">
-                      {session.contextFileId
-                        ? `/${files.find((file) => file.id === session.contextFileId)?.name ?? '?'}`
+                      {session.contextFileIds.length
+                        ? `/${files.find((file) => file.id === session.contextFileIds[0])?.name ?? '?'}` +
+                          (session.contextFileIds.length > 1
+                            ? ` +${session.contextFileIds.length - 1}`
+                            : '')
                         : ROOT}
                       {' · '}
                       {formatDate(session.updatedAt)}
@@ -1411,8 +1533,10 @@ export function TerminalPage() {
                 const isUser = message.role === 'user';
                 const parsed = isUser ? { text: message.text, actions: [] as AiAction[] } : splitActions(message.text);
                 const done = message.id !== streamingId;
+                const codeFiles = contextFiles.filter((file) => file.app === 'code');
+                const codeContext = codeFiles.length === 1 ? codeFiles[0] : undefined;
                 const applyCode =
-                  !isUser && done && contextFile?.app === 'code'
+                  !isUser && done && codeContext
                     ? extractAnswerCode(parsed.text)
                     : null;
                 /* With auto actions the answer already changed the file, so no
@@ -1431,21 +1555,21 @@ export function TerminalPage() {
                         {isUser ? message.text : <AiText text={parsed.text} streaming={message.id === streamingId} />}
                         {message.id === streamingId && <span className="term-caret" />}
                       </div>
-                      {applyCode && contextFile && (
+                      {applyCode && codeContext && (
                         <button
                           className="term-apply"
-                          onClick={() => void applyToFile(contextFile, applyCode)}
-                          title={t('terminal.applyToFile', { name: contextFile.name })}
+                          onClick={() => void applyToFile(codeContext, applyCode)}
+                          title={t('terminal.applyToFile', { name: codeContext.name })}
                         >
                           <FileCode2 size={11} />
-                          {t('terminal.applyToFile', { name: contextFile.name })}
+                          {t('terminal.applyToFile', { name: codeContext.name })}
                         </button>
                       )}
                       {actions.map((action, index) => (
                         <button
                           key={`${action.type}-${index}`}
                           className="term-apply term-action"
-                          onClick={() => void runAction(contextFile, action)}
+                          onClick={() => void runAction(primaryContextFile, action)}
                         >
                           <Sparkles size={11} />
                           {describeAiAction(action)}
@@ -1481,21 +1605,132 @@ export function TerminalPage() {
                 <Sparkles size={11} />
                 <span>{t('terminal.autoActions')}</span>
               </button>
-              <button
-                className={`term-path-chip ${activeSession.noContext ? 'off' : ''}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  toggleContext(activeSession.id);
-                }}
-                title={t('terminal.contextToggleTitle')}
-                aria-pressed={activeSession.noContext}
-              >
-                {activeSession.noContext ? <EyeOff size={11} /> : <FolderOpen size={11} />}
-                <span className="mono">
-                  {activeSession.noContext ? t('terminal.noContext') : contextPath}
-                </span>
-                {activeSession.noContext ? <Eye size={11} /> : <EyeOff size={11} />}
-              </button>
+              {activeSession.noContext ? (
+                <button
+                  className="term-path-chip off"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    toggleContext(activeSession.id);
+                  }}
+                  title={t('terminal.contextToggleTitle')}
+                  aria-pressed={true}
+                >
+                  <EyeOff size={11} />
+                  <span className="mono">{t('terminal.noContext')}</span>
+                  <Eye size={11} />
+                </button>
+              ) : (
+                <>
+                  {contextFiles.length === 0 && (
+                    <span className="term-path-chip term-context-chip">
+                      <FolderOpen size={11} />
+                      <span className="mono">{ROOT}</span>
+                    </span>
+                  )}
+                  {contextFiles.map((file) => (
+                    <span
+                      key={file.id}
+                      className="term-path-chip term-context-chip"
+                      title={`/${file.name}`}
+                    >
+                      <FileCode2 size={11} />
+                      <span className="mono">/{file.name}</span>
+                      <button
+                        className="term-chip-x"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          removeContextFile(activeSession.id, file.id);
+                        }}
+                        title={t('terminal.contextRemove', { name: file.name })}
+                        aria-label={t('terminal.contextRemove', { name: file.name })}
+                      >
+                        <X size={10} />
+                      </button>
+                    </span>
+                  ))}
+                  <div
+                    className="term-ai-wrap term-context-wrap"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <button
+                      className="term-path-chip term-context-add"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setContextQuery('');
+                        setContextMenuOpen((open) => !open);
+                      }}
+                      title={t('terminal.contextAdd')}
+                      aria-label={t('terminal.contextAdd')}
+                      aria-expanded={contextMenuOpen}
+                    >
+                      <Plus size={12} />
+                    </button>
+                    {contextMenuOpen && (
+                      <div className="popover term-ai-menu term-context-menu">
+                        <div className="term-ai-menu-head">{t('terminal.contextAddTitle')}</div>
+                        <input
+                          className="term-context-search"
+                          value={contextQuery}
+                          onChange={(event) => setContextQuery(event.target.value)}
+                          placeholder={t('terminal.contextSearch')}
+                          aria-label={t('terminal.contextSearch')}
+                          spellCheck={false}
+                          autoComplete="off"
+                        />
+                        <div className="term-context-list">
+                          {files
+                            .filter(
+                              (file) =>
+                                !activeSession.contextFileIds.includes(file.id) &&
+                                `/${file.name}`
+                                  .toLowerCase()
+                                  .includes(contextQuery.trim().toLowerCase()),
+                            )
+                            .map((file) => (
+                              <button
+                                key={file.id}
+                                className="menu-item"
+                                onClick={() => {
+                                  addContextFile(activeSession.id, file);
+                                  setContextMenuOpen(false);
+                                  setContextQuery('');
+                                }}
+                              >
+                                <FileCode2 size={11} />
+                                <span className="grow">/{file.name}</span>
+                                <span className="term-ai-menu-size">
+                                  {appById(file.app)?.name ?? file.app}
+                                </span>
+                              </button>
+                            ))}
+                          {!files.some(
+                            (file) =>
+                              !activeSession.contextFileIds.includes(file.id) &&
+                              `/${file.name}`
+                                .toLowerCase()
+                                .includes(contextQuery.trim().toLowerCase()),
+                          ) && (
+                            <div className="term-context-empty">
+                              {t('terminal.contextNoMatch')}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    className="term-path-chip term-context-toggle"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      toggleContext(activeSession.id);
+                    }}
+                    title={t('terminal.contextToggleTitle')}
+                    aria-pressed={false}
+                  >
+                    <EyeOff size={11} />
+                  </button>
+                </>
+              )}
             </div>
             <div className="term-composer">
               <textarea

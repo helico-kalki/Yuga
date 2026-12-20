@@ -283,7 +283,7 @@ export function DeskPage() {
     );
   }, []);
 
-  const openPath = useCallback((path: string, title?: string) => {
+  const openPath = useCallback((path: string, title?: string, newTab = false) => {
     setWindows((current) => {
       /* A jump from a running window arrives as `?el=<id>`; it belongs to
          the tab that already shows this page, so reload that tab instead of
@@ -291,25 +291,27 @@ export function DeskPage() {
       const samePage = (tabPath: string, next: string) =>
         tabPath === next ||
         (next.includes('el=') && tabPath.split('?')[0] === next.split('?')[0]);
-      for (const win of current) {
-        const existing = win.tabs.find((tab) => samePage(tab.displayPath ?? tab.path, path));
-        if (existing) {
-          zRef.current += 1;
-          const z = zRef.current;
-          return current.map((item) =>
-            item.id === win.id
-              ? {
-                  ...item,
-                  active: existing.id,
-                  z,
-                  tabs: item.tabs.map((tab) =>
-                    tab.id === existing.id && tab.path !== path
-                      ? { ...tab, path, displayPath: path, title }
-                      : tab,
-                  ),
-                }
-              : item,
-          );
+      if (!newTab) {
+        for (const win of current) {
+          const existing = win.tabs.find((tab) => samePage(tab.displayPath ?? tab.path, path));
+          if (existing) {
+            zRef.current += 1;
+            const z = zRef.current;
+            return current.map((item) =>
+              item.id === win.id
+                ? {
+                    ...item,
+                    active: existing.id,
+                    z,
+                    tabs: item.tabs.map((tab) =>
+                      tab.id === existing.id && tab.path !== path
+                        ? { ...tab, path, displayPath: path, title }
+                        : tab,
+                    ),
+                  }
+                : item,
+            );
+          }
         }
       }
       if (current.length === 0) {
@@ -364,8 +366,10 @@ export function DeskPage() {
 
   useEffect(() => {
     const onOpenTab = (event: Event) => {
-      const detail = (event as CustomEvent<{ path?: string; title?: string }>).detail;
-      if (detail?.path) openPath(detail.path, detail.title);
+      const detail = (
+        event as CustomEvent<{ path?: string; title?: string; newTab?: boolean }>
+      ).detail;
+      if (detail?.path) openPath(detail.path, detail.title, detail.newTab === true);
     };
     const onLayout = (event: Event) => {
       const detail = (event as CustomEvent<{ layout?: DeskLayout }>).detail;
@@ -376,11 +380,13 @@ export function DeskPage() {
         type?: string;
         path?: string;
         title?: string;
+        newTab?: boolean;
       }>,
     ) => {
       if (event.origin !== window.location.origin) return;
       if (event.data?.type === 'yuga:open-tab') {
-        if (typeof event.data.path === 'string') openPath(event.data.path, event.data.title);
+        if (typeof event.data.path === 'string')
+          openPath(event.data.path, event.data.title, event.data.newTab === true);
         return;
       }
       if (event.data?.type === 'yuga:files-changed') {
@@ -1700,7 +1706,7 @@ export function DeskPage() {
                     className="mobile-dock-item"
                     onClick={() => {
                       setDockDialog(false);
-                      openPath(item.path, label);
+                      openPath(item.path, label, true);
                     }}
                   >
                     <Icon />

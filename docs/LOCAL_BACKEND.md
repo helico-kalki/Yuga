@@ -118,11 +118,12 @@ Der Container heißt `yuga-local` und startet nach einem Neustart automatisch
 Tailscale Serve veröffentlichen:
 
 ```sh
-sudo tailscale serve --bg 4173
+sudo tailscale serve --bg --https=4173 4173
 tailscale serve status
 ```
 
-Danach ist Yuga unter `https://<pi-name>.<tailnet>.ts.net` erreichbar.
+Danach ist Yuga unter `https://<pi-name>.<tailnet>.ts.net:4173` erreichbar.
+Alte Regeln auf Port 443 entfernt `sudo tailscale serve reset`.
 Der Port ist nur an `127.0.0.1` gebunden. Tailscale Serve macht ihn nur im
 eigenen Tailnet erreichbar. **Kein `tailscale funnel` verwenden** — Funnel
 würde die App öffentlich machen.

@@ -472,8 +472,10 @@ export function describeAiAction(action: AiAction): string {
       return `Rotate: ${attrOf(action, 'angle') || describeValue(action)}°`;
     case 'flip':
       return `Flip: ${attrOf(action, 'axis') || 'horizontal'}`;
-    case 'create-file':
-      return `Create: ${attrOf(action, 'name') || attrOf(action, 'app') || 'file'}`;
+    case 'create-file': {
+      const palette = attrOf(action, 'palette', 'theme');
+      return `Create: ${attrOf(action, 'name') || attrOf(action, 'app') || 'file'}${palette ? ` (${palette})` : ''}`;
+    }
     case 'rename-file':
       return `Rename: ${attrOf(action, 'name') || '…'}`;
     case 'delete-file':
@@ -652,9 +654,12 @@ export function appActionHelp(app: AppId): string[] | null {
 export function workspaceActionHelp(compact = false, additiveOnly = false): string[] {
   /* Without file context the model cannot see what already exists, so actions
      that rename, delete or complete an item only invite invented targets. */
+  const palettes = getPalettes()
+    .map((palette) => palette.name)
+    .join(', ');
   if (additiveOnly) {
     return [
-      '[[create-file app="dox" name="Notes"]] — create a file. app is dox, canvas, trax, map, form, pix or code.',
+      `[[create-file app="canvas" name="Notes" palette="Signal"]] — create a file. app is dox, canvas, trax, map, form, pix or code. dox and canvas accept palette: ${palettes}.`,
       '[[add-task title="Call Mira"]] — add a Yuga task.',
       '[[add-event title="Dentist" date="YYYY-MM-DD"]] — add a Yuga calendar event (date defaults to today).',
       '[[add-mail to="mira@example.com" subject="Hi" body="..."]] — save a mail draft.',
@@ -666,7 +671,7 @@ export function workspaceActionHelp(compact = false, additiveOnly = false): stri
   }
   if (compact) {
     return [
-      'Workspace (optional): [[create-file app="dox|canvas|trax|map|form|pix|code" name="..."]]',
+      `Workspace (optional): [[create-file app="dox|canvas|trax|map|form|pix|code" name="..." palette="..."]] — dox and canvas accept palette: ${palettes}.`,
       '[[rename-file match="..." name="..."]] [[delete-file match="..."]] [[pin-file match="..."]]',
       '[[add-task title="..."]] [[add-event title="..." date="YYYY-MM-DD"]]',
       '[[add-mail to="..." subject="..." body="..."]] [[set-setting key="theme" value="light"]]',
@@ -675,7 +680,7 @@ export function workspaceActionHelp(compact = false, additiveOnly = false): stri
     ];
   }
   return [
-    '[[create-file app="dox" name="Notes"]] — app is dox, canvas, trax, map, form, pix or code.',
+    `[[create-file app="canvas" name="Notes" palette="Signal"]] — app is dox, canvas, trax, map, form, pix or code. dox and canvas accept palette: ${palettes}.`,
     '[[rename-file match="Notes" name="New name"]] — rename a workspace file by name/id.',
     '[[duplicate-file match="Notes"]] — copy a file.',
     '[[delete-file match="Notes"]] — delete a file.',
@@ -1122,11 +1127,19 @@ async function applyWorkspaceAction(action: AiAction): Promise<string | null> {
     const app = FILE_APPS[appKey];
     if (!app) return null;
     const name = attrOf(action, 'name') ?? undefined;
+    const wantedPalette = attrOf(action, 'palette', 'theme', 'colorscheme');
+    const palette = wantedPalette
+      ? getPalettes().find(
+          (item) =>
+            item.id.toLowerCase() === wantedPalette.toLowerCase() ||
+            item.name.toLowerCase() === wantedPalette.toLowerCase(),
+        )
+      : undefined;
     const file =
       app === 'text'
-        ? await createDocFile('page', name)
+        ? await createDocFile('page', name, palette?.id)
         : app === 'canvas'
-          ? await createDocFile('canvas', name)
+          ? await createDocFile('canvas', name, palette?.id)
           : app === 'vid'
               ? await createVidFile(name)
               : app === 'map'

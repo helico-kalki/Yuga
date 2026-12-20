@@ -1898,8 +1898,8 @@
   filter: drop-shadow(0 0 6px rgba(255, 59, 48, 0.95));
 }
 .canvas-zoom .iconbtn.on {
-  color: var(--doc-accent);
-  background: color-mix(in srgb, var(--doc-accent) 16%, transparent);
+  color: #8b9dff;
+  background: color-mix(in srgb, #8b9dff 16%, transparent);
 }
 .el {
   position: absolute;

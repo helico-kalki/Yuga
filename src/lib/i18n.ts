@@ -330,6 +330,11 @@ const de = {
   'terminal.contextToggleTitle': 'Dem Modell keine Workspace-Dateien geben',
   'terminal.contextRoot': 'Kontext: Workspace-Root',
   'terminal.contextFile': 'Kontext: {name}',
+  'terminal.contextAdd': 'Pfad als Kontext hinzufügen',
+  'terminal.contextAddTitle': 'Pfad als Kontext hinzufügen',
+  'terminal.contextSearch': 'Dateien filtern',
+  'terminal.contextRemove': '{name} aus Kontext entfernen',
+  'terminal.contextNoMatch': 'Keine passenden Dateien.',
   'terminal.autoActions': 'Auto-Aktionen',
   'terminal.autoActionsOn': 'Auto-Aktionen an: das Modell führt mehrere Aktionen sofort aus',
   'terminal.autoActionsOff': 'Auto-Aktionen aus: Aktionen als Chip bestätigen',
@@ -360,7 +365,7 @@ const de = {
   'terminal.helpReplace': '  /replace <alt> => <neu>  Code-Dateien ersetzen',
   'terminal.helpInspect':
     '  /inspect <nr|name>  vollständiges JSON anzeigen (/i)',
-  'terminal.helpCd': '  /cd <nr|name>       nur diese Datei als Kontext (/cd .. für Root)',
+  'terminal.helpCd': '  /cd <nr|name>       diese Datei zum Kontext hinzufügen (/cd .. leert den Kontext)',
   'terminal.helpNew':
     '  /new <typ>          doc, canvas, pic, map, code, 3d, trax, dir, event, task, dbtable, dbentry',
   'terminal.helpFiles': '  /files              Dateien-App öffnen',
@@ -757,6 +762,11 @@ const en: Record<Key, string> = {
   'terminal.contextToggleTitle': 'Give the model no workspace files',
   'terminal.contextRoot': 'Context: workspace root',
   'terminal.contextFile': 'Context: {name}',
+  'terminal.contextAdd': 'Add a path as context',
+  'terminal.contextAddTitle': 'Add a path as context',
+  'terminal.contextSearch': 'Filter files',
+  'terminal.contextRemove': 'Remove {name} from context',
+  'terminal.contextNoMatch': 'No matching files.',
   'terminal.autoActions': 'Auto actions',
   'terminal.autoActionsOn': 'Auto actions on: the model runs several actions at once',
   'terminal.autoActionsOff': 'Auto actions off: confirm each action on its chip',
@@ -787,7 +797,7 @@ const en: Record<Key, string> = {
   'terminal.helpReplace': '  /replace <old> => <new>  replace in code files',
   'terminal.helpInspect':
     '  /inspect <no|name>  show full JSON (/i)',
-  'terminal.helpCd': '  /cd <no|name>       use only this file as context (/cd .. for root)',
+  'terminal.helpCd': '  /cd <no|name>       add this file to the context (/cd .. clears it)',
   'terminal.helpNew':
     '  /new <type>         doc, canvas, pic, map, code, 3d, trax, dir, event, task, dbtable, dbentry',
   'terminal.helpFiles': '  /files              open the Files app',

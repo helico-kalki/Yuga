@@ -78,9 +78,12 @@ import { useBarDragScroll } from '../lib/useBarDragScroll';
 import { useMobileMode } from '../lib/useMobileMode';
 import {
   LASER_CAPPED_LENGTH,
+  collabColor,
+  publishCursor,
   publishLaser,
   publishLaserClear,
   publishLaserEnd,
+  subscribeCollab,
 } from '../lib/collab';
 import { attachPinchZoom } from '../lib/pinchZoom';
 import { ColorPanel, ColorPicker } from './ColorPicker';
@@ -3313,6 +3316,10 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const collabFile = useDocStore((s) => s.file?.id);
   const laserSentAt = useRef(0);
   const laserSeq = useRef(0);
+  const collabCursorSentAt = useRef(0);
+  const [collabCursors, setCollabCursors] = useState<
+    Record<string, { x: number; y: number; at: number }>
+  >({});
   const [rulers, setRulers] = useState(false);
   const [showGrid, setShowGrid] = useState(true);
   const [snapNodes, setSnapNodes] = useState(true);
@@ -3321,6 +3328,59 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   gridSnapEnabled = snapGrid;
   const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
   const laserTimer = useRef<number | undefined>(undefined);
+
+  /* Peer cursors on the canvas live in document coordinates, so they land on
+     the same spot in every window size, zoom and UI scale. */
+  useEffect(() => {
+    setCollabCursors({});
+    if (!collabFile) return;
+    const unsubscribe = subscribeCollab(collabFile, (message) => {
+      if (message.type === 'cursor') {
+        if (
+          message.space === 'canvas' &&
+          typeof message.wx === 'number' &&
+          typeof message.wy === 'number'
+        ) {
+          setCollabCursors((current) => ({
+            ...current,
+            [message.sender]: { x: message.wx!, y: message.wy!, at: Date.now() },
+          }));
+        } else {
+          setCollabCursors((current) => {
+            if (!(message.sender in current)) return current;
+            const next = { ...current };
+            delete next[message.sender];
+            return next;
+          });
+        }
+      } else if (message.type === 'leave') {
+        setCollabCursors((current) => {
+          if (!(message.sender in current)) return current;
+          const next = { ...current };
+          delete next[message.sender];
+          return next;
+        });
+      }
+    });
+    const prune = window.setInterval(() => {
+      const now = Date.now();
+      setCollabCursors((current) => {
+        let changed = false;
+        const next = { ...current };
+        for (const [id, cursor] of Object.entries(next)) {
+          if (now - cursor.at > 6000) {
+            delete next[id];
+            changed = true;
+          }
+        }
+        return changed ? next : current;
+      });
+    }, 2000);
+    return () => {
+      unsubscribe();
+      window.clearInterval(prune);
+    };
+  }, [collabFile]);
 
   /** Corner radius shown and edited for rectangular elements and shapes. */
   const boxRadius = (el: DocElement): number | null => {
@@ -5292,6 +5352,26 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     const state = useDocStore.getState();
     const world = toWorld(e.clientX, e.clientY);
     updateCursor(world);
+    if (collabFile) {
+      const now = performance.now();
+      if (now - collabCursorSentAt.current > 45) {
+        collabCursorSentAt.current = now;
+        const width = Math.max(
+          1,
+          document.documentElement.clientWidth || window.innerWidth,
+        );
+        const height = Math.max(
+          1,
+          document.documentElement.clientHeight || window.innerHeight,
+        );
+        publishCursor(
+          collabFile,
+          e.clientX / width,
+          e.clientY / height,
+          { space: 'canvas', x: world.x, y: world.y },
+        );
+      }
+    }
 
     if (g && (g.kind === 'endpoint' || g.kind === 'line-node')) {
       const nearest = nearestAnchor(world, g.start.id);
@@ -6577,6 +6657,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       <div
         className={`canvas-stage ${showGrid ? 'grid' : ''} ${space ? 'panning' : ''}`}
         ref={stageRef}
+        data-collab-surface="canvas"
         style={{
           background: p.background,
           cursor: stageCursor,
@@ -8033,6 +8114,35 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
             </svg>
           )}
         </div>
+
+        {Object.entries(collabCursors).map(([id, cursor]) => {
+          const color = collabColor(id);
+          return (
+            <div
+              key={`peer-${id}`}
+              className="canvas-peer-cursor"
+              style={{
+                left: view.x + cursor.x * view.zoom,
+                top: view.y + cursor.y * view.zoom,
+                color,
+              }}
+              aria-hidden
+            >
+              <svg viewBox="0 0 24 24" width="18" height="18">
+                <path
+                  d="M4 2.2 20.2 12l-7.4 1.9L9.5 21 4 2.2Z"
+                  fill="currentColor"
+                  stroke="rgba(0,0,0,0.55)"
+                  strokeWidth="1.2"
+                  strokeLinejoin="round"
+                />
+              </svg>
+              <span className="canvas-peer-cursor-label" style={{ background: color }}>
+                Peer {id.slice(0, 4)}
+              </span>
+            </div>
+          );
+        })}
 
         {!mobileMode && <div className="canvas-zoom zoom-chip">{canvasZoomControls}</div>}
 

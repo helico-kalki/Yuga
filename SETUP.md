@@ -200,7 +200,7 @@ docker compose version
 
 ```sh
 cd /opt # or your preferred directory
-git clone <your-repository-url> Yuga
+git clone https://github.com/helico-kalki/Yuga.git Yuga
 cd Yuga
 cp .env.example .env
 docker compose up -d --build
@@ -238,7 +238,7 @@ docker compose up -d
 On ARM64 with Node 22.19 or newer:
 
 ```sh
-git clone <your-repository-url> Yuga
+git clone https://github.com/helico-kalki/Yuga.git Yuga
 cd Yuga
 npm ci
 npm run build
@@ -262,19 +262,26 @@ sudo tailscale up
 tailscale status
 ```
 
-Yuga listens only on `127.0.0.1:4173`. Publish it privately to your tailnet with Tailscale Serve:
+Yuga listens only on `127.0.0.1:4173`. Publish it privately to your tailnet with Tailscale Serve on port 4173:
 
 ```sh
-sudo tailscale serve --bg 4173
+sudo tailscale serve --bg --https=4173 4173
 tailscale serve status
 ```
 
-If you changed `PORT` in `.env`, use that port in the command.
+`--https=4173` is the Tailscale port, so the URL ends in `:4173`. The second `4173` is the Yuga port on the Pi. If you changed `PORT` in `.env`, use that port in both places.
+
+If an older Serve rule on port 443 is still active, remove it first:
+
+```sh
+sudo tailscale serve reset
+sudo tailscale serve --bg --https=4173 4173
+```
 
 Open the HTTPS URL shown by `tailscale serve status`, for example:
 
 ```text
-https://<pi-name>.<tailnet>.ts.net
+https://<pi-name>.<tailnet>.ts.net:4173
 ```
 
 Rules:
@@ -288,7 +295,7 @@ Rules:
 If Tailscale Serve does not load Yuga:
 
 1. `curl http://127.0.0.1:4173/api/cloud/status` on the Pi must work.
-2. `tailscale serve status` must show the proxy to `http://127.0.0.1:4173`.
+2. `tailscale serve status` must show `https://<pi-name>.<tailnet>.ts.net:4173` with the proxy to `http://127.0.0.1:4173`.
 3. Check that the client device is connected to the same tailnet.
 4. Check `docker compose logs -f yuga`.
 
