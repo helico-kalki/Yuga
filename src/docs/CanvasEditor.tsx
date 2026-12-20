@@ -73,7 +73,11 @@ import { paletteById, withAlpha } from '../lib/palettes';
 import { clamp, copyText, download, slugify, uid } from '../lib/utils';
 import { createFile, getPref, setPref } from '../lib/storage';
 import { toast } from '../lib/toast';
-import { getSettings, isStylusOnlyOnIpad } from '../lib/settings';
+import {
+  INFINITE_SNAP_CANDIDATE_RADIUS,
+  getSettings,
+  isStylusOnlyOnIpad,
+} from '../lib/settings';
 import { useBarDragScroll } from '../lib/useBarDragScroll';
 import { useMobileMode } from '../lib/useMobileMode';
 import {
@@ -2619,7 +2623,10 @@ const snapNodePoint = (
   const scale = Math.max(0.01, zoom);
   const thresholdX = settings.snapRadiusX / scale;
   const thresholdY = settings.snapRadiusY / scale;
-  const reach = settings.snapCandidateRadius / scale;
+  const reach =
+    settings.snapCandidateRadius === INFINITE_SNAP_CANDIDATE_RADIUS
+      ? Infinity
+      : settings.snapCandidateRadius / scale;
   let nearX: { at: number; from: number; distance: number; scene: boolean } | null = null;
   let nearY: { at: number; from: number; distance: number; scene: boolean } | null = null;
   for (const target of targets) {
@@ -2666,7 +2673,10 @@ const snapBoxesToNodes = (
   const scale = Math.max(0.01, zoom);
   const thresholdX = settings.snapRadiusX / scale;
   const thresholdY = settings.snapRadiusY / scale;
-  const reach = settings.snapCandidateRadius / scale;
+  const reach =
+    settings.snapCandidateRadius === INFINITE_SNAP_CANDIDATE_RADIUS
+      ? Infinity
+      : settings.snapCandidateRadius / scale;
   let bestX: {
     delta: number;
     at: number;
@@ -2752,7 +2762,10 @@ const snapNodeAxis = (
   const settings = getSettings();
   const scale = Math.max(0.01, zoom);
   const threshold = (axis === 'x' ? settings.snapRadiusX : settings.snapRadiusY) / scale;
-  const reach = settings.snapCandidateRadius / scale;
+  const reach =
+    settings.snapCandidateRadius === INFINITE_SNAP_CANDIDATE_RADIUS
+      ? Infinity
+      : settings.snapCandidateRadius / scale;
   let best: { at: number; from: number; distance: number; scene: boolean } | null = null;
   for (const target of targets) {
     const scene = target.scene === true;
@@ -2863,6 +2876,95 @@ const polygonHitsRect = (
       segmentsCross(point, next, corner, corners[(cornerIndex + 1) % corners.length]),
     );
   });
+};
+
+type MinimizableShapeElement = LineElement | ShapeElement;
+
+const isMinimizableContainer = (el: DocElement): el is MinimizableShapeElement => {
+  if (el.type === 'line') return el.closed === true && el.minimizable === true;
+  if (el.type === 'shape') return el.minimizable === true;
+  return false;
+};
+
+/** A closed vector shape or any shape element can become minimizable. */
+const canBecomeMinimizable = (el: DocElement): el is MinimizableShapeElement =>
+  (el.type === 'line' && el.closed === true) || el.type === 'shape';
+
+/** Outline used to decide which drawings are really inside a minimizable frame. */
+const minimizablePolygon = (el: MinimizableShapeElement): Point[] => {
+  if (el.type === 'line') {
+    if (!el.closed) return [];
+    const g = lineGeometry(el);
+    if (g.points.length < 3) return [];
+    return g.points.map(([x, y]) => ({ x, y }));
+  }
+  const b = elementBounds(el);
+  return [
+    { x: b.x, y: b.y },
+    { x: b.x + b.w, y: b.y },
+    { x: b.x + b.w, y: b.y + b.h },
+    { x: b.x, y: b.y + b.h },
+  ];
+};
+
+/** True only when every sampled point of the drawing lies inside the frame. */
+const shapeContainsElement = (
+  container: MinimizableShapeElement,
+  other: DocElement,
+): boolean => {
+  const polygon = minimizablePolygon(container);
+  if (polygon.length < 3) return false;
+  const points: Point[] = [];
+  if (other.type === 'stroke') {
+    /* Stroke points are stored relative to the stroke element's x/y. */
+    for (const [x, y] of other.points) points.push({ x: x + other.x, y: y + other.y });
+  } else if (other.type === 'line') {
+    if (other.vectorPoint) {
+      points.push({ x: other.x, y: other.y });
+    } else {
+      const g = lineGeometry(other);
+      if (g.points.length) {
+        for (const [x, y] of g.points) points.push({ x, y });
+      } else {
+        points.push({ x: other.x, y: other.y });
+      }
+    }
+  } else {
+    const b = elementBounds(other);
+    points.push(
+      { x: b.x, y: b.y },
+      { x: b.x + b.w, y: b.y },
+      { x: b.x + b.w, y: b.y + b.h },
+      { x: b.x, y: b.y + b.h },
+    );
+  }
+  return points.length > 0 && points.every((point) => pointInPolygon(point, polygon));
+};
+
+const containedElementIds = (
+  elements: DocElement[],
+  container: MinimizableShapeElement,
+): string[] =>
+  elements
+    .filter(
+      (other) =>
+        other.id !== container.id &&
+        !isMinimizableContainer(other) &&
+        shapeContainsElement(container, other),
+    )
+    .map((other) => other.id);
+
+/** Selected minimizable frames carry their drawings while moving. */
+const moveWithContents = (elements: DocElement[], ids: string[]): Set<string> => {
+  const moving = new Set(ids);
+  for (const id of ids) {
+    const el = elements.find((item) => item.id === id);
+    if (!el || !isMinimizableContainer(el)) continue;
+    const childIds =
+      el.collapsed && el.contentIds ? el.contentIds : containedElementIds(elements, el);
+    for (const child of childIds) moving.add(child);
+  }
+  return moving;
 };
 
 type SelectionMode = 'lasso' | 'rect';
@@ -3929,11 +4031,11 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     state.addScene(scene);
   };
 
-  /** Turn a closed vector shape into a foldable canvas frame. */
+  /** Turn a closed vector shape or shape element into a foldable canvas frame. */
   const makeShapeMinimizable = (id: string) => {
     const state = useDocStore.getState();
     const el = state.doc?.elements.find((item) => item.id === id);
-    if (!el || el.type !== 'line' || !el.closed) return;
+    if (!el || !canBecomeMinimizable(el)) return;
     state.updateElement(id, { minimizable: true, collapsed: false }, true);
   };
 
@@ -3941,8 +4043,31 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     const state = useDocStore.getState();
     const docNow = state.doc;
     const el = docNow?.elements.find((item) => item.id === id);
-    if (!docNow || !el || el.type !== 'line' || !el.minimizable) return;
+    if (!docNow || !el || !isMinimizableContainer(el)) return;
     if (el.collapsed) {
+      if (el.type === 'line') {
+        const open = el.openState;
+        if (!open) {
+          state.updateElement(id, { collapsed: false }, true);
+          return;
+        }
+        state.updateElement(
+          id,
+          {
+            collapsed: false,
+            openState: undefined,
+            contentIds: undefined,
+            x: open.x,
+            y: open.y,
+            w: open.w,
+            h: open.h,
+            nodes: open.nodes,
+            ...(open.width !== undefined ? { width: open.width } : {}),
+          },
+          true,
+        );
+        return;
+      }
       const open = el.openState;
       if (!open) {
         state.updateElement(id, { collapsed: false }, true);
@@ -3958,58 +4083,123 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           y: open.y,
           w: open.w,
           h: open.h,
-          nodes: open.nodes,
-          width: open.width,
         },
         true,
       );
       return;
     }
-    const box = elementBounds(el);
-    const contentIds = docNow.elements
-      .filter((other) => {
-        if (other.id === el.id) return false;
-        if (other.type === 'line' && other.minimizable) return false;
-        const b = elementBounds(other);
-        const cx = b.x + b.w / 2;
-        const cy = b.y + b.h / 2;
-        return cx >= box.x && cx <= box.x + box.w && cy >= box.y && cy <= box.y + box.h;
-      })
-      .map((other) => other.id);
-    const maxSide = Math.max(box.w, box.h);
-    const scale = maxSide > 0 ? Math.min(1, 44 / maxSide) : 1;
-    const cx = box.x + box.w / 2;
-    const cy = box.y + box.h / 2;
-    const openState = {
-      x: el.x,
-      y: el.y,
-      w: el.w,
-      h: el.h,
-      nodes: el.nodes?.map(([nodeX, nodeY]) => [nodeX, nodeY] as [number, number]),
-      width: el.width,
-    };
-    const nodes = el.nodes?.map(
-      ([nodeX, nodeY]) => [nodeX * scale, nodeY * scale] as [number, number],
-    );
-    state.updateElement(
-      id,
-      {
-        collapsed: true,
-        contentIds,
-        openState,
-        x: cx + (el.x - cx) * scale,
-        y: cy + (el.y - cy) * scale,
-        w: el.w * scale,
-        h: el.h * scale,
-        nodes,
-        width: Math.max(1, el.width * scale),
-      },
-      true,
-    );
+    const contentIds = containedElementIds(docNow.elements, el);
+    const openState =
+      el.type === 'line'
+        ? {
+            x: el.x,
+            y: el.y,
+            w: el.w,
+            h: el.h,
+            nodes: el.nodes?.map(([nodeX, nodeY]) => [nodeX, nodeY] as [number, number]),
+            width: el.width,
+          }
+        : { x: el.x, y: el.y, w: el.w, h: el.h };
+    state.updateElement(id, { collapsed: true, contentIds, openState }, true);
     const remaining = useDocStore
       .getState()
-      .selected.filter((selectedId) => !contentIds.includes(selectedId));
+      .selected.filter(
+        (selectedId) => selectedId !== id && !contentIds.includes(selectedId),
+      );
     if (remaining.length !== state.selected.length) state.select(remaining);
+  };
+
+  const minimizableDrag = useRef<{
+    pointerId: number;
+    id: string;
+    startClient: Point;
+    startX: number;
+    startY: number;
+    openX?: number;
+    openY?: number;
+    contents: { id: string; x: number; y: number }[];
+    moved: boolean;
+    recorded: boolean;
+  } | null>(null);
+
+  const minimizableToggleDown = (
+    event: React.PointerEvent<HTMLButtonElement>,
+    el: MinimizableShapeElement,
+  ) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const contents = (el.contentIds ?? [])
+      .map((id) => {
+        const child = doc.elements.find((item) => item.id === id);
+        return child ? { id, x: child.x, y: child.y } : null;
+      })
+      .filter((entry): entry is { id: string; x: number; y: number } => Boolean(entry));
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      /* synthetic pointers have no capture target */
+    }
+    minimizableDrag.current = {
+      pointerId: event.pointerId,
+      id: el.id,
+      startClient: { x: event.clientX, y: event.clientY },
+      startX: el.x,
+      startY: el.y,
+      openX: el.openState?.x,
+      openY: el.openState?.y,
+      contents,
+      moved: false,
+      recorded: false,
+    };
+  };
+
+  const minimizableToggleMove = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const g = minimizableDrag.current;
+    if (!g || g.pointerId !== event.pointerId) return;
+    const state = useDocStore.getState();
+    const zoom = Math.max(0.01, state.doc?.view.zoom ?? 1);
+    const dx = (event.clientX - g.startClient.x) / zoom;
+    const dy = (event.clientY - g.startClient.y) / zoom;
+    if (!g.recorded && Math.hypot(dx, dy) < 3) return;
+    const current = state.doc?.elements.find((item) => item.id === g.id);
+    if (!current || !isMinimizableContainer(current) || !current.collapsed) return;
+    if (!g.recorded) {
+      state.pushHistory();
+      g.recorded = true;
+      g.moved = true;
+    }
+    const patch: Partial<MinimizableShapeElement> = {
+      x: Math.round(g.startX + dx),
+      y: Math.round(g.startY + dy),
+    };
+    if (current.openState && g.openX !== undefined && g.openY !== undefined) {
+      patch.openState = {
+        ...current.openState,
+        x: Math.round(g.openX + dx),
+        y: Math.round(g.openY + dy),
+      };
+    }
+    state.updateElement(g.id, patch);
+    for (const child of g.contents) {
+      state.updateElement(child.id, {
+        x: Math.round(child.x + dx),
+        y: Math.round(child.y + dy),
+      });
+    }
+  };
+
+  const minimizableToggleUp = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const g = minimizableDrag.current;
+    if (!g || g.pointerId !== event.pointerId) return;
+    minimizableDrag.current = null;
+    if (!g.moved) toggleMinimizableShape(g.id);
+  };
+
+  const minimizableToggleCancel = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const g = minimizableDrag.current;
+    if (!g || g.pointerId !== event.pointerId) return;
+    minimizableDrag.current = null;
   };
 
   /* A running window jumps back here with `?el=` or an event: centre the
@@ -4329,7 +4519,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         const dx = key === 'arrowleft' ? -step : key === 'arrowright' ? step : 0;
         const dy = key === 'arrowup' ? -step : key === 'arrowdown' ? step : 0;
         state.pushHistory();
-        const moving = new Set(state.selected);
+        const moving = moveWithContents(doc.elements, state.selected);
         doc.elements
           .filter((el) => moving.has(el.id))
           .forEach((el) => {
@@ -4641,19 +4831,47 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const addLineNode = (line: LineElement, segment: number) => {
     const nodes = line.nodes ?? [];
     const anchors: [number, number][] = [[0, 0], ...nodes, [line.w, line.h]];
+    const closingSegment = line.closed === true && segment === anchors.length - 1;
     const a = anchors[segment];
-    const b = anchors[segment + 1];
+    const b = closingSegment ? anchors[0] : anchors[segment + 1];
     if (!a || !b) return;
     const midpoint = {
       x: line.x + (a[0] + b[0]) / 2,
       y: line.y + (a[1] + b[1]) / 2,
     };
     const nearest = nearestAnchor(midpoint, line.id);
-    const next = [...nodes];
-    next.splice(segment, 0, [
+    const nextPoint: [number, number] = [
       Math.round((nearest ? nearest.position.x : midpoint.x) - line.x),
       Math.round((nearest ? nearest.position.y : midpoint.y) - line.y),
-    ]);
+    ];
+    const verify = useDocStore.getState();
+    verify.pushHistory();
+    if (closingSegment) {
+      /* The closing edge runs from the end anchor back to the start anchor:
+         the old end becomes a node and the new point becomes the end, so the
+         outline keeps its shape. */
+      const mirroring = Array.from(
+        { length: nodes.length + 1 },
+        (_, i) => line.nodeMirroring?.[i] ?? 'free',
+      );
+      const nodeLinks = Array.from(
+        { length: nodes.length + 1 },
+        (_, i) => line.nodeLinks?.[i] ?? null,
+      );
+      nodeLinks[nodes.length] = line.endLink ?? null;
+      verify.updateElement(line.id, {
+        nodes: [...nodes, [line.w, line.h] as [number, number]],
+        nodeMirroring: mirroring,
+        nodeLinks: nodeLinks.some(Boolean) ? nodeLinks : undefined,
+        endLink: nearest ? { id: nearest.id, anchor: nearest.anchor } : undefined,
+        w: nextPoint[0],
+        h: nextPoint[1],
+      });
+      verify.selectNode(line.id, nodes.length);
+      return;
+    }
+    const next = [...nodes];
+    next.splice(segment, 0, nextPoint);
     const mirroring = Array.from(
       { length: nodes.length },
       (_, i) => line.nodeMirroring?.[i] ?? 'free',
@@ -4668,14 +4886,12 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       0,
       nearest ? { id: nearest.id, anchor: nearest.anchor } : null,
     );
-    const state = useDocStore.getState();
-    state.pushHistory();
-    state.updateElement(line.id, {
+    verify.updateElement(line.id, {
       nodes: next,
       nodeMirroring: mirroring,
       nodeLinks,
     });
-    state.selectNode(line.id, segment);
+    verify.selectNode(line.id, segment);
   };
 
   const removeLineNode = (line: LineElement, index: number) => {
@@ -5160,16 +5376,17 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           !state.inspectorOpen
         )
           state.toggleInspector();
+        const movingIds = moveWithContents(d.elements, ids);
         const positions = new Map<string, Point>();
         for (const el of d.elements) {
-          if (ids.includes(el.id)) positions.set(el.id, { x: el.x, y: el.y });
+          if (movingIds.has(el.id)) positions.set(el.id, { x: el.x, y: el.y });
         }
         stage.setPointerCapture(e.pointerId);
         gesture.current = {
           kind: 'drag',
           startWorld: world,
           positions,
-          startBounds: selectionBounds(d.elements.filter((el) => ids.includes(el.id))),
+          startBounds: selectionBounds(d.elements.filter((el) => movingIds.has(el.id))),
           recorded: false,
         };
         return;
@@ -6490,14 +6707,19 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     reader.readAsDataURL(file);
   };
 
-  /* Elements inside a folded minimizable shape stay hidden until it opens. */
+  /* Elements inside a folded minimizable shape stay hidden until it opens.
+     The folded frame itself also disappears: only its + button remains. */
   const hiddenByMinimizable = new Set<string>();
+  const collapsedMinimizable = new Set<string>();
   for (const el of doc.elements) {
-    if (el.type === 'line' && el.minimizable && el.collapsed && el.contentIds) {
-      for (const id of el.contentIds) hiddenByMinimizable.add(id);
+    if (isMinimizableContainer(el) && el.collapsed) {
+      collapsedMinimizable.add(el.id);
+      for (const id of el.contentIds ?? []) hiddenByMinimizable.add(id);
     }
   }
-  const visibleElements = doc.elements.filter((el) => !hiddenByMinimizable.has(el.id));
+  const visibleElements = doc.elements.filter(
+    (el) => !hiddenByMinimizable.has(el.id) && !collapsedMinimizable.has(el.id),
+  );
   const selectedEls = visibleElements.filter((el) => selected.includes(el.id));
   const single = selectedEls.length === 1 ? selectedEls[0] : null;
   /* Settings flyout for element types that have no tool overlay of their own. */
@@ -6556,6 +6778,204 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       path: `M ${points.map((point) => `${point.x} ${point.y}`).join(' L ')}`,
     };
   })();
+
+  /* Ink elements (strokes and lines) live in SVG while shapes and widgets are
+     DOM nodes. Grouping consecutive ink elements keeps document order, so a
+     shape never sits above a drawing that comes after it. */
+  const renderInkElement = (el: StrokeElement | LineElement) => {
+    if (el.type === 'stroke') {
+      return <InkStroke key={el.id} element={el} />;
+    }
+    if (el.vectorPoint) {
+      return (
+        <g key={el.id}>
+          <circle
+            cx={el.x}
+            cy={el.y}
+            r={vectorPointRadius(el) + 8 / Math.max(0.01, view.zoom)}
+            data-el-id={el.id}
+            fill="transparent"
+            style={{
+              pointerEvents: 'all',
+              cursor: tool === 'select' ? 'move' : undefined,
+            }}
+          />
+          <circle
+            cx={el.x}
+            cy={el.y}
+            r={vectorPointRadius(el)}
+            fill={el.color}
+            opacity={el.colorAlpha ?? 1}
+            style={{ pointerEvents: 'none' }}
+          />
+        </g>
+      );
+    }
+    const g = lineGeometry(el);
+    const visiblePath = lineRenderPath(el);
+    const arrows = lineArrowDirections(el);
+    return (
+      <g
+        key={el.id}
+        style={{
+          pointerEvents: 'none',
+          filter:
+            el.shadowColor &&
+            el.shadowColor !== 'transparent' &&
+            (el.shadowRadius ?? 0) > 0
+              ? `drop-shadow(0 0 ${el.shadowRadius}px ${withAlpha(el.shadowColor, el.shadowAlpha ?? 1)})`
+              : undefined,
+        }}
+        opacity={el.colorAlpha ?? 1}
+      >
+        {/* Transparent hit area so the line itself can be tapped
+            and selected, not just its bounding-box edges. */}
+        <path
+          d={g.path}
+          data-el-id={el.id}
+          fill={el.closed ? 'transparent' : 'none'}
+          stroke="transparent"
+          strokeWidth={Math.max(el.width + 10, 18 / Math.max(0.01, view.zoom))}
+          style={{
+            /* Closed paths are pickable by their area, open ones
+               only near the drawn line. */
+            pointerEvents: el.closed ? 'all' : 'stroke',
+            cursor: tool === 'select' ? 'move' : undefined,
+          }}
+        />
+        <path
+          d={visiblePath}
+          fill={el.closed && el.fill && el.fill !== 'transparent' ? el.fill : 'none'}
+          stroke={el.color}
+          strokeWidth={el.width}
+          strokeDasharray={dashArray(lineStyleOf(el), el.width)}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {el.endArrow && (
+          <LineHead
+            x={g.x2}
+            y={g.y2}
+            angle={arrows.end}
+            width={el.width}
+            kind={el.headKind}
+            color={el.color}
+          />
+        )}
+        {el.startArrow && (
+          <LineHead
+            x={g.x1}
+            y={g.y1}
+            angle={arrows.start}
+            width={el.width}
+            kind={el.headKind}
+            color={el.color}
+          />
+        )}
+      </g>
+    );
+  };
+
+  const renderHtmlElement = (el: DocElement): ReactNode => {
+    if (el.type === 'shape') {
+      return (
+        <ShapeView
+          key={el.id}
+          el={el}
+          editing={editingId === el.id}
+          defaultFont={doc.defaultFont}
+          onCommit={(text) => commitShapeText(el.id, text)}
+        />
+      );
+    }
+    if (el.type === 'note') {
+      return (
+        <NoteView
+          key={el.id}
+          el={el}
+          editing={editingId === el.id}
+          onCommit={(text, height) => commitNote(el.id, text, height)}
+        />
+      );
+    }
+    if (el.type === 'image') {
+      return (
+        <div
+          key={el.id}
+          className={`el image ${el.underlay ? 'underlay' : ''}`}
+          data-el-id={el.id}
+          style={{
+            left: el.x,
+            top: el.y,
+            width: el.w,
+            height: el.h,
+            borderRadius: el.radius,
+            overflow: 'hidden',
+          }}
+        >
+          <img src={el.src} alt="" draggable={false} />
+        </div>
+      );
+    }
+    if (el.type === 'table') {
+      return (
+        <TableView
+          key={el.id}
+          el={el}
+          editing={editingId === el.id}
+          background={p.background}
+          onCommit={(rows) => commitTable(el.id, rows)}
+        />
+      );
+    }
+    if (el.type === 'code') {
+      return (
+        <CodeView
+          key={el.id}
+          el={el}
+          editing={editingId === el.id}
+          onCommit={(code) => commitText(el.id, code)}
+        />
+      );
+    }
+    if (el.type === 'widget') {
+      /* A widget can change itself, too: the source picker in the
+         widget needs a way to write the file back. */
+      return (
+        <WidgetView
+          key={el.id}
+          el={el}
+          onPatch={(patch) =>
+            useDocStore.getState().updateElement(el.id, patch, true)
+          }
+        />
+      );
+    }
+    return null;
+  };
+
+  const elementLayers: ReactNode[] = [];
+  let inkRun: (StrokeElement | LineElement)[] = [];
+  const flushInkRun = () => {
+    if (!inkRun.length) return;
+    const run = inkRun;
+    inkRun = [];
+    elementLayers.push(
+      <svg key={`ink-${run[0].id}`} className="canvas-ink" width="1" height="1">
+        {run.map(renderInkElement)}
+      </svg>,
+    );
+  };
+  for (const el of visibleElements) {
+    if (el.type === 'stroke' || el.type === 'line') {
+      inkRun.push(el);
+      continue;
+    }
+    flushInkRun();
+    const node = renderHtmlElement(el);
+    if (node) elementLayers.push(node);
+  }
+  flushInkRun();
 
   const stageCursor =
     tool === 'eraser'
@@ -6799,9 +7219,15 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               </span>
             </div>
           ))}
-          {visibleElements.map((el) => {
-            if (el.type !== 'line' || !el.minimizable || !el.closed) return null;
-            const b = elementBounds(el);
+          {doc.elements.map((el) => {
+            if (!isMinimizableContainer(el) || hiddenByMinimizable.has(el.id)) return null;
+            /* The open button sits exactly where the minimize button was, also
+               for old folded frames whose geometry was scaled. */
+            const b =
+              el.collapsed && el.openState
+                ? elementBounds({ ...el, ...el.openState } as DocElement)
+                : elementBounds(el);
+            const zoom = Math.max(0.2, view.zoom);
             return (
               <button
                 key={`minimizable-${el.id}`}
@@ -6810,201 +7236,21 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                 title={el.collapsed ? tx('Öffnen') : tx('Minimieren')}
                 aria-label={el.collapsed ? tx('Öffnen') : tx('Minimieren')}
                 style={{
-                  left: b.x + b.w + 6 / Math.max(0.2, view.zoom),
-                  top: b.y - 24 / Math.max(0.2, view.zoom),
-                  transform: `scale(${1 / Math.max(0.2, view.zoom)})`,
+                  left: b.x + b.w + 6 / zoom,
+                  top: b.y - 24 / zoom,
+                  transform: `scale(${1 / zoom})`,
+                  ...(el.collapsed ? { cursor: 'grab', touchAction: 'none' } : {}),
                 }}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  toggleMinimizableShape(el.id);
-                }}
+                onPointerDown={(event) => minimizableToggleDown(event, el)}
+                onPointerMove={minimizableToggleMove}
+                onPointerUp={minimizableToggleUp}
+                onPointerCancel={minimizableToggleCancel}
               >
                 {el.collapsed ? <Plus /> : <Minus />}
               </button>
             );
           })}
-          <svg className="canvas-ink" width="1" height="1">
-            {visibleElements.map((el) => {
-              if (el.type === 'stroke') {
-                return <InkStroke key={el.id} element={el} />;
-              }
-              if (el.type === 'line') {
-                if (el.vectorPoint) {
-                  return (
-                    <g key={el.id}>
-                      <circle
-                        cx={el.x}
-                        cy={el.y}
-                        r={
-                          vectorPointRadius(el) +
-                          8 / Math.max(0.01, view.zoom)
-                        }
-                        data-el-id={el.id}
-                        fill="transparent"
-                        style={{
-                          pointerEvents: 'all',
-                          cursor: tool === 'select' ? 'move' : undefined,
-                        }}
-                      />
-                      <circle
-                        cx={el.x}
-                        cy={el.y}
-                        r={vectorPointRadius(el)}
-                        fill={el.color}
-                        opacity={el.colorAlpha ?? 1}
-                        style={{ pointerEvents: 'none' }}
-                      />
-                    </g>
-                  );
-                }
-                const g = lineGeometry(el);
-                const visiblePath = lineRenderPath(el);
-                const arrows = lineArrowDirections(el);
-                return (
-                  <g
-                    key={el.id}
-                    style={{
-                      pointerEvents: 'none',
-                      filter:
-                        el.shadowColor &&
-                        el.shadowColor !== 'transparent' &&
-                        (el.shadowRadius ?? 0) > 0
-                          ? `drop-shadow(0 0 ${el.shadowRadius}px ${withAlpha(el.shadowColor, el.shadowAlpha ?? 1)})`
-                          : undefined,
-                    }}
-                    opacity={el.colorAlpha ?? 1}
-                  >
-                    {/* Transparent hit area so the line itself can be tapped
-                        and selected, not just its bounding-box edges. */}
-                    <path
-                      d={g.path}
-                      data-el-id={el.id}
-                      fill={el.closed ? 'transparent' : 'none'}
-                      stroke="transparent"
-                      strokeWidth={Math.max(el.width + 10, 18 / Math.max(0.01, view.zoom))}
-                      style={{
-                        /* Closed paths are pickable by their area, open ones
-                           only near the drawn line. */
-                        pointerEvents: el.closed ? 'all' : 'stroke',
-                        cursor: tool === 'select' ? 'move' : undefined,
-                      }}
-                    />
-                    <path
-                      d={visiblePath}
-                      fill={
-                        el.closed && el.fill && el.fill !== 'transparent' ? el.fill : 'none'
-                      }
-                      stroke={el.color}
-                      strokeWidth={el.width}
-                      strokeDasharray={dashArray(lineStyleOf(el), el.width)}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    {el.endArrow && (
-                      <LineHead
-                        x={g.x2}
-                        y={g.y2}
-                        angle={arrows.end}
-                        width={el.width}
-                        kind={el.headKind}
-                        color={el.color}
-                      />
-                    )}
-                    {el.startArrow && (
-                      <LineHead
-                        x={g.x1}
-                        y={g.y1}
-                        angle={arrows.start}
-                        width={el.width}
-                        kind={el.headKind}
-                        color={el.color}
-                      />
-                    )}
-                  </g>
-                );
-              }
-              return null;
-            })}
-          </svg>
-
-          {visibleElements.map((el) => {
-            if (el.type === 'shape') {
-              return (
-                <ShapeView
-                  key={el.id}
-                  el={el}
-                  editing={editingId === el.id}
-                  defaultFont={doc.defaultFont}
-                  onCommit={(text) => commitShapeText(el.id, text)}
-                />
-              );
-            }
-            if (el.type === 'note') {
-              return (
-                <NoteView
-                  key={el.id}
-                  el={el}
-                  editing={editingId === el.id}
-                  onCommit={(text, height) => commitNote(el.id, text, height)}
-                />
-              );
-            }
-            if (el.type === 'image') {
-              return (
-                <div
-                  key={el.id}
-                  className={`el image ${el.underlay ? 'underlay' : ''}`}
-                  data-el-id={el.id}
-                  style={{
-                    left: el.x,
-                    top: el.y,
-                    width: el.w,
-                    height: el.h,
-                    borderRadius: el.radius,
-                    overflow: 'hidden',
-                  }}
-                >
-                  <img src={el.src} alt="" draggable={false} />
-                </div>
-              );
-            }
-            if (el.type === 'table') {
-              return (
-                <TableView
-                  key={el.id}
-                  el={el}
-                  editing={editingId === el.id}
-                  background={p.background}
-                  onCommit={(rows) => commitTable(el.id, rows)}
-                />
-              );
-            }
-            if (el.type === 'code') {
-              return (
-                <CodeView
-                  key={el.id}
-                  el={el}
-                  editing={editingId === el.id}
-                  onCommit={(code) => commitText(el.id, code)}
-                />
-              );
-            }
-            if (el.type === 'widget') {
-              /* A widget can change itself, too: the source picker in the
-                 widget needs a way to write the file back. */
-              return (
-                <WidgetView
-                  key={el.id}
-                  el={el}
-                  onPatch={(patch) =>
-                    useDocStore.getState().updateElement(el.id, patch, true)
-                  }
-                />
-              );
-            }
-            return null;
-          })}
+          {elementLayers}
 
           {(tool === 'vector' || single?.type === 'line') &&
             visibleElements.map((el) => {
@@ -7147,9 +7393,10 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                   const state = useDocStore.getState();
                   const d = state.doc;
                   if (!d) return;
+                  const movingIds = moveWithContents(d.elements, state.selected);
                   const positions = new Map<string, Point>();
                   for (const el of d.elements) {
-                    if (state.selected.includes(el.id)) {
+                    if (movingIds.has(el.id)) {
                       positions.set(el.id, { x: el.x, y: el.y });
                     }
                   }
@@ -7160,7 +7407,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                     startWorld: toWorld(e.clientX, e.clientY),
                     positions,
                     startBounds: selectionBounds(
-                      d.elements.filter((el) => state.selected.includes(el.id)),
+                      d.elements.filter((el) => movingIds.has(el.id)),
                     ),
                     recorded: false,
                   };
@@ -7861,12 +8108,14 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                         ...nodes,
                         [line.w, line.h],
                       ];
+                      const segmentCount = line.closed ? anchors.length : anchors.length - 1;
                       const chord = Math.hypot(line.w, line.h) || 1;
                       const nx = -line.h / chord;
                       const ny = line.w / chord;
                       const shift = showBend ? 15 * (line.curve > 0 ? -1 : 1) : 0;
-                      return anchors.slice(0, -1).map((a, index) => {
-                        const b = anchors[index + 1];
+                      return Array.from({ length: segmentCount }, (_, index) => {
+                        const a = anchors[index];
+                        const b = anchors[(index + 1) % anchors.length];
                         if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 10) return null;
                         const wx = line.x + (a[0] + b[0]) / 2 + nx * shift;
                         const wy = line.y + (a[1] + b[1]) / 2 + ny * shift;
@@ -8750,13 +8999,13 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                   </button>
                 </>
               )}
-              {single?.type === 'line' && single.closed && !single.minimizable && (
+              {single && canBecomeMinimizable(single) && !single.minimizable && (
                 <>
                   <div className="menu-sep" />
                   <button
                     className="menu-item"
                     onClick={() => {
-                      makeShapeMinimizable(single.id);
+                      makeShapeMinimizable(single!.id);
                       setContextMenu(null);
                     }}
                   >

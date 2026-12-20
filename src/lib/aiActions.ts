@@ -568,7 +568,7 @@ export function appActionHelp(app: AppId): string[] | null {
           .join(', ')}.`,
         '[[add-note text="..."]] — add a sticky note (optional x, y, w, h).',
         '[[add-shape shape="ellipse" fill="#E8DFD0" x="80" y="80" w="240" h="160" text="Label"]] — add a shape with a centered label; shape is rect, ellipse, triangle, diamond, star, ngon, drop, heart, speech, thought, lightning, moon, scroll, scrollHorizontal, flag, arrow, rightTriangle, parallelogram, trapezoid, cuboid, ellipsoid, cylinder, beveledRect, isoCuboid, gear, prism or nhedron (4 tetrahedron, 6 cube, 8 octahedron, 12 dodecahedron, 20 icosahedron). [[set-element id="..." property="text" value="Label"]] changes the label of a shape.',
-        '[[remove-element id="..."]] / [[set-element id="..." property="fill" value="#ff0000"]] — delete or change one element. match="some text" works instead of id. Set property="minimizable" value="true" on a closed vector shape to make it minimizable, or property="cornerRadius" value="12" on a vector line to round its corners.',
+        '[[remove-element id="..."]] / [[set-element id="..." property="fill" value="#ff0000"]] — delete or change one element. match="some text" works instead of id. Set property="minimizable" value="true" on a closed vector shape or shape element to make it minimizable, or property="cornerRadius" value="12" on a vector line to round its corners.',
         '[[add-scene name="Intro" x="0" y="0" w="1280" h="720"]] — add a presentation frame.',
         '[[clear-canvas]] — delete all elements and scenes.',
         field,
@@ -691,7 +691,7 @@ export function workspaceActionHelp(compact = false, additiveOnly = false): stri
     '[[add-database name="Rezepte" icon="🍳" color="#c0507a"]] — create a database in the database app.',
     '[[add-table database="Rezepte" name="Kochbuch" template="cookbook"]] — add a table to the named database (first database when omitted); template is tags, contacts, dictionary, priorities or cookbook.',
     '[[add-entry table="Kochbuch" name="Pasta" icon="🍝" values="Portionen=2"]] — add an entry to the named table (the only table when omitted); values sets field values, semicolons separate them.',
-    '[[set-setting key="theme" value="light"]] — theme, language, uiFont, displayFont, codeFont, monoFont, displayFontWeight, uiScale, undoLimit, pressureMin/Max/Curve, stylusOnlyOnIpad, navCollectSpeed/Altitude/Ascent/Times, osmHue/Saturation/Brightness/Contrast, mapStreetOpacity/mapLabelOpacity/mapBikeOpacity or snapRadiusX/snapRadiusY/snapCandidateRadius.',
+    '[[set-setting key="theme" value="light"]] — theme, language, uiFont, displayFont, codeFont, monoFont, displayFontWeight, uiScale, undoLimit, pressureMin/Max/Curve, stylusOnlyOnIpad, navCollectSpeed/Altitude/Ascent/Times, osmHue/Saturation/Brightness/Contrast, mapStreetOpacity/mapLabelOpacity/mapBikeOpacity or snapRadiusX/snapRadiusY/snapCandidateRadius (use infinite for no candidate limit).',
   ];
 }
 
@@ -1307,7 +1307,10 @@ async function applyWorkspaceAction(action: AiAction): Promise<string | null> {
     const key = attrOf(action, 'key');
     const raw = attrOf(action, 'value');
     if (!key || raw === undefined || !SETTING_KEYS.has(key)) return null;
-    const parsed = coerceValue(raw);
+    const parsed =
+      key === 'snapCandidateRadius' && /^(infinite|inf|∞)$/i.test(raw)
+        ? -1
+        : coerceValue(raw);
     const patch: Record<string, unknown> = { [key]: parsed === null ? raw : parsed };
     updateSettings(patch as never);
     return `${key} = ${raw}`;

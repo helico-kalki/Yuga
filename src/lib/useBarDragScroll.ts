@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 
 type Axis = 'x' | 'y';
 
@@ -15,8 +15,18 @@ export function useBarDragScroll(axis: Axis) {
     scrollLeft: number;
     scrollTop: number;
     moved: boolean;
+    axis: Axis;
   } | null>(null);
+  const cleanup = useRef<(() => void) | null>(null);
   const suppressClick = useRef(false);
+
+  useEffect(
+    () => () => {
+      cleanup.current?.();
+      cleanup.current = null;
+    },
+    [],
+  );
 
   return useMemo(
     () => ({
@@ -25,46 +35,66 @@ export function useBarDragScroll(axis: Axis) {
         const target = event.target as HTMLElement;
         if (target.closest('[data-no-drag-scroll]')) return;
         if (target.closest('input, select, textarea, [role="slider"]')) return;
-        drag.current = {
+        const node = event.currentTarget;
+        /* Mobile CSS forces every action bar into one horizontal row. Follow
+           the axis that can really scroll, not only the remembered dock. */
+        const canScrollX = node.scrollWidth > node.clientWidth + 1;
+        const canScrollY = node.scrollHeight > node.clientHeight + 1;
+        const scrollAxis: Axis =
+          canScrollX && !canScrollY ? 'x' : canScrollY && !canScrollX ? 'y' : axis;
+        const current = {
           pointerId: event.pointerId,
           startX: event.clientX,
           startY: event.clientY,
-          scrollLeft: event.currentTarget.scrollLeft,
-          scrollTop: event.currentTarget.scrollTop,
+          scrollLeft: node.scrollLeft,
+          scrollTop: node.scrollTop,
           moved: false,
+          axis: scrollAxis,
         };
-      },
-      onPointerMove: (event: React.PointerEvent<HTMLElement>) => {
-        const current = drag.current;
-        if (!current || current.pointerId !== event.pointerId) return;
-        const dx = event.clientX - current.startX;
-        const dy = event.clientY - current.startY;
-        if (!current.moved && Math.hypot(dx, dy) < 4) return;
-        current.moved = true;
-        event.preventDefault();
-        if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
-          try {
-            event.currentTarget.setPointerCapture(event.pointerId);
-          } catch {
-            /* synthetic pointers have no capture target */
+        drag.current = current;
+        cleanup.current?.();
+
+        const finish = () => {
+          if (drag.current !== current) return;
+          drag.current = null;
+          cleanup.current?.();
+          cleanup.current = null;
+          if (current.moved) {
+            suppressClick.current = true;
+            window.setTimeout(() => {
+              suppressClick.current = false;
+            }, 0);
           }
-        }
-        if (axis === 'x') event.currentTarget.scrollLeft = current.scrollLeft - dx;
-        else event.currentTarget.scrollTop = current.scrollTop - dy;
-      },
-      onPointerUp: (event: React.PointerEvent<HTMLElement>) => {
-        const current = drag.current;
-        if (!current || current.pointerId !== event.pointerId) return;
-        drag.current = null;
-        if (current.moved) {
-          suppressClick.current = true;
-          window.setTimeout(() => {
-            suppressClick.current = false;
-          }, 0);
-        }
-      },
-      onPointerCancel: (event: React.PointerEvent<HTMLElement>) => {
-        if (drag.current?.pointerId === event.pointerId) drag.current = null;
+        };
+        const onMove = (move: PointerEvent) => {
+          if (drag.current !== current || move.pointerId !== current.pointerId) return;
+          const dx = move.clientX - current.startX;
+          const dy = move.clientY - current.startY;
+          if (!current.moved && Math.hypot(dx, dy) < 4) return;
+          current.moved = true;
+          move.preventDefault();
+          if (!node.hasPointerCapture(move.pointerId)) {
+            try {
+              node.setPointerCapture(move.pointerId);
+            } catch {
+              /* synthetic pointers have no capture target */
+            }
+          }
+          if (current.axis === 'x') node.scrollLeft = current.scrollLeft - dx;
+          else node.scrollTop = current.scrollTop - dy;
+        };
+        const onUp = (up: PointerEvent) => {
+          if (up.pointerId !== current.pointerId) return;
+          finish();
+        };
+        window.addEventListener('pointermove', onMove, { passive: false });
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
+        cleanup.current = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          window.removeEventListener('pointercancel', onUp);
+        };
       },
       onClickCapture: (event: React.MouseEvent<HTMLElement>) => {
         if (!suppressClick.current) return;

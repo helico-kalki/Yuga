@@ -2536,6 +2536,25 @@ export function FormPage() {
       >
         <Square size={12} />
       </button>
+      <span className="form-zoom-sep" />
+      <button
+        className={`form-view-btn ${doc.grid ? 'on' : ''}`}
+        onClick={() => patch({ grid: !doc.grid }, false)}
+        title={tr('Raster anzeigen')}
+        aria-label={tr('Raster anzeigen')}
+        aria-pressed={doc.grid}
+      >
+        <Grid3x3 size={13} />
+      </button>
+      <button
+        className={`form-view-btn ${doc.wireframe ? 'on' : ''}`}
+        onClick={() => patch({ wireframe: !doc.wireframe }, false)}
+        title={tr('Drahtgitter')}
+        aria-label={tr('Drahtgitter')}
+        aria-pressed={doc.wireframe}
+      >
+        <Layers size={13} />
+      </button>
     </>
   );
 
@@ -2848,7 +2867,6 @@ export function FormPage() {
           >
             <Printer3dIcon />
           </button>
-          <span className="form-sep" />
           <div className="form-add-wrap">
             <button
               className={`form-top-btn ${planesOpen ? 'on' : ''}`}
@@ -2900,24 +2918,6 @@ export function FormPage() {
               </div>
             )}
           </div>
-          <span className="form-sep" />
-          <button
-            className={`form-top-btn ${doc.grid ? 'on' : ''}`}
-            onClick={() => patch({ grid: !doc.grid }, false)}
-            title={tr('Raster anzeigen')}
-            aria-pressed={doc.grid}
-          >
-            <Grid3x3 size={14} />
-          </button>
-          <button
-            className={`form-top-btn ${doc.wireframe ? 'on' : ''}`}
-            onClick={() => patch({ wireframe: !doc.wireframe }, false)}
-            title={tr('Drahtgitter')}
-            aria-pressed={doc.wireframe}
-          >
-            <Layers size={14} />
-          </button>
-          <span className="form-sep" />
           <button className="form-top-btn" onClick={exportStl} title={tr('Als STL exportieren')}>
             <Download size={14} />
           </button>

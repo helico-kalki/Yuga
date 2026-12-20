@@ -43,7 +43,7 @@ I heard about Odysseus AI after the idea of this came up, some later features ar
 
 Yuga is a name for eras in Hindu mythology, I picked it because it articulates the organisation (everything is planned) and routine (history repeats itself) aspect. I'm not fully convinced this is a good name, as it is too similar to Yoga. I also thought about Gita (poem), pointing out the creative aspect, which is too similar to Git though and is the abbreviation of the Bhagavad Gita, an extremely popular Hindu text, that's why I stucked with Yuga.
 
-*vibecoded with DeepSeek V4.1 Flash high using Freebuff CLI*
+*vibecoded with* **DeepSeek V4.1 Flash 1017 high** *,* **Muse Spark 1.3** *&* **DeepSeek V4.1 Flash 1214 balanced** *using Freebuff CLI*
 
 ### run
 

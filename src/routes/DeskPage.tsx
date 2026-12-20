@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CalendarDays,
   CheckSquare,
+  ChevronDown,
   Copy,
   Database,
   ExternalLink,
@@ -605,7 +606,7 @@ export function DeskPage() {
     if (event.button !== 0) return;
     if (
       (event.target as HTMLElement).closest(
-        '.desk-tab, .desk-tab-add, .desk-window-actions, .desk-tab-menu',
+        '.desk-tab, .desk-tab-add, .desk-tab-adds, .desk-window-actions, .desk-tab-menu',
       )
     ) {
       return;
@@ -886,6 +887,11 @@ export function DeskPage() {
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (matchesShortcut(event, shortcuts.taskbar)) {
+        event.preventDefault();
+        setDockDialog((open) => !open);
+        return;
+      }
       if (matchesShortcut(event, shortcuts.tabReopen)) {
         event.preventDefault();
         void reopenLastClosed();
@@ -898,7 +904,7 @@ export function DeskPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [shortcuts.tabLast, shortcuts.tabReopen, reopenLastClosed, switchToLastTab]);
+  }, [shortcuts.taskbar, shortcuts.tabLast, shortcuts.tabReopen, reopenLastClosed, switchToLastTab]);
 
   const placeTabAt = (windowId: string, tabId: string, zone: SnapZone) => {
     const z = ++zRef.current;
@@ -1288,31 +1294,33 @@ export function DeskPage() {
                     </button>
                     );
                   })}
-                  <button
-                    className="desk-tab-add"
-                    title="New tab · Files"
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      addTab(win.id, '/', 'Dateien');
-                    }}
-                  >
-                    <Plus />
-                  </button>
+                  <div className="desk-tab-adds">
+                    <button
+                      className="desk-tab-add"
+                      title="New tab · Files"
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        addTab(win.id, '/', 'Files');
+                      }}
+                    >
+                      <Plus />
+                    </button>
+                    <button
+                      className="desk-tab-add desk-tab-taskbar"
+                      title={t('dock.title')}
+                      aria-label={t('dock.open')}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setDockDialog(true);
+                      }}
+                    >
+                      <ChevronDown />
+                    </button>
+                  </div>
                 </div>
                 <div className="desk-window-actions">
-                  <button
-                    className="iconbtn desk-mobile-dock"
-                    title={t('dock.open')}
-                    aria-label={t('dock.open')}
-                    onPointerDown={(event) => event.stopPropagation()}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setDockDialog(true);
-                    }}
-                  >
-                    <PanelBottom />
-                  </button>
                   <button
                     className="iconbtn"
                     title={tr('Fenster füllen')}

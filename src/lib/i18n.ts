@@ -50,7 +50,7 @@ const de = {
   'settings.stylusOnlyIpadNote':
     'Auf dem iPad zeichnen nur Stift und Apple Pencil. Der Finger verschiebt stattdessen die Ansicht; zwei Finger zoomen.',
   'settings.snap': 'Knoten-Rasten',
-  'settings.snapNote': 'Radius, in dem Canvas-Knoten an den Achsen anderer Knoten einrasten (x/y, Bildschirm-Pixel). Knoten außerhalb des Kandidaten-Radius werden nicht berücksichtigt.',
+  'settings.snapNote': 'Radius, in dem Canvas-Knoten an den Achsen anderer Knoten einrasten (x/y, Bildschirm-Pixel). Knoten außerhalb des Kandidaten-Radius werden nicht berücksichtigt; ganz rechts (∞) hebt die Begrenzung auf.',
   'settings.snapRadiusX': 'Radius X',
   'settings.snapRadiusY': 'Radius Y',
   'settings.snapCandidateRadius': 'Kandidaten-Radius',
@@ -482,7 +482,7 @@ const en: Record<Key, string> = {
   'settings.stylusOnlyIpadNote':
     'On iPad, only a stylus or Apple Pencil draws. A finger pans the view instead; two fingers zoom.',
   'settings.snap': 'Node snapping',
-  'settings.snapNote': 'Radius in which Canvas nodes snap to the axes of other nodes (x/y, screen pixels). Nodes outside the candidate radius are ignored.',
+  'settings.snapNote': 'Radius in which Canvas nodes snap to the axes of other nodes (x/y, screen pixels). Nodes outside the candidate radius are ignored; the far right (∞) removes the limit.',
   'settings.snapRadiusX': 'Radius X',
   'settings.snapRadiusY': 'Radius Y',
   'settings.snapCandidateRadius': 'Candidate radius',

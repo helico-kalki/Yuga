@@ -1,6 +1,6 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 20. Dezember 2026 · Version 0.11.203
+Stand: 20. Dezember 2026 · Version 0.11.207
 
 ## 1. Was gebaut wurde
 
@@ -415,6 +415,14 @@ Akzent, Text und Schattenfarbe.
 
 0.11.108 nutzt als Standard-Konturfarbe von Widgets die Text-Variable der
 Palette.
+
+0.11.207 gibt iPad- und Touch-Bildschirmen wieder den Standardmaßstab 1:1 (100 %), damit die Oberfläche ohne zu großes Scrollen passt; alte gespeicherte Desktop-Standardwerte (1,3) werden einmalig auf 1:1 umgestellt. Die UI-Größe in den Einstellungen wirkt weiterhin auch auf dem iPad, zeigt dort 1:1 als 100 % an und wird beim Laden schon vor dem ersten Paint angewendet.
+
+0.11.206 lässt die getuckte mobile Aktionsleiste im Canvas (und in den anderen Apps) mit gedrückter linker Maustaste zuverlässig horizontal scrollen: Der Drag folgt der tatsächlich scrollbaren Achse, auch wenn die Leiste zuvor links/rechts angedockt war, und bleibt beim Verlassen der Leiste aktiv.
+
+0.11.205 erlaubt beim **Kandidaten-Radius** für Knoten-Rasten jetzt auch **unendlich** (Slider ganz rechts, Anzeige `∞`); der Standardwert steigt von 160 auf **500** Bildschirm-Pixel, alte 160er-Werte werden einmalig umgestellt. Die KI-Aktion `set-setting` akzeptiert für `snapCandidateRadius` auch `infinite`.
+
+0.11.204 entfernt die untere Taskleiste; die Taskleiste öffnet jetzt ein Chevron neben dem Tab-Plus (und weiterhin Strg+Shift+Leertaste) als Dialog, auch in Dateien und Einstellungen. In der 3D-App liegen Raster und Drahtgitter unter den Canvas-Optionen, und die obere Leiste hat keine Trennstriche mehr. Der Einfügen-Dialog hat kleinere Zeilenhöhen, keinen Weichzeichner-Hintergrund und kann bis zu drei Spalten nutzen. Minimierbare Formen zeigen minimiert nur das Plus, bewegen ihre enthaltenen Zeichnungen mit, minimieren nur Zeichnungen, die wirklich in der Form liegen, lassen sich auch aus dem Kontextmenü von Formen erstellen, und geschlossene Vektorformen haben jetzt auch zwischen Ende und Start einen Knoten-Hinzufügen-Punkt. Formen und Zeichnungen liegen in der Canvas in ihrer Dokumentreihenfolge, sodass Formen Zeichnungen nicht mehr immer überdecken.
 
 0.11.203 öffnet auf Mobilgeräten beim Tippen auf **Einfügen** in Canvas und Text einen Dialog mit allen Widgets in Gruppen statt der zusammengeschobenen Widget-Reihe in der mobilen Aktionsleiste. Der Dialog schließt über Schließen, Tippen daneben oder Escape; auf dem Desktop bleibt das Einfügen-Menü unverändert.
 

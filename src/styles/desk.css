@@ -217,14 +217,20 @@
   background: var(--active);
   color: var(--fg);
 }
-.desk-tab-add {
+.desk-tab-adds {
   flex: none;
   position: sticky;
   right: 0;
   z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 2px;
+}
+.desk-tab-add {
+  flex: none;
   width: 24px;
   height: 24px;
-  margin-bottom: 2px;
   display: grid;
   place-items: center;
   border-radius: 5px;
@@ -255,8 +261,9 @@
   width: 12px;
   height: 12px;
 }
-.desk-mobile-dock {
-  display: inline-grid;
+.mobile-dock-scrim {
+  background: rgba(0, 0, 0, 0.4);
+  backdrop-filter: none;
 }
 .mobile-dock-dialog {
   width: min(360px, 100%);
@@ -568,9 +575,6 @@
   }
   .desk-window-actions .iconbtn {
     width: 21px;
-  }
-  .desk-window-actions .desk-mobile-dock {
-    display: inline-grid;
   }
 }
 .desk-splitter-y::after {

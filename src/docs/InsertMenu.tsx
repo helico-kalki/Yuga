@@ -75,9 +75,7 @@ export function InsertMenu({
     if (!el || mobile) return;
     const fit = () => {
       const top = 12;
-      /* Room for the taskbar hitbox, the dock it opens, and the OS taskbar. */
-      const dockHeight = document.querySelector('.dock')?.getBoundingClientRect().height ?? 0;
-      const bottom = Math.max(56, window.innerHeight * 0.12, dockHeight + 34);
+      const bottom = Math.max(56, window.innerHeight * 0.12);
       el.style.setProperty('--flyout-shift', '0px');
       el.style.maxHeight = '';
       const scale = el.offsetHeight > 0 ? el.getBoundingClientRect().height / el.offsetHeight : 1;
@@ -231,7 +229,7 @@ export function InsertMenu({
     const root = document.getElementById('root') ?? document.body;
     return createPortal(
       <div
-        className="scrim"
+        className="scrim insert-dialog-scrim"
         onPointerDown={(event) => {
           event.stopPropagation();
           if (event.target === event.currentTarget) onClose?.();

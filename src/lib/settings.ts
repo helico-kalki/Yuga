@@ -109,6 +109,8 @@ export const DEFAULT_CODE_FONT_WEIGHT = 400;
 export const MIN_CODE_FONT_WEIGHT = 300;
 export const MAX_CODE_FONT_WEIGHT = 700;
 export const DEFAULT_UI_SCALE = 1.3;
+/** Touch screens start at the natural 1:1 size so their layout fits. */
+export const DEFAULT_TOUCH_UI_SCALE = 1.0;
 export const MIN_UI_SCALE = 1.0;
 export const MAX_UI_SCALE = 1.6;
 export const DEFAULT_UNDO_LIMIT = 250;
@@ -126,9 +128,11 @@ export const DEFAULT_SNAP_RADIUS_X = 12;
 export const DEFAULT_SNAP_RADIUS_Y = 12;
 export const MIN_SNAP_RADIUS = 0;
 export const MAX_SNAP_RADIUS = 500;
-export const DEFAULT_SNAP_CANDIDATE_RADIUS = 160;
+export const DEFAULT_SNAP_CANDIDATE_RADIUS = 500;
 export const MIN_SNAP_CANDIDATE_RADIUS = 0;
 export const MAX_SNAP_CANDIDATE_RADIUS = 1000;
+/** Sentinel for an unlimited snap candidate radius. */
+export const INFINITE_SNAP_CANDIDATE_RADIUS = -1;
 export const DEFAULT_OSM_HUE = 0;
 export const DEFAULT_OSM_SATURATION = 95;
 export const DEFAULT_OSM_BRIGHTNESS = 100;
@@ -198,6 +202,24 @@ const OLD_DEFAULT_MONO_FONT = 'JetBrains Mono';
 const OLD_DEFAULT_DISPLAY_FONT = 'Martian Mono';
 const FONT_DEFAULTS_MIGRATION_KEY = 'yuga:settings-font-defaults-v2';
 const DISPLAY_WEIGHT_MIGRATION_KEY = 'yuga:settings-display-weight-v1';
+const TOUCH_SCALE_MIGRATION_KEY = 'yuga:settings-touch-scale-v1';
+
+/** True on iPad and iPadOS, including Safari's desktop-class user agent. */
+export const isIPad = () =>
+  typeof navigator !== 'undefined' &&
+  (/iPad/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+
+/** True on phones and tablets, which use the full viewport at 1:1. */
+export const isTouchUi = () =>
+  isIPad() ||
+  (typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+
+/** Default UI scale of this device: touch screens use 1:1, desktop 1.3. */
+export const defaultUiScale = () =>
+  isTouchUi() ? DEFAULT_TOUCH_UI_SCALE : DEFAULT_UI_SCALE;
 
 /** Move workspaces that still hold the old default faces to the new defaults once. */
 const migrateOldFontDefaults = (input: unknown): unknown => {
@@ -226,6 +248,19 @@ const migrateOldDisplayWeight = (input: unknown): unknown => {
   const record = input as Partial<Settings>;
   if (record.displayFontWeight !== DEFAULT_FONT_WEIGHT) return input;
   return { ...record, displayFontWeight: DEFAULT_DISPLAY_FONT_WEIGHT };
+};
+
+/** Touch devices that still hold the old desktop default move to 1:1 once. */
+const migrateTouchUiScale = (input: unknown): unknown => {
+  if (!isTouchUi() || !input || typeof input !== 'object') return input;
+  const record = input as Partial<Settings>;
+  if (
+    typeof record.uiScale === 'number' &&
+    Math.abs(record.uiScale - DEFAULT_UI_SCALE) < 0.001
+  ) {
+    return { ...record, uiScale: DEFAULT_TOUCH_UI_SCALE };
+  }
+  return input;
 };
 
 const normalizeFamily = (value: unknown, fallback: string) =>
@@ -272,10 +307,10 @@ const normalize = (raw: unknown): Settings => {
     ),
     uiScale: (() => {
       if (typeof input.uiScale !== 'number' || !Number.isFinite(input.uiScale)) {
-        return DEFAULT_UI_SCALE;
+        return defaultUiScale();
       }
       /* 1.14 was the old default, not a deliberate choice: lift it once. */
-      if (Math.abs(input.uiScale - 1.14) < 0.001) return DEFAULT_UI_SCALE;
+      if (Math.abs(input.uiScale - 1.14) < 0.001) return defaultUiScale();
       return clamp(input.uiScale);
     })(),
     undoLimit:
@@ -320,12 +355,18 @@ const normalize = (raw: unknown): Settings => {
       MAX_SNAP_RADIUS,
       DEFAULT_SNAP_RADIUS_Y,
     ),
-    snapCandidateRadius: clampRange(
-      input.snapCandidateRadius,
-      MIN_SNAP_CANDIDATE_RADIUS,
-      MAX_SNAP_CANDIDATE_RADIUS,
-      DEFAULT_SNAP_CANDIDATE_RADIUS,
-    ),
+    snapCandidateRadius:
+      /* 160 was the old default: move it to the new default once. */
+      input.snapCandidateRadius === 160
+        ? DEFAULT_SNAP_CANDIDATE_RADIUS
+        : input.snapCandidateRadius === INFINITE_SNAP_CANDIDATE_RADIUS
+          ? INFINITE_SNAP_CANDIDATE_RADIUS
+          : clampRange(
+              input.snapCandidateRadius,
+              MIN_SNAP_CANDIDATE_RADIUS,
+              MAX_SNAP_CANDIDATE_RADIUS,
+              DEFAULT_SNAP_CANDIDATE_RADIUS,
+            ),
     osmHue: clampRange(
       input.osmHue,
       MIN_OSM_HUE,
@@ -405,19 +446,6 @@ export function osmTileFilter(settings: Settings = getSettings()): string | unde
   return parts.length ? parts.join(' ') : undefined;
 }
 
-/** True on iPad and iPadOS, including Safari's desktop-class user agent. */
-export const isIPad = () =>
-  typeof navigator !== 'undefined' &&
-  (/iPad/.test(navigator.userAgent) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
-
-/** True on phones and tablets, which use the full viewport at 1:1. */
-export const isTouchUi = () =>
-  isIPad() ||
-  (typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(hover: none) and (pointer: coarse)').matches);
-
 /** True when iPad drawing ignores touch and accepts only a stylus. */
 export const isStylusOnlyOnIpad = () =>
   getSettings().stylusOnlyOnIpad && isIPad();
@@ -446,6 +474,7 @@ export function getSettings(): Settings {
       const migrations = [
         { key: FONT_DEFAULTS_MIGRATION_KEY, run: migrateOldFontDefaults },
         { key: DISPLAY_WEIGHT_MIGRATION_KEY, run: migrateOldDisplayWeight },
+        { key: TOUCH_SCALE_MIGRATION_KEY, run: migrateTouchUiScale },
       ];
       for (const migration of migrations) {
         if (window.localStorage.getItem(migration.key)) continue;

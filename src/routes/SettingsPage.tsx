@@ -25,6 +25,8 @@ import {
 import {
   DEFAULT_SHORTCUTS,
   DEFAULT_UI_SCALE,
+  defaultUiScale,
+  isTouchUi,
   DEFAULT_UNDO_LIMIT,
   DEFAULT_FONT_WEIGHT,
   DEFAULT_DISPLAY_FONT_WEIGHT,
@@ -41,6 +43,7 @@ import {
   DEFAULT_SNAP_CANDIDATE_RADIUS,
   MIN_SNAP_CANDIDATE_RADIUS,
   MAX_SNAP_CANDIDATE_RADIUS,
+  INFINITE_SNAP_CANDIDATE_RADIUS,
   DEFAULT_MAP_LABEL_OPACITY,
   DEFAULT_MAP_STREET_OPACITY,
   DEFAULT_MAP_BIKE_OPACITY,
@@ -125,9 +128,10 @@ const SETTINGS_SECTIONS: {
   { id: 'settings-sec-shortcuts', key: 'settings.shortcuts', icon: Keyboard },
 ];
 
-/** The UI size labels sit 30 points below the raw scale (1.3 × shows as 100 %). */
+/** The UI size labels sit 30 points below the raw scale on desktop (1.3 × shows as 100 %). */
 const SCALE_LABEL_OFFSET = 30;
-const scaleLabel = (scale: number) => Math.round(scale * 100) - SCALE_LABEL_OFFSET;
+const scaleLabel = (scale: number, offset = SCALE_LABEL_OFFSET) =>
+  Math.round(scale * 100) - offset;
 
 const formatBytes = (bytes: number) => {
   if (bytes >= 1_000_000_000) return `${(bytes / 1_000_000_000).toFixed(1)} GB`;
@@ -446,7 +450,10 @@ export function SettingsPage() {
   };
   const [saved, setSaved] = useState(false);
   const cloud = useCloudSyncState();
-  const percent = scaleLabel(settings.uiScale);
+  /* Touch screens count 1:1 as 100 %, so their natural default reads 100 %. */
+  const scaleOffset = isTouchUi() ? 0 : SCALE_LABEL_OFFSET;
+  const standardScale = defaultUiScale();
+  const percent = scaleLabel(settings.uiScale, scaleOffset);
 
   useEffect(() => {
     if (!saved) return;
@@ -758,10 +765,10 @@ export function SettingsPage() {
                 <button
                   className="settings-reset"
                   onClick={() => {
-                    updateSettings({ uiScale: DEFAULT_UI_SCALE });
+                    updateSettings({ uiScale: standardScale });
                     setSaved(true);
                   }}
-                  disabled={settings.uiScale === DEFAULT_UI_SCALE}
+                  disabled={settings.uiScale === standardScale}
                 >
                   {t('settings.standard')}
                 </button>
@@ -769,21 +776,21 @@ export function SettingsPage() {
               <input
                 className="scale-range"
                 type="range"
-                min={scaleLabel(MIN_UI_SCALE)}
-                max={scaleLabel(MAX_UI_SCALE)}
+                min={scaleLabel(MIN_UI_SCALE, scaleOffset)}
+                max={scaleLabel(MAX_UI_SCALE, scaleOffset)}
                 step={1}
                 value={percent}
                 aria-label={t('settings.rangeAria')}
                 onChange={(event) => {
                   updateSettings({
-                    uiScale: (Number(event.target.value) + SCALE_LABEL_OFFSET) / 100,
+                    uiScale: (Number(event.target.value) + scaleOffset) / 100,
                   });
                 }}
               />
               <div className="scale-marks mono">
-                <span>{scaleLabel(MIN_UI_SCALE)}%</span>
-                <span>{scaleLabel(DEFAULT_UI_SCALE)}%</span>
-                <span>{scaleLabel(MAX_UI_SCALE)}%</span>
+                <span>{scaleLabel(MIN_UI_SCALE, scaleOffset)}%</span>
+                <span>{scaleLabel(DEFAULT_UI_SCALE, scaleOffset)}%</span>
+                <span>{scaleLabel(MAX_UI_SCALE, scaleOffset)}%</span>
               </div>
             </div>
           </section>
@@ -1232,17 +1239,29 @@ export function SettingsPage() {
                   className="scale-range"
                   type="range"
                   min={MIN_SNAP_CANDIDATE_RADIUS}
-                  max={MAX_SNAP_CANDIDATE_RADIUS}
+                  max={MAX_SNAP_CANDIDATE_RADIUS + 1}
                   step={1}
-                  value={settings.snapCandidateRadius}
+                  value={
+                    settings.snapCandidateRadius === INFINITE_SNAP_CANDIDATE_RADIUS
+                      ? MAX_SNAP_CANDIDATE_RADIUS + 1
+                      : settings.snapCandidateRadius
+                  }
                   onChange={(event) => {
+                    const value = Number(event.target.value);
                     updateSettings({
-                      snapCandidateRadius: Number(event.target.value),
+                      snapCandidateRadius:
+                        value > MAX_SNAP_CANDIDATE_RADIUS
+                          ? INFINITE_SNAP_CANDIDATE_RADIUS
+                          : value,
                     });
                     setSaved(true);
                   }}
                 />
-                <span className="mono">{settings.snapCandidateRadius}</span>
+                <span className="mono">
+                  {settings.snapCandidateRadius === INFINITE_SNAP_CANDIDATE_RADIUS
+                    ? '∞'
+                    : settings.snapCandidateRadius}
+                </span>
               </label>
             </div>
           </section>

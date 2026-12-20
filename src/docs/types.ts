@@ -178,6 +178,19 @@ export interface ShapeElement extends BaseElement {
   shadowAlpha?: number;
   /** Blur radius of the shape shadow/glow in pixels; 0 means none. */
   shadowRadius?: number;
+  /** Shape element converted into a minimizable canvas. */
+  minimizable?: boolean;
+  /** Minimizable shape folded to its small plus button. */
+  collapsed?: boolean;
+  /** Elements that belong inside the shape and hide while it is folded. */
+  contentIds?: string[];
+  /** Geometry saved while the shape is folded. */
+  openState?: {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  };
 }
 
 export interface StrokeElement extends BaseElement {
@@ -246,7 +259,7 @@ export interface LineElement extends BaseElement {
     w: number;
     h: number;
     nodes?: [number, number][];
-    width: number;
+    width?: number;
   };
   /** A one-anchor vector path; rendered as a dot at its x/y position. */
   vectorPoint?: boolean;

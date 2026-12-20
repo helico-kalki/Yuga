@@ -4,7 +4,6 @@ import { appById } from '../lib/apps';
 import { deskPath, type DeskLayout } from '../lib/desk';
 import { matchesShortcut, useSettings } from '../lib/settings';
 import { CommandPalette } from './CommandPalette';
-import { Dock } from './Dock';
 import { ToastHost } from './Toast';
 import { CollabCursors } from './CollabCursors';
 import { LivePip } from './LivePip';
@@ -194,8 +193,6 @@ export function Shell() {
       style={{ ['--accent' as string]: app?.accent ?? '#F5B23D' }}
     >
       <Outlet />
-
-      {!embedded && <Dock />}
 
       {!embedded && cmdkOpen && <CommandPalette onClose={() => setCmdkOpen(false)} />}
       <ToastHost />
