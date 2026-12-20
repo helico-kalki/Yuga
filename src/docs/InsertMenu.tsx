@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Code2,
   Image as ImageIcon,
@@ -6,9 +7,11 @@ import {
   Minimize2,
   Table2,
   Type,
+  X,
 } from 'lucide-react';
 import { useUiText } from '../lib/i18n';
 import { getPref, setPref } from '../lib/storage';
+import { useMobileMode } from '../lib/useMobileMode';
 import { WidgetIcon } from './elementIcons';
 import { WIDGETS, WIDGET_GROUPS } from './widgets';
 import type { WidgetKind } from './types';
@@ -24,6 +27,7 @@ export type InsertKind = 'note' | 'table' | 'code' | WidgetKind;
 export function InsertMenu({
   onInsert,
   onImage,
+  onClose,
   className,
   hide,
   hideBasic,
@@ -32,6 +36,8 @@ export function InsertMenu({
 }: {
   onInsert: (kind: InsertKind) => void;
   onImage: () => void;
+  /** Closes the mobile dialog (Escape, scrim or close button). */
+  onClose?: () => void;
   className?: string;
   /** Widgets the caller handles itself (Text inserts symbols as plain text). */
   hide?: InsertKind[];
@@ -42,6 +48,7 @@ export function InsertMenu({
   children?: ReactNode;
 }) {
   const tx = useUiText();
+  const mobile = useMobileMode();
   const [compact, setCompact] = useState(true);
   useEffect(() => {
     let alive = true;
@@ -53,10 +60,19 @@ export function InsertMenu({
     };
   }, []);
   const flyoutRef = useRef<HTMLDivElement | null>(null);
+  /* On phones the menu is a dialog, so Escape closes it. */
+  useEffect(() => {
+    if (!mobile || !onClose) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobile, onClose]);
   /* Keep the whole menu inside the window, also when the rail sits low. */
   useEffect(() => {
     const el = flyoutRef.current;
-    if (!el) return;
+    if (!el || mobile) return;
     const fit = () => {
       const top = 12;
       /* Room for the taskbar hitbox, the dock it opens, and the OS taskbar. */
@@ -79,7 +95,7 @@ export function InsertMenu({
     fit();
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
-  }, [compact, children]);
+  }, [compact, children, mobile]);
   const toggle = () =>
     setCompact((current) => {
       void setPref('docInsertCompact', !current);
@@ -155,6 +171,97 @@ export function InsertMenu({
       run: () => onInsert(item.kind),
     });
   }
+  const fullMenu = (
+    <>
+      <div className="insert-group">
+        <span className="insert-title mono">{tx('Grundformen')}</span>
+        <div className="insert-grid">
+          {basics.map((item) => (
+            <button key={item.id} type="button" onClick={item.run}>
+              <span className="insert-glyph">{item.icon}</span>
+              {tx(item.label)}
+            </button>
+          ))}
+          {basicExtra}
+        </div>
+      </div>
+      {WIDGET_GROUPS.map((group) => {
+        const groupItems = items.filter((item) => item.group === group);
+        if (!groupItems.length) return null;
+        return (
+          <div className="insert-group" key={group}>
+            <span className="insert-title mono">{tx(group)}</span>
+            <div className="insert-grid">
+              {groupItems.map((item) => (
+                <button key={item.kind} onClick={() => onInsert(item.kind)}>
+                  <span className="insert-glyph">
+                    <WidgetIcon kind={item.kind} size={15} />
+                  </span>
+                  {tx(item.label)}
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+      {children}
+    </>
+  );
+  const compactMenu = (
+    <div className="insert-grid insert-grid-compact">
+      {compactExtras.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          title={tx(item.label)}
+          aria-label={tx(item.label)}
+          onClick={item.run}
+        >
+          <span className="insert-glyph">{item.icon}</span>
+        </button>
+      ))}
+      {basicExtra && (
+        <span className="insert-compact-extra">{basicExtra}</span>
+      )}
+    </div>
+  );
+  /* On phones the tucked action bar opens a centered dialog with every
+     widget instead of a squeezed inline row. */
+  if (mobile) {
+    const root = document.getElementById('root') ?? document.body;
+    return createPortal(
+      <div
+        className="scrim"
+        onPointerDown={(event) => {
+          event.stopPropagation();
+          if (event.target === event.currentTarget) onClose?.();
+        }}
+      >
+        <div
+          className="modal insert-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-label={tx('Einfügen')}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <div className="modal-head">
+            <span className="modal-title">{tx('Einfügen')}</span>
+            <button
+              type="button"
+              className="iconbtn"
+              title={tx('Schließen')}
+              aria-label={tx('Schließen')}
+              onClick={onClose}
+            >
+              <X size={14} />
+            </button>
+          </div>
+          <div className="modal-body insert-dialog-body">{fullMenu}</div>
+        </div>
+      </div>,
+      root,
+    );
+  }
   return (
     <div
       ref={flyoutRef}
@@ -175,59 +282,7 @@ export function InsertMenu({
           {compact ? <Maximize2 size={12} /> : <Minimize2 size={12} />}
         </button>
       </div>
-      {compact ? (
-        <div className="insert-grid insert-grid-compact">
-          {compactExtras.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              title={tx(item.label)}
-              aria-label={tx(item.label)}
-              onClick={item.run}
-            >
-              <span className="insert-glyph">{item.icon}</span>
-            </button>
-          ))}
-          {basicExtra && (
-            <span className="insert-compact-extra">{basicExtra}</span>
-          )}
-        </div>
-      ) : (
-        <>
-          <div className="insert-group">
-            <span className="insert-title mono">{tx('Grundformen')}</span>
-            <div className="insert-grid">
-              {basics.map((item) => (
-                <button key={item.id} type="button" onClick={item.run}>
-                  <span className="insert-glyph">{item.icon}</span>
-                  {tx(item.label)}
-                </button>
-              ))}
-              {basicExtra}
-            </div>
-          </div>
-          {WIDGET_GROUPS.map((group) => {
-            const groupItems = items.filter((item) => item.group === group);
-            if (!groupItems.length) return null;
-            return (
-              <div className="insert-group" key={group}>
-                <span className="insert-title mono">{tx(group)}</span>
-                <div className="insert-grid">
-                  {groupItems.map((item) => (
-                    <button key={item.kind} onClick={() => onInsert(item.kind)}>
-                      <span className="insert-glyph">
-                        <WidgetIcon kind={item.kind} size={15} />
-                      </span>
-                      {tx(item.label)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-          {children}
-        </>
-      )}
+      {compact ? compactMenu : fullMenu}
     </div>
   );
 }

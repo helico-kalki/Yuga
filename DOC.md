@@ -1,6 +1,6 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 20. Dezember 2026 · Version 0.11.202
+Stand: 20. Dezember 2026 · Version 0.11.203
 
 ## 1. Was gebaut wurde
 
@@ -415,6 +415,8 @@ Akzent, Text und Schattenfarbe.
 
 0.11.108 nutzt als Standard-Konturfarbe von Widgets die Text-Variable der
 Palette.
+
+0.11.203 öffnet auf Mobilgeräten beim Tippen auf **Einfügen** in Canvas und Text einen Dialog mit allen Widgets in Gruppen statt der zusammengeschobenen Widget-Reihe in der mobilen Aktionsleiste. Der Dialog schließt über Schließen, Tippen daneben oder Escape; auf dem Desktop bleibt das Einfügen-Menü unverändert.
 
 0.11.202 zeichnet Peer-Cursor im Canvas in Dokumentkoordinaten, damit sie auf jedem Bildschirm, jeder Fenstergröße und jeder UI-Skalierung auf demselben Punkt sitzen; außerhalb des Canvas richten sich Zeiger, Auswahl und Cursor nach der sichtbaren Layout-Größe ohne Scrollleisten. Die aktiven Schalter für Knoten-Rastung, Raster-Rastung und Raster anzeigen nutzen die Canvas-App-Farbe (Hellblau) statt der Theme-Akzentfarbe. Die UI-Größe wird nicht mehr über Cloud-Sync übertragen und gilt jetzt auch auf iPad und Touch-Geräten, sodass dort die eigene Geräteeinstellung wirkt.
 

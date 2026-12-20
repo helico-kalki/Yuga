@@ -214,7 +214,7 @@ The first build compiles the frontend and the Rust API for the Pi's ARM64 archit
 Back up first, then update:
 
 ```sh
-cd /path/to/Yuga
+cd Yuga
 docker compose exec yuga node backend/local/backup.js
 git pull
 docker compose up -d --build

@@ -8147,7 +8147,9 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         {!mobileMode && <div className="canvas-zoom zoom-chip">{canvasZoomControls}</div>}
 
         <div
-          className={`tool-rail dock-${railDock}${railAt ? ' is-dragging' : ''}${flyout ? ' mobile-overlay-open' : ''}`}
+          className={`tool-rail dock-${railDock}${railAt ? ' is-dragging' : ''}${
+            flyout && !(mobileMode && flyout === 'insert') ? ' mobile-overlay-open' : ''
+          }`}
           ref={railRef}
           style={
             railAt
@@ -8414,6 +8416,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
             {flyout === 'insert' && (
               <InsertMenu
                 hideBasic={['note']}
+                onClose={() => setFlyout(null)}
                 onInsert={(kind) => {
                   if (kind === 'note' || kind === 'table' || kind === 'code') {
                     insertAtCenter(kind);

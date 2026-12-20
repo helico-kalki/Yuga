@@ -7712,6 +7712,34 @@
     max-height: 60vh;
   }
 }
+/* Insert dialog on phones: the full grouped widget menu. */
+.insert-dialog {
+  width: min(520px, 100%);
+  max-height: 82dvh;
+}
+.insert-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+@media (max-width: 700px), (hover: none) and (pointer: coarse) {
+  .insert-dialog .insert-dialog-body .insert-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .insert-dialog .insert-grid button {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+  .insert-dialog .insert-title {
+    font-size: 9px;
+    padding-bottom: 5px;
+  }
+  .insert-dialog .insert-group + .insert-group {
+    margin-top: 4px;
+  }
+}
 
 /* Document scan dialog ------------------------------------------------ */
 .scan-modal {

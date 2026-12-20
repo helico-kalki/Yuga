@@ -951,7 +951,12 @@ export function PageWorkspace({
     if (!insertOpen) return;
     const close = (event: PointerEvent) => {
       const target = event.target as HTMLElement | null;
-      if (target?.closest('.format-bar') || target?.closest('.doc-insert-flyout')) return;
+      if (
+        target?.closest('.format-bar') ||
+        target?.closest('.doc-insert-flyout') ||
+        target?.closest('.scrim')
+      )
+        return;
       setInsertOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
@@ -1416,6 +1421,7 @@ export function PageWorkspace({
             className="doc-insert-flyout"
             hide={['symbol']}
             hideBasic={['note']}
+            onClose={() => setInsertOpen(false)}
             basicExtra={
               <>
                 <button
