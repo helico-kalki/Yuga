@@ -86,6 +86,7 @@ import {
   type CollabPixSelection,
 } from '../lib/collab';
 import { useBarDragScroll } from '../lib/useBarDragScroll';
+import { useMobileMode } from '../lib/useMobileMode';
 import { attachPinchZoom } from '../lib/pinchZoom';
 import { ColorControls, SliderRow } from '../pics/ColorControls';
 import { CurvesDialog } from '../pics/CurvesDialog';
@@ -605,6 +606,7 @@ const uiScale = () => {
 export function PicsPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const mobileMode = useMobileMode();
 
   const [file, setFile] = useState<WorkspaceFile<PicsDoc> | null>(null);
   const [doc, setDoc] = useState<PicsDoc | null>(null);
@@ -696,6 +698,7 @@ export function PicsPage() {
   /** Image picked for import, waiting for the layer/canvas/file choice. */
   const [pendingImport, setPendingImport] = useState<File | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   /* The tool rail floats over the stage, snaps to its edges and remembers where. */
   const [railAt, setRailAt] = useState<{ x: number; y: number } | null>(null);
   const [railDock, setRailDock] = useState<'left' | 'right' | 'top' | 'bottom'>('top');
@@ -4556,6 +4559,54 @@ export function PicsPage() {
   const showSelectionOverlay =
     hasImage && (tool === 'select' || tool === 'wand' || tool === 'node' || !!selection);
 
+  const picsZoomControls = (
+    <>
+      <button
+        className="iconbtn"
+        onClick={() => setView((v) => ({ ...v, zoom: clampView(v.zoom / 1.2) }))}
+        title={tr('Zoom verkleinern')}
+        disabled={!hasImage}
+      >
+        <ZoomOut />
+      </button>
+      <span className="zval">{Math.round(view.zoom * 100)}%</span>
+      <button
+        className="iconbtn"
+        onClick={() => setView((v) => ({ ...v, zoom: clampView(v.zoom * 1.2) }))}
+        title={tr('Zoom vergrößern')}
+        disabled={!hasImage}
+      >
+        <ZoomIn />
+      </button>
+      <button className="iconbtn" onClick={fit} title={tr('Einpassen (⌘0)')} disabled={!hasImage}>
+        <Maximize />
+      </button>
+      <button
+        className={`iconbtn ${rulers ? 'on' : ''}`}
+        onClick={() => setRulers((value) => !value)}
+        title={tr('Lineale')}
+        aria-pressed={rulers}
+      >
+        <Ruler />
+      </button>
+      <span className="zoom-sep" />
+      <span className="zoom-pos mono pics-readout">
+        <span>
+          x {cursorPos ? Math.round(cursorPos.x) : '—'} · y{' '}
+          {cursorPos ? Math.round(cursorPos.y) : '—'}
+        </span>
+        {selection && (
+          <span className="pics-readout-selection">
+            {selection.w} × {selection.h} px
+          </span>
+        )}
+        <span className="pics-readout-image">
+          {doc.width} × {doc.height} px
+        </span>
+      </span>
+    </>
+  );
+
   const cursor =
     hoverRotate && selection && (tool === 'select' || tool === 'wand')
       ? 'grab'
@@ -5047,59 +5098,10 @@ export function PicsPage() {
               </div>
             </div>
           )}
-          <div className="zoom-chip pics-zoom-chip">
-            <button
-              className="iconbtn"
-              onClick={() => setView((v) => ({ ...v, zoom: clampView(v.zoom / 1.2) }))}
-              title={tr('Zoom verkleinern')}
-              disabled={!hasImage}
-            >
-              <ZoomOut />
-            </button>
-            <span className="zval">{Math.round(view.zoom * 100)}%</span>
-            <button
-              className="iconbtn"
-              onClick={() => setView((v) => ({ ...v, zoom: clampView(v.zoom * 1.2) }))}
-              title={tr('Zoom vergrößern')}
-              disabled={!hasImage}
-            >
-              <ZoomIn />
-            </button>
-            <button
-              className="iconbtn"
-              onClick={fit}
-              title={tr('Einpassen (⌘0)')}
-              disabled={!hasImage}
-            >
-              <Maximize />
-            </button>
-            <button
-              className={`iconbtn ${rulers ? 'on' : ''}`}
-              onClick={() => setRulers((value) => !value)}
-              title={tr('Lineale')}
-              aria-pressed={rulers}
-            >
-              <Ruler />
-            </button>
-            <span className="zoom-sep" />
-            <span className="zoom-pos mono pics-readout">
-              <span>
-                x {cursorPos ? Math.round(cursorPos.x) : '—'} · y{' '}
-                {cursorPos ? Math.round(cursorPos.y) : '—'}
-              </span>
-              {selection && (
-                <span className="pics-readout-selection">
-                  {selection.w} × {selection.h} px
-                </span>
-              )}
-              <span className="pics-readout-image">
-                {doc.width} × {doc.height} px
-              </span>
-            </span>
-          </div>
+          <div className="zoom-chip pics-zoom-chip">{picsZoomControls}</div>
 
           <div
-            className={`pics-tools dock-${railDock}${railAt ? ' is-dragging' : ''}`}
+            className={`pics-tools dock-${railDock}${railAt ? ' is-dragging' : ''}${mobileMode && optionsOpen ? ' mobile-overlay-open' : ''}`}
             ref={railRef}
             style={
               railAt
@@ -5116,6 +5118,22 @@ export function PicsPage() {
             aria-label={tr('Werkzeuge')}
             {...toolsBarDrag}
           >
+            {mobileMode && optionsOpen && (
+              <button
+                className="rail-back"
+                data-no-drag-scroll
+                title={tr('Zur Werkzeugleiste')}
+                aria-label={tr('Zur Werkzeugleiste')}
+                onClick={() => setOptionsOpen(false)}
+              >
+                <SlidersHorizontal size={15} />
+              </button>
+            )}
+            {mobileMode && optionsOpen && (
+              <div className="flyout-open">
+                <div className="pics-zoom-inline">{picsZoomControls}</div>
+              </div>
+            )}
             <button
               className="pics-rail-grip"
               data-no-drag-scroll
@@ -5132,7 +5150,6 @@ export function PicsPage() {
                 <GripVertical size={13} />
               )}
             </button>
-            <span className="pics-tool-sep" />
             <button
               className="pics-tool"
               onClick={undo}
@@ -5149,7 +5166,17 @@ export function PicsPage() {
             >
               <Redo2 size={15} />
             </button>
-            <span className="pics-tool-sep" />
+            {mobileMode && (
+              <button
+                className={`pics-tool canvas-options-btn${optionsOpen ? ' on' : ''}`}
+                onClick={() => setOptionsOpen((open) => !open)}
+                title={tr('Canvas-Optionen')}
+                aria-label={tr('Canvas-Optionen')}
+                aria-pressed={optionsOpen}
+              >
+                <SlidersHorizontal size={15} />
+              </button>
+            )}
             {TOOLS.map((entry, index) => (
               <div key={entry.id} className="pics-tool-slot">
                 {index > 0 && TOOLS[index - 1].group !== entry.group && (

@@ -44,6 +44,7 @@ import {
   Save,
   Scaling,
   Scissors,
+  SlidersHorizontal,
   Spline,
   Split,
   Square,
@@ -59,6 +60,7 @@ import { openTerminalForFile } from '../lib/openTerminal';
 import { useFileUpdated } from '../lib/aiActions';
 import { attachPinchZoom } from '../lib/pinchZoom';
 import { useBarDragScroll } from '../lib/useBarDragScroll';
+import { useMobileMode } from '../lib/useMobileMode';
 import { download, slugify } from '../lib/utils';
 import { tr } from '../lib/i18n';
 import { isStylusOnlyOnIpad, useSettings } from '../lib/settings';
@@ -298,6 +300,7 @@ function NumberField({
 export function FormPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const mobileMode = useMobileMode();
   /* Subscribes to the settings so the panel follows a language change. */
   const { language } = useSettings();
 
@@ -310,6 +313,7 @@ export function FormPage() {
   const [selection, setSelection] = useState<string[]>([]);
   const [edgeSelection, setEdgeSelection] = useState<number[]>([]);
   const [slicerOpen, setSlicerOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [overlayDock, setOverlayDock] = useState<'top' | 'bottom' | 'left' | 'right'>('top');
   const overlayBarDrag = useBarDragScroll(
     overlayDock === 'top' || overlayDock === 'bottom' ? 'x' : 'y',
@@ -2489,6 +2493,51 @@ export function FormPage() {
   }
 
   const zoomPercent = Math.max(1, Math.round((175 / doc.camera.distance) * 100));
+  const formViewControls = (
+    <>
+      <button
+        className="form-view-btn"
+        onClick={() => {
+          const camera = cameraRef.current;
+          if (!camera) return;
+          applyCamera({ ...camera, distance: clamp(camera.distance * 1.2, 30, 6000) }, true);
+        }}
+        title={tr('Herauszoomen')}
+      >
+        <Minus size={13} />
+      </button>
+      <span className="form-zoom-level mono">{zoomPercent}%</span>
+      <button
+        className="form-view-btn"
+        onClick={() => {
+          const camera = cameraRef.current;
+          if (!camera) return;
+          applyCamera({ ...camera, distance: clamp(camera.distance / 1.2, 30, 6000) }, true);
+        }}
+        title={tr('Hineinzoomen')}
+      >
+        <Plus size={13} />
+      </button>
+      <span className="form-zoom-sep" />
+      <button className="form-view-btn" onClick={() => frame(selected)} title={tr('Einpassen (Doppelklick)')}>
+        <Maximize2 size={13} />
+      </button>
+      <span className="form-zoom-sep" />
+      <button
+        className={`form-view-btn ${doc.camera.ortho ? 'on' : ''}`}
+        onClick={() => {
+          const camera = cameraRef.current;
+          if (!camera) return;
+          applyCamera({ ...camera, ortho: !camera.ortho }, true);
+        }}
+        title={tr('Orthografisch')}
+        aria-label={tr('Orthografisch')}
+        aria-pressed={doc.camera.ortho}
+      >
+        <Square size={12} />
+      </button>
+    </>
+  );
 
   const sketchItems: ContextMenuItem[] = sketchMenu
     ? [
@@ -3314,10 +3363,26 @@ export function FormPage() {
             </div>
           )}
           <div
-            className={`form-overlay-bar dock-${overlayDock}${overlayDrag ? ' is-dragging' : ''}`}
+            className={`form-overlay-bar dock-${overlayDock}${overlayDrag ? ' is-dragging' : ''}${mobileMode && optionsOpen ? ' mobile-overlay-open' : ''}`}
             style={overlayStyle}
             {...overlayBarDrag}
           >
+            {mobileMode && optionsOpen && (
+              <button
+                className="rail-back"
+                data-no-drag-scroll
+                title={tr('Zur Werkzeugleiste')}
+                aria-label={tr('Zur Werkzeugleiste')}
+                onClick={() => setOptionsOpen(false)}
+              >
+                <SlidersHorizontal size={15} />
+              </button>
+            )}
+            {mobileMode && optionsOpen && (
+              <div className="flyout-open">
+                <div className="form-view-inline">{formViewControls}</div>
+              </div>
+            )}
             <button
               className="form-overlay-grip"
               data-no-drag-scroll
@@ -3346,7 +3411,17 @@ export function FormPage() {
             >
               <Redo2 size={14} />
             </button>
-            <span className="form-sep" />
+            {mobileMode && (
+              <button
+                className={`form-top-btn canvas-options-btn${optionsOpen ? ' on' : ''}`}
+                onClick={() => setOptionsOpen((open) => !open)}
+                title={tr('Canvas-Optionen')}
+                aria-label={tr('Canvas-Optionen')}
+                aria-pressed={optionsOpen}
+              >
+                <SlidersHorizontal size={14} />
+              </button>
+            )}
             <div className="form-add-wrap">
               <button
                 className={`form-top-btn ${addOpen ? 'on' : ''}`}
@@ -3603,49 +3678,7 @@ export function FormPage() {
               }}
             />
           </div>
-          <div className="form-view-tools">
-            <button
-              className="form-view-btn"
-              onClick={() => {
-                const camera = cameraRef.current;
-                if (!camera) return;
-                applyCamera({ ...camera, distance: clamp(camera.distance * 1.2, 30, 6000) }, true);
-              }}
-              title={tr('Herauszoomen')}
-            >
-              <Minus size={13} />
-            </button>
-            <span className="form-zoom-level mono">{zoomPercent}%</span>
-            <button
-              className="form-view-btn"
-              onClick={() => {
-                const camera = cameraRef.current;
-                if (!camera) return;
-                applyCamera({ ...camera, distance: clamp(camera.distance / 1.2, 30, 6000) }, true);
-              }}
-              title={tr('Hineinzoomen')}
-            >
-              <Plus size={13} />
-            </button>
-            <span className="form-zoom-sep" />
-            <button className="form-view-btn" onClick={() => frame(selected)} title={tr('Einpassen (Doppelklick)')}>
-              <Maximize2 size={13} />
-            </button>
-            <span className="form-zoom-sep" />
-            <button
-              className={`form-view-btn ${doc.camera.ortho ? 'on' : ''}`}
-              onClick={() => {
-                const camera = cameraRef.current;
-                if (!camera) return;
-                applyCamera({ ...camera, ortho: !camera.ortho }, true);
-              }}
-              title={tr('Orthografisch')}
-              aria-label={tr('Orthografisch')}
-              aria-pressed={doc.camera.ortho}
-            >
-              <Square size={12} />
-            </button>
-          </div>
+          <div className="form-view-tools">{formViewControls}</div>
         </div>
         {slicerOpen && (
           <aside className="form-slicer" aria-label={tr('Slicer')}>

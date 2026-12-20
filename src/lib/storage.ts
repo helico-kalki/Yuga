@@ -121,9 +121,9 @@ export function onFilesChanged(cb: () => void) {
 
 /** One local workspace change, shaped as a cloud sync record key. */
 export interface WorkspaceChange {
-  /** `file/<id>`, `folders` or `pref/<key>`. */
+  /** `file/<id>`, `folders`, `pref/<key>` or `settings`. */
   key: string;
-  kind: 'file' | 'folders' | 'pref';
+  kind: 'file' | 'folders' | 'pref' | 'settings';
   /** Local change time; cloud sync uses it as the record's updatedAt. */
   at: number;
   deleted?: boolean;

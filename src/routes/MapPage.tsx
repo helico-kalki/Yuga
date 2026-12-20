@@ -29,6 +29,7 @@ import {
   Ruler,
   Satellite,
   Save,
+  SlidersHorizontal,
   Square,
   Terminal as TerminalIcon,
   TrainFront,
@@ -72,6 +73,7 @@ import { getFile, getPref, putFile, setPref, type WorkspaceFile } from '../lib/s
 import { openTerminalForFile } from '../lib/openTerminal';
 import { useFileUpdated } from '../lib/aiActions';
 import { useBarDragScroll } from '../lib/useBarDragScroll';
+import { useMobileMode } from '../lib/useMobileMode';
 import { download, slugify } from '../lib/utils';
 import {
   createMapDoc,
@@ -300,6 +302,8 @@ export function MapPage() {
   const [locating, setLocating] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [panelOpen, setPanelOpen] = useState(true);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const mobileMode = useMobileMode();
   /* Saved routes take over the sidebar; navigation lives there too. */
   const [routesOpen, setRoutesOpen] = useState(false);
   /* Floating action rail, docked to a map edge or dragged freely. */
@@ -1418,6 +1422,40 @@ export function MapPage() {
     patch({ marker: null, route: null, area: null });
   };
 
+  const mapZoomControls = (
+    <>
+      <button
+        className="iconbtn"
+        onClick={() => patch({ zoom: clampZoom(doc.zoom - 1) })}
+        title={tr('Zoom verkleinern')}
+      >
+        <Minus />
+      </button>
+      <span className="zval">{doc.zoom}</span>
+      <button
+        className="iconbtn"
+        onClick={() => patch({ zoom: clampZoom(doc.zoom + 1) })}
+        title={tr('Zoom vergrößern')}
+      >
+        <Plus />
+      </button>
+      <button className="iconbtn" onClick={fit} title={tr('Einpassen')}>
+        <Maximize />
+      </button>
+      <button
+        className={`iconbtn ${rulers ? 'on' : ''}`}
+        onClick={() => {
+          setMapCursor(null);
+          setRulers((value) => !value);
+        }}
+        title={tr('Lineale')}
+        aria-pressed={rulers}
+      >
+        <Ruler />
+      </button>
+    </>
+  );
+
   return (
     <div className="map-page">
       <header className="map-top">
@@ -1602,7 +1640,7 @@ export function MapPage() {
             />
           )}
           <div
-            className={`map-actions dock-${railDock}${railAt ? ' is-dragging' : ''}`}
+            className={`map-actions dock-${railDock}${railAt ? ' is-dragging' : ''}${mobileMode && optionsOpen ? ' mobile-overlay-open' : ''}`}
             ref={railRef}
             style={
               railAt
@@ -1619,6 +1657,22 @@ export function MapPage() {
             aria-label={tr('Werkzeuge')}
           >
             <div className="map-rail" {...railDragScroll}>
+            {mobileMode && optionsOpen && (
+              <button
+                className="rail-back"
+                data-no-drag-scroll
+                title={tr('Zur Werkzeugleiste')}
+                aria-label={tr('Zur Werkzeugleiste')}
+                onClick={() => setOptionsOpen(false)}
+              >
+                <SlidersHorizontal size={14} />
+              </button>
+            )}
+            {mobileMode && optionsOpen && (
+              <div className="flyout-open">
+                <div className="map-zoom-inline">{mapZoomControls}</div>
+              </div>
+            )}
             <button
               className="map-rail-grip"
               data-no-drag-scroll
@@ -1653,7 +1707,20 @@ export function MapPage() {
             >
               <Redo2 size={14} />
             </button>
-            <span className="map-rail-sep" />
+            {mobileMode && (
+              <button
+                className={`map-clear canvas-options-btn${optionsOpen ? ' on' : ''}`}
+                onClick={() => {
+                  setOptionsOpen((open) => !open);
+                  setLayersOpen(false);
+                }}
+                title={tr('Canvas-Optionen')}
+                aria-label={tr('Canvas-Optionen')}
+                aria-pressed={optionsOpen}
+              >
+                <SlidersHorizontal size={14} />
+              </button>
+            )}
             <button
               className={`map-clear ${mode === 'pin' ? 'on' : ''}`}
               onClick={() => selectMode('pin')}
@@ -1740,7 +1807,10 @@ export function MapPage() {
             </button>
             <button
               className={`map-clear ${layersOpen ? 'on' : ''}`}
-              onClick={() => setLayersOpen((open) => !open)}
+              onClick={() => {
+                setLayersOpen((open) => !open);
+                setOptionsOpen(false);
+              }}
               aria-pressed={layersOpen}
               title={tr('Ebenen')}
               aria-label={tr('Ebenen')}
@@ -1846,37 +1916,7 @@ export function MapPage() {
             <i />
             <span>{formatDistance(scaleMeters)}</span>
           </span>
-          <div className="zoom-chip map-zoom-chip">
-            <button
-              className="iconbtn"
-              onClick={() => patch({ zoom: clampZoom(doc.zoom - 1) })}
-              title={tr('Zoom verkleinern')}
-            >
-              <Minus />
-            </button>
-            <span className="zval">{doc.zoom}</span>
-            <button
-              className="iconbtn"
-              onClick={() => patch({ zoom: clampZoom(doc.zoom + 1) })}
-              title={tr('Zoom vergrößern')}
-            >
-              <Plus />
-            </button>
-            <button className="iconbtn" onClick={fit} title={tr('Einpassen')}>
-              <Maximize />
-            </button>
-            <button
-              className={`iconbtn ${rulers ? 'on' : ''}`}
-              onClick={() => {
-                setMapCursor(null);
-                setRulers((value) => !value);
-              }}
-              title={tr('Lineale')}
-              aria-pressed={rulers}
-            >
-              <Ruler />
-            </button>
-          </div>
+          <div className="zoom-chip map-zoom-chip">{mapZoomControls}</div>
         </div>
 
         {panelOpen && (

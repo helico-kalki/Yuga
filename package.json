@@ -12,6 +12,9 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
+    "local": "node backend/local/server.js",
+    "local:backup": "node backend/local/backup.js",
+    "test": "node --test tests",
     "deploy": "npm run build && wrangler deploy",
     "d1:setup": "node scripts/d1-setup.mjs",
     "server": "cargo run --release --manifest-path server-rs/Cargo.toml -- --port 8788",
@@ -69,6 +72,7 @@
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-router-dom": "^7.1.5",
+    "ws": "^8.23.1",
     "zustand": "^5.0.3"
   },
   "devDependencies": {

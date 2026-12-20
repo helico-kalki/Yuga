@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { announceRemoteFile } from './collab';
+import { applyRemoteSettings, getSettingsForSync } from './settings';
 import {
   applyRemoteFile,
   applyRemoteFileDelete,
@@ -60,10 +61,12 @@ interface RemoteMeta {
 
 interface LocalRecord {
   key: string;
-  kind: 'file' | 'folders' | 'pref';
+  kind: 'file' | 'folders' | 'pref' | 'settings';
   ts: number;
   value: string;
 }
+
+const SETTINGS_RECORD = 'settings';
 
 interface SyncIndex {
   /** Last known timestamp per record key, including pending local changes. */
@@ -208,6 +211,17 @@ function folderTimestamp(folders: WorkspaceFolder[], index: SyncIndex): number {
   return Math.max(index.ts.folders ?? 0, newest);
 }
 
+function settingsRecord(index: SyncIndex): LocalRecord | null {
+  const local = getSettingsForSync();
+  if (!local) return null;
+  return {
+    key: SETTINGS_RECORD,
+    kind: 'settings',
+    ts: Math.max(local.ts, index.ts[SETTINGS_RECORD] ?? 0),
+    value: local.value,
+  };
+}
+
 async function readLocalRecords(index: SyncIndex): Promise<Map<string, LocalRecord>> {
   const records = new Map<string, LocalRecord>();
   const files = await listFilesForSync();
@@ -224,6 +238,8 @@ async function readLocalRecords(index: SyncIndex): Promise<Map<string, LocalReco
       value: JSON.stringify(folders),
     });
   }
+  const settings = settingsRecord(index);
+  if (settings) records.set(settings.key, settings);
   const prefs = await getAllPrefs();
   for (const [name, value] of Object.entries(prefs)) {
     if (value === undefined) continue;
@@ -253,6 +269,9 @@ async function readLocalRecord(key: string, index: SyncIndex): Promise<LocalReco
       value: JSON.stringify(folders),
     };
   }
+  if (key === SETTINGS_RECORD) {
+    return settingsRecord(index);
+  }
   if (key.startsWith('pref/')) {
     const name = key.slice('pref/'.length);
     const prefs = await getAllPrefs();
@@ -276,6 +295,10 @@ async function removeLocal(key: string): Promise<void> {
     await applyRemoteFolders([]);
     return;
   }
+  if (key === SETTINGS_RECORD) {
+    /* Settings are never deleted on their own; keep the local copy. */
+    return;
+  }
   if (key.startsWith('pref/')) {
     await applyRemotePref(key.slice('pref/'.length), null);
   }
@@ -297,6 +320,8 @@ async function pullRemote(key: string, meta: RemoteMeta, index: SyncIndex): Prom
     const folders = JSON.parse(value) as WorkspaceFolder[];
     if (!Array.isArray(folders)) return;
     await applyRemoteFolders(folders);
+  } else if (key === SETTINGS_RECORD) {
+    applyRemoteSettings(value, meta.updatedAt);
   } else if (key.startsWith('pref/')) {
     const name = key.slice('pref/'.length);
     const prefValue = JSON.parse(value) as unknown;
@@ -454,6 +479,18 @@ function handleLocalChange(change: WorkspaceChange) {
 }
 
 onWorkspaceChange(handleLocalChange);
+
+/* Settings live in their own localStorage key; push them as one record. */
+if (typeof window !== 'undefined') {
+  window.addEventListener('yuga:settings-local-change', (event) => {
+    const detail = (event as CustomEvent<{ at?: number }>).detail;
+    handleLocalChange({
+      key: SETTINGS_RECORD,
+      kind: 'settings',
+      at: detail?.at ?? Date.now(),
+    });
+  });
+}
 
 /* Automatic sync --------------------------------------------------------- */
 

@@ -46,7 +46,7 @@ export function YugaPage() {
   const active = SECTION_IDS.includes(section as Section) ? (section as Section) : 'calendar';
 
   return (
-    <main className={`yuga-page ${active === 'graph' ? 'is-graph' : ''}`}>
+    <main className={`yuga-page ${active === 'graph' ? 'is-graph' : ''}${active === 'mail' ? ' is-mail' : ''}`}>
       <div className="yuga-main">
         {active === 'graph' && <GraphView />}
         {active === 'calendar' && <CalendarApp />}

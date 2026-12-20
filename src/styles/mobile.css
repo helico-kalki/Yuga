@@ -36,7 +36,8 @@
   .tool-rail,
   .form-overlay-bar,
   .pics-tools,
-  .map-actions {
+  .map-actions,
+  .files-selection-bar {
     position: fixed !important;
     left: 0 !important;
     right: 0 !important;
@@ -68,7 +69,8 @@
   .tool-rail::-webkit-scrollbar,
   .form-overlay-bar::-webkit-scrollbar,
   .pics-tools::-webkit-scrollbar,
-  .map-actions::-webkit-scrollbar {
+  .map-actions::-webkit-scrollbar,
+  .files-selection-bar::-webkit-scrollbar {
     display: none;
   }
 
@@ -76,8 +78,38 @@
   .tool-rail > *,
   .form-overlay-bar > *,
   .pics-tools > *,
-  .map-actions > * {
+  .map-actions > *,
+  .files-selection-bar > * {
     flex: 0 0 auto;
+  }
+
+  /* The tucked bar cannot be dragged on a phone or tablet: no drag grips. */
+  .format-bar .fb-grip,
+  .tool-rail .rail-grip,
+  .form-overlay-bar .form-overlay-grip,
+  .pics-tools .pics-rail-grip,
+  .map-actions .map-rail-grip {
+    display: none !important;
+  }
+
+  /* The view chips are hidden; their controls open as Canvas options in the
+     action bar of Canvas, Pix, 3D and Map. */
+  .canvas-zoom.zoom-chip,
+  .pics-zoom-chip,
+  .map-zoom-chip,
+  .form-view-tools {
+    display: none !important;
+  }
+
+  /* Keep the Files selection icon editor readable inside the tucked bar. */
+  .files-selection-bar:has(.file-icon-popover) {
+    overflow: visible !important;
+  }
+
+  .files-selection-bar .files-selection-icon .file-icon-popover {
+    left: 0;
+    margin-left: 0;
+    max-width: calc(100vw / var(--ui) - 16px);
   }
 
   .format-bar.is-vertical,
@@ -111,11 +143,144 @@
     overflow: visible !important;
   }
 
+  /* Canvas options in the Pix, 3D and Map action bars: the open options row
+     replaces the regular bar, with a back button on the left. */
+  .pics-tools.mobile-overlay-open,
+  .form-overlay-bar.mobile-overlay-open,
+  .map-actions.mobile-overlay-open {
+    flex-wrap: nowrap !important;
+    gap: 4px !important;
+    overflow: hidden !important;
+  }
+
+  .pics-tools.mobile-overlay-open > *:not(.rail-back):not(.flyout-open),
+  .form-overlay-bar.mobile-overlay-open > *:not(.rail-back):not(.flyout-open),
+  .map-actions.mobile-overlay-open .map-rail > *:not(.rail-back):not(.flyout-open),
+  .map-actions.mobile-overlay-open .map-layers {
+    display: none !important;
+  }
+
+  .pics-tools.mobile-overlay-open .rail-back,
+  .form-overlay-bar.mobile-overlay-open .rail-back,
+  .map-actions.mobile-overlay-open .rail-back {
+    display: grid;
+  }
+
+  .pics-tools.mobile-overlay-open > .flyout-open,
+  .form-overlay-bar.mobile-overlay-open > .flyout-open,
+  .map-actions.mobile-overlay-open .map-rail > .flyout-open {
+    position: static !important;
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex !important;
+    align-items: center !important;
+  }
+
+  .map-actions.mobile-overlay-open .map-rail {
+    width: 100% !important;
+    max-width: none !important;
+    justify-content: flex-start !important;
+  }
+
+  .pics-zoom-inline,
+  .form-view-inline,
+  .map-zoom-inline {
+    position: static !important;
+    left: auto !important;
+    bottom: auto !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 1px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scrollbar-width: none;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    z-index: auto !important;
+  }
+
+  .pics-zoom-inline::-webkit-scrollbar,
+  .form-view-inline::-webkit-scrollbar,
+  .map-zoom-inline::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pics-zoom-inline > *,
+  .form-view-inline > *,
+  .map-zoom-inline > * {
+    flex: 0 0 auto;
+  }
+
+  .pics-zoom-inline .iconbtn,
+  .map-zoom-inline .iconbtn {
+    width: 24px;
+    height: 26px;
+    color: var(--dim);
+  }
+
+  .pics-zoom-inline .iconbtn .lucide,
+  .map-zoom-inline .iconbtn .lucide {
+    width: 13px;
+    height: 13px;
+  }
+
+  .pics-zoom-inline .zval,
+  .map-zoom-inline .zval {
+    min-width: 42px;
+    color: var(--dim);
+    font-family: var(--mono);
+    font-size: 9px;
+    text-align: center;
+  }
+
+  .pics-zoom-inline .pics-readout {
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 0;
+  }
+
   /* Canvas: an open tool overlay replaces the action bar. The button on the
      left shows the active tool and returns to the action bar. */
   .tool-rail.mobile-overlay-open {
     flex-wrap: nowrap !important;
     gap: 4px !important;
+  }
+
+  .tool-rail.mobile-overlay-open .canvas-zoom-inline {
+    position: static !important;
+    left: auto !important;
+    bottom: auto !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 1px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scrollbar-width: none;
+    border: 0 !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    padding: 0 !important;
+  }
+
+  .tool-rail.mobile-overlay-open .canvas-zoom-inline::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tool-rail.mobile-overlay-open .canvas-zoom-inline > * {
+    flex: 0 0 auto;
   }
 
   .tool-rail.mobile-overlay-open .rail-back {
@@ -141,15 +306,20 @@
 
   .tool-rail.mobile-overlay-open .pen-flyout,
   .tool-rail.mobile-overlay-open .insert-flyout {
-    position: relative !important;
+    position: static !important;
     inset: auto !important;
     transform: none !important;
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
     width: 100% !important;
     max-width: 100% !important;
     max-height: none !important;
-    overflow: visible !important;
-    flex-wrap: wrap !important;
-    justify-content: center !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scrollbar-width: none;
     padding: 0 !important;
     border: 0 !important;
     background: transparent !important;
@@ -157,13 +327,136 @@
     backdrop-filter: none !important;
   }
 
+  .tool-rail.mobile-overlay-open .pen-flyout::-webkit-scrollbar,
+  .tool-rail.mobile-overlay-open .insert-flyout::-webkit-scrollbar {
+    display: none;
+  }
+
   .tool-rail.mobile-overlay-open .pen-flyout.vertical {
     width: 100% !important;
     align-items: center !important;
   }
 
+  .tool-rail.mobile-overlay-open .pen-flyout .pen-lines,
+  .tool-rail.mobile-overlay-open .pen-flyout .pen-tip {
+    width: auto !important;
+    padding: 0 0 0 8px !important;
+    border-left: 1px solid var(--line) !important;
+    border-top: 0 !important;
+  }
+
+  .tool-rail.mobile-overlay-open .pen-flyout .pen-profiles {
+    width: auto !important;
+    max-width: 220px !important;
+    max-height: none !important;
+    flex-wrap: nowrap !important;
+    padding-left: 8px !important;
+    border-left: 1px solid var(--line) !important;
+    border-top: 0 !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+  }
+
+  .tool-rail.mobile-overlay-open .insert-flyout .insert-head,
+  .tool-rail.mobile-overlay-open .insert-flyout .insert-title {
+    display: none !important;
+  }
+
+  .tool-rail.mobile-overlay-open .insert-flyout .insert-group {
+    display: flex !important;
+    align-items: center !important;
+    flex: 0 0 auto;
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+    border-top: 0 !important;
+  }
+
+  .tool-rail.mobile-overlay-open .insert-flyout .insert-group + .insert-group {
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+  }
+
+  .tool-rail.mobile-overlay-open .insert-flyout .insert-grid {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    grid-template-columns: none !important;
+  }
+
+  .tool-rail.mobile-overlay-open .insert-flyout .insert-grid > * {
+    flex: 0 0 auto;
+  }
+
   .tool-rail.mobile-overlay-open .pen-flyout .pen-color-panel {
     max-height: 32dvh;
+  }
+
+  /* Menus inside the Canvas tool overlay open above the bottom bar and stay
+     inside the viewport. The bar allows overflow while a menu is open. */
+  .tool-rail.mobile-overlay-open:has(
+      .popover,
+      .object-menu,
+      .shape-more-menu,
+      .selection-menu,
+      .pen-color-panel,
+      .pen-profile-menu
+    ) {
+    overflow: visible !important;
+  }
+
+  .tool-rail.mobile-overlay-open .object-flyout .popover,
+  .tool-rail.mobile-overlay-open .pen-flyout .pen-color-panel,
+  .tool-rail.mobile-overlay-open .pen-profile-menu,
+  .tool-rail.mobile-overlay-open .object-menu,
+  .tool-rail.mobile-overlay-open .shape-more-menu,
+  .tool-rail.mobile-overlay-open .selection-menu {
+    position: fixed !important;
+    top: auto !important;
+    bottom: calc(100% + 8px) !important;
+    left: 8px !important;
+    right: 8px !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    max-height: 50dvh !important;
+    overflow-y: auto !important;
+    transform: none !important;
+    z-index: 100 !important;
+  }
+
+  .tool-rail.mobile-overlay-open .pen-flyout .pen-color-panel,
+  .tool-rail.mobile-overlay-open .pen-profile-menu {
+    right: auto !important;
+    width: min(230px, calc(100% - 16px)) !important;
+  }
+
+  .tool-rail.mobile-overlay-open .object-menu,
+  .tool-rail.mobile-overlay-open .selection-menu {
+    width: min(280px, calc(100% - 16px)) !important;
+  }
+
+  .tool-rail.mobile-overlay-open .shape-more-menu {
+    right: auto !important;
+    width: max-content !important;
+  }
+
+  /* The Form "add" menu hangs under the tucked bar on desktop; on a phone it
+     opens above the bar and stays inside the screen. */
+  .form-overlay-bar:has(.popover) {
+    overflow: visible !important;
+  }
+
+  .form-overlay-bar .form-add-menu {
+    position: fixed !important;
+    top: auto !important;
+    bottom: calc(100% + 8px) !important;
+    left: 8px !important;
+    right: 8px !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: 50dvh !important;
+    overflow-y: auto !important;
+    z-index: 100 !important;
   }
 
   /* Place window: on phones only full width, top half or bottom half. */

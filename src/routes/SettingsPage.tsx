@@ -27,6 +27,7 @@ import {
   DEFAULT_UI_SCALE,
   DEFAULT_UNDO_LIMIT,
   DEFAULT_FONT_WEIGHT,
+  DEFAULT_DISPLAY_FONT_WEIGHT,
   DEFAULT_CODE_FONT_WEIGHT,
   MIN_CODE_FONT_WEIGHT,
   MAX_CODE_FONT_WEIGHT,
@@ -1015,7 +1016,7 @@ export function SettingsPage() {
               />
               <div className="scale-marks mono">
                 <span>{MIN_FONT_WEIGHT}</span>
-                <span>{DEFAULT_FONT_WEIGHT}</span>
+                <span>{DEFAULT_DISPLAY_FONT_WEIGHT}</span>
                 <span>{MAX_FONT_WEIGHT}</span>
               </div>
             </div>

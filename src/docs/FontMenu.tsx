@@ -35,7 +35,7 @@ export function FontMenu({
   const active = normalizeFont(value);
   const choices = fontChoices(active);
   return (
-    <Pop align={align} className="font-menu" trigger={trigger}>
+    <Pop fixed align={align} className="font-menu" trigger={trigger}>
       {(close) => (
         <div className="font-menu-list">
           {choices.map((font) => (

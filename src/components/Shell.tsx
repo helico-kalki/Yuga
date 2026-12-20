@@ -190,7 +190,7 @@ export function Shell() {
 
   return (
     <div
-      className={`shell ${embedded ? 'shell-embed' : ''}`}
+      className={`shell ${embedded ? 'shell-embed' : ''} ${onDesk ? 'shell-desk' : ''}`}
       style={{ ['--accent' as string]: app?.accent ?? '#F5B23D' }}
     >
       <Outlet />

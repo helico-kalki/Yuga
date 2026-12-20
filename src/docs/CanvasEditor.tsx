@@ -48,6 +48,7 @@ import {
   Redo2,
   Ruler,
   Shapes,
+  SlidersHorizontal,
   Spline,
   Strikethrough,
   Subscript,
@@ -74,6 +75,7 @@ import { createFile, getPref, setPref } from '../lib/storage';
 import { toast } from '../lib/toast';
 import { getSettings, isStylusOnlyOnIpad } from '../lib/settings';
 import { useBarDragScroll } from '../lib/useBarDragScroll';
+import { useMobileMode } from '../lib/useMobileMode';
 import {
   LASER_CAPPED_LENGTH,
   publishLaser,
@@ -3191,6 +3193,7 @@ const MORE_SHAPE_OPTIONS: { id: ShapeKind; path: string; label: string }[] = (
 
 export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const tx = useUiText();
+  const mobileMode = useMobileMode();
   const doc = useDocStore((s) => s.doc)!;
   const tool = useDocStore((s) => s.tool);
   const setTool = useDocStore((s) => s.setTool);
@@ -3238,7 +3241,17 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   /* Image element whose source is being replaced. */
   const [mediaFor, setMediaFor] = useState<string | null>(null);
   const [flyout, setFlyout] = useState<
-    'shape' | 'insert' | 'pen' | 'marker' | 'laser' | 'eraser' | 'vector' | 'text' | 'select' | null
+    | 'shape'
+    | 'insert'
+    | 'pen'
+    | 'marker'
+    | 'laser'
+    | 'eraser'
+    | 'vector'
+    | 'text'
+    | 'select'
+    | 'options'
+    | null
   >(null);
   const [linkPreview, setLinkPreview] = useState<{ id: string; anchor: AnchorId } | null>(null);
   const cursorRef = useRef<Point | null>(null);
@@ -6485,6 +6498,73 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const lastLaserStroke = laser[laser.length - 1];
   const laserTip = lastLaserStroke?.points[lastLaserStroke.points.length - 1];
 
+  /* Canvas view options: the desktop chip at the bottom left and the same
+     controls inside the mobile action bar. */
+  const canvasZoomControls = (
+    <>
+      <button
+        className="iconbtn"
+        onClick={() => {
+          const state = useDocStore.getState();
+          state.setView({ zoom: state.doc!.view.zoom / 1.2 });
+        }}
+        title={tx('Herauszoomen')}
+      >
+        <ZoomOut />
+      </button>
+      <span className="zval">{Math.round(view.zoom * 100)}%</span>
+      <button
+        className="iconbtn"
+        onClick={() => {
+          const state = useDocStore.getState();
+          state.setView({ zoom: state.doc!.view.zoom * 1.2 });
+        }}
+        title={tx('Hineinzoomen')}
+      >
+        <ZoomIn />
+      </button>
+      <button className="iconbtn" onClick={fit} title={tx('Einpassen (⌘0)')}>
+        <Maximize />
+      </button>
+      <button
+        className={`iconbtn ${rulers ? 'on' : ''}`}
+        onClick={() => setRulers((value) => !value)}
+        title={tx('Lineale')}
+        aria-pressed={rulers}
+      >
+        <Ruler />
+      </button>
+      <button
+        className={`iconbtn ${snapNodes ? 'on' : ''}`}
+        onClick={() => setSnapNodes((value) => !value)}
+        title={tx('Knoten-Rastung')}
+        aria-pressed={snapNodes}
+      >
+        <Magnet />
+      </button>
+      <button
+        className={`iconbtn ${snapGrid ? 'on' : ''}`}
+        onClick={() => setSnapGrid((value) => !value)}
+        title={tx('Raster-Rastung')}
+        aria-pressed={snapGrid}
+      >
+        <LayoutGrid />
+      </button>
+      <button
+        className={`iconbtn ${showGrid ? 'on' : ''}`}
+        onClick={() => setShowGrid((value) => !value)}
+        title={tx('Raster anzeigen')}
+        aria-pressed={showGrid}
+      >
+        <Grid2x2 />
+      </button>
+      <span className="zoom-sep" />
+      <span ref={coordRef} className="zoom-pos mono">
+        x — · y —
+      </span>
+    </>
+  );
+
   return (
     <div className="doc-body">
       {presenting && (doc.scenes ?? []).some((scene) => !scene.excluded) && (
@@ -7954,68 +8034,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           )}
         </div>
 
-        <div className="canvas-zoom zoom-chip">
-          <button
-            className="iconbtn"
-            onClick={() => {
-              const state = useDocStore.getState();
-              state.setView({ zoom: state.doc!.view.zoom / 1.2 });
-            }}
-            title={tx('Herauszoomen')}
-          >
-            <ZoomOut />
-          </button>
-          <span className="zval">{Math.round(view.zoom * 100)}%</span>
-          <button
-            className="iconbtn"
-            onClick={() => {
-              const state = useDocStore.getState();
-              state.setView({ zoom: state.doc!.view.zoom * 1.2 });
-            }}
-            title={tx('Hineinzoomen')}
-          >
-            <ZoomIn />
-          </button>
-          <button className="iconbtn" onClick={fit} title={tx('Einpassen (⌘0)')}>
-            <Maximize />
-          </button>
-          <button
-            className={`iconbtn ${rulers ? 'on' : ''}`}
-            onClick={() => setRulers((value) => !value)}
-            title={tx('Lineale')}
-            aria-pressed={rulers}
-          >
-            <Ruler />
-          </button>
-          <button
-            className={`iconbtn ${snapNodes ? 'on' : ''}`}
-            onClick={() => setSnapNodes((value) => !value)}
-            title={tx('Knoten-Rastung')}
-            aria-pressed={snapNodes}
-          >
-            <Magnet />
-          </button>
-          <button
-            className={`iconbtn ${snapGrid ? 'on' : ''}`}
-            onClick={() => setSnapGrid((value) => !value)}
-            title={tx('Raster-Rastung')}
-            aria-pressed={snapGrid}
-          >
-            <LayoutGrid />
-          </button>
-          <button
-            className={`iconbtn ${showGrid ? 'on' : ''}`}
-            onClick={() => setShowGrid((value) => !value)}
-            title={tx('Raster anzeigen')}
-            aria-pressed={showGrid}
-          >
-            <Grid2x2 />
-          </button>
-          <span className="zoom-sep" />
-          <span ref={coordRef} className="zoom-pos mono">
-            x — · y —
-          </span>
-        </div>
+        {!mobileMode && <div className="canvas-zoom zoom-chip">{canvasZoomControls}</div>}
 
         <div
           className={`tool-rail dock-${railDock}${railAt ? ' is-dragging' : ''}${flyout ? ' mobile-overlay-open' : ''}`}
@@ -8042,8 +8061,17 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
             aria-label={tx('Zur Werkzeugleiste')}
             onClick={() => setFlyout(null)}
           >
-            {(TOOLS.find((item) => item.id === tool) ?? TOOLS[0]).icon}
+            {flyout === 'options' ? (
+              <SlidersHorizontal />
+            ) : (
+              (TOOLS.find((item) => item.id === tool) ?? TOOLS[0]).icon
+            )}
           </button>
+          {mobileMode && flyout === 'options' && (
+            <div className="tool-slot flyout-open canvas-options-slot">
+              <div className="canvas-zoom canvas-zoom-inline">{canvasZoomControls}</div>
+            </div>
+          )}
           <button
             className="rail-grip"
             data-no-drag-scroll
@@ -8060,7 +8088,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               <GripVertical />
             )}
           </button>
-          <div className="rail-sep" />
           <button
             className="tool"
             onClick={() => useDocStore.getState().undo()}
@@ -8077,7 +8104,17 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           >
             <Redo2 />
           </button>
-          <div className="rail-sep" />
+          {mobileMode && (
+            <button
+              className={`tool canvas-options-btn${flyout === 'options' ? ' on' : ''}`}
+              onClick={() => setFlyout(flyout === 'options' ? null : 'options')}
+              title={tx('Canvas-Optionen')}
+              aria-label={tx('Canvas-Optionen')}
+              aria-pressed={flyout === 'options'}
+            >
+              <SlidersHorizontal />
+            </button>
+          )}
           {TOOLS.map((t) => (
             <div
               key={t.id}

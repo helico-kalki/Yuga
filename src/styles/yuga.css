@@ -284,6 +284,25 @@
 }
 
 /* Mail — three-pane client -------------------------------------- */
+.yuga-page.is-mail {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: none;
+  height: calc(100vh / var(--ui) - 52px);
+  padding: 0;
+}
+.yuga-page.is-mail .yuga-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+}
+html.embed .yuga-page.is-mail {
+  height: 100vh;
+  padding-bottom: 0;
+}
 .mail-client {
   display: grid;
   grid-template-columns: 208px minmax(280px, 360px) minmax(0, 1fr);
@@ -294,14 +313,17 @@
   border-radius: var(--r-md);
   background: #080808;
 }
+.yuga-page.is-mail .mail-client {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+}
 .mail-client-loading {
   display: grid;
   place-items: center;
   color: var(--muted);
-}
-/* Embedded panes have a smaller page footer, so the client can grow. */
-html.embed .mail-client {
-  height: calc(100vh - 84px);
 }
 
 .mail-rail {

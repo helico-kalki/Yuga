@@ -1,6 +1,6 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 19. Dezember 2026 · Version 0.11.184
+Stand: 20. Dezember 2026 · Version 0.11.197
 
 ## 1. Was gebaut wurde
 
@@ -415,6 +415,79 @@ Akzent, Text und Schattenfarbe.
 
 0.11.108 nutzt als Standard-Konturfarbe von Widgets die Text-Variable der
 Palette.
+
+0.11.197 lässt **Mail** das ganze Fenster ausfüllen: Die Seite hat keinen Rand und keine maximale Breite mehr, und die drei Spalten dehnen sich auf die volle Fensterbreite und -höhe aus. Auch eingebettet im Desk reicht Mail bis an alle Kanten.
+
+0.11.196 setzt die Standard-Schriftstärke der Überschriften auf **500**. Bestehende Workspaces mit dem alten Standardwert 400 werden einmalig umgestellt; eigene Einstellungen bleiben erhalten. Der Standardwert ist auch in der Skala der Einstellungen markiert.
+
+0.11.195 setzt die Standardschriften neu: **Beschriftungen** nutzen **Martian Mono**, **Überschriften** nutzen **Geist**. Bestehende Workspaces mit den alten Standardwerten werden einmalig umgestellt; eigene Schriftwahlen bleiben erhalten.
+
+0.11.194 zeigt die **Canvas-Optionen** auf Mobilgeräten jetzt auch in **Pix**, **3D** und **Map**: Die Zoom-Leisten am unteren Rand werden dort ausgeblendet und öffnen sich über denselben Schaltflächen-Knopf in der Aktionsleiste wie im Canvas. Die X/Y-Anzeige in den Canvas-Optionen nutzt dieselbe Schrift, Farbe und zentrierte Breite wie die Zoom-Prozentanzeige. In der mobilen Karte sitzen das Info-Fenster und die Tourdetails oberhalb der unteren Aktionsleiste und werden nicht mehr abgeschnitten.
+
+0.11.193 legt eine `LICENSE`-Datei an: Der eigene Yuga-Code und die eigenen
+Assets stehen unter CC0 1.0 Universal. Die Ausnahmen sind dort aufgeführt:
+Schriftarten (SIL OFL 1.1), npm- und Cargo-Abhängigkeiten, externe Dienste
+sowie lokale Referenzordner.
+
+0.11.192 hält Menüs aus den unteren mobilen Aktionsleisten im sichtbaren
+Bereich. Typface-, Farb-, Ausrichtungs- und Listenmenüs hängen jetzt am
+Viewport (`Pop`), öffnen über der Leiste, wenn unten kein Platz ist, und werden
+an den Bildschirmrand geklemmt. FontMenu nutzt immer diese feste Position.
+Auch die eigenen Menüs der Canvas-Werkzeugleiste (Objekt-, Form-, Auswahl-,
+Farb- und Profilmenüs) sowie das Form-Menü öffnen auf Handy und Tablet über
+der unteren Leiste.
+
+0.11.191 ergänzt `SETUP.md` als vollständige Einrichtungsanleitung für
+Cloudflare (D1, Access, API_ORIGIN, Deploy), lokalen Betrieb ohne Docker,
+Docker Compose, Raspberry Pi (ARM64), Tailscale Serve und Updates. README und
+Doku verweisen darauf.
+
+0.11.190 baut ein unabhängiges lokales Backend für den Raspberry Pi. Eine
+zentrale Plattformwahl (`APP_PLATFORM=cloudflare|local`) trennt die unveränderte
+Cloudflare-D1-Implementierung vom lokalen SQLite-Adapter. Die gemeinsame
+Cloud-Service-Schicht enthält Chunking, Validierung und Tombsstones; die
+D1-Shards `DB_0` … `DB_9` bleiben auf Cloudflare erhalten. Lokal speichert eine
+einzelne SQLite-Datei in `./data` mit WAL, Foreign Keys und versionierten
+Migrationen (automatisches Backup vor Migrationen). Der Node-Server liefert
+`dist`, Cloud-API, WebSocket-Kollaboration und Proxy zu `server-rs`; Docker
+Compose und Dockerfile sind für ARM64 ausgelegt, der Port liegt nur auf
+`127.0.0.1` für Tailscale Serve. Konten bleiben deaktiviert. Details stehen in
+`docs/LOCAL_BACKEND.md`.
+
+0.11.189 zeigt Handy- und iPad-Seiten mit voller Bildschirmgröße im Maßstab
+1:1. Die UI-Skalierung `--ui` aus den Einstellungen gilt nur noch auf Geräten
+mit Maus und Tastatur; auf Touch-Geräten füllen die Apps den verfügbaren
+Platz, ohne dass Seiten zu groß werden und scrollen. Außerdem sind die
+Trennlinien zwischen Ziehgriff, Rückgängig/Wiederholen und den Aktionen in den
+Aktionsleisten von Canvas, Text, Form, Karte und Pics entfernt.
+
+0.11.188 behebt den schwarzen Bildschirm im **Desk**: Die Shell des Desk hat
+jetzt eine feste Höhe, sodass Desk und Fenster den sichtbaren Bildschirm
+vollständig ausfüllen. Außerdem werden alte Schrift-Kennungen wie `martian`
+beim Laden zu **Martian Mono** normalisiert, und relative Datumsangaben wie
+**gerade eben** sind jetzt über `tr()` übersetzt.
+
+0.11.186 heftet die Auswahl-Aktionsleiste in **Files** auf Mobilgeräten wie die
+anderen Aktionsleisten an den unteren Rand. Sie ist eine horizontale,
+seitlich scrollbare Reihe ohne Griff und folgt der Bildschirmtastatur.
+
+0.11.187 synchronisiert die **Einstellungen** jetzt über **Cloud-Sync**:
+Design, Sprache, Schriften, UI-Größe, Stylus-, Karten- und Navigationsoptionen
+sowie alle weiteren Einstellungen liegen als eigener Datensatz `settings` in
+der Cloud und werden geräteübergreifend abgeglichen. Konflikte löst wie bei
+Dateien der Zeitstempel der letzten Änderung; lokale Änderungen werden sofort
+im Hintergrund hochgeladen, fremde Änderungen ohne Rückkanal übernommen.
+
+0.11.185 behebt die mobile Aktionsleiste auf Handy und iPad: Der Griff zum
+Verschieben verschwindet in der mobilen Leiste, und alle geöffneten Overlays
+bleiben in einer horizontalen, seitlich scrollbaren Reihe. Die Zoom-Leiste
+unten links wird auf Mobilgeräten ausgeblendet; ihre Bedienung öffnet sich als
+**Canvas-Optionen** über eine neue Schaltfläche neben Rückgängig und
+Wiederholen in der Leiste. Der Desk und das Canvas-Fenster füllen auf Handy
+und iPad den sichtbaren Bildschirm bis zum unteren Rand; die Fensterhöhe ist
+nicht mehr auf `100vh - 160px` begrenzt. Die Aktionsleiste misst den
+Tastatur-Überstand jetzt auch in eingebetteten Desk-Frames über den äußeren
+`visualViewport` und bleibt so vollständig über der Bildschirmtastatur.
 
 0.11.184 gibt dem **iPad** dieselbe Anordnung wie dem Handy: Die mobilen
 Aktionsleisten, die gestapelte Fensteransicht, der Dialog **Fenster platzieren**

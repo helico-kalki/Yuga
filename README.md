@@ -3,18 +3,18 @@
 **WIP centralised, interconnected, super versatile and cross-platform workspace with local AI ("Everything App")**
 
 - WIP local AI integration (terminal, qwen3-4b/-8b)
-- text documents (like google docs)
 - canvas with vector and presentation functionality (like figma designer, miro, freeform, powerpoint & prezi combined)
+- text documents (like google docs)
 - widgets in canvas & text (many many widgets, from websites to places to stocks to chess & 3D-graph)
 - pixel IMP (like paint.net)
-- video & audio editor (WIP music maker and animation included)
+- video & audio editor
 - maps with live navigation
 - code editor
 - 3D CAD with 3D printing slicer
-- tasks
-- calendar
-- e-mail
-- databases
+- WIP tasks
+- WIP calendar
+- WIP e-mail
+- WIP databases
 - graph view (like obsidian)
 - interconnection & links
 - file manager with trash bin
@@ -53,3 +53,5 @@ static hosting) is Rust in `server-rs/`.
 - dev: `npm run server` (Rust API on 8788, needs Rust; see `server-rs/README.md`)
   and `npm run dev` (Vite on 5173, proxies `/api` to the Rust server)
 - build and serve: `npm run build`, then `npm start` (Rust serves `dist` on 4173)
+- setup for Cloudflare, local, Docker, Raspberry Pi and Tailscale: see [`SETUP.md`](SETUP.md)
+- local Raspberry Pi backend details: see [`docs/LOCAL_BACKEND.md`](docs/LOCAL_BACKEND.md); `npm run local` starts the local HTTP/SQLite server on 4173

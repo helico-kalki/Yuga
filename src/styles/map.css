@@ -1584,9 +1584,13 @@
     top: auto;
     left: 8px;
     right: 8px;
-    bottom: 8px;
+    bottom: calc(50px + var(--kb-inset, 0px) + env(safe-area-inset-bottom));
     width: auto;
-    max-height: 52%;
+    max-height: min(52%, calc(100% - 140px));
+  }
+  .route-details {
+    bottom: calc(50px + var(--kb-inset, 0px) + env(safe-area-inset-bottom));
+    max-height: calc(100% - 140px);
   }
   .map-scale {
     right: 8px;

@@ -75,23 +75,63 @@ export function App() {
     void import('./yuga/records').then((records) => records.migrateYugaRecords());
   }, []);
 
-  /* Keep mobile action bars above the on-screen keyboard. */
+  /* Keep mobile action bars above the on-screen keyboard. In the desk, the
+     editors live in frames: the keyboard resizes the outer visual viewport,
+     so the frame measures the overlap against its own box. */
   useEffect(() => {
-    const vv = window.visualViewport;
+    const root = document.documentElement;
+    const inFrame = window.self !== window.top;
+    let parentWin: Window | null = null;
+    if (inFrame) {
+      try {
+        parentWin = window.parent;
+      } catch {
+        parentWin = null;
+      }
+    }
     const sync = () => {
-      const inset = vv
-        ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop)
-        : 0;
-      document.documentElement.style.setProperty('--kb-inset', `${Math.round(inset)}px`);
+      let inset = 0;
+      if (inFrame) {
+        try {
+          const frame = window.frameElement as HTMLElement | null;
+          const rect = frame?.getBoundingClientRect();
+          const view = parentWin?.visualViewport;
+          if (rect && view) {
+            const overlap = Math.max(0, rect.bottom - (view.offsetTop + view.height));
+            const ratio = window.innerHeight / Math.max(1, rect.height);
+            inset = overlap * ratio;
+          } else if (rect && parentWin) {
+            const overlap = Math.max(0, rect.bottom - parentWin.innerHeight);
+            const ratio = window.innerHeight / Math.max(1, rect.height);
+            inset = overlap * ratio;
+          }
+        } catch {
+          inset = 0;
+        }
+      } else {
+        const vv = window.visualViewport;
+        inset = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+      }
+      root.style.setProperty('--kb-inset', `${Math.round(inset)}px`);
     };
+    const vv = window.visualViewport;
+    const parentView = parentWin?.visualViewport;
     sync();
     vv?.addEventListener('resize', sync);
     vv?.addEventListener('scroll', sync);
+    parentView?.addEventListener('resize', sync);
+    parentView?.addEventListener('scroll', sync);
     window.addEventListener('resize', sync);
+    document.addEventListener('focusin', sync);
+    document.addEventListener('focusout', sync);
     return () => {
       vv?.removeEventListener('resize', sync);
       vv?.removeEventListener('scroll', sync);
+      parentView?.removeEventListener('resize', sync);
+      parentView?.removeEventListener('scroll', sync);
       window.removeEventListener('resize', sync);
+      document.removeEventListener('focusin', sync);
+      document.removeEventListener('focusout', sync);
     };
   }, []);
 

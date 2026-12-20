@@ -23,9 +23,9 @@
   --blue: #3b82f6;
 
   --sans: 'Geist Variable', 'Geist', ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --display: 'Martian Mono Variable', 'Martian Mono', ui-monospace, monospace;
+  --display: 'Geist Variable', 'Geist', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --serif: 'Newsreader', Georgia, serif;
-  --mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --mono: 'Martian Mono Variable', 'Martian Mono', ui-monospace, SFMono-Regular, monospace;
   --code-mono: 'Martian Mono Variable', 'Martian Mono', ui-monospace, SFMono-Regular, monospace;
 
   --r-xs: 5px;
@@ -45,10 +45,10 @@
   --fw-semibold: 600;
   --fw-bold: 700;
   /* Heading/display typeface weights from Settings. */
-  --display-font-weight: 400;
-  --display-fw-medium: 500;
-  --display-fw-semibold: 600;
-  --display-fw-bold: 700;
+  --display-font-weight: 500;
+  --display-fw-medium: 600;
+  --display-fw-semibold: 700;
+  --display-fw-bold: 800;
   /* Weight of the code typeface, set separately in Settings. */
   --code-font-weight: 400;
 }
@@ -503,12 +503,15 @@ textarea.field {
   width: 13px;
   height: 13px;
 }
-.zoom-chip .zoom-pos {
+.zoom-chip .zoom-pos,
+.canvas-zoom .zoom-pos,
+.pics-zoom-inline .zoom-pos,
+.map-zoom-inline .zoom-pos {
   min-width: 82px;
   padding: 0 4px;
   color: var(--dim);
   font-family: var(--mono);
-  font-size: 8.5px;
+  font-size: 9px;
   text-align: center;
   white-space: nowrap;
 }

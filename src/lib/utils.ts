@@ -1,3 +1,6 @@
+import { tr } from './i18n';
+import { getSettings } from './settings';
+
 export const uid = (prefix = '') =>
   prefix + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
 
@@ -18,11 +21,13 @@ export function formatDate(ts: number) {
   const d = new Date(ts);
   const now = new Date();
   const diff = now.getTime() - ts;
-  if (diff < 60_000) return 'gerade eben';
-  if (diff < 3_600_000) return `vor ${Math.floor(diff / 60_000)} Min.`;
+  const locale = getSettings().language === 'de' ? 'de-DE' : 'en-US';
+  if (diff < 60_000) return tr('gerade eben');
+  if (diff < 3_600_000)
+    return tr('vor {n} Min.').split('{n}').join(String(Math.floor(diff / 60_000)));
   if (d.toDateString() === now.toDateString())
-    return d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-  return d.toLocaleDateString('de-DE', { day: '2-digit', month: 'short', year: 'numeric' });
+    return d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 export async function copyText(text: string) {

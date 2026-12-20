@@ -100,8 +100,9 @@ export const DEFAULT_SHORTCUTS: Record<ShortcutId, string> = {
 };
 
 export const DEFAULT_CODE_FONT = 'Martian Mono';
-export const DEFAULT_MONO_FONT = 'JetBrains Mono';
+export const DEFAULT_MONO_FONT = 'Martian Mono';
 export const DEFAULT_FONT_WEIGHT = 400;
+export const DEFAULT_DISPLAY_FONT_WEIGHT = 500;
 export const MIN_FONT_WEIGHT = 300;
 export const MAX_FONT_WEIGHT = 700;
 export const DEFAULT_CODE_FONT_WEIGHT = 400;
@@ -151,7 +152,9 @@ export const DEFAULT_NAV_COLLECT_ASCENT = true;
 export const DEFAULT_NAV_COLLECT_TIMES = true;
 
 const STORAGE_KEY = 'yuga:settings';
+const UPDATED_KEY = 'yuga:settings-updated-at';
 const CHANGE_EVENT = 'yuga:settings-changed';
+const LOCAL_CHANGE_EVENT = 'yuga:settings-local-change';
 const THEME_META = '#070707';
 const MODERATE_META = '#1a1a1e';
 const LIGHT_META = '#f7f5f1';
@@ -190,7 +193,40 @@ const LEGACY_FONT_PAIRS: Record<string, [string, string]> = {
   system: ['Geist', 'Geist'],
 };
 const DEFAULT_UI_FONT = 'Geist';
-const DEFAULT_DISPLAY_FONT = 'Martian Mono';
+const DEFAULT_DISPLAY_FONT = 'Geist';
+const OLD_DEFAULT_MONO_FONT = 'JetBrains Mono';
+const OLD_DEFAULT_DISPLAY_FONT = 'Martian Mono';
+const FONT_DEFAULTS_MIGRATION_KEY = 'yuga:settings-font-defaults-v2';
+const DISPLAY_WEIGHT_MIGRATION_KEY = 'yuga:settings-display-weight-v1';
+
+/** Move workspaces that still hold the old default faces to the new defaults once. */
+const migrateOldFontDefaults = (input: unknown): unknown => {
+  if (!input || typeof input !== 'object') return input;
+  const record = input as Partial<Settings>;
+  if (
+    record.monoFont !== OLD_DEFAULT_MONO_FONT &&
+    record.displayFont !== OLD_DEFAULT_DISPLAY_FONT
+  ) {
+    return input;
+  }
+  return {
+    ...record,
+    monoFont:
+      record.monoFont === OLD_DEFAULT_MONO_FONT ? DEFAULT_MONO_FONT : record.monoFont,
+    displayFont:
+      record.displayFont === OLD_DEFAULT_DISPLAY_FONT
+        ? DEFAULT_DISPLAY_FONT
+        : record.displayFont,
+  };
+};
+
+/** Lift the old 400 heading weight to the new 500 default once. */
+const migrateOldDisplayWeight = (input: unknown): unknown => {
+  if (!input || typeof input !== 'object') return input;
+  const record = input as Partial<Settings>;
+  if (record.displayFontWeight !== DEFAULT_FONT_WEIGHT) return input;
+  return { ...record, displayFontWeight: DEFAULT_DISPLAY_FONT_WEIGHT };
+};
 
 const normalizeFamily = (value: unknown, fallback: string) =>
   typeof value === 'string' && value.trim() ? value.trim() : fallback;
@@ -208,13 +244,14 @@ const normalize = (raw: unknown): Settings => {
   if (shortcuts.tabReopen === 'Mod+Alt+T') shortcuts.tabReopen = DEFAULT_SHORTCUTS.tabReopen;
   const legacyFont = LEGACY_FONT_PAIRS[String((input as { font?: unknown }).font ?? '')];
   const legacyCodeFont = LEGACY_CODE_FONTS[String(input.codeFont ?? '')];
+  const legacyMonoFont = LEGACY_CODE_FONTS[String(input.monoFont ?? '')];
   return {
     theme: isTheme(input.theme) ? input.theme : 'dark',
     language: isLanguage(input.language) ? input.language : 'en',
-    uiFont: normalizeFamily(input.uiFont, legacyFont?.[0] ?? DEFAULT_UI_FONT),
-    displayFont: normalizeFamily(input.displayFont, legacyFont?.[1] ?? DEFAULT_DISPLAY_FONT),
-    codeFont: normalizeFamily(input.codeFont, legacyCodeFont ?? DEFAULT_CODE_FONT),
-    monoFont: normalizeFamily(input.monoFont, DEFAULT_MONO_FONT),
+    uiFont: normalizeFamily(legacyFont?.[0] ?? input.uiFont, DEFAULT_UI_FONT),
+    displayFont: normalizeFamily(legacyFont?.[1] ?? input.displayFont, DEFAULT_DISPLAY_FONT),
+    codeFont: normalizeFamily(legacyCodeFont ?? input.codeFont, DEFAULT_CODE_FONT),
+    monoFont: normalizeFamily(legacyMonoFont ?? input.monoFont, DEFAULT_MONO_FONT),
     fontWeight: clampRange(
       input.fontWeight,
       MIN_FONT_WEIGHT,
@@ -225,7 +262,7 @@ const normalize = (raw: unknown): Settings => {
       input.displayFontWeight,
       MIN_FONT_WEIGHT,
       MAX_FONT_WEIGHT,
-      DEFAULT_FONT_WEIGHT,
+      DEFAULT_DISPLAY_FONT_WEIGHT,
     ),
     codeFontWeight: clampRange(
       input.codeFontWeight,
@@ -374,6 +411,13 @@ export const isIPad = () =>
   (/iPad/.test(navigator.userAgent) ||
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
+/** True on phones and tablets, which use the full viewport at 1:1. */
+export const isTouchUi = () =>
+  isIPad() ||
+  (typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(hover: none) and (pointer: coarse)').matches);
+
 /** True when iPad drawing ignores touch and accepts only a stylus. */
 export const isStylusOnlyOnIpad = () =>
   getSettings().stylusOnlyOnIpad && isIPad();
@@ -396,7 +440,35 @@ export function getSettings(): Settings {
   if (typeof window === 'undefined') return normalize(null);
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    current = normalize(raw ? JSON.parse(raw) : null);
+    let parsed: unknown = raw ? JSON.parse(raw) : null;
+    let migrated = false;
+    try {
+      const migrations = [
+        { key: FONT_DEFAULTS_MIGRATION_KEY, run: migrateOldFontDefaults },
+        { key: DISPLAY_WEIGHT_MIGRATION_KEY, run: migrateOldDisplayWeight },
+      ];
+      for (const migration of migrations) {
+        if (window.localStorage.getItem(migration.key)) continue;
+        window.localStorage.setItem(migration.key, '1');
+        if (!raw) continue;
+        const next = migration.run(parsed);
+        if (next !== parsed) {
+          parsed = next;
+          migrated = true;
+        }
+      }
+    } catch {
+      /* a blocked storage must not break reading the settings */
+    }
+    current = normalize(parsed);
+    if (migrated) {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
+        window.localStorage.setItem(UPDATED_KEY, String(Date.now()));
+      } catch {
+        /* a blocked storage must not break the controls */
+      }
+    }
   } catch {
     current = normalize(null);
   }
@@ -416,7 +488,7 @@ function apply(settings: Settings) {
   /* An iframe is already scaled by the desk host; scaling it again would
      double every screen. Only the outermost document owns the UI scale. */
   const top = window.self === window.top;
-  root.style.setProperty('--ui', top ? String(settings.uiScale) : '1');
+  root.style.setProperty('--ui', top && !isTouchUi() ? String(settings.uiScale) : '1');
   root.style.setProperty('--font-weight', String(settings.fontWeight));
   const weight = (delta: number) =>
     String(Math.min(900, settings.fontWeight + delta));
@@ -451,11 +523,13 @@ function apply(settings: Settings) {
   }
 }
 
-function save(settings: Settings) {
+function save(settings: Settings, remoteAt?: number) {
   current = settings;
+  const at = remoteAt ?? Date.now();
   if (typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+      window.localStorage.setItem(UPDATED_KEY, String(at));
     } catch {
       /* a blocked storage must not break the controls */
     }
@@ -463,7 +537,38 @@ function save(settings: Settings) {
   apply(settings);
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
+    /* Cloud sync listens to this and pushes the settings record. Remote
+       changes pass their timestamp and must not echo back to the cloud. */
+    if (remoteAt === undefined) {
+      window.dispatchEvent(new CustomEvent(LOCAL_CHANGE_EVENT, { detail: { at } }));
+    }
   }
+}
+
+/** Current settings JSON and local change time for cloud sync. */
+export function getSettingsForSync(): { value: string; ts: number } | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const stored = window.localStorage.getItem(STORAGE_KEY);
+    if (!stored) return null;
+    const ts = Number(window.localStorage.getItem(UPDATED_KEY)) || 0;
+    /* Send the normalized settings, never legacy ids such as `martian`. */
+    return { value: JSON.stringify(getSettings()), ts };
+  } catch {
+    return null;
+  }
+}
+
+/** Apply the settings record from another device without pushing it back. */
+export function applyRemoteSettings(raw: string, updatedAt: number) {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return;
+  }
+  if (!parsed || typeof parsed !== 'object') return;
+  save(normalize(parsed as Partial<Settings>), updatedAt);
 }
 
 export function updateSettings(

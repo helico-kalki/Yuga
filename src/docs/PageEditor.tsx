@@ -1100,7 +1100,6 @@ export function PageWorkspace({
           >
             <Redo2 />
           </button>
-          <span className="sep-v" />
           <button
             className={`fb-btn ${insertOpen ? 'on' : ''}`}
             title={tr('Einfügen')}
