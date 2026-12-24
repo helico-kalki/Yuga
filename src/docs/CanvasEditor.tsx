@@ -4364,7 +4364,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         setVectorCursor(null);
         setSnapGuide(null);
       },
-      onZoom: ({ scale, clientX, clientY }) => {
+      onZoom: ({ scale, clientX, clientY, dx, dy }) => {
         const state = useDocStore.getState();
         const d = state.doc;
         if (!d) return;
@@ -4372,8 +4372,9 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         const z = clamp(d.view.zoom * scale, 0.15, 4);
         const px = clientX - rect.left;
         const py = clientY - rect.top;
-        const wx = (px - d.view.x) / d.view.zoom;
-        const wy = (py - d.view.y) / d.view.zoom;
+        /* Anchor on the previous midpoint so the view also follows a drag. */
+        const wx = (px - dx - d.view.x) / d.view.zoom;
+        const wy = (py - dy - d.view.y) / d.view.zoom;
         state.setView({ zoom: z, x: px - wx * z, y: py - wy * z });
       },
     });
@@ -4914,6 +4915,16 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   };
 
   finishVectorRef.current = finishVector;
+
+  /* Mobile has no Enter or Escape key: leave the open path as it is or drop it. */
+  const cancelVector = () => {
+    gesture.current = null;
+    setDraftLine(null);
+    setVectorDraft(null);
+    setVectorDraftLinks([]);
+    setVectorCursor(null);
+    setSnapGuide(null);
+  };
 
   const addLineNode = (line: LineElement, segment: number) => {
     const nodes = line.nodes ?? [];
@@ -9041,6 +9052,32 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           }}
         />
       </div>
+
+      {mobileMode && tool === 'vector' && vectorDraft && vectorDraft.length > 0 && (
+        <div
+          className="canvas-draw-actions"
+          role="group"
+          aria-label={tx('Vektor / Linie')}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <button
+            type="button"
+            className="canvas-draw-btn"
+            title={tx('Abbrechen')}
+            onClick={cancelVector}
+          >
+            <X /> {tx('Abbrechen')}
+          </button>
+          <button
+            type="button"
+            className="canvas-draw-btn primary"
+            title={tx('Fertig')}
+            onClick={() => finishVector(false)}
+          >
+            <Check /> {tx('Fertig')}
+          </button>
+        </div>
+      )}
 
       <Inspector />
 

@@ -2178,13 +2178,31 @@ export function FormPage() {
         marqueeRef.current = null;
         setMarquee(null);
       },
-      onZoom: ({ scale }) => {
+      onZoom: ({ scale, dx, dy }) => {
         const camera = cameraRef.current;
         if (!camera) return;
-        applyCamera({
+        let next = {
           ...camera,
           distance: clamp(camera.distance / scale, 30, 6000),
-        });
+        };
+        if (dx || dy) {
+          const rect = canvas.getBoundingClientRect();
+          const focal = rect.height / 2 / Math.tan((42 * Math.PI) / 180 / 2);
+          const worldPerPixel = next.distance / focal;
+          const right = { x: Math.cos(next.yaw), y: Math.sin(next.yaw) };
+          const up = {
+            x: -Math.sin(next.yaw) * Math.sin(next.pitch),
+            y: Math.cos(next.yaw) * Math.sin(next.pitch),
+            z: Math.cos(next.pitch),
+          };
+          next = {
+            ...next,
+            tx: next.tx - right.x * dx * worldPerPixel + up.x * dy * worldPerPixel,
+            ty: next.ty - right.y * dx * worldPerPixel + up.y * dy * worldPerPixel,
+            tz: next.tz + up.z * dy * worldPerPixel,
+          };
+        }
+        applyCamera(next);
       },
       onEnd: () => {
         const camera = cameraRef.current;

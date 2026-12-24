@@ -2601,6 +2601,12 @@ button.folder-pill {
 
 /* Files on phones: filter chips, Git, Import, New folder, list/grid toggle
    and the storage size stay folded into one button until it is opened. */
+.files-mobile-row {
+  display: contents;
+}
+.files-mobile-search {
+  display: none;
+}
 .files-mobile-tools {
   display: none;
   align-items: center;
@@ -2636,6 +2642,37 @@ button.folder-pill {
 @media (max-width: 900px), (hover: none) and (pointer: coarse) {
   .files-mobile-tools {
     display: inline-flex;
+  }
+  .files-page {
+    padding-top: 8px;
+  }
+  .files-mobile-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+  }
+  .files-mobile-search {
+    display: block;
+    position: relative;
+    flex: 1;
+    min-width: 0;
+  }
+  .files-mobile-search .lucide {
+    position: absolute;
+    left: 9px;
+    top: 9px;
+    width: 14px;
+    height: 14px;
+    color: var(--muted);
+    pointer-events: none;
+  }
+  .files-mobile-search .field {
+    width: 100%;
+  }
+  .files-page:not(.tools-open) .lib-toolbar {
+    display: none;
   }
   .files-top {
     flex-direction: column;

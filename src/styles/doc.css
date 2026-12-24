@@ -2599,6 +2599,56 @@
   width: 13px;
   height: 13px;
 }
+/* Mobile finish/cancel bar for an open vector path. */
+.canvas-draw-actions {
+  position: fixed;
+  left: 50%;
+  bottom: calc(52px + env(safe-area-inset-bottom, 0px) + var(--kb-inset, 0px));
+  transform: translateX(-50%);
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+.canvas-draw-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 44px;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.canvas-draw-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.canvas-draw-btn:hover {
+  background: var(--hover);
+}
+.canvas-draw-btn.primary {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+.canvas-draw-btn.primary:hover {
+  background: color-mix(in srgb, var(--accent) 28%, transparent);
+}
 /* tool rail ------------------------------------------------- */
 /* Same shell as the 3D app's floating action bar: frosted panel, one pill.
    Dragging snaps it to the nearest canvas edge and turns it with the side. */

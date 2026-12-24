@@ -1922,18 +1922,35 @@ export function FilesPage() {
       }}
     >
       <div className="files-top">
-        <button
-          type="button"
-          className={`files-mobile-tools ${toolsOpen ? 'open' : ''}`}
-          aria-expanded={toolsOpen}
-          aria-label={t('files.filters')}
-          title={t('files.filters')}
-          onClick={() => setToolsOpen((open) => !open)}
-        >
-          <SlidersHorizontal size={13} />
-          <span>{activeFilterLabel}</span>
-          <ChevronDown size={11} />
-        </button>
+        <div className="files-mobile-row">
+          <button
+            type="button"
+            className={`files-mobile-tools ${toolsOpen ? 'open' : ''}`}
+            aria-expanded={toolsOpen}
+            aria-label={t('files.filters')}
+            title={t('files.filters')}
+            onClick={() => setToolsOpen((open) => !open)}
+          >
+            <SlidersHorizontal size={13} />
+            <span>{activeFilterLabel}</span>
+            <ChevronDown size={11} />
+          </button>
+          {!toolsOpen && (
+            <div className="search files-mobile-search">
+              <Search
+                size={14}
+                style={{ position: 'absolute', left: 9, top: 9, color: 'var(--muted)' }}
+              />
+              <input
+                className="field"
+                style={{ paddingLeft: 30 }}
+                placeholder={t('files.search')}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+          )}
+        </div>
         <div className="files-chips">
           <div className="chip-split">
             <button

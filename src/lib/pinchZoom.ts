@@ -11,6 +11,9 @@ export interface PinchFrame {
   total: number;
   clientX: number;
   clientY: number;
+  /** Drag of the midpoint since the previous frame, in client pixels. */
+  dx: number;
+  dy: number;
 }
 
 export interface PinchOptions {
@@ -88,11 +91,13 @@ export function attachPinchZoom(element: Element, options: PinchOptions): () => 
       prevMid = mid;
       return;
     }
+    const dx = mid.x - prevMid.x;
+    const dy = mid.y - prevMid.y;
     total *= scale;
     prevDistance = distance;
     prevMid = mid;
     event.preventDefault();
-    options.onZoom({ scale, total, clientX: mid.x, clientY: mid.y });
+    options.onZoom({ scale, total, clientX: mid.x, clientY: mid.y, dx, dy });
   };
 
   const onUp = (event: PointerEvent) => {

@@ -533,17 +533,23 @@ export const TileMap = forwardRef<TileMapHandle, Props>(function TileMap(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [interactive, view.zoom, view.center.lat, view.center.lon, size.w, size.h]);
 
-  /* Two-finger pinch zooms one tile level per ~1.6x spread, around the midpoint. */
+  /* Two-finger pinch zooms one tile level per ~1.6x spread around the
+     previous midpoint, so dragging the fingers also pans the map. */
   useEffect(() => {
     const root = rootRef.current;
     if (!root || !interactive) return;
     let startZoom = viewRef.current.zoom;
-    let applied = startZoom;
-    const zoomAt = (clientX: number, clientY: number, nextZoom: number) => {
+    const zoomAt = (
+      prevX: number,
+      prevY: number,
+      clientX: number,
+      clientY: number,
+      nextZoom: number,
+    ) => {
       const current = viewRef.current;
       const currentSize = sizeRef.current;
       if (!currentSize.w || !currentSize.h) return;
-      const anchor = fromClient(clientX, clientY, current, currentSize);
+      const anchor = fromClient(prevX, prevY, current, currentSize);
       const cursor = localPoint(clientX, clientY);
       const left = lonToX(anchor.lon, nextZoom) - cursor.x;
       const top = latToY(anchor.lat, nextZoom) - cursor.y;
@@ -571,13 +577,10 @@ export const TileMap = forwardRef<TileMapHandle, Props>(function TileMap(
         setDraftLasso([]);
         clickStart.current = null;
         startZoom = viewRef.current.zoom;
-        applied = startZoom;
       },
-      onZoom: ({ total, clientX, clientY }) => {
+      onZoom: ({ total, clientX, clientY, dx, dy }) => {
         const nextZoom = clampZoom(startZoom + Math.round(Math.log2(total) * 1.5));
-        if (nextZoom === applied) return;
-        applied = nextZoom;
-        zoomAt(clientX, clientY, nextZoom);
+        zoomAt(clientX - dx, clientY - dy, clientX, clientY, nextZoom);
       },
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps

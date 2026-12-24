@@ -3273,16 +3273,17 @@ export function PicsPage() {
         gesture.current = null;
         paintingRef.current = false;
       },
-      onZoom: ({ scale, clientX, clientY }) => {
+      onZoom: ({ scale, clientX, clientY, dx, dy }) => {
         const rect = stage.getBoundingClientRect();
         const px = clientX - rect.left;
         const py = clientY - rect.top;
         const current = viewRef.current;
         const zoom = clampView(current.zoom * scale);
+        /* Anchor on the previous midpoint so the view also follows a drag. */
         const next = {
           zoom,
-          x: px - ((px - current.x) / current.zoom) * zoom,
-          y: py - ((py - current.y) / current.zoom) * zoom,
+          x: px - ((px - dx - current.x) / current.zoom) * zoom,
+          y: py - ((py - dy - current.y) / current.zoom) * zoom,
         };
         viewRef.current = next;
         setView(next);

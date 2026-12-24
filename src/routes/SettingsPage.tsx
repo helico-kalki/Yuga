@@ -26,7 +26,6 @@ import {
   DEFAULT_SHORTCUTS,
   DEFAULT_UI_SCALE,
   defaultUiScale,
-  isTouchUi,
   DEFAULT_UNDO_LIMIT,
   DEFAULT_FONT_WEIGHT,
   DEFAULT_DISPLAY_FONT_WEIGHT,
@@ -128,7 +127,7 @@ const SETTINGS_SECTIONS: {
   { id: 'settings-sec-shortcuts', key: 'settings.shortcuts', icon: Keyboard },
 ];
 
-/** The UI size labels sit 30 points below the raw scale on desktop (1.3 × shows as 100 %). */
+/** The UI size labels sit 30 points below the raw scale (1.3 × shows as 100 %). */
 const SCALE_LABEL_OFFSET = 30;
 const scaleLabel = (scale: number, offset = SCALE_LABEL_OFFSET) =>
   Math.round(scale * 100) - offset;
@@ -450,10 +449,8 @@ export function SettingsPage() {
   };
   const [saved, setSaved] = useState(false);
   const cloud = useCloudSyncState();
-  /* Touch screens count 1:1 as 100 %, so their natural default reads 100 %. */
-  const scaleOffset = isTouchUi() ? 0 : SCALE_LABEL_OFFSET;
   const standardScale = defaultUiScale();
-  const percent = scaleLabel(settings.uiScale, scaleOffset);
+  const percent = scaleLabel(settings.uiScale);
 
   useEffect(() => {
     if (!saved) return;
@@ -776,21 +773,21 @@ export function SettingsPage() {
               <input
                 className="scale-range"
                 type="range"
-                min={scaleLabel(MIN_UI_SCALE, scaleOffset)}
-                max={scaleLabel(MAX_UI_SCALE, scaleOffset)}
+                min={scaleLabel(MIN_UI_SCALE)}
+                max={scaleLabel(MAX_UI_SCALE)}
                 step={1}
                 value={percent}
                 aria-label={t('settings.rangeAria')}
                 onChange={(event) => {
                   updateSettings({
-                    uiScale: (Number(event.target.value) + scaleOffset) / 100,
+                    uiScale: (Number(event.target.value) + SCALE_LABEL_OFFSET) / 100,
                   });
                 }}
               />
               <div className="scale-marks mono">
-                <span>{scaleLabel(MIN_UI_SCALE, scaleOffset)}%</span>
-                <span>{scaleLabel(DEFAULT_UI_SCALE, scaleOffset)}%</span>
-                <span>{scaleLabel(MAX_UI_SCALE, scaleOffset)}%</span>
+                <span>{scaleLabel(MIN_UI_SCALE)}%</span>
+                <span>{scaleLabel(DEFAULT_UI_SCALE)}%</span>
+                <span>{scaleLabel(MAX_UI_SCALE)}%</span>
               </div>
             </div>
           </section>

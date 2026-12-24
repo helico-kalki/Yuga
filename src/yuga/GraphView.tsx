@@ -754,12 +754,14 @@ export function GraphView() {
         drag.current = null;
         setHovered(null);
       },
-      onZoom: ({ scale, clientX, clientY }) => {
+      onZoom: ({ scale, clientX, clientY, dx, dy }) => {
         const current = viewState.current;
         const point = pointFromEvent({ clientX, clientY });
+        /* Anchor on the previous midpoint so the graph also follows a drag. */
+        const prev = pointFromEvent({ clientX: clientX - dx, clientY: clientY - dy });
         const world = {
-          x: (point.x - current.pan.x) / current.zoom,
-          y: (point.y - current.pan.y) / current.zoom,
+          x: (prev.x - current.pan.x) / current.zoom,
+          y: (prev.y - current.pan.y) / current.zoom,
         };
         const next = clamp(current.zoom * scale, 0.22, 3.5);
         const pan = { x: point.x - world.x * next, y: point.y - world.y * next };

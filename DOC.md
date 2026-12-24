@@ -1,6 +1,6 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 24. Dezember 2026 · Version 0.11.224
+Stand: 24. Dezember 2026 · Version 0.11.228
 
 ## 1. Was gebaut wurde
 
@@ -415,6 +415,14 @@ Akzent, Text und Schattenfarbe.
 
 0.11.108 nutzt als Standard-Konturfarbe von Widgets die Text-Variable der
 Palette.
+
+0.11.228 erlaubt beim Zwei-Finger-Zoom auf Touchscreens gleichzeitig das Verschieben der Ansicht: Bewegt sich der Mittelpunkt der beiden Finger, folgt die Ansicht dieser Bewegung in Canvas, Pics, 3D-Form, Karte und Yuga-Graph.
+
+0.11.227 zeigt in der mobilen **Dateien**-Ansicht die Suchleiste, wenn die Werkzeuge zusammengeklappt sind, direkt neben dem Filter-Knopf, und verkleinert den Abstand zwischen der Tab-Leiste oben und diesem Knopf deutlich.
+
+0.11.226 setzt den Standard der UI-Größe auf Mobilgeräten auf denselben Wert wie am Desktop: **100 %** entsprechen jetzt 1,3 × (bisher 130 %). Der Regler zeigt auf Touch-Geräten wie am Desktop 70–130 %, und alte gespeicherte Touch-Standardwerte (1,0) werden einmalig auf 1,3 umgestellt.
+
+0.11.225 ergänzt auf Mobilgeräten im **Canvas** beim Zeichnen eines Vektors bzw. einer Linie zwei Knöpfe über der Werkzeugleiste: **Fertig** schließt den offenen Pfad ab und **Abbrechen** verwirft ihn. Damit lässt sich ein Pfad auf Touch-Geräten auch ohne Enter- und Escape-Taste beenden.
 
 0.11.224 klappt in den Dateien auf Mobilgeräten Filter-Chips, Git, Import, Neuer Ordner, Listen-/Rasteransicht und Speichergröße in einen einzigen Werkzeug-Knopf zusammen: Er zeigt den aktiven Filter und blendet die Werkzeuge bei Bedarf ein; eine Filterwahl klappt sie wieder zu. Auf dem Desktop bleibt alles sichtbar.
 

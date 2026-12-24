@@ -109,8 +109,6 @@ export const DEFAULT_CODE_FONT_WEIGHT = 400;
 export const MIN_CODE_FONT_WEIGHT = 300;
 export const MAX_CODE_FONT_WEIGHT = 700;
 export const DEFAULT_UI_SCALE = 1.3;
-/** Touch screens start at the natural 1:1 size so their layout fits. */
-export const DEFAULT_TOUCH_UI_SCALE = 1.0;
 export const MIN_UI_SCALE = 1.0;
 export const MAX_UI_SCALE = 1.6;
 export const DEFAULT_UNDO_LIMIT = 250;
@@ -202,7 +200,7 @@ const OLD_DEFAULT_MONO_FONT = 'JetBrains Mono';
 const OLD_DEFAULT_DISPLAY_FONT = 'Martian Mono';
 const FONT_DEFAULTS_MIGRATION_KEY = 'yuga:settings-font-defaults-v2';
 const DISPLAY_WEIGHT_MIGRATION_KEY = 'yuga:settings-display-weight-v1';
-const TOUCH_SCALE_MIGRATION_KEY = 'yuga:settings-touch-scale-v1';
+const TOUCH_SCALE_MIGRATION_KEY = 'yuga:settings-touch-scale-v2';
 
 /** True on iPad and iPadOS, including Safari's desktop-class user agent. */
 export const isIPad = () =>
@@ -217,9 +215,8 @@ export const isTouchUi = () =>
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(hover: none) and (pointer: coarse)').matches);
 
-/** Default UI scale of this device: touch screens use 1:1, desktop 1.3. */
-export const defaultUiScale = () =>
-  isTouchUi() ? DEFAULT_TOUCH_UI_SCALE : DEFAULT_UI_SCALE;
+/** Default UI scale of every device: 1.3 × (shown as 100 %). */
+export const defaultUiScale = () => DEFAULT_UI_SCALE;
 
 /** Move workspaces that still hold the old default faces to the new defaults once. */
 const migrateOldFontDefaults = (input: unknown): unknown => {
@@ -250,15 +247,15 @@ const migrateOldDisplayWeight = (input: unknown): unknown => {
   return { ...record, displayFontWeight: DEFAULT_DISPLAY_FONT_WEIGHT };
 };
 
-/** Touch devices that still hold the old desktop default move to 1:1 once. */
+/** Touch devices that still hold the old 1:1 default move to 1.3 × once. */
 const migrateTouchUiScale = (input: unknown): unknown => {
   if (!isTouchUi() || !input || typeof input !== 'object') return input;
   const record = input as Partial<Settings>;
   if (
     typeof record.uiScale === 'number' &&
-    Math.abs(record.uiScale - DEFAULT_UI_SCALE) < 0.001
+    Math.abs(record.uiScale - 1.0) < 0.001
   ) {
-    return { ...record, uiScale: DEFAULT_TOUCH_UI_SCALE };
+    return { ...record, uiScale: DEFAULT_UI_SCALE };
   }
   return input;
 };
