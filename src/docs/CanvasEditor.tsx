@@ -1,4 +1,13 @@
-import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlignCenter,
   AlignJustify,
@@ -29,6 +38,7 @@ import {
   Square,
   GripHorizontal,
   GripVertical,
+  Hand,
   ChevronDown,
   Highlighter,
   IndentDecrease,
@@ -48,6 +58,7 @@ import {
   Redo2,
   Ruler,
   Shapes,
+  Settings,
   SlidersHorizontal,
   Spline,
   Strikethrough,
@@ -92,14 +103,25 @@ import {
 import { attachPinchZoom } from '../lib/pinchZoom';
 import { ColorPanel, ColorPicker } from './ColorPicker';
 import { FlyoutSwatch } from './FlyoutSwatch';
-import { ElementControls, Inspector, MirroringIcon } from './Inspector';
+import { ElementControls, Inspector, MirroringIcon, SizeFields } from './Inspector';
 import { InsertMenu } from './InsertMenu';
 import { ScenePresenter } from './ScenePresenter';
 import { WidgetView } from './WidgetView';
 import { MediaSourceDialog } from './MediaSourceDialog';
 import { createWidget, widgetTitle } from './widgets';
 import { CANVAS_GRID, SCENE_GRID, sceneFromViewport, sceneTitle } from './scenes';
-import { addTableColumn, addTableRow } from './tableOps';
+import {
+  addTableColumn,
+  addTableRow,
+  clampTableColumnWidth,
+  clampTableRowHeight,
+  moveTableColumn,
+  moveTableRow,
+  tableCellFill,
+  tableColWidths,
+  tableColumnCount,
+  tableRowHeights,
+} from './tableOps';
 import { canvasSvg, printHtml, sceneSvg, svgToJpeg, svgToPdf, svgToPng } from './export';
 import { useDocStore, type CanvasStyle, type Tool } from './store';
 import { isTextual } from './types';
@@ -238,10 +260,10 @@ const sameRichStyle = (a: RichOverride, b: RichOverride) => {
   return true;
 };
 
-/** Splits a note into text runs with their resolved formatting overrides. */
-const noteRichSegments = (el: NoteElement) => {
-  const len = el.text.length;
-  const ranges = (el.rich ?? [])
+/** Splits text into runs with their resolved formatting overrides. */
+const richSegmentsOf = (text: string, rich?: NoteTextRange[] | null) => {
+  const len = text.length;
+  const ranges = (rich ?? [])
     .filter(
       (range) =>
         Number.isFinite(range.start) &&
@@ -269,24 +291,28 @@ const noteRichSegments = (el: NoteElement) => {
     for (const range of ranges) {
       if (range.start <= start && range.end >= end) Object.assign(style, richStyleOf(range));
     }
-    segments.push({ start, end, text: el.text.slice(start, end), style });
+    segments.push({ start, end, text: text.slice(start, end), style });
   }
-  if (!segments.length) segments.push({ start: 0, end: len, text: el.text, style: {} });
+  if (!segments.length) segments.push({ start: 0, end: len, text, style: {} });
   return segments;
 };
 
+/** Splits a note into text runs with their resolved formatting overrides. */
+const noteRichSegments = (el: NoteElement) => richSegmentsOf(el.text, el.rich);
+
 /** Adds a style patch to one character range, leaving other text untouched. */
-const applyRichPatch = (
-  el: NoteElement,
+const applyTextRichPatch = (
+  text: string,
+  rich: NoteTextRange[] | null | undefined,
   start: number,
   end: number,
   patch: Partial<CanvasStyle>,
 ): NoteTextRange[] => {
-  const len = el.text.length;
+  const len = text.length;
   const s = Math.max(0, Math.min(start, len));
   const e = Math.max(s, Math.min(end, len));
-  if (e <= s) return el.rich ?? [];
-  const segments = noteRichSegments(el);
+  if (e <= s) return rich ?? [];
+  const segments = richSegmentsOf(text, rich);
   const points = new Set<number>([0, len, s, e]);
   for (const seg of segments) {
     points.add(seg.start);
@@ -323,6 +349,13 @@ const applyRichPatch = (
   }
   return out;
 };
+
+const applyRichPatch = (
+  el: NoteElement,
+  start: number,
+  end: number,
+  patch: Partial<CanvasStyle>,
+): NoteTextRange[] => applyTextRichPatch(el.text, el.rich, start, end, patch);
 
 /** Moves rich ranges after a text edit so unchanged text keeps its style. */
 const rebaseRich = (
@@ -394,20 +427,35 @@ const noteBoxBorder = (el: NoteElement): string => {
   return 'none';
 };
 
-const richSpanStyle = (el: NoteElement, style: RichOverride): Record<string, string> => {
-  const script = style.script ?? el.script ?? 'none';
-  const size = style.fontSize ?? el.fontSize;
-  const underline = style.underline ?? el.underline;
-  const strike = style.strike ?? el.strike;
-  const highlight = style.highlight ?? el.highlight;
-  const highlightAlpha = style.highlightAlpha ?? el.highlightAlpha ?? 1;
+interface RichBaseStyle {
+  color: string;
+  colorAlpha?: number;
+  fontSize: number;
+  fontFamily: string;
+  lineHeight?: number;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+  script?: 'sub' | 'super' | 'none';
+  highlight?: string;
+  highlightAlpha?: number;
+}
+
+const richRunStyle = (base: RichBaseStyle, style: RichOverride): Record<string, string> => {
+  const script = style.script ?? base.script ?? 'none';
+  const size = style.fontSize ?? base.fontSize;
+  const underline = style.underline ?? base.underline;
+  const strike = style.strike ?? base.strike;
+  const highlight = style.highlight ?? base.highlight;
+  const highlightAlpha = style.highlightAlpha ?? base.highlightAlpha ?? 1;
   const out: Record<string, string> = {
-    color: withAlpha(style.color ?? el.color, style.colorAlpha ?? el.colorAlpha ?? 1),
-    fontFamily: fontStack(style.fontFamily ?? el.fontFamily),
+    color: withAlpha(style.color ?? base.color, style.colorAlpha ?? base.colorAlpha ?? 1),
+    fontFamily: fontStack(style.fontFamily ?? base.fontFamily),
     fontSize: `${script === 'none' ? size : size * 0.72}px`,
-    lineHeight: String(el.lineHeight ?? 1.32),
-    fontWeight: (style.bold ?? el.bold) ? '700' : '400',
-    fontStyle: (style.italic ?? el.italic) ? 'italic' : 'normal',
+    lineHeight: String(base.lineHeight ?? 1.32),
+    fontWeight: (style.bold ?? base.bold) ? '700' : '400',
+    fontStyle: (style.italic ?? base.italic) ? 'italic' : 'normal',
     textDecoration:
       [underline ? 'underline' : '', strike ? 'line-through' : '']
         .filter(Boolean)
@@ -420,6 +468,9 @@ const richSpanStyle = (el: NoteElement, style: RichOverride): Record<string, str
   }
   return out;
 };
+
+const richSpanStyle = (el: NoteElement, style: RichOverride): Record<string, string> =>
+  richRunStyle(el, style);
 
 const fillRichSpans = (host: HTMLElement, el: NoteElement) => {
   host.replaceChildren();
@@ -3224,6 +3275,8 @@ type LaserStroke = { id: number; points: Point[] };
 
 const TOOLS: { id: Tool; label: string; icon: React.ReactNode; key: string }[] = [
   { id: 'select', label: 'Auswahl', icon: <MousePointer2 />, key: 'V' },
+  /* Touch screens get a drag tool: one finger pans the canvas. */
+  { id: 'drag', label: 'Ziehen', icon: <Hand />, key: '' },
   { id: 'pen', label: 'Stift', icon: <PenTool />, key: 'P' },
   { id: 'marker', label: 'Marker', icon: <Highlighter />, key: 'M' },
   { id: 'eraser', label: 'Radierer', icon: <Eraser />, key: 'E' },
@@ -3375,6 +3428,13 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     lineNode?: { id: string; index: number };
     lineEnd?: { id: string; which: 'start' | 'end' };
   } | null>(null);
+  /* Settings menu of the selected element, opened from the chip next to the
+     move grip. Desktop: floating menu. Small screens: dialog. */
+  const [selectionMenu, setSelectionMenu] = useState<{
+    x: number;
+    y: number;
+    maxHeight?: number;
+  } | null>(null);
   /* Property labels stay hidden until their node is clicked or dragged. */
   const [activeProp, setActiveProp] = useState<
     | 'radius'
@@ -3486,7 +3546,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
 
   /** Corner radius shown and edited for rectangular elements and shapes. */
   const boxRadius = (el: DocElement): number | null => {
-    if (el.type === 'table') return el.radius ?? 8;
+    if (el.type === 'table') return el.radius ?? 0;
     if (el.type === 'code') return el.radius ?? 10;
     if (el.type === 'shape') return shapeSupportsRadius(el.shape) ? el.radius : null;
     if (el.type === 'note' || el.type === 'image' || el.type === 'widget') {
@@ -4573,6 +4633,33 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   }, [contextMenu]);
 
   useEffect(() => {
+    if (!selectionMenu) return;
+    const close = (event: MouseEvent) => {
+      if (
+        (event.target as Element | null)?.closest(
+          '.element-settings-menu, .element-settings-dialog, .popover, .color-pop, .modal, .scrim, .glyph-picker, [role="menu"]',
+        )
+      ) {
+        return;
+      }
+      setSelectionMenu(null);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSelectionMenu(null);
+    };
+    window.addEventListener('mousedown', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [selectionMenu]);
+
+  useEffect(() => {
+    setSelectionMenu(null);
+  }, [selected.join('|')]);
+
+  useEffect(() => {
     if (tool === 'vector') return;
     setVectorDraft(null);
     setVectorDraftLinks([]);
@@ -4977,16 +5064,15 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         w: 380,
         h: 150,
         rows: [
-          ['Spalte', 'Spalte', 'Spalte'],
+          ['', '', ''],
           ['', '', ''],
           ['', '', ''],
         ],
-        header: true,
         fontSize: 13,
         color: style.textColor,
         fill: p.background,
         stroke: p.ink,
-        radius: 8,
+        radius: 0,
       };
       useDocStore.getState().addElement(el);
     } else if (kind === 'code') {
@@ -5267,6 +5353,21 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           return;
         }
       }
+    }
+    /* The touch drag tool pans the canvas from anywhere, including widgets. */
+    if (state.tool === 'drag') {
+      e.preventDefault();
+      try {
+        stage.setPointerCapture(e.pointerId);
+      } catch {
+        /* synthetic events have no active pointer to capture */
+      }
+      gesture.current = {
+        kind: 'pan',
+        startClient: { x: e.clientX, y: e.clientY },
+        startView: { x: d.view.x, y: d.view.y, zoom: d.view.zoom },
+      };
+      return;
     }
     /* Widgets keep their controls and gestures, but clicking their empty
        background selects the card and reveals the inspector. */
@@ -6676,8 +6777,12 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
     setEditingId((current) => (current === id ? null : current));
   };
 
-  const commitTable = (id: string, rows: string[][]) => {
-    useDocStore.getState().updateElement(id, { rows });
+  const commitTable = (
+    id: string,
+    rows: string[][],
+    cellRich?: (NoteTextRange[] | null)[][],
+  ) => {
+    useDocStore.getState().updateElement(id, { rows, cellRich });
     setEditingId((current) => (current === id ? null : current));
   };
 
@@ -6722,18 +6827,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   );
   const selectedEls = visibleElements.filter((el) => selected.includes(el.id));
   const single = selectedEls.length === 1 ? selectedEls[0] : null;
-  /* Settings flyout for element types that have no tool overlay of their own. */
-  const overlayEl =
-    single &&
-    single.type !== 'code' &&
-    single.type !== 'line' &&
-    single.type !== 'shape' &&
-    single.type !== 'note' &&
-    tool === 'select' &&
-    !editingId &&
-    flyout !== 'insert'
-      ? single
-      : null;
   const selBounds = (() => {
     if (!selectedEls.length) return null;
     let minX = Infinity;
@@ -6924,7 +7017,11 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           el={el}
           editing={editingId === el.id}
           background={p.background}
-          onCommit={(rows) => commitTable(el.id, rows)}
+          defaultFont={doc.defaultFont}
+          onCommit={(rows, cellRich) => commitTable(el.id, rows, cellRich)}
+          onPatch={(patch, record) =>
+            useDocStore.getState().updateElement(el.id, patch, record)
+          }
         />
       );
     }
@@ -6980,7 +7077,9 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const stageCursor =
     tool === 'eraser'
       ? 'none'
-      : tool === 'pen' ||
+      : tool === 'drag'
+        ? 'grab'
+        : tool === 'pen' ||
           tool === 'marker' ||
           tool === 'vector' ||
           tool === 'shape' ||
@@ -7064,6 +7163,218 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       </span>
     </>
   );
+
+  /* Actions of the selected elements, shared by the right-click menu and the
+     selection settings menu. */
+  const selectionActions = (close: () => void): ReactNode => (
+    <>
+      <button
+        className="menu-item"
+        onClick={() => {
+          useDocStore.getState().duplicateSelected();
+          close();
+        }}
+      >
+        <Copy /> {tx('Duplizieren')}
+      </button>
+      <button
+        className="menu-item"
+        onClick={() => {
+          useDocStore.getState().reorderSelected('front');
+          close();
+        }}
+      >
+        <ArrowUp /> {tx('Nach vorn')}
+      </button>
+      <button
+        className="menu-item"
+        onClick={() => {
+          useDocStore.getState().reorderSelected('back');
+          close();
+        }}
+      >
+        <ArrowDown /> {tx('Nach hinten')}
+      </button>
+      {single?.type === 'table' && (
+        <>
+          <div className="menu-sep" />
+          <button
+            className="menu-item"
+            onClick={() => {
+              useDocStore.getState().updateElement(single.id, addTableRow(single), true);
+              close();
+            }}
+          >
+            <Table2 /> {tx('Zeile hinzufügen')}
+          </button>
+          <button
+            className="menu-item"
+            onClick={() => {
+              useDocStore.getState().updateElement(single.id, addTableColumn(single), true);
+              close();
+            }}
+          >
+            <Table2 /> {tx('Spalte hinzufügen')}
+          </button>
+        </>
+      )}
+      {single && canBecomeMinimizable(single) && !single.minimizable && (
+        <>
+          <div className="menu-sep" />
+          <button
+            className="menu-item"
+            onClick={() => {
+              makeShapeMinimizable(single!.id);
+              close();
+            }}
+          >
+            <Minus /> {tx('Minimierbares aus Form erstellen')}
+          </button>
+        </>
+      )}
+      {single?.type === 'shape' &&
+        (![
+          'rect',
+          'ellipse',
+          'triangle',
+          'drop',
+          'heart',
+          'scrollHorizontal',
+          'star',
+          'ngon',
+          'trapezoid',
+          'gear',
+        ].includes(single.shape) ||
+          !['rect', 'ellipse', 'arrow', 'moon', 'gear'].includes(single.shape)) && (
+          <>
+            <div className="menu-sep" />
+            {![
+              'rect',
+              'ellipse',
+              'triangle',
+              'drop',
+              'heart',
+              'scrollHorizontal',
+              'star',
+              'ngon',
+              'trapezoid',
+              'gear',
+            ].includes(single.shape) && (
+              <button
+                className="menu-item"
+                onClick={() => {
+                  useDocStore
+                    .getState()
+                    .updateElement(single.id, { flipX: !single.flipX }, true);
+                  close();
+                }}
+              >
+                <MoveHorizontal /> {tx('Horizontal spiegeln')}
+              </button>
+            )}
+            {!['rect', 'ellipse', 'arrow', 'moon', 'gear'].includes(single.shape) && (
+              <button
+                className="menu-item"
+                onClick={() => {
+                  useDocStore
+                    .getState()
+                    .updateElement(single.id, { flipY: !single.flipY }, true);
+                  close();
+                }}
+              >
+                <MoveVertical /> {tx('Vertikal spiegeln')}
+              </button>
+            )}
+          </>
+        )}
+      <div className="menu-sep" />
+      {(() => {
+        const animEl = single ?? selectedEls[0];
+        if (!animEl) return null;
+        const setAnim = (patch: Partial<DocElement>, record = false) => {
+          const store = useDocStore.getState();
+          if (record) store.pushHistory();
+          for (const id of store.selected) store.updateElement(id, patch, false);
+        };
+        return (
+          <>
+            <div className="ctx-menu-title mono">{tx('Animation')}</div>
+            <div className="ctx-anim-row">
+              <select
+                value={animEl.anim ?? 'none'}
+                aria-label={tx('Animation')}
+                onChange={(event) =>
+                  setAnim(
+                    { anim: event.target.value as DocElement['anim'] },
+                    true,
+                  )
+                }
+              >
+                <option value="none">{tx('Keine')}</option>
+                <option value="fade">Fade</option>
+                <option value="slide-up">{tx('Von unten')}</option>
+                <option value="slide-left">{tx('Von rechts')}</option>
+                <option value="zoom">Zoom</option>
+              </select>
+              <input
+                type="number"
+                min={100}
+                max={4000}
+                step={50}
+                value={animEl.animDuration ?? 450}
+                title={tx('Dauer in ms')}
+                aria-label={tx('Dauer in ms')}
+                onFocus={() => useDocStore.getState().pushHistory()}
+                onChange={(event) =>
+                  setAnim({
+                    animDuration: Math.max(
+                      100,
+                      Math.min(4000, Number(event.target.value) || 450),
+                    ),
+                  })
+                }
+              />
+            </div>
+            <div className="menu-sep" />
+          </>
+        );
+      })()}
+      <button
+        className="menu-item danger"
+        onClick={() => {
+          useDocStore.getState().deleteSelected();
+          close();
+        }}
+      >
+        <Trash2 /> {tx('Löschen')}
+      </button>
+    </>
+  );
+
+  /* Geometry and overlay controls of the selected element in the settings
+     menu. */
+  const settingsMenuContent = single ? (
+    <>
+      <div className="ctx-menu-title mono">{tx('Geometrie')}</div>
+      <SizeFields
+        el={single}
+        onChange={(patch) =>
+          useDocStore.getState().updateElement(single.id, patch, true)
+        }
+      />
+      <div className="menu-sep" />
+      <div className="element-settings-controls">
+        <ElementControls
+          el={single}
+          patchEl={(patch, record) =>
+            useDocStore.getState().updateElement(single.id, patch, record)
+          }
+        />
+      </div>
+      <div className="menu-sep" />
+      {selectionActions(() => setSelectionMenu(null))}
+    </>
+  ) : null;
 
   return (
     <div className="doc-body">
@@ -7415,6 +7726,51 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               >
                 <GripVertical size={12} />
               </div>
+              {single && (
+                <button
+                  type="button"
+                  className={`move-chip settings-chip${selectionMenu ? ' is-open' : ''}`}
+                  title={tx('Einstellungen')}
+                  aria-label={tx('Einstellungen')}
+                  aria-haspopup="dialog"
+                  aria-expanded={!!selectionMenu}
+                  style={(() => {
+                    const point = rotSel({
+                      x: selBounds.x + Math.min(8, Math.max(0, selBounds.w - 22)) + 26,
+                      y:
+                        selBounds.y > 32
+                          ? selBounds.y - 29
+                          : selBounds.y + selBounds.h + 9,
+                    });
+                    return { left: point.x, top: point.y };
+                  })()}
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (selectionMenu) {
+                      setSelectionMenu(null);
+                      return;
+                    }
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const below = rect.bottom + 6;
+                    const y = Math.min(
+                      below,
+                      Math.max(8, window.innerHeight - 228),
+                    );
+                    setSelectionMenu({
+                      x: Math.max(8, Math.min(rect.left, window.innerWidth - 308)),
+                      y,
+                      maxHeight: Math.max(180, window.innerHeight - y - 8),
+                    });
+                  }}
+                >
+                  <Settings size={12} />
+                </button>
+              )}
               <div
                 className={`sel-box ${selectedEls.length > 1 ? 'multi' : ''}`}
                 style={{
@@ -8476,7 +8832,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               <SlidersHorizontal />
             </button>
           )}
-          {TOOLS.map((t) => (
+          {TOOLS.filter((t) => t.id !== 'drag' || mobileMode).map((t) => (
             <div
               key={t.id}
               className={`tool-slot${flyout === t.id ? ' flyout-open' : ''}`}
@@ -8488,6 +8844,11 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                   if (t.id === 'select') {
                     setTool(t.id);
                     setFlyout(flyout === 'select' ? null : 'select');
+                    return;
+                  }
+                  if (t.id === 'drag') {
+                    setTool(t.id);
+                    setFlyout(null);
                     return;
                   }
                   if (
@@ -8506,7 +8867,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                   if (t.id === 'shape') setFlyout(flyout === 'shape' ? null : 'shape');
                   else setFlyout(null);
                 }}
-                title={`${tx(t.label)} (${t.key})`}
+                title={t.key ? `${tx(t.label)} (${t.key})` : tx(t.label)}
               >
                 {t.icon}
               </button>
@@ -8646,21 +9007,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
             >
               <Plus />
             </button>
-            {/* Settings of the selected element, in the same style as the pen overlay. */}
-            {overlayEl && (
-              <div
-                className={`pen-flyout element-flyout dock-${railDock}`}
-                onPointerDown={(event) => event.stopPropagation()}
-              >
-                <ElementControls
-                  el={overlayEl}
-                  bare
-                  patchEl={(patch, record) =>
-                    useDocStore.getState().updateElement(overlayEl.id, patch, record)
-                  }
-                />
-              </div>
-            )}
             {/* The element menu hangs off the + button, like the other overlays. */}
             {flyout === 'insert' && (
               <InsertMenu
@@ -8948,188 +9294,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               );
             })()
           ) : selected.length > 0 ? (
-            <>
-              <button
-                className="menu-item"
-                onClick={() => {
-                  useDocStore.getState().duplicateSelected();
-                  setContextMenu(null);
-                }}
-              >
-                <Copy /> {tx('Duplizieren')}
-              </button>
-              <button
-                className="menu-item"
-                onClick={() => {
-                  useDocStore.getState().reorderSelected('front');
-                  setContextMenu(null);
-                }}
-              >
-                <ArrowUp /> {tx('Nach vorn')}
-              </button>
-              <button
-                className="menu-item"
-                onClick={() => {
-                  useDocStore.getState().reorderSelected('back');
-                  setContextMenu(null);
-                }}
-              >
-                <ArrowDown /> {tx('Nach hinten')}
-              </button>
-              {single?.type === 'table' && (
-                <>
-                  <div className="menu-sep" />
-                  <button
-                    className="menu-item"
-                    onClick={() => {
-                      useDocStore.getState().updateElement(single.id, addTableRow(single), true);
-                      setContextMenu(null);
-                    }}
-                  >
-                    <Table2 /> {tx('Zeile hinzufügen')}
-                  </button>
-                  <button
-                    className="menu-item"
-                    onClick={() => {
-                      useDocStore.getState().updateElement(single.id, addTableColumn(single), true);
-                      setContextMenu(null);
-                    }}
-                  >
-                    <Table2 /> {tx('Spalte hinzufügen')}
-                  </button>
-                </>
-              )}
-              {single && canBecomeMinimizable(single) && !single.minimizable && (
-                <>
-                  <div className="menu-sep" />
-                  <button
-                    className="menu-item"
-                    onClick={() => {
-                      makeShapeMinimizable(single!.id);
-                      setContextMenu(null);
-                    }}
-                  >
-                    <Minus /> {tx('Minimierbares aus Form erstellen')}
-                  </button>
-                </>
-              )}
-              {single?.type === 'shape' &&
-                (![
-                  'rect',
-                  'ellipse',
-                  'triangle',
-                  'drop',
-                  'heart',
-                  'scrollHorizontal',
-                  'star',
-                  'ngon',
-                  'trapezoid',
-                  'gear',
-                ].includes(single.shape) ||
-                  !['rect', 'ellipse', 'arrow', 'moon', 'gear'].includes(single.shape)) && (
-                  <>
-                    <div className="menu-sep" />
-                    {![
-                      'rect',
-                      'ellipse',
-                      'triangle',
-                      'drop',
-                      'heart',
-                      'scrollHorizontal',
-                      'star',
-                      'ngon',
-                      'trapezoid',
-                      'gear',
-                    ].includes(single.shape) && (
-                      <button
-                        className="menu-item"
-                        onClick={() => {
-                          useDocStore
-                            .getState()
-                            .updateElement(single.id, { flipX: !single.flipX }, true);
-                          setContextMenu(null);
-                        }}
-                      >
-                        <MoveHorizontal /> {tx('Horizontal spiegeln')}
-                      </button>
-                    )}
-                    {!['rect', 'ellipse', 'arrow', 'moon', 'gear'].includes(single.shape) && (
-                      <button
-                        className="menu-item"
-                        onClick={() => {
-                          useDocStore
-                            .getState()
-                            .updateElement(single.id, { flipY: !single.flipY }, true);
-                          setContextMenu(null);
-                        }}
-                      >
-                        <MoveVertical /> {tx('Vertikal spiegeln')}
-                      </button>
-                    )}
-                  </>
-                )}
-              <div className="menu-sep" />
-              {(() => {
-                const animEl = single ?? selectedEls[0];
-                if (!animEl) return null;
-                const setAnim = (patch: Partial<DocElement>, record = false) => {
-                  const store = useDocStore.getState();
-                  if (record) store.pushHistory();
-                  for (const id of store.selected) store.updateElement(id, patch, false);
-                };
-                return (
-                  <>
-                    <div className="ctx-menu-title mono">{tx('Animation')}</div>
-                    <div className="ctx-anim-row">
-                      <select
-                        value={animEl.anim ?? 'none'}
-                        aria-label={tx('Animation')}
-                        onChange={(event) =>
-                          setAnim(
-                            { anim: event.target.value as DocElement['anim'] },
-                            true,
-                          )
-                        }
-                      >
-                        <option value="none">{tx('Keine')}</option>
-                        <option value="fade">Fade</option>
-                        <option value="slide-up">{tx('Von unten')}</option>
-                        <option value="slide-left">{tx('Von rechts')}</option>
-                        <option value="zoom">Zoom</option>
-                      </select>
-                      <input
-                        type="number"
-                        min={100}
-                        max={4000}
-                        step={50}
-                        value={animEl.animDuration ?? 450}
-                        title={tx('Dauer in ms')}
-                        aria-label={tx('Dauer in ms')}
-                        onFocus={() => useDocStore.getState().pushHistory()}
-                        onChange={(event) =>
-                          setAnim({
-                            animDuration: Math.max(
-                              100,
-                              Math.min(4000, Number(event.target.value) || 450),
-                            ),
-                          })
-                        }
-                      />
-                    </div>
-                    <div className="menu-sep" />
-                  </>
-                );
-              })()}
-              <button
-                className="menu-item danger"
-                onClick={() => {
-                  useDocStore.getState().deleteSelected();
-                  setContextMenu(null);
-                }}
-              >
-                <Trash2 /> {tx('Löschen')}
-              </button>
-            </>
+            selectionActions(() => setContextMenu(null))
           ) : (
             <>
               <button
@@ -9155,6 +9320,63 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         </div>
       )}
 
+      {selectionMenu && single && (() => {
+        const close = () => setSelectionMenu(null);
+        if (mobileMode) {
+          const root = document.getElementById('root') ?? document.body;
+          return createPortal(
+            <div
+              className="scrim element-settings-dialog-scrim"
+              onPointerDown={(event) => {
+                event.stopPropagation();
+                if (event.target === event.currentTarget) close();
+              }}
+            >
+              <div
+                className="modal element-settings-dialog"
+                role="dialog"
+                aria-modal="true"
+                aria-label={tx('Einstellungen')}
+                onPointerDown={(event) => event.stopPropagation()}
+              >
+                <div className="modal-head">
+                  <span className="modal-title">{tx('Einstellungen')}</span>
+                  <button
+                    type="button"
+                    className="iconbtn"
+                    title={tx('Schließen')}
+                    aria-label={tx('Schließen')}
+                    onClick={close}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+                <div className="modal-body element-settings-body">
+                  {settingsMenuContent}
+                </div>
+              </div>
+            </div>,
+            root,
+          );
+        }
+        return (
+          <div
+            className="ctx-menu element-settings-menu"
+            role="dialog"
+            aria-label={tx('Einstellungen')}
+            style={{
+              left: selectionMenu.x,
+              top: selectionMenu.y,
+              maxHeight: selectionMenu.maxHeight,
+            }}
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <div className="ctx-menu-title mono">{tx('Einstellungen')}</div>
+            {settingsMenuContent}
+          </div>
+        );
+      })()}
+
       {exportSelection && (
         <SelectionExportDialog
           onClose={() => setExportSelection(null)}
@@ -9162,7 +9384,10 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         />
       )}
 
-      {flyout && flyout !== 'vector' && (
+      {/* Desktop closes a flyout with an outside click. On touch screens the
+          flyout is the tool bar itself and stays open while drawing, so the
+          invisible click-catcher must not cover the canvas there. */}
+      {flyout && flyout !== 'vector' && !mobileMode && (
         <div
           style={{ position: 'fixed', inset: 0, zIndex: 20 }}
           onClick={() => setFlyout(null)}
@@ -9501,18 +9726,76 @@ function NoteView({
   );
 }
 
+type TableDrag =
+  | {
+      kind: 'col-resize';
+      index: number;
+      startX: number;
+      scale: number;
+      widths: number[];
+    }
+  | {
+      kind: 'row-resize';
+      index: number;
+      startY: number;
+      scale: number;
+      heights: number[];
+    }
+  | {
+      kind: 'col-move';
+      from: number;
+      left: number;
+      scale: number;
+      widths: number[];
+    }
+  | {
+      kind: 'row-move';
+      from: number;
+      top: number;
+      scale: number;
+      heights: number[];
+    };
+
 function TableView({
   el,
   editing,
   background,
+  defaultFont,
   onCommit,
+  onPatch,
 }: {
   el: TableElement;
   editing: boolean;
   background: string;
-  onCommit: (rows: string[][]) => void;
+  defaultFont: string;
+  onCommit: (rows: string[][], cellRich?: (NoteTextRange[] | null)[][]) => void;
+  onPatch: (patch: Partial<TableElement>, record?: boolean) => void;
 }) {
+  const tx = useUiText();
   const ref = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [dropHint, setDropHint] = useState<{ kind: 'col' | 'row'; index: number } | null>(
+    null,
+  );
+  const [activeCell, setActiveCell] = useState<{ row: number; col: number } | null>(null);
+  const [cellSel, setCellSel] = useState<{
+    row: number;
+    col: number;
+    start: number;
+    end: number;
+  } | null>(null);
+  const cellSelRef = useRef<{
+    row: number;
+    col: number;
+    start: number;
+    end: number;
+  } | null>(null);
+  const pendingSelRef = useRef<{
+    row: number;
+    col: number;
+    start: number;
+    end: number;
+  } | null>(null);
 
   useEffect(() => {
     if (!ref.current || !editing) return;
@@ -9520,17 +9803,309 @@ function TableView({
     first?.focus();
   }, [editing]);
 
-  const commit = (node: HTMLDivElement) => {
-    const rows = [...node.querySelectorAll('tr')].map((tr) =>
+  useEffect(() => {
+    if (!editing) {
+      setActiveCell(null);
+      setCellSel(null);
+      cellSelRef.current = null;
+      pendingSelRef.current = null;
+      return;
+    }
+    const sync = () => {
+      const selection = window.getSelection();
+      if (!selection || !selection.rangeCount) return;
+      const anchor = selection.anchorNode;
+      const anchorEl =
+        anchor?.nodeType === Node.TEXT_NODE
+          ? anchor.parentElement
+          : (anchor as HTMLElement | null);
+      const td = anchorEl?.closest?.('td[data-cell-r]') as HTMLElement | null;
+      if (!td || !ref.current?.contains(td)) return;
+      const row = Number(td.dataset.cellR);
+      const col = Number(td.dataset.cellC);
+      if (!Number.isFinite(row) || !Number.isFinite(col)) return;
+      const offsets = editableSelectionOffsets(td);
+      if (!offsets) return;
+      if (offsets.end > offsets.start) {
+        const next = { row, col, start: offsets.start, end: offsets.end };
+        cellSelRef.current = next;
+        setCellSel(next);
+      } else {
+        cellSelRef.current = null;
+        setCellSel(null);
+      }
+    };
+    document.addEventListener('selectionchange', sync);
+    window.addEventListener('mouseup', sync);
+    window.addEventListener('keyup', sync);
+    return () => {
+      document.removeEventListener('selectionchange', sync);
+      window.removeEventListener('mouseup', sync);
+      window.removeEventListener('keyup', sync);
+    };
+  }, [editing, el.id]);
+
+  const draftFromDom = (node: HTMLDivElement) => {
+    const rows = [...node.querySelectorAll('tbody tr')].map((tr) =>
       [...tr.children].map((cell) => (cell as HTMLElement).innerText),
     );
-    onCommit(rows);
+    let hasRich = false;
+    const cellRich = rows.map((row, ri) =>
+      row.map((text, ci) => {
+        const oldText = el.rows[ri]?.[ci] ?? '';
+        const oldRanges = el.cellRich?.[ri]?.[ci] ?? undefined;
+        const rebased =
+          oldText === text ? oldRanges : rebaseRich(oldRanges, oldText, text);
+        const clean = rebased && rebased.length ? rebased : null;
+        if (clean) hasRich = true;
+        return clean;
+      }),
+    );
+    return { rows, cellRich: hasRich ? cellRich : undefined };
   };
+
+  const applyCellFormat = (patch: Partial<CanvasStyle>) => {
+    const node = ref.current;
+    const sel = cellSelRef.current;
+    if (!node || !sel) return;
+    const draft = draftFromDom(node);
+    const rows = draft.rows.map((row) => [...row]);
+    const text = rows[sel.row]?.[sel.col] ?? '';
+    const ranges = draft.cellRich?.[sel.row]?.[sel.col] ?? [];
+    const next = applyTextRichPatch(text, ranges, sel.start, sel.end, patch);
+    let hasRich = next.length > 0;
+    const cellRich = rows.map((row, ri) =>
+      row.map((_, ci) => {
+        if (ri === sel.row && ci === sel.col) return next.length ? next : null;
+        const value = draft.cellRich?.[ri]?.[ci] ?? null;
+        if (value?.length) hasRich = true;
+        return value;
+      }),
+    );
+    pendingSelRef.current = { ...sel };
+    onPatch({ rows, cellRich: hasRich ? cellRich : undefined }, false);
+  };
+
+  useLayoutEffect(() => {
+    const pending = pendingSelRef.current;
+    if (!pending || !editing) return;
+    pendingSelRef.current = null;
+    const active = document.activeElement as HTMLElement | null;
+    if (active && active.closest('.table-format-bar, .popover, .color-pop')) return;
+    const td = ref.current?.querySelector<HTMLElement>(
+      `td[data-cell-r="${pending.row}"][data-cell-c="${pending.col}"]`,
+    );
+    if (!td) return;
+    td.focus({ preventScroll: true });
+    placeEditableSelection(td, pending.start, pending.end);
+  }, [el.rows, el.cellRich, editing]);
+
+  const commit = (node: HTMLDivElement) => {
+    const draft = draftFromDom(node);
+    onCommit(draft.rows, draft.cellRich);
+  };
+
+  const cols = tableColumnCount(el);
+  const rowCount = Math.max(1, el.rows.length);
+  const colWidths = tableColWidths(el);
+  const rowHeights = tableRowHeights(el);
+  const colEdges = [0];
+  for (const width of colWidths) colEdges.push(colEdges[colEdges.length - 1] + width);
+  const rowEdges = [0];
+  for (const height of rowHeights) rowEdges.push(rowEdges[rowEdges.length - 1] + height);
+
+  const measureScale = () => {
+    const rect = ref.current?.getBoundingClientRect();
+    return rect && rect.width > 0 && el.w > 0 ? rect.width / el.w : 1;
+  };
+
+  const startWindowDrag = (drag: TableDrag) => {
+    setDragging(true);
+    let recorded = false;
+    const indexAt = (position: number, sizes: number[]) => {
+      let acc = 0;
+      for (let i = 0; i < sizes.length; i += 1) {
+        acc += sizes[i];
+        if (position < acc) return i;
+      }
+      return sizes.length - 1;
+    };
+    const targetOf = (event: PointerEvent) => {
+      if (drag.kind === 'col-move') {
+        return indexAt((event.clientX - drag.left) / drag.scale, drag.widths);
+      }
+      if (drag.kind === 'row-move') {
+        return indexAt((event.clientY - drag.top) / drag.scale, drag.heights);
+      }
+      return 0;
+    };
+    const onMove = (event: PointerEvent) => {
+      if (drag.kind === 'col-resize') {
+        const delta = (event.clientX - drag.startX) / drag.scale;
+        const widths = [...drag.widths];
+        widths[drag.index] = clampTableColumnWidth(widths[drag.index] + delta);
+        const w = widths.reduce((sum, value) => sum + value, 0);
+        if (!recorded) {
+          useDocStore.getState().pushHistory();
+          recorded = true;
+        }
+        onPatch({ colWidths: widths, w }, false);
+        return;
+      }
+      if (drag.kind === 'row-resize') {
+        const delta = (event.clientY - drag.startY) / drag.scale;
+        const heights = [...drag.heights];
+        heights[drag.index] = clampTableRowHeight(heights[drag.index] + delta);
+        const h = heights.reduce((sum, value) => sum + value, 0);
+        if (!recorded) {
+          useDocStore.getState().pushHistory();
+          recorded = true;
+        }
+        onPatch({ rowHeights: heights, h }, false);
+        return;
+      }
+      setDropHint({ kind: drag.kind === 'col-move' ? 'col' : 'row', index: targetOf(event) });
+    };
+    const finish = (event: PointerEvent, cancelled: boolean) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      setDragging(false);
+      setDropHint(null);
+      if (!cancelled && (drag.kind === 'col-move' || drag.kind === 'row-move')) {
+        const target = targetOf(event);
+        if (target !== drag.from) {
+          onPatch(
+            drag.kind === 'col-move'
+              ? moveTableColumn(el, drag.from, target)
+              : moveTableRow(el, drag.from, target),
+            true,
+          );
+        }
+      }
+    };
+    const onUp = (event: PointerEvent) => finish(event, false);
+    const onCancel = (event: PointerEvent) => finish(event, true);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+  };
+
+  const startColResize = (event: React.PointerEvent, index: number) => {
+    event.preventDefault();
+    event.stopPropagation();
+    startWindowDrag({
+      kind: 'col-resize',
+      index,
+      startX: event.clientX,
+      scale: measureScale(),
+      widths: [...colWidths],
+    });
+  };
+
+  const startRowResize = (event: React.PointerEvent, index: number) => {
+    event.preventDefault();
+    event.stopPropagation();
+    startWindowDrag({
+      kind: 'row-resize',
+      index,
+      startY: event.clientY,
+      scale: measureScale(),
+      heights: [...rowHeights],
+    });
+  };
+
+  const startColMove = (event: React.PointerEvent, from: number) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const rect = ref.current?.getBoundingClientRect();
+    if (!rect) return;
+    startWindowDrag({
+      kind: 'col-move',
+      from,
+      left: rect.left,
+      scale: measureScale(),
+      widths: [...colWidths],
+    });
+  };
+
+  const startRowMove = (event: React.PointerEvent, from: number) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const rect = ref.current?.getBoundingClientRect();
+    if (!rect) return;
+    startWindowDrag({
+      kind: 'row-move',
+      from,
+      top: rect.top,
+      scale: measureScale(),
+      heights: [...rowHeights],
+    });
+  };
+
+  const borderStyle = el.borderStyle ?? 'solid';
+  const cellBase: RichBaseStyle = {
+    color: el.color,
+    fontSize: el.fontSize,
+    fontFamily: defaultFont,
+    lineHeight: 1.32,
+  };
+  const selStyle: RichOverride = (() => {
+    if (!cellSel) return {};
+    const text = el.rows[cellSel.row]?.[cellSel.col] ?? '';
+    const ranges = el.cellRich?.[cellSel.row]?.[cellSel.col] ?? null;
+    const segment = richSegmentsOf(text, ranges).find(
+      (item) => item.start <= cellSel.start && item.end >= cellSel.start,
+    );
+    return segment?.style ?? {};
+  })();
+  const hasSel = !!cellSel;
+  const tableMarks: {
+    id: string;
+    label: string;
+    glyph: ReactNode;
+    className: string;
+    active: boolean;
+    patch: Partial<CanvasStyle>;
+  }[] = [
+    {
+      id: 'bold',
+      label: 'Fett',
+      glyph: <Bold />,
+      className: 'is-bold',
+      active: !!selStyle.bold,
+      patch: { textBold: !selStyle.bold },
+    },
+    {
+      id: 'italic',
+      label: 'Kursiv',
+      glyph: <Italic />,
+      className: 'is-italic',
+      active: !!selStyle.italic,
+      patch: { textItalic: !selStyle.italic },
+    },
+    {
+      id: 'underline',
+      label: 'Unterstrichen',
+      glyph: <Underline />,
+      className: 'is-underline',
+      active: !!selStyle.underline,
+      patch: { textUnderline: !selStyle.underline },
+    },
+    {
+      id: 'strike',
+      label: 'Durchgestrichen',
+      glyph: <Strikethrough />,
+      className: 'is-strike',
+      active: !!selStyle.strike,
+      patch: { textStrike: !selStyle.strike },
+    },
+  ];
 
   return (
     <div
       ref={ref}
-      className={`el table-el ${editing ? 'editing' : ''}`}
+      className={`el table-el ${editing ? 'editing' : ''}${dragging ? ' is-dragging' : ''}`}
       data-el-id={el.id}
       style={{
         left: el.x,
@@ -9539,44 +10114,241 @@ function TableView({
         height: el.h,
         color: el.color,
         fontSize: el.fontSize,
-        background: el.fill === 'transparent' ? background : el.fill,
-        borderRadius: el.radius ?? 8,
-        overflow: 'hidden',
+        overflow: 'visible',
         zIndex: editing ? 30 : undefined,
       }}
       onBlur={(event) => {
-        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+        const next = event.relatedTarget as Element | null;
+        if (
+          next &&
+          (event.currentTarget.contains(next) ||
+            next.closest('.table-format-bar, .popover, .color-pop'))
+        ) {
+          return;
+        }
         commit(event.currentTarget);
       }}
     >
-      <table>
-        <tbody>
-          {el.rows.map((row, ri) => (
-            <tr key={ri}>
-              {row.map((cell, ci) => {
-                const Cell = el.header && ri === 0 ? 'th' : 'td';
-                return (
-                  <Cell
-                    key={ci}
-                    style={{ borderColor: `${el.stroke}55` }}
-                    contentEditable={editing}
-                    suppressContentEditableWarning
-                    spellCheck={false}
-                    onKeyDown={(event: React.KeyboardEvent<HTMLElement>) => {
-                      if (event.key === 'Escape') {
-                        event.preventDefault();
-                        event.currentTarget.blur();
-                      }
-                    }}
-                  >
-                    {cell}
-                  </Cell>
-                );
-              })}
-            </tr>
+      <div
+        className="table-el-clip"
+        style={{
+          background: el.fill === 'transparent' ? background : el.fill,
+          borderRadius: el.radius ?? 0,
+        }}
+      >
+        <table>
+          <colgroup>
+            {colWidths.map((width, index) => (
+              <col key={index} style={{ width }} />
+            ))}
+          </colgroup>
+          <tbody>
+            {el.rows.map((row, ri) => (
+              <tr key={ri} style={{ height: rowHeights[ri] }}>
+                {row.map((cell, ci) => {
+                  const fill = tableCellFill(el, ri, ci);
+                  const segments = richSegmentsOf(
+                    cell,
+                    el.cellRich?.[ri]?.[ci] ?? null,
+                  );
+                  return (
+                    <td
+                      key={ci}
+                      data-cell-r={ri}
+                      data-cell-c={ci}
+                      style={{
+                        borderColor:
+                          el.stroke === 'transparent' ? 'transparent' : `${el.stroke}55`,
+                        borderStyle: borderStyle === 'none' ? 'none' : borderStyle,
+                        background:
+                          fill && fill !== 'transparent' ? fill : undefined,
+                      }}
+                      contentEditable={editing}
+                      suppressContentEditableWarning
+                      spellCheck={false}
+                      onFocus={() => {
+                        setActiveCell({ row: ri, col: ci });
+                        useDocStore
+                          .getState()
+                          .setTableCell({ id: el.id, row: ri, col: ci });
+                      }}
+                      onKeyDown={(event: React.KeyboardEvent<HTMLElement>) => {
+                        if (event.key === 'Escape') {
+                          event.preventDefault();
+                          event.currentTarget.blur();
+                        }
+                      }}
+                    >
+                      {segments.map((segment, index) => (
+                        <span
+                          key={index}
+                          style={
+                            segment.style && Object.keys(segment.style).length
+                              ? richRunStyle(cellBase, segment.style)
+                              : undefined
+                          }
+                        >
+                          {segment.text}
+                        </span>
+                      ))}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {editing && activeCell && (
+        <div
+          className="table-format-bar"
+          contentEditable={false}
+          onPointerDown={(event) => {
+            event.stopPropagation();
+            if ((event.target as HTMLElement).closest('input')) return;
+            event.preventDefault();
+          }}
+        >
+          {tableMarks.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              disabled={!hasSel}
+              className={`${option.className}${option.active ? ' on' : ''}`}
+              title={tx(option.label)}
+              aria-label={tx(option.label)}
+              onClick={() => applyCellFormat(option.patch)}
+            >
+              {option.glyph}
+            </button>
           ))}
-        </tbody>
-      </table>
+          <span className="table-format-sep" />
+          <label className="table-format-size" title={tx('Größe')}>
+            <Type size={11} aria-hidden="true" />
+            <input
+              type="number"
+              min={8}
+              max={96}
+              value={Math.round(selStyle.fontSize ?? el.fontSize)}
+              disabled={!hasSel}
+              aria-label={tx('Größe')}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                if (Number.isFinite(next)) {
+                  applyCellFormat({ fontSize: Math.max(8, next) });
+                }
+              }}
+            />
+          </label>
+          <ColorPicker
+            value={selStyle.color ?? el.color}
+            onChange={(value) => applyCellFormat({ textColor: value })}
+          />
+          <ColorPicker
+            value={selStyle.highlight ?? 'transparent'}
+            allowTransparent
+            onChange={(value) => applyCellFormat({ textHighlight: value })}
+          />
+        </div>
+      )}
+      {!editing && (
+        <div className="table-overlays">
+          {colEdges.slice(1, cols).map((edge, index) => (
+            <span
+              key={`col-resize-${index}`}
+              className="table-overlay table-col-resize"
+              title={tx('Spaltenbreite ändern')}
+              style={{ left: edge - 4 }}
+              onPointerDown={(event) => startColResize(event, index)}
+            />
+          ))}
+          {rowEdges.slice(1, rowCount).map((edge, index) => (
+            <span
+              key={`row-resize-${index}`}
+              className="table-overlay table-row-resize"
+              title={tx('Zeilenhöhe ändern')}
+              style={{ top: edge - 4 }}
+              onPointerDown={(event) => startRowResize(event, index)}
+            />
+          ))}
+          {colWidths.map((width, ci) => (
+            <span
+              key={`col-grip-${ci}`}
+              className="table-overlay table-col-grip"
+              title={tx('Spalte verschieben')}
+              style={{ left: colEdges[ci] + width / 2 - 9, top: -17 }}
+              onPointerDown={(event) => startColMove(event, ci)}
+            >
+              <GripHorizontal size={11} />
+            </span>
+          ))}
+          {rowHeights.map((height, ri) => (
+            <span
+              key={`row-grip-${ri}`}
+              className="table-overlay table-row-grip"
+              title={tx('Zeile verschieben')}
+              style={{ left: -17, top: rowEdges[ri] + height / 2 - 9 }}
+              onPointerDown={(event) => startRowMove(event, ri)}
+            >
+              <GripVertical size={11} />
+            </span>
+          ))}
+          <button
+            type="button"
+            className="table-overlay table-add-row"
+            title={tx('Zeile hinzufügen')}
+            aria-label={tx('Zeile hinzufügen')}
+            style={{
+              left: -17,
+              top:
+                rowEdges[rowCount - 1] +
+                rowHeights[rowCount - 1] / 2 +
+                11,
+            }}
+            onPointerDown={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+            }}
+            onClick={(event) => {
+              event.stopPropagation();
+              onPatch(addTableRow(el), true);
+            }}
+          >
+            <Plus size={11} />
+          </button>
+          <button
+            type="button"
+            className="table-overlay table-add-col"
+            title={tx('Spalte hinzufügen')}
+            aria-label={tx('Spalte hinzufügen')}
+            style={{
+              left:
+                colEdges[cols - 1] + colWidths[cols - 1] / 2 + 11,
+              top: -17,
+            }}
+            onPointerDown={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+            }}
+            onClick={(event) => {
+              event.stopPropagation();
+              onPatch(addTableColumn(el), true);
+            }}
+          >
+            <Plus size={11} />
+          </button>
+          {dropHint && (
+            <span
+              className={`table-overlay table-drop-line ${dropHint.kind}`}
+              style={
+                dropHint.kind === 'col'
+                  ? { left: colEdges[dropHint.index] }
+                  : { top: rowEdges[dropHint.index] }
+              }
+            />
+          )}
+        </div>
+      )}
     </div>
   );
 }

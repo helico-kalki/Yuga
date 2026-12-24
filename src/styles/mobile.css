@@ -28,6 +28,92 @@
   display: none;
 }
 
+/* File title as a button: opens the rename dialog. */
+:where(.title-btn) {
+  font: inherit;
+}
+.title-btn {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  border: 0;
+  border-radius: 4px;
+  padding: 3px 4px;
+  background: none;
+  color: var(--fg);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.title-btn:hover {
+  background: var(--hover);
+}
+
+/* Top-bar actions collapse into one menu button on phones and tablets. */
+.bar-menu-btn {
+  display: none;
+  flex: none;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--fg);
+}
+.bar-menu-btn:hover,
+.bar-menu-btn:active {
+  background: var(--hover);
+}
+
+@media (max-width: 900px), (hover: none) and (pointer: coarse) {
+  .bar-menu-btn {
+    display: inline-grid;
+    margin-left: auto;
+  }
+  .bar-desktop {
+    display: none !important;
+  }
+  /* A collapsed top bar gives its full width to the file title. */
+  .doc-title,
+  .vid-title-wrap,
+  .code-title-wrap {
+    flex: 1 1 auto;
+    max-width: none !important;
+    min-width: 0;
+  }
+  .doc-title .title-btn,
+  .vid-title-wrap .title-btn,
+  .code-title-wrap .title-btn,
+  .map-title.title-btn,
+  .form-title.title-btn {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    padding-left: 2px;
+  }
+  .code-title-wrap .eyebrow {
+    display: none;
+  }
+  .form-title.title-btn {
+    flex: 1 1 auto;
+    width: auto;
+  }
+  .vid-title-wrap .eyebrow {
+    display: none;
+  }
+  .doc-bar,
+  .code-head,
+  .vid-head,
+  .map-top,
+  .form-top {
+    gap: 6px;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+}
+
 @media (max-width: 700px), (hover: none) and (pointer: coarse) {
   /* Every draggable action bar sits flush on the bottom edge, moves with the
      on-screen keyboard and keeps one horizontal row. Extra buttons scroll

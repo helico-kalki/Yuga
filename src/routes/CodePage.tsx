@@ -55,6 +55,9 @@ import { useBarDragScroll } from '../lib/useBarDragScroll';
 import { toast } from '../lib/toast';
 import { copyText, readClipboard } from '../lib/clipboard';
 import { ContextMenu, type ContextMenuItem } from '../components/ContextMenu';
+import { RenameDialog } from '../components/RenameDialog';
+import { MobileBarMenu } from '../components/MobileBarMenu';
+import { tr } from '../lib/i18n';
 import { GitPanel } from '../components/GitPanel';
 import { CODE_LANGUAGES, languageById, languageForFile } from '../code/languages';
 import { createCodeFile, normalizeCodeDoc, type CodeDoc } from '../code/model';
@@ -285,6 +288,7 @@ export function CodePage() {
 
   const [file, setFile] = useState<WorkspaceFile<CodeDoc> | null>(null);
   const [title, setTitle] = useState('');
+  const [renaming, setRenaming] = useState(false);
   const [files, setFiles] = useState<WorkspaceFile[]>([]);
   const [notFound, setNotFound] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>('saved');
@@ -916,28 +920,14 @@ export function CodePage() {
         </button>
         <div className="code-title-wrap">
           <span className="eyebrow">Code · Editor</span>
-          <input
-            className="code-title"
-            value={title}
-            placeholder="untitled"
-            spellCheck={false}
-            onChange={(event) => {
-              const nextTitle = event.target.value;
-              setTitle(nextTitle);
-              /* Renaming to another extension switches the language while
-                 typing, so main.py → main.dart turns into Dart at once. */
-              const detected = languageForFile(nextTitle);
-              if (
-                file &&
-                detected.id !== 'plaintext' &&
-                detected.id !== file.data.language
-              ) {
-                setLanguage(detected.id);
-              }
-              markDirty();
-            }}
-            title="File name (extension chooses the language)"
-          />
+          <button
+            type="button"
+            className="code-title title-btn"
+            title={tr('Umbenennen')}
+            onClick={() => setRenaming(true)}
+          >
+            {title || 'untitled'}
+          </button>
         </div>
         <span className={`code-save mono ${saveState}`}>{STATUS_LABEL[saveState]}</span>
         <div className="code-head-actions">
@@ -956,7 +946,7 @@ export function CodePage() {
           </label>
           {isMarkdown && (
             <button
-              className={`btn sm ${previewOpen ? 'on' : ''}`}
+              className={`btn sm bar-desktop ${previewOpen ? 'on' : ''}`}
               onClick={() => setPreviewOpen((open) => !open)}
               disabled={!file}
               title={previewOpen ? 'Hide markdown preview' : 'Show markdown preview'}
@@ -966,13 +956,42 @@ export function CodePage() {
             </button>
           )}
           <button
-            className={`btn sm ${explorer ? 'on' : ''}`}
+            className={`btn sm bar-desktop ${explorer ? 'on' : ''}`}
             onClick={() => setExplorer((open) => !open)}
             title="Toggle explorer"
           >
             <PanelLeft size={13} /> Explorer
           </button>
         </div>
+        <MobileBarMenu
+          items={[
+            {
+              id: 'rename',
+              label: tr('Umbenennen'),
+              icon: <Pencil size={12} />,
+              onSelect: () => setRenaming(true),
+            },
+            ...(isMarkdown
+              ? [
+                  {
+                    id: 'preview',
+                    label: tr('Vorschau'),
+                    icon: previewOpen ? <EyeOff size={12} /> : <Eye size={12} />,
+                    disabled: !file,
+                    hint: previewOpen ? tr('aktiv') : undefined,
+                    onSelect: () => setPreviewOpen((open) => !open),
+                  },
+                ]
+              : []),
+            {
+              id: 'explorer',
+              label: tr('Explorer'),
+              icon: <PanelLeft size={12} />,
+              hint: explorer ? tr('aktiv') : undefined,
+              onSelect: () => setExplorer((open) => !open),
+            },
+          ]}
+        />
       </header>
 
       <div className="code-body">
@@ -1229,6 +1248,22 @@ export function CodePage() {
           onClose={() => setExplorerMenu(null)}
         />
       )}
+      <RenameDialog
+        open={renaming}
+        name={title}
+        placeholder="untitled"
+        onConfirm={(name) => {
+          setRenaming(false);
+          setTitle(name);
+          /* Renaming to another extension switches the language too. */
+          const detected = languageForFile(name);
+          if (file && detected.id !== 'plaintext' && detected.id !== file.data.language) {
+            setLanguage(detected.id);
+          }
+          markDirty();
+        }}
+        onCancel={() => setRenaming(false)}
+      />
     </main>
   );
 }

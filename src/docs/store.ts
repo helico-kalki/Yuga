@@ -34,6 +34,7 @@ export interface PageInspect {
 
 export type Tool =
   | 'select'
+  | 'drag'
   | 'pen'
   | 'marker'
   | 'eraser'
@@ -161,6 +162,9 @@ interface DocStore {
   /** Page text docs put their selected widget here; canvas mode leaves it null. */
   pageInspect: PageInspect | null;
   setPageInspect: (value: PageInspect | null) => void;
+  /** Focused table cell, so the inspector can style that cell. */
+  tableCell: { id: string; row: number; col: number } | null;
+  setTableCell: (value: { id: string; row: number; col: number } | null) => void;
   loading: boolean;
   notFound: boolean;
 
@@ -439,6 +443,8 @@ export const useDocStore = create<DocStore>((set, get) => ({
       : true,
   pageInspect: null,
   setPageInspect: (value) => set({ pageInspect: value }),
+  tableCell: null,
+  setTableCell: (value) => set({ tableCell: value }),
   loading: true,
   notFound: false,
 
@@ -543,6 +549,7 @@ export const useDocStore = create<DocStore>((set, get) => ({
       past: [],
       future: [],
       pageInspect: null,
+      tableCell: null,
       loading: true,
       notFound: false,
     }),

@@ -308,6 +308,12 @@
 .doc-title input:focus {
   background: var(--field);
 }
+.doc-title .title-btn {
+  font-family: var(--display);
+  font-weight: var(--display-font-weight);
+  font-size: 14px;
+  letter-spacing: -0.015em;
+}
 .save-dot {
   flex: none;
   font-family: var(--mono);
@@ -1964,12 +1970,197 @@
   border-radius: inherit;
   pointer-events: none;
 }
+.el.table-el .table-el-clip {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+}
 .el.table-el table {
   width: 100%;
   height: 100%;
   border-collapse: collapse;
   font-size: 12px;
   table-layout: fixed;
+}
+/* In-table overlays: add row/column, drag grips and resize handles are always
+   visible so they are reachable with mouse and touch. */
+.table-overlays {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+.table-overlay {
+  position: absolute;
+  pointer-events: auto;
+  opacity: 1;
+  color: var(--doc-ink);
+  background: var(--doc-bg);
+  border: 1px solid color-mix(in srgb, var(--doc-ink) 22%, transparent);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--doc-ink) 18%, transparent);
+  transition: background 0.12s, border-color 0.12s;
+  touch-action: none;
+  user-select: none;
+}
+.table-col-grip,
+.table-row-grip,
+.table-add-row,
+.table-add-col {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 5px;
+  cursor: grab;
+}
+.table-col-grip:active,
+.table-row-grip:active {
+  cursor: grabbing;
+}
+.table-add-row,
+.table-add-col {
+  cursor: pointer;
+}
+.table-col-grip:hover,
+.table-row-grip:hover,
+.table-add-row:hover,
+.table-add-col:hover {
+  background: var(--doc-accent);
+  border-color: var(--doc-accent);
+  color: var(--doc-bg);
+}
+/* Floating text-format bar while a table cell is edited. */
+.table-format-bar {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 30px);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  white-space: nowrap;
+  color: var(--doc-ink);
+  background: var(--doc-bg);
+  border: 1px solid color-mix(in srgb, var(--doc-ink) 22%, transparent);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--doc-ink) 20%, transparent);
+  user-select: none;
+}
+.table-format-bar > button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.table-format-bar > button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--doc-ink) 12%, transparent);
+}
+.table-format-bar > button.on {
+  color: var(--doc-bg);
+  background: var(--doc-accent);
+}
+.table-format-bar > button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.table-format-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 1px;
+  background: color-mix(in srgb, var(--doc-ink) 20%, transparent);
+}
+.table-format-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  opacity: 0.9;
+}
+.table-format-size input {
+  width: 38px;
+  padding: 1px 2px;
+  color: inherit;
+  font-family: var(--mono);
+  font-size: 11px;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--doc-ink) 22%, transparent);
+  border-radius: 4px;
+}
+.table-format-size input:disabled {
+  opacity: 0.4;
+}
+.table-format-bar .color-trigger {
+  height: 24px;
+  padding: 0 5px;
+}
+.table-col-resize,
+.table-row-resize {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+}
+.table-col-resize {
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+}
+.table-row-resize {
+  left: 0;
+  right: 0;
+  height: 8px;
+  cursor: row-resize;
+}
+.table-col-resize::after,
+.table-row-resize::after {
+  content: '';
+  position: absolute;
+  background: var(--doc-accent);
+  opacity: 0.5;
+  border-radius: 1px;
+  transition: opacity 0.12s;
+}
+.table-col-resize::after {
+  left: 3px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+}
+.table-row-resize::after {
+  top: 3px;
+  left: 0;
+  right: 0;
+  height: 2px;
+}
+.table-col-resize:hover::after,
+.table-row-resize:hover::after {
+  opacity: 1;
+}
+.table-drop-line {
+  background: var(--doc-accent);
+  border: 0;
+  box-shadow: none;
+  border-radius: 1px;
+  opacity: 1;
+}
+.table-drop-line.col {
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+}
+.table-drop-line.row {
+  left: -4px;
+  right: -4px;
+  height: 2px;
 }
 .el.table-el td,
 .el.table-el th {
@@ -2076,6 +2267,70 @@
 }
 .move-chip:active {
   cursor: grabbing;
+}
+.move-chip.settings-chip {
+  padding: 0;
+  cursor: pointer;
+}
+.move-chip.settings-chip:active {
+  cursor: pointer;
+}
+.move-chip.settings-chip.is-open {
+  background: var(--doc-accent);
+  color: var(--doc-bg);
+}
+/* Settings menu of the selected element: geometry, overlay and context menu. */
+.ctx-menu.element-settings-menu {
+  width: min(300px, calc(100vw / var(--ui) - 16px));
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.element-settings-menu .insp-sec {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.element-settings-menu .insp-sec:last-child {
+  border-bottom: 0;
+}
+.element-settings-menu .insp-sec-title {
+  margin-bottom: 8px;
+}
+.element-settings-menu .insp-field .field {
+  width: 100px;
+}
+.element-settings-menu .color-trigger {
+  width: 100px;
+}
+.element-settings-menu .menu-item {
+  width: 100%;
+}
+.element-settings-menu .insp-empty {
+  padding: 4px 0;
+  font-size: 10.5px;
+}
+.element-settings-dialog {
+  width: min(420px, 100%);
+}
+.element-settings-dialog .modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 70dvh;
+  overflow-y: auto;
+}
+.element-settings-dialog .insp-sec {
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.element-settings-dialog .insp-sec:last-child {
+  border-bottom: 0;
+}
+.element-settings-dialog .insp-sec-title {
+  margin-bottom: 8px;
+}
+.element-settings-dialog .menu-item {
+  width: 100%;
 }
 .sel-box {
   position: absolute;

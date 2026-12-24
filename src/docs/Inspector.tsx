@@ -32,7 +32,7 @@ import {
   type PageFormat,
   type PageMargin,
 } from './types';
-import { addTableColumn, addTableRow } from './tableOps';
+import { addTableColumn, addTableRow, setTableCellFill } from './tableOps';
 import { ScenesPanel } from './ScenesPanel';
 import { ColorPicker } from './ColorPicker';
 import { WidgetControls } from './WidgetInspector';
@@ -153,17 +153,22 @@ function LineStyleField({
   value,
   onChange,
   disabled = false,
+  allowNone = false,
 }: {
   value: LineStyle;
   onChange: (value: LineStyle) => void;
   disabled?: boolean;
+  allowNone?: boolean;
 }) {
   const tx = useUiText();
+  const options: { value: LineStyle; label: string }[] = allowNone
+    ? [...LINE_STYLES, { value: 'none', label: 'Kein Rahmen' }]
+    : LINE_STYLES;
   return (
     <div className="insp-field">
       <span>{tx('Linienstil')}</span>
-      <div className="mini-seg" style={{ width: 126 }}>
-        {LINE_STYLES.map((option) => (
+      <div className="mini-seg" style={{ width: allowNone ? 168 : 126 }}>
+        {options.map((option) => (
           <button
             key={option.value}
             className={value === option.value ? 'on' : ''}
@@ -172,20 +177,32 @@ function LineStyleField({
             aria-label={tx(option.label)}
             onClick={() => onChange(option.value)}
           >
-            <svg width="22" height="6" aria-hidden="true">
-              <path
-                d="M0 3h22"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap={option.value === 'dotted' ? 'round' : 'butt'}
-                strokeDasharray={
-                  option.value === 'dashed'
-                    ? '4 3'
-                    : option.value === 'dotted'
-                      ? '0.6 3.4'
-                      : undefined
-                }
-              />
+            <svg width="22" height="8" aria-hidden="true">
+              {option.value === 'none' ? (
+                <>
+                  <path
+                    d="M1 4h20"
+                    stroke="currentColor"
+                    strokeWidth="1.2"
+                    opacity="0.3"
+                  />
+                  <path d="M3 7L19 1" stroke="currentColor" strokeWidth="1.4" />
+                </>
+              ) : (
+                <path
+                  d="M0 4h22"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap={option.value === 'dotted' ? 'round' : 'butt'}
+                  strokeDasharray={
+                    option.value === 'dashed'
+                      ? '4 3'
+                      : option.value === 'dotted'
+                        ? '0.6 3.4'
+                        : undefined
+                  }
+                />
+              )}
             </svg>
           </button>
         ))}
@@ -690,6 +707,7 @@ export function ElementControls({
 }) {
   const tx = useUiText();
   const doc = useDocStore((s) => s.doc);
+  const activeTableCell = useDocStore((s) => s.tableCell);
   if (el.type === 'note') {
     const note = el as NoteElement;
     return (
@@ -1343,6 +1361,15 @@ export function ElementControls({
     const columns = table.rows.reduce((max, row) => Math.max(max, row.length), 0);
     const addRow = () => patchEl(addTableRow(table) as Partial<DocElement>, true);
     const addColumn = () => patchEl(addTableColumn(table) as Partial<DocElement>, true);
+    const activeCell =
+      activeTableCell &&
+      activeTableCell.id === table.id &&
+      activeTableCell.row >= 0 &&
+      activeTableCell.row < table.rows.length &&
+      activeTableCell.col >= 0 &&
+      activeTableCell.col < (table.rows[activeTableCell.row]?.length ?? 0)
+        ? activeTableCell
+        : null;
     return (
       <div className="insp-sec">
         <div className="insp-sec-title">{tx('Tabelle')}</div>
@@ -1352,22 +1379,12 @@ export function ElementControls({
           </span>
           <div style={{ display: 'flex', gap: 5 }}>
             <button className="btn sm" style={{ height: 25 }} onClick={addRow}>
-              <Plus /> Row
+              <Plus /> {tx('Zeile')}
             </button>
             <button className="btn sm" style={{ height: 25 }} onClick={addColumn}>
-              <Plus /> Column
+              <Plus /> {tx('Spalte')}
             </button>
           </div>
-        </div>
-        <div className="insp-field">
-          <span>{tx('Kopfzeile')}</span>
-          <button
-            className={`btn sm ${table.header ? 'primary' : ''}`}
-            style={{ height: 25 }}
-            onClick={() => patchEl({ header: !table.header } as Partial<DocElement>, true)}
-          >
-            {table.header ? 'An' : 'Aus'}
-          </button>
         </div>
         <div className="insp-field">
           <span>{tx('Schriftgröße')}</span>
@@ -1388,12 +1405,12 @@ export function ElementControls({
               type="range"
               min={0}
               max={80}
-              value={table.radius ?? 8}
+              value={table.radius ?? 0}
               onChange={(e) =>
                 patchEl({ radius: Number(e.target.value) } as Partial<DocElement>)
               }
             />
-            <span className="val">{table.radius ?? 8}</span>
+            <span className="val">{table.radius ?? 0}</span>
           </div>
         </div>
         <ColorField
@@ -1402,10 +1419,41 @@ export function ElementControls({
           allowTransparent
           onChange={(v) => patchEl({ fill: v } as Partial<DocElement>)}
         />
+        {activeCell && (
+          <ColorField
+            label={tx('Zellfläche')}
+            value={
+              table.cellFills?.[activeCell.row]?.[activeCell.col] ?? table.fill
+            }
+            allowTransparent
+            onChange={(v) =>
+              patchEl(
+                setTableCellFill(
+                  table,
+                  activeCell.row,
+                  activeCell.col,
+                  v === 'transparent' ? null : v,
+                ) as Partial<DocElement>,
+                true,
+              )
+            }
+          />
+        )}
         <ColorField
-          label="Text"
+          label={tx('Text')}
           value={table.color}
           onChange={(v) => patchEl({ color: v } as Partial<DocElement>)}
+        />
+        <ColorField
+          label={tx('Rahmenfarbe')}
+          value={table.stroke}
+          allowTransparent
+          onChange={(v) => patchEl({ stroke: v } as Partial<DocElement>)}
+        />
+        <LineStyleField
+          value={table.borderStyle ?? 'solid'}
+          allowNone
+          onChange={(v) => patchEl({ borderStyle: v } as Partial<DocElement>, true)}
         />
       </div>
     );

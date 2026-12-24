@@ -37,6 +37,7 @@ import {
   Pipette,
   PaintBucket,
   PanelRight,
+  Pencil,
   PenTool,
   Plus,
   Redo2,
@@ -78,6 +79,8 @@ import { isStylusOnlyOnIpad, pressureWidth } from '../lib/settings';
 import { createPicsDoc, createPicsFile, picsExcerpt } from '../pics/model';
 import { openTerminalForFile } from '../lib/openTerminal';
 import { useFileUpdated } from '../lib/aiActions';
+import { RenameDialog } from '../components/RenameDialog';
+import { MobileBarMenu } from '../components/MobileBarMenu';
 import {
   collabColor,
   publishPixSelection,
@@ -611,6 +614,7 @@ export function PicsPage() {
   const [file, setFile] = useState<WorkspaceFile<PicsDoc> | null>(null);
   const [doc, setDoc] = useState<PicsDoc | null>(null);
   const [title, setTitle] = useState('');
+  const [fileRenaming, setFileRenaming] = useState(false);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>('saved');
@@ -4631,17 +4635,19 @@ export function PicsPage() {
           <ArrowLeft size={16} />
         </button>
         <div className="doc-title">
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder={tr('Pic')}
-            aria-label={tr('Bildname')}
-          />
+          <button
+            type="button"
+            className="doc-title-btn title-btn"
+            title={tr('Umbenennen')}
+            onClick={() => setFileRenaming(true)}
+          >
+            {title || tr('Pic')}
+          </button>
         </div>
         <span className={`save-dot ${saveState === 'saving' ? 'saving' : ''}`} />
         <span className="pics-status mono">{statusLabel}</span>
 
-        <div className="pics-top-actions" {...topActionsDrag}>
+        <div className="pics-top-actions bar-desktop" {...topActionsDrag}>
           <div className="pics-group">
             <button
               className={`pics-top ${toolSmooth ? 'on' : ''}`}
@@ -4757,6 +4763,86 @@ export function PicsPage() {
             </Pop>
           </div>
         </div>
+        <MobileBarMenu
+          items={[
+            {
+              id: 'rename',
+              label: tr('Umbenennen'),
+              icon: <Pencil size={12} />,
+              onSelect: () => setFileRenaming(true),
+            },
+            {
+              id: 'smooth',
+              label: tr('Kantenglättung'),
+              icon: <Waves size={12} />,
+              hint: toolSmooth ? tr('aktiv') : undefined,
+              onSelect: () => setToolSmooth((v) => !v),
+            },
+            {
+              id: 'pixel-grid',
+              label: tr('Pixelraster bei starkem Zoom'),
+              icon: <Grid2x2 size={12} />,
+              hint: pixelGrid ? tr('aktiv') : undefined,
+              onSelect: () => setPixelGrid((value) => !value),
+            },
+            {
+              id: 'crop',
+              label: tr('Auf Auswahl zuschneiden'),
+              icon: <Crop size={12} />,
+              disabled: !selection,
+              onSelect: cropSelection,
+            },
+            {
+              id: 'resize',
+              label: tr('Leinwandgröße ändern'),
+              icon: <Square size={12} />,
+              disabled: !hasImage,
+              onSelect: () => {
+                if (!baseRef.current) return;
+                setDialog({
+                  kind: 'resize',
+                  width: baseRef.current.width,
+                  height: baseRef.current.height,
+                  background: 'transparent',
+                });
+              },
+            },
+            {
+              id: 'sidebar',
+              label: tr('Seitenleiste ein- und ausblenden'),
+              icon: <PanelRight size={12} />,
+              hint: panelOpen ? tr('aktiv') : undefined,
+              onSelect: () => setPanelOpen((value) => !value),
+            },
+            {
+              id: 'chat',
+              label: tr('Chat mit diesem Bild als Kontext'),
+              icon: <TerminalIcon size={12} />,
+              disabled: !file,
+              onSelect: () => void openTerminalForPic(),
+            },
+            {
+              id: 'image',
+              label: tr('Bild'),
+              icon: <Upload size={12} />,
+              onSelect: () => imageInput.current?.click(),
+            },
+            {
+              id: 'new',
+              label: tr('Neu'),
+              icon: <FilePlus2 size={12} />,
+              onSelect: () =>
+                setDialog({ kind: 'new', width: 1280, height: 800, background: 'white' }),
+            },
+            ...PICS_EXPORTS.map((format) => ({
+              id: `export-${format.id}`,
+              label: `${tr('Exportieren')} · ${format.label}`,
+              icon: <Download size={12} />,
+              disabled: !hasImage,
+              onSelect: () => exportImage(format.id),
+            })),
+          ]}
+        />
       </div>
 
       <div className="pics-body">
@@ -5087,13 +5173,13 @@ export function PicsPage() {
               <span className="pics-drop-sub mono">{tr('klicken, hierher ziehen oder leere Leinwand')}</span>
               <div className="pics-drop-actions">
                 <button className="btn primary sm" onClick={() => imageInput.current?.click()}>
-                  <Upload size={13} /> Bild wählen
+                  <Upload size={13} /> {tr('Bild wählen')}
                 </button>
                 <button
                   className="btn sm"
                   onClick={() => setDialog({ kind: 'new', width: 1280, height: 800, background: 'white' })}
                 >
-                  <FilePlus2 size={13} /> Neue Leinwand
+                  <FilePlus2 size={13} /> {tr('Neue Leinwand')}
                 </button>
               </div>
             </div>
@@ -5753,7 +5839,9 @@ export function PicsPage() {
           onClose={() => setDialog(null)}
         >
             <div className="pics-modal-head">
-              <span>{dialog.kind === 'new' ? 'Neue Leinwand' : 'Leinwandgröße'}</span>
+              <span>
+                {dialog.kind === 'new' ? tr('Neue Leinwand') : tr('Leinwandgröße')}
+              </span>
               <button className="pics-top" onClick={() => setDialog(null)}>
                 <X size={14} />
               </button>
@@ -6166,6 +6254,17 @@ export function PicsPage() {
           ))}
         </div>
       )}
+
+      <RenameDialog
+        open={fileRenaming}
+        name={title}
+        placeholder={tr('Pic')}
+        onConfirm={(name) => {
+          setFileRenaming(false);
+          setTitle(name);
+        }}
+        onCancel={() => setFileRenaming(false)}
+      />
 
       {busy && <div className="pics-busy mono">{tr('Effekt wird berechnet …')}</div>}
     </div>

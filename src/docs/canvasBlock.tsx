@@ -38,12 +38,21 @@ import {
   strokeWidths,
 } from './geometry';
 import { SHAPE_LABEL_SIZE, fitShapeLabelSize, shapeTextBox } from './shapeText';
-import { dashArray, lineStyleOf } from '../lib/lineStyle';
+import { dashArray, lineStyleOf, type LineStyle } from '../lib/lineStyle';
 import { withAlpha } from '../lib/palettes';
 import { LineHead } from './LineHead';
 import { WidgetView } from './WidgetView';
 import { MediaSourceDialog } from './MediaSourceDialog';
 import { createWidget, widgetMeta } from './widgets';
+import {
+  moveTableColumn as reorderTableColumn,
+  moveTableRow as reorderTableRow,
+  removeTableColumn as deleteTableColumn,
+  removeTableRow as deleteTableRow,
+  tableCellFill,
+  tableColWidths,
+  tableRowHeights,
+} from './tableOps';
 import { tr } from '../lib/i18n';
 import { isStylusOnlyOnIpad } from '../lib/settings';
 import { useDocStore } from './store';
@@ -188,15 +197,17 @@ export type CanvasBlockKind =
  */
 function EditableCell({
   text,
-  header,
   borderColor,
+  borderStyle,
+  fill,
   onCommit,
   onFocusCell,
   onBlurCell,
 }: {
   text: string;
-  header: boolean;
   borderColor: string;
+  borderStyle?: LineStyle;
+  fill?: string | null;
   onCommit: (next: string) => void;
   onFocusCell?: () => void;
   onBlurCell?: (event: ReactFocusEvent<HTMLTableCellElement>) => void;
@@ -212,7 +223,11 @@ function EditableCell({
     suppressContentEditableWarning: true,
     spellCheck: false,
     'data-cell': '',
-    style: { borderColor },
+    style: {
+      borderColor,
+      borderStyle: borderStyle === 'none' ? 'none' : borderStyle,
+      background: fill && fill !== 'transparent' ? fill : undefined,
+    },
     onFocus: () => onFocusCell?.(),
     onPointerDown: (event: ReactPointerEvent) => event.stopPropagation(),
     onPaste: (event: ReactClipboardEvent<HTMLTableCellElement>) => {
@@ -248,7 +263,7 @@ function EditableCell({
       onBlurCell?.(event);
     },
   };
-  return header ? <th {...props} /> : <td {...props} />;
+  return <td {...props} />;
 }
 
 const IMAGE_MAX_W = 320;
@@ -274,16 +289,15 @@ export function createCanvasBlockElement(
       w: 380,
       h: 150,
       rows: [
-        ['Spalte', 'Spalte', 'Spalte'],
+        ['', '', ''],
         ['', '', ''],
         ['', '', ''],
       ],
-      header: true,
       fontSize: 13,
       color: palette.ink,
       fill: palette.background,
       stroke: palette.ink,
-      radius: 8,
+      radius: 0,
     };
     element = table;
   } else if (kind === 'code') {
@@ -512,28 +526,22 @@ export function CanvasBlockView({
     return target?.type === 'table' ? target.rows : null;
   };
 
-  const patchTableRows = (id: string, rows: string[][]) => {
-    updateElement(id, { rows });
-  };
-
   const moveTableRow = (id: string, from: number, delta: number) => {
-    const rows = tableRows(id);
+    const target = elementsRef.current.find((item) => item.id === id);
+    if (!target || target.type !== 'table') return;
     const to = from + delta;
-    if (!rows || to < 0 || to >= rows.length) return;
-    const next = [...rows];
-    const [moved] = next.splice(from, 1);
-    next.splice(to, 0, moved);
-    patchTableRows(id, next);
+    if (to < 0 || to >= target.rows.length) return;
+    const patch = reorderTableRow(target, from, to);
+    if (!('rows' in patch)) return;
+    updateElement(id, patch);
     setTableCtx((ctx) => (ctx && ctx.id === id ? { ...ctx, row: to } : ctx));
   };
 
   const removeTableRow = (id: string, at: number) => {
+    const target = elementsRef.current.find((item) => item.id === id);
     const rows = tableRows(id);
-    if (!rows || rows.length <= 1) return;
-    patchTableRows(
-      id,
-      rows.filter((_, index) => index !== at),
-    );
+    if (!target || target.type !== 'table' || !rows || rows.length <= 1) return;
+    updateElement(id, deleteTableRow(target, at));
     setTableCtx((ctx) =>
       ctx && ctx.id === id
         ? { ...ctx, row: Math.min(ctx.row, rows.length - 2) }
@@ -542,32 +550,24 @@ export function CanvasBlockView({
   };
 
   const moveTableColumn = (id: string, from: number, delta: number) => {
-    const rows = tableRows(id);
-    if (!rows) return;
-    const width = rows.reduce((max, row) => Math.max(max, row.length), 0);
+    const target = elementsRef.current.find((item) => item.id === id);
+    if (!target || target.type !== 'table') return;
+    const width = target.rows.reduce((max, row) => Math.max(max, row.length), 0);
     const to = from + delta;
     if (to < 0 || to >= width) return;
-    patchTableRows(
-      id,
-      rows.map((row) => {
-        if (from >= row.length || to >= row.length) return row;
-        const next = [...row];
-        [next[from], next[to]] = [next[to], next[from]];
-        return next;
-      }),
-    );
+    const patch = reorderTableColumn(target, from, to);
+    if (!('rows' in patch)) return;
+    updateElement(id, patch);
     setTableCtx((ctx) => (ctx && ctx.id === id ? { ...ctx, col: to } : ctx));
   };
 
   const removeTableColumn = (id: string, at: number) => {
+    const target = elementsRef.current.find((item) => item.id === id);
     const rows = tableRows(id);
-    if (!rows) return;
+    if (!target || target.type !== 'table' || !rows) return;
     const width = rows.reduce((max, row) => Math.max(max, row.length), 0);
     if (width <= 1) return;
-    patchTableRows(
-      id,
-      rows.map((row) => row.filter((_, index) => index !== at)),
-    );
+    updateElement(id, deleteTableColumn(target, at));
     setTableCtx((ctx) =>
       ctx && ctx.id === id ? { ...ctx, col: Math.min(ctx.col, width - 2) } : ctx,
     );
@@ -1061,7 +1061,7 @@ export function CanvasBlockView({
                   element.type === 'image' || element.type === 'widget'
                     ? element.radius
                     : element.type === 'table'
-                      ? (element.radius ?? 8)
+                      ? (element.radius ?? 0)
                       : element.type === 'code'
                         ? (element.radius ?? 10)
                         : undefined,
@@ -1301,18 +1301,31 @@ export function CanvasBlockView({
                   }}
                 >
                   <table>
+                    <colgroup>
+                      {tableColWidths(element).map((width, index) => (
+                        <col key={index} style={{ width }} />
+                      ))}
+                    </colgroup>
                     <tbody>
                       {element.rows.map((row, ri) => (
-                        <tr key={ri}>
+                        <tr key={ri} style={{ height: tableRowHeights(element)[ri] }}>
                           {row.map((cell, ci) => (
                             <EditableCell
                               key={ci}
                               text={cell}
-                              header={Boolean(element.header) && ri === 0}
-                              borderColor={`${element.stroke}55`}
-                              onFocusCell={() =>
-                                setTableCtx({ id: element.id, row: ri, col: ci })
+                              borderColor={
+                                element.stroke === 'transparent'
+                                  ? 'transparent'
+                                  : `${element.stroke}55`
                               }
+                              borderStyle={element.borderStyle ?? 'solid'}
+                              fill={tableCellFill(element, ri, ci)}
+                              onFocusCell={() => {
+                                setTableCtx({ id: element.id, row: ri, col: ci });
+                                useDocStore
+                                  .getState()
+                                  .setTableCell({ id: element.id, row: ri, col: ci });
+                              }}
                               onBlurCell={(event) => {
                                 const next = event.relatedTarget;
                                 if (

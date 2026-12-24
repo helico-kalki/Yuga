@@ -6,6 +6,7 @@ import {
   FileJson,
   Files,
   PanelRight,
+  Pencil,
   Play,
   Settings2,
   Terminal as TerminalIcon,
@@ -48,6 +49,8 @@ import { tr } from '../lib/i18n';
 import { download, slugify } from '../lib/utils';
 import { openTerminalForFile } from '../lib/openTerminal';
 import { useFileUpdated } from '../lib/aiActions';
+import { RenameDialog } from '../components/RenameDialog';
+import { MobileBarMenu } from '../components/MobileBarMenu';
 import { subscribeCollab, useCollabPeerCount } from '../lib/collab';
 import { toast } from '../lib/toast';
 
@@ -68,6 +71,7 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
   const setPages = useDocStore((s) => s.setPages);
   const setPageTransforms = useDocStore((s) => s.setPageTransforms);
   const [pagesOpen, setPagesOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const inspectorOpen = useDocStore((s) => s.inspectorOpen);
   const toggleInspector = useDocStore((s) => s.toggleInspector);
 
@@ -287,12 +291,14 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
           <ArrowLeft size={16} />
         </button>
         <div className="doc-title">
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder={tr(variant === 'text' ? 'Doc' : 'Canvas')}
-            aria-label={tr(variant === 'text' ? 'Dokumenttitel' : 'Canvas-Name')}
-          />
+          <button
+            type="button"
+            className="doc-title-btn title-btn"
+            title={tr('Umbenennen')}
+            onClick={() => setRenaming(true)}
+          >
+            {title || tr(variant === 'text' ? 'Doc' : 'Canvas')}
+          </button>
         </div>
         <span className={`save-dot ${saveState === 'saving' && peers === 0 ? 'saving' : ''}`}>
           {peers > 0
@@ -306,7 +312,7 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
         <div className="spacer" />
         {doc.mode === 'page' && (
           <button
-            className={`iconbtn ${pagesOpen ? 'on' : ''}`}
+            className={`iconbtn bar-desktop ${pagesOpen ? 'on' : ''}`}
             onClick={() => setPagesOpen(true)}
             title={tr('Seiten-Werkzeuge')}
           >
@@ -332,7 +338,7 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
             <PanelRight />
           </button>
         )}
-        <div className="form-tools">
+        <div className="form-tools bar-desktop">
           <button
             className="form-top-btn"
             onClick={() => setSetupOpen(true)}
@@ -380,7 +386,69 @@ export function DocEditor({ variant }: { variant: 'text' | 'canvas' }) {
             <Download size={14} />
           </button>
         </div>
+        <MobileBarMenu
+          items={[
+            {
+              id: 'rename',
+              label: tr('Umbenennen'),
+              icon: <Pencil size={12} />,
+              onSelect: () => setRenaming(true),
+            },
+            ...(doc.mode === 'page'
+              ? [
+                  {
+                    id: 'pages',
+                    label: tr('Seiten-Werkzeuge'),
+                    icon: <Files size={12} />,
+                    onSelect: () => setPagesOpen(true),
+                  },
+                ]
+              : []),
+            {
+              id: 'setup',
+              label: tr('Setup'),
+              icon: <Settings2 size={12} />,
+              onSelect: () => setSetupOpen(true),
+            },
+            {
+              id: 'chat',
+              label: tr('Chat mit dieser Datei als Kontext'),
+              icon: <TerminalIcon size={12} />,
+              disabled: !file,
+              onSelect: () => {
+                void saveNow().then(() => openTerminalForFile(navigate, file?.id));
+              },
+            },
+            ...(doc.mode === 'canvas'
+              ? [
+                  {
+                    id: 'import',
+                    label: tr('JSON importieren'),
+                    icon: <FileJson size={12} />,
+                    onSelect: () => jsonInput.current?.click(),
+                  },
+                ]
+              : []),
+            {
+              id: 'export',
+              label: tr('Exportieren'),
+              icon: <Download size={12} />,
+              onSelect: () => setExportOpen(true),
+            },
+          ]}
+        />
       </div>
+
+      <RenameDialog
+        open={renaming}
+        name={title}
+        placeholder={tr(variant === 'text' ? 'Doc' : 'Canvas')}
+        onConfirm={(name) => {
+          setRenaming(false);
+          setTitle(name);
+        }}
+        onCancel={() => setRenaming(false)}
+      />
 
       {doc.mode === 'page' ? (
         <PageWorkspace

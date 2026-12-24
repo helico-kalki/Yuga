@@ -61,6 +61,8 @@ import { useFileUpdated } from '../lib/aiActions';
 import { attachPinchZoom } from '../lib/pinchZoom';
 import { useBarDragScroll } from '../lib/useBarDragScroll';
 import { useMobileMode } from '../lib/useMobileMode';
+import { RenameDialog } from '../components/RenameDialog';
+import { MobileBarMenu } from '../components/MobileBarMenu';
 import { download, slugify } from '../lib/utils';
 import { tr } from '../lib/i18n';
 import { isStylusOnlyOnIpad, useSettings } from '../lib/settings';
@@ -313,6 +315,7 @@ export function FormPage() {
   const [selection, setSelection] = useState<string[]>([]);
   const [edgeSelection, setEdgeSelection] = useState<number[]>([]);
   const [slicerOpen, setSlicerOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [overlayDock, setOverlayDock] = useState<'top' | 'bottom' | 'left' | 'right'>('top');
   const overlayBarDrag = useBarDragScroll(
@@ -2838,13 +2841,14 @@ export function FormPage() {
         >
           <ArrowLeft size={14} />
         </button>
-        <input
-          className="form-title"
-          value={title}
-          placeholder={DEFAULT_FORM_NAME}
-          aria-label={tr('Modellname')}
-          onChange={(event) => setTitle(event.target.value)}
-        />
+        <button
+          type="button"
+          className="form-title title-btn"
+          title={tr('Umbenennen')}
+          onClick={() => setRenaming(true)}
+        >
+          {title || DEFAULT_FORM_NAME}
+        </button>
         <span className={`form-save mono ${saved ? '' : 'busy'}`}>
           {file ? (saved ? tr('Gespeichert') : tr('Speichert …')) : tr('Nicht gespeichert')}
         </span>
@@ -2858,7 +2862,7 @@ export function FormPage() {
           </button>
         )}
         <span className="spacer" />
-        <div className="form-tools">
+        <div className="form-tools bar-desktop">
           <button
             className={`form-top-btn ${slicerOpen ? 'on' : ''}`}
             onClick={() => setSlicerOpen((open) => !open)}
@@ -2933,6 +2937,62 @@ export function FormPage() {
             <PanelRight size={14} />
           </button>
         </div>
+        <MobileBarMenu
+          items={[
+            {
+              id: 'rename',
+              label: tr('Umbenennen'),
+              icon: <Pencil size={12} />,
+              onSelect: () => setRenaming(true),
+            },
+            {
+              id: 'slicer',
+              label: tr('Slicer öffnen'),
+              icon: <Printer3dIcon />,
+              hint: slicerOpen ? tr('aktiv') : undefined,
+              onSelect: () => setSlicerOpen((open) => !open),
+            },
+            ...SKETCH_PLANES.map((item) => ({
+              id: `plane-${item.plane}`,
+              label: tr(item.label),
+              hint: plane === item.plane ? tr('aktiv') : undefined,
+              onSelect: () => {
+                setSketchPlane(item.plane);
+                setPlanesOpen(false);
+              },
+            })),
+            {
+              id: 'face',
+              label: tr('Face'),
+              hint: tool === 'face' ? tr('aktiv') : undefined,
+              onSelect: () => {
+                setTool('face');
+                setSketchCursor(null);
+                setPlanesOpen(false);
+              },
+            },
+            {
+              id: 'stl',
+              label: tr('Als STL exportieren'),
+              icon: <Download size={12} />,
+              onSelect: exportStl,
+            },
+            {
+              id: 'chat',
+              label: tr('Chat mit diesem Modell als Kontext'),
+              icon: <TerminalIcon size={12} />,
+              disabled: !file,
+              onSelect: () => void openTerminal(),
+            },
+            {
+              id: 'sidebar',
+              label: tr('Seitenleiste ein- und ausblenden'),
+              icon: <PanelRight size={12} />,
+              hint: panelOpen ? tr('aktiv') : undefined,
+              onSelect: () => setPanelOpen((open) => !open),
+            },
+          ]}
+        />
       </header>
 
       <div className="form-body">
@@ -4522,6 +4582,16 @@ export function FormPage() {
           items={contextItems}
         />
       )}
+      <RenameDialog
+        open={renaming}
+        name={title}
+        placeholder={DEFAULT_FORM_NAME}
+        onConfirm={(name) => {
+          setRenaming(false);
+          setTitle(name);
+        }}
+        onCancel={() => setRenaming(false)}
+      />
     </div>
   );
 }

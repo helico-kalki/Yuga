@@ -9,6 +9,9 @@ export default defineConfig({
   plugins: [react()],
   build: { target: 'es2020' },
   server: {
+    // Bind all interfaces so the Android emulator (10.0.2.2) and phones on
+    // the same network can reach the dev server.
+    host: true,
     proxy: { '/api': API_TARGET },
     // Temporary browser profiles and test artefacts live inside the project
     // during local checks; watching them crashes the dev server (EBUSY).

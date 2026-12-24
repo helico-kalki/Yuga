@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CalendarDays,
@@ -205,6 +205,40 @@ function overlaps(a: Rect, b: Rect) {
   );
 }
 
+/** True when the windows do not overlap, e.g. one full window, a top/bottom
+ *  split or a single window parked in one half. The mobile layout places these
+ *  where their rects say instead of scrolling them as a stack. */
+function tilesViewport(rects: Rect[]): boolean {
+  if (rects.length === 0) return false;
+  const eps = 0.5;
+  for (let i = 0; i < rects.length; i += 1) {
+    const a = rects[i];
+    if (a.x < -eps || a.y < -eps || a.x + a.w > 100 + eps || a.y + a.h > 100 + eps) {
+      return false;
+    }
+    for (let j = i + 1; j < rects.length; j += 1) {
+      const b = rects[j];
+      const overlapX = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+      const overlapY = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+      if (overlapX > eps && overlapY > eps) return false;
+    }
+  }
+  return true;
+}
+
+/** Which of the three mobile placements a window rect matches, if any. */
+function rectZone(rect: Rect): 'top' | 'bottom' | 'full' | null {
+  const same = (a: Rect, b: Rect) =>
+    Math.abs(a.x - b.x) < 0.5 &&
+    Math.abs(a.y - b.y) < 0.5 &&
+    Math.abs(a.w - b.w) < 0.5 &&
+    Math.abs(a.h - b.h) < 0.5;
+  if (same(rect, FULL)) return 'full';
+  if (same(rect, ZONES.top)) return 'top';
+  if (same(rect, ZONES.bottom)) return 'bottom';
+  return null;
+}
+
 function initialWindows(params: URLSearchParams): DeskWindow[] {
   const raw = Number(params.get('layout'));
   const layout: DeskLayout = raw === 2 || raw === 3 || raw === 4 ? raw : 1;
@@ -213,12 +247,101 @@ function initialWindows(params: URLSearchParams): DeskWindow[] {
   );
 }
 
+/* The desk remembers its windows and tabs across sessions. A plain start
+   (one full Files pane, as the shell redirects `/` to) restores the saved
+   desk; an explicit layout URL (shortcut, deep link) opens what it names. */
+const DESK_STATE_KEY = 'yuga:desk:state:v1';
+
+function isDefaultDeskQuery(params: URLSearchParams) {
+  const raw = params.get('layout');
+  if (raw && raw !== '1') return false;
+  if ((params.get('p0') || '/') !== '/') return false;
+  return !params.get('p1') && !params.get('p2') && !params.get('p3');
+}
+
+function loadSavedWindows(): DeskWindow[] | null {
+  try {
+    const raw = localStorage.getItem(DESK_STATE_KEY);
+    if (!raw) return null;
+    const data = JSON.parse(raw) as { windows?: unknown };
+    if (!Array.isArray(data.windows)) return null;
+    const isNum = (value: unknown): value is number =>
+      typeof value === 'number' && Number.isFinite(value);
+    const ids = new Set<string>();
+    const windows: DeskWindow[] = [];
+    for (const item of data.windows as Record<string, unknown>[]) {
+      if (!item || typeof item.id !== 'string' || ids.has(item.id)) continue;
+      if (!Array.isArray(item.tabs)) continue;
+      const r = item.rect as Record<string, unknown> | undefined;
+      if (!r || !isNum(r.x) || !isNum(r.y) || !isNum(r.w) || !isNum(r.h)) continue;
+      if (r.w <= 0 || r.h <= 0) continue;
+      const tabs: Tab[] = [];
+      const tabIds = new Set<string>();
+      for (const entry of item.tabs as Record<string, unknown>[]) {
+        if (!entry || typeof entry.id !== 'string' || tabIds.has(entry.id)) continue;
+        if (typeof entry.path !== 'string' || !entry.path.startsWith('/')) continue;
+        tabIds.add(entry.id);
+        const tab: Tab = { id: entry.id, path: entry.path };
+        if (typeof entry.displayPath === 'string' && entry.displayPath.startsWith('/')) {
+          tab.displayPath = entry.displayPath;
+        }
+        if (typeof entry.title === 'string') tab.title = entry.title;
+        tabs.push(tab);
+      }
+      if (tabs.length === 0) continue;
+      ids.add(item.id);
+      windows.push({
+        id: item.id,
+        tabs,
+        active: tabs.some((tab) => tab.id === item.active)
+          ? (item.active as string)
+          : tabs[0].id,
+        rect: { x: r.x, y: r.y, w: r.w, h: r.h },
+        z: isNum(item.z) ? item.z : windows.length + 1,
+      });
+    }
+    return windows.length > 0 ? windows : null;
+  } catch {
+    return null;
+  }
+}
+
+function initialDeskWindows(params: URLSearchParams): DeskWindow[] {
+  if (isDefaultDeskQuery(params)) {
+    const saved = loadSavedWindows();
+    if (saved) return saved;
+  }
+  return initialWindows(params);
+}
+
+function saveDeskWindows(windows: DeskWindow[]) {
+  try {
+    const data = {
+      windows: windows.map((win) => ({
+        id: win.id,
+        active: win.active,
+        rect: win.rect,
+        z: win.z,
+        tabs: win.tabs.map((tab) => ({
+          id: tab.id,
+          path: tab.path,
+          displayPath: tab.displayPath,
+          title: tab.title,
+        })),
+      })),
+    };
+    localStorage.setItem(DESK_STATE_KEY, JSON.stringify(data));
+  } catch {
+    /* storage blocked or full: the desk still works for this session */
+  }
+}
+
 export function DeskPage() {
   const navigate = useNavigate();
   const { t } = useI18n();
   const { shortcuts } = useSettings();
   const [params] = useSearchParams();
-  const [windows, setWindows] = useState<DeskWindow[]>(() => initialWindows(params));
+  const [windows, setWindows] = useState<DeskWindow[]>(() => initialDeskWindows(params));
   const [files, setFiles] = useState<WorkspaceFile[]>([]);
   const [pins, setPins] = useState<string[]>([]);
   const [drag, setDrag] = useState<{ windowId: string; tabId: string } | null>(null);
@@ -244,6 +367,8 @@ export function DeskPage() {
     tabId: string;
   } | null>(null);
   const [dockDialog, setDockDialog] = useState(false);
+  /* Mobile: Chrome-style tab page. */
+  const [tabPage, setTabPage] = useState<string | null>(null);
   const [move, setMove] = useState<{
     windowId: string;
     pointerId: number;
@@ -264,8 +389,9 @@ export function DeskPage() {
     height: number;
   } | null>(null);
   const [splitDrag, setSplitDrag] = useState<SplitDrag | null>(null);
-  const zRef = useRef(10);
+  const zRef = useRef(Math.max(10, ...windows.map((win) => win.z)));
   const queryKey = params.toString();
+  const lastQuery = useRef(queryKey);
   /* Most-recently-used tabs across all windows, newest first. */
   const tabMru = useRef<{ windowId: string; tabId: string }[]>([]);
   const activeTabs = useRef(new Map<string, string>());
@@ -429,12 +555,20 @@ export function DeskPage() {
   }, [openPath, applyLayout]);
 
   useEffect(() => {
+    // The first render already restored the saved desk or the URL's windows.
+    if (queryKey === lastQuery.current) return;
+    lastQuery.current = queryKey;
     setWindows(initialWindows(params));
     setDrag(null);
     setSnapHover(null);
     // Only an explicit window URL (shortcut / deep link) resets the desk.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queryKey]);
+
+  /* Keep the open files and tabs for the next session. */
+  useEffect(() => {
+    saveDeskWindows(windows);
+  }, [windows]);
 
   /* Esc closes the placement card, whether it came from a drag or the tab menu. */
   useEffect(() => {
@@ -606,7 +740,7 @@ export function DeskPage() {
     if (event.button !== 0) return;
     if (
       (event.target as HTMLElement).closest(
-        '.desk-tab, .desk-tab-add, .desk-tab-adds, .desk-window-actions, .desk-tab-menu',
+        '.desk-tab, .desk-tab-add, .desk-tab-adds, .desk-window-actions, .desk-tab-menu, .desk-mobile-bar',
       )
     ) {
       return;
@@ -958,6 +1092,61 @@ export function DeskPage() {
     placeTabAt(drag.windowId, drag.tabId, zone);
   };
 
+  /* Mobile tab page: put the active tab in the top half, the bottom half or
+     fullscreen. A tab that leaves a window with other tabs goes into its own
+     window; the rest of the window takes the other half. */
+  const placeTabPage = (
+    windowId: string,
+    tabId: string,
+    zone: 'top' | 'bottom' | 'full',
+  ) => {
+    const z = ++zRef.current;
+    const sourceNow = windows.find((win) => win.id === windowId);
+    const restNow = sourceNow?.tabs.filter((tab) => tab.id !== tabId).length ?? 0;
+    const created = uid('win_');
+    const splits = zone !== 'full' && restNow > 0;
+    const placedId = splits ? created : windowId;
+    setWindows((current) => {
+      const source = current.find((win) => win.id === windowId);
+      const tab = source?.tabs.find((item) => item.id === tabId);
+      if (!source || !tab) return current;
+      const target = zone === 'full' ? FULL : ZONES[zone];
+      const complement = zone === 'full' ? null : COMPLEMENT[zone];
+      const rest = source.tabs.filter((item) => item.id !== tabId);
+      if (!splits) {
+        return current.map((win) => {
+          if (win.id === source.id) return { ...win, rect: target, z };
+          if (complement && overlaps(win.rect, target)) return { ...win, rect: complement };
+          return win;
+        });
+      }
+      return [
+        ...current.map((win) => {
+          if (win.id === source.id) {
+            return {
+              ...win,
+              tabs: rest,
+              active: source.active === tabId ? rest[0].id : source.active,
+              rect: complement ?? win.rect,
+            };
+          }
+          if (complement && overlaps(win.rect, target)) return { ...win, rect: complement };
+          return win;
+        }),
+        { id: created, tabs: [tab], active: tab.id, rect: target, z },
+      ];
+    });
+    setTabPage(null);
+    /* Stack mode: the placed window may sit further down the scroll. */
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        document
+          .querySelector<HTMLElement>(`.desk-window[data-window-id="${placedId}"]`)
+          ?.scrollIntoView({ block: 'nearest' });
+      });
+    });
+  };
+
   const moveTabToWindow = (targetWindowId: string) => {
     if (!drag || drag.windowId === targetWindowId) {
       setDrag(null);
@@ -1115,6 +1304,20 @@ export function DeskPage() {
     });
   };
 
+  const tiled = useMemo(() => tilesViewport(windows.map((win) => win.rect)), [windows]);
+
+  const tabPageWindow = tabPage
+    ? windows.find((win) => win.id === tabPage) ?? null
+    : null;
+  const tabPageClose = (windowId: string, tabId: string) => {
+    const win = windows.find((item) => item.id === windowId);
+    closeTab(windowId, tabId);
+    /* When the page's own window disappears, keep the page on the next window. */
+    if (win && win.tabs.length <= 1 && windowId === tabPage) {
+      const next = [...windows].reverse().find((item) => item.id !== windowId);
+      setTabPage(next ? next.id : null);
+    }
+  };
   const menuWindow = tabMenu
     ? windows.find((win) => win.id === tabMenu.windowId) ?? null
     : null;
@@ -1124,7 +1327,7 @@ export function DeskPage() {
 
   return (
     <main className="desk">
-      <div className="desk-workspace">
+      <div className={`desk-workspace ${tiled ? 'desk-workspace-tiled' : ''}`}>
         {windows.map((win) => {
           const activeTab = win.tabs.find((tab) => tab.id === win.active) ?? win.tabs[0];
           if (!activeTab) return null;
@@ -1138,13 +1341,19 @@ export function DeskPage() {
               }`}
               key={win.id}
               data-window-id={win.id}
-              style={{
-                left: `${win.rect.x}%`,
-                top: `${win.rect.y}%`,
-                width: `${win.rect.w}%`,
-                height: `${win.rect.h}%`,
-                zIndex: win.z,
-              }}
+              style={
+                {
+                  left: `${win.rect.x}%`,
+                  top: `${win.rect.y}%`,
+                  width: `${win.rect.w}%`,
+                  height: `${win.rect.h}%`,
+                  zIndex: win.z,
+                  '--win-x': `${win.rect.x}%`,
+                  '--win-y': `${win.rect.y}%`,
+                  '--win-w': `${win.rect.w}%`,
+                  '--win-h': `${win.rect.h}%`,
+                } as CSSProperties
+              }
               onPointerDown={() => focusWindow(win.id)}
               onDragOver={(event) => {
                 if (!drag || drag.windowId === win.id) return;
@@ -1339,6 +1548,79 @@ export function DeskPage() {
                   </button>
                 </div>
 
+                {/* Phones and tablets: the top bar shows the tab count and
+                    the window actions directly, without a window menu. */}
+                <div className="desk-mobile-bar">
+                  <div className="desk-mobile-tabs">
+                    <button
+                      className="desk-mobile-tabbtn"
+                      title={`${tr('Tabs')} (${win.tabs.length})`}
+                      aria-label={tr('Tabs anzeigen')}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        focusWindow(win.id);
+                        setTabPage(win.id);
+                      }}
+                    >
+                      {win.tabs.length}
+                    </button>
+                    <button
+                      className="desk-mobile-action"
+                      title={tr('Neuer Tab')}
+                      aria-label={tr('Neuer Tab')}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        addTab(win.id, '/', 'Files');
+                      }}
+                    >
+                      <Plus />
+                    </button>
+                  </div>
+                  <div className="desk-mobile-actions">
+                    <button
+                      className="desk-mobile-action"
+                      title={t('dock.menu')}
+                      aria-label={t('dock.open')}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setDockDialog(true);
+                      }}
+                    >
+                      <ChevronDown />
+                    </button>
+                    <button
+                      className="desk-mobile-action"
+                      title={tr('Fenster füllen')}
+                      aria-label={tr('Fenster füllen')}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setWindows((current) =>
+                          current.map((item) =>
+                            item.id === win.id ? { ...item, rect: FULL } : item,
+                          ),
+                        );
+                      }}
+                    >
+                      <Maximize2 />
+                    </button>
+                    <button
+                      className="desk-mobile-action"
+                      title={tr('Fenster schließen')}
+                      aria-label={tr('Fenster schließen')}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        closeWindow(win.id);
+                      }}
+                    >
+                      <X />
+                    </button>
+                  </div>
+                </div>
               </header>
 
               {pinnedFiles.length > 0 && (
@@ -1555,6 +1837,173 @@ export function DeskPage() {
           </div>
         )}
       </div>
+      {tabPageWindow &&
+        (() => {
+          const activeTab =
+            tabPageWindow.tabs.find((tab) => tab.id === tabPageWindow.active) ??
+            tabPageWindow.tabs[0];
+          const placeMode = rectZone(tabPageWindow.rect);
+          return (
+            <div className="desk-tabpage" role="dialog" aria-modal="true" aria-label={tr('Tabs')}>
+              <div className="desk-tabpage-head">
+                <span className="desk-tabpage-title">{tr('Tabs')}</span>
+                <button
+                  className="iconbtn"
+                  title={tr('Schließen')}
+                  aria-label={tr('Schließen')}
+                  onClick={() => setTabPage(null)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <div className="desk-tabpage-groups">
+                {[...windows].reverse().map((win, index) => {
+                  const current = win.id === tabPageWindow.id;
+                  return (
+                    <div
+                      key={win.id}
+                      className={`desk-tabpage-group ${current ? 'current' : ''}`}
+                      data-window-group={win.id}
+                    >
+                      <div className="desk-tabpage-group-head">
+                        <span className="eyebrow">
+                          {tr('Fenster')} {index + 1}
+                        </span>
+                        {current && (
+                          <span className="desk-tabpage-group-mark">{tr('Aktiv')}</span>
+                        )}
+                      </div>
+                      <div className="desk-tabpage-group-tabs">
+                        {win.tabs.map((tab) => {
+                          const path = tab.displayPath ?? tab.path;
+                          const tabFile = fileForPath(path);
+                          const CoreIcon = tabFile ? null : coreIconFor(path);
+                          return (
+                            <div
+                              key={tab.id}
+                              className={`desk-tabpage-card ${
+                                tab.id === win.active ? 'active' : ''
+                              }`}
+                            >
+                              <button
+                                className="desk-tabpage-open"
+                                onClick={() => {
+                                  focusWindow(win.id);
+                                  activateTab(win.id, tab.id);
+                                  setTabPage(null);
+                                }}
+                              >
+                                <span className="desk-tabpage-icon">
+                                  {tabFile ? (
+                                    <FileGlyph file={tabFile} size={15} />
+                                  ) : CoreIcon ? (
+                                    <CoreIcon size={15} />
+                                  ) : null}
+                                </span>
+                                <span className="desk-tabpage-label">
+                                  {labelFor(path, tab.title)}
+                                </span>
+                              </button>
+                              <button
+                                className="desk-tabpage-close"
+                                title={tr('Tab schließen')}
+                                aria-label={tr('Tab schließen')}
+                                onClick={() => tabPageClose(win.id, tab.id)}
+                              >
+                                <X size={13} />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              {pinnedFiles.length > 0 && (
+                <div className="desk-tabpage-pins" role="group" aria-label={tr('Angepinnt')}>
+                  <span className="eyebrow">{tr('Angepinnt')}</span>
+                  <div className="desk-tabpage-pins-grid">
+                    {pinnedFiles.map((file) => {
+                      const path = filePath(file);
+                      if (!path) return null;
+                      return (
+                        <div key={file.id} className="desk-tabpage-card">
+                          <button
+                            className="desk-tabpage-open"
+                            onClick={() => {
+                              focusWindow(tabPageWindow.id);
+                              openInWindow(tabPageWindow.id, path, file.name);
+                              setTabPage(null);
+                            }}
+                          >
+                            <span className="desk-tabpage-icon">
+                              <FileGlyph file={file} size={15} />
+                            </span>
+                            <span className="desk-tabpage-label">{file.name}</span>
+                          </button>
+                          <button
+                            className="desk-tabpage-close"
+                            title={tr('Anheftung lösen')}
+                            aria-label={tr('Anheftung lösen')}
+                            onClick={() => unpinFile(file.id)}
+                          >
+                            <PinOff size={13} />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              <div className="desk-tabpage-place" role="group" aria-label={tr('Platzierung')}>
+                <div className="desk-tabpage-place-head">
+                  <span className="eyebrow">{tr('Platzierung')}</span>
+                  <span className="desk-tabpage-place-name">
+                    {labelFor(activeTab.displayPath ?? activeTab.path, activeTab.title)}
+                  </span>
+                </div>
+                <div className="desk-tabpage-place-opts">
+                  <button
+                    className={`desk-tabpage-place-btn ${placeMode === 'top' ? 'active' : ''}`}
+                    aria-pressed={placeMode === 'top'}
+                    onClick={() => placeTabPage(tabPageWindow.id, activeTab.id, 'top')}
+                  >
+                    <PanelTop />
+                    <span>{tr('Oben')}</span>
+                  </button>
+                  <button
+                    className={`desk-tabpage-place-btn ${placeMode === 'bottom' ? 'active' : ''}`}
+                    aria-pressed={placeMode === 'bottom'}
+                    onClick={() => placeTabPage(tabPageWindow.id, activeTab.id, 'bottom')}
+                  >
+                    <PanelBottom />
+                    <span>{tr('Unten')}</span>
+                  </button>
+                  <button
+                    className={`desk-tabpage-place-btn ${placeMode === 'full' ? 'active' : ''}`}
+                    aria-pressed={placeMode === 'full'}
+                    onClick={() => placeTabPage(tabPageWindow.id, activeTab.id, 'full')}
+                  >
+                    <Square />
+                    <span>{tr('Vollbild')}</span>
+                  </button>
+                </div>
+              </div>
+              <div className="desk-tabpage-foot">
+                <button
+                  className="btn primary"
+                  onClick={() => {
+                    addTab(tabPageWindow.id, '/', 'Files');
+                    setTabPage(null);
+                  }}
+                >
+                  <Plus size={14} /> {tr('Neuer Tab')}
+                </button>
+              </div>
+            </div>
+          );
+        })()}
       {bookmarkMenu && (
         <ContextMenu
           x={bookmarkMenu.x}

@@ -21,6 +21,7 @@ import {
   Minimize2,
   Music,
   Pause,
+  Pencil,
   Play,
   Plus,
   Redo2,
@@ -47,6 +48,8 @@ import {
 import { download, slugify } from '../lib/utils';
 import { toast } from '../lib/toast';
 import { tr } from '../lib/i18n';
+import { RenameDialog } from '../components/RenameDialog';
+import { MobileBarMenu } from '../components/MobileBarMenu';
 import { openTerminalForFile } from '../lib/openTerminal';
 import { useFileUpdated } from '../lib/aiActions';
 import {
@@ -258,6 +261,7 @@ export function VidPage() {
   const [file, setFile] = useState<WorkspaceFile<VidDoc> | null>(null);
   const [doc, setDoc] = useState<VidDoc | null>(null);
   const [title, setTitle] = useState('');
+  const [renaming, setRenaming] = useState(false);
   const [loading, setLoading] = useState(Boolean(id));
   const [notFound, setNotFound] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>('saved');
@@ -2423,19 +2427,17 @@ export function VidPage() {
         </button>
         <div className="vid-title-wrap">
           <span className="eyebrow">Trax · Timeline</span>
-          <input
-            className="vid-title"
-            value={title}
-            onChange={(event) => {
-              setTitle(event.target.value);
-              dirtyRef.current = true;
-              setSaveState('dirty');
-            }}
-            placeholder={tr('Track')}
-          />
+          <button
+            type="button"
+            className="vid-title title-btn"
+            title={tr('Umbenennen')}
+            onClick={() => setRenaming(true)}
+          >
+            {title || tr('Track')}
+          </button>
         </div>
         <span className={`vid-save mono ${saveState}`}>{status}</span>
-        <div className="vid-history">
+        <div className="vid-history bar-desktop">
           <button
             type="button"
             className="iconbtn"
@@ -2457,7 +2459,7 @@ export function VidPage() {
             <Redo2 size={14} />
           </button>
         </div>
-        <div className="vid-head-actions">
+        <div className="vid-head-actions bar-desktop">
           <button
             type="button"
             className={`btn sm ${recording ? 'primary' : ''}`}
@@ -2496,6 +2498,74 @@ export function VidPage() {
             {rendering ? `${Math.round(progress * 100)} %` : 'WebM'}
           </button>
         </div>
+        <MobileBarMenu
+          items={[
+            {
+              id: 'rename',
+              label: tr('Umbenennen'),
+              icon: <Pencil size={12} />,
+              onSelect: () => setRenaming(true),
+            },
+            {
+              id: 'undo',
+              label: `${tr('Rückgängig')} (Ctrl+Z)`,
+              icon: <Undo2 size={12} />,
+              disabled: !historyRef.current.past.length,
+              onSelect: undo,
+            },
+            {
+              id: 'redo',
+              label: `${tr('Wiederholen')} (Ctrl+Shift+Z)`,
+              icon: <Redo2 size={12} />,
+              disabled: !historyRef.current.future.length,
+              onSelect: redo,
+            },
+            {
+              id: 'record',
+              label: recording ? tr('Aufnahme stoppen') : tr('Audio aufnehmen'),
+              icon: recording ? <Square size={12} /> : <Mic size={12} />,
+              onSelect: () => (recording ? stopRecording() : void startRecording()),
+            },
+            {
+              id: 'chat',
+              label: tr('Chat mit diesem Projekt als Kontext'),
+              icon: <TerminalIcon size={12} />,
+              disabled: !file,
+              onSelect: () => void openTerminalForTrack(),
+            },
+            {
+              id: 'media',
+              label: tr('Medien'),
+              icon: <Plus size={12} />,
+              onSelect: () => mediaInput.current?.click(),
+            },
+            {
+              id: 'projects',
+              label: tr('Projekte'),
+              icon: <LayoutGrid size={12} />,
+              onSelect: () => void openProjects(),
+            },
+            {
+              id: 'midi',
+              label: 'MIDI',
+              icon: <Music size={12} />,
+              onSelect: () => addMidi(),
+            },
+            {
+              id: 'text',
+              label: tr('Text'),
+              icon: <Type size={12} />,
+              onSelect: () => addText(),
+            },
+            {
+              id: 'render',
+              label: 'WebM',
+              icon: <Download size={12} />,
+              disabled: !doc.clips.length || rendering,
+              onSelect: () => void render(),
+            },
+          ]}
+        />
       </div>
 
       <div className="vid-body">
@@ -4657,6 +4727,18 @@ export function VidPage() {
           onToggleFavorite={(effect) => toggleFavorite('effects', effect)}
         />
       )}
+      <RenameDialog
+        open={renaming}
+        name={title}
+        placeholder={tr('Track')}
+        onConfirm={(name) => {
+          setRenaming(false);
+          setTitle(name);
+          dirtyRef.current = true;
+          setSaveState('dirty');
+        }}
+        onCancel={() => setRenaming(false)}
+      />
     </main>
   );
 }

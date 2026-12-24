@@ -37,6 +37,7 @@ import type {
   WidgetElement,
 } from './types';
 import { widgetTitle } from './widgets';
+import { tableColWidths, tableRowHeights } from './tableOps';
 
 /* ------------------------------- HTML page ------------------------------- */
 
@@ -422,21 +423,33 @@ function elementSvg(el: DocElement, ink?: string): string {
     case 'image':
       return `<image href="${el.src}" x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" preserveAspectRatio="xMidYMid slice" />`;
     case 'table': {
-      const cellW = el.w / Math.max(1, el.rows[0]?.length ?? 1);
-      const cellH = el.h / Math.max(1, el.rows.length);
+      const colWidths = tableColWidths(el);
+      const rowHeights = tableRowHeights(el);
+      const border = el.borderStyle ?? 'solid';
+      const dashAttr =
+        border === 'dashed' || border === 'dotted'
+          ? ` stroke-dasharray="${dashArray(border, 1)}"`
+          : '';
+      const stroke = border === 'none' || el.stroke === 'transparent' ? 'none' : el.stroke;
       const parts = [
-        `<rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${el.radius ?? 8}" fill="${el.fill}" />`,
+        `<rect x="${el.x}" y="${el.y}" width="${el.w}" height="${el.h}" rx="${el.radius ?? 0}" fill="${el.fill}" />`,
       ];
-      el.rows.forEach((row, ri) =>
+      el.rows.forEach((row, ri) => {
+        const rowY = el.y + rowHeights.slice(0, ri).reduce((sum, value) => sum + value, 0);
+        const cellH = rowHeights[ri] ?? el.h / Math.max(1, el.rows.length);
         row.forEach((cell, ci) => {
+          const cellX =
+            el.x + colWidths.slice(0, ci).reduce((sum, value) => sum + value, 0);
+          const cellW = colWidths[ci] ?? el.w / Math.max(1, row.length);
+          const fill = el.cellFills?.[ri]?.[ci];
           parts.push(
-            `<rect x="${el.x + ci * cellW}" y="${el.y + ri * cellH}" width="${cellW}" height="${cellH}" fill="${ri === 0 && el.header ? el.fill : 'none'}" stroke="${el.stroke}" stroke-opacity=".4" />`,
+            `<rect x="${cellX}" y="${rowY}" width="${cellW}" height="${cellH}" fill="${fill && fill !== 'transparent' ? fill : 'none'}" stroke="${stroke}" stroke-opacity=".4"${dashAttr} />`,
           );
           parts.push(
-            `<text x="${el.x + ci * cellW + 8}" y="${el.y + ri * cellH + 17}" fill="${el.color}" font-family="system-ui, sans-serif" font-size="${el.fontSize}" font-weight="${ri === 0 && el.header ? 600 : 400}">${escapeHtml(cell)}</text>`,
+            `<text x="${cellX + 8}" y="${rowY + 17}" fill="${el.color}" font-family="system-ui, sans-serif" font-size="${el.fontSize}" font-weight="400">${escapeHtml(cell)}</text>`,
           );
-        }),
-      );
+        });
+      });
       return parts.join('');
     }
     case 'widget': {

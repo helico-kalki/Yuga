@@ -281,12 +281,22 @@ export interface ImageElement extends BaseElement {
 export interface TableElement extends BaseElement {
   type: 'table';
   rows: string[][];
-  header: boolean;
   fontSize: number;
   color: string;
   fill: string;
+  /** Border colour of the table grid. */
   stroke: string;
+  /** Border pattern: solid, dashed, dotted or none. */
+  borderStyle?: LineStyle;
   radius?: number;
+  /** Column widths in document units; missing means equal columns. */
+  colWidths?: number[];
+  /** Row heights in document units; missing means equal rows. */
+  rowHeights?: number[];
+  /** Per-cell surface colours; null uses the table fill. */
+  cellFills?: (string | null)[][];
+  /** Per-cell text formatting overrides for selected character ranges. */
+  cellRich?: (NoteTextRange[] | null)[][];
 }
 
 export interface CodeElement extends BaseElement {

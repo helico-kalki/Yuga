@@ -23,6 +23,7 @@ import { SHAPE_LABEL_SIZE, fitShapeLabelSize, shapeTextBox } from './shapeText';
 import { sceneElements, sceneSteps } from './scenes';
 import { WidgetView } from './WidgetView';
 import type { CanvasScene, Doc, DocElement } from './types';
+import { tableColWidths, tableRowHeights } from './tableOps';
 
 const shift = (value: number, origin: number) => value - origin;
 
@@ -184,20 +185,34 @@ function SceneElement({ el, scene }: { el: DocElement; scene: CanvasScene }) {
           color: el.color,
           fontSize: el.fontSize,
           background: el.fill,
-          borderRadius: el.radius ?? 8,
+          borderRadius: el.radius ?? 0,
           overflow: 'hidden',
         }}
       >
         <table>
+          <colgroup>
+            {tableColWidths(el).map((width, index) => (
+              <col key={index} style={{ width }} />
+            ))}
+          </colgroup>
           <tbody>
             {el.rows.map((row, ri) => (
-              <tr key={ri}>
+              <tr key={ri} style={{ height: tableRowHeights(el)[ri] }}>
                 {row.map((cell, ci) => {
-                  const Cell = el.header && ri === 0 ? 'th' : 'td';
+                  const fill = el.cellFills?.[ri]?.[ci];
                   return (
-                    <Cell key={ci} style={{ borderColor: `${el.stroke}55` }}>
+                    <td
+                      key={ci}
+                      style={{
+                        borderColor:
+                          el.stroke === 'transparent' ? 'transparent' : `${el.stroke}55`,
+                        borderStyle: el.borderStyle ?? 'solid',
+                        background:
+                          fill && fill !== 'transparent' ? fill : undefined,
+                      }}
+                    >
                       {cell}
-                    </Cell>
+                    </td>
                   );
                 })}
               </tr>

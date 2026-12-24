@@ -1,6 +1,6 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 20. Dezember 2026 · Version 0.11.207
+Stand: 24. Dezember 2026 · Version 0.11.224
 
 ## 1. Was gebaut wurde
 
@@ -415,6 +415,40 @@ Akzent, Text und Schattenfarbe.
 
 0.11.108 nutzt als Standard-Konturfarbe von Widgets die Text-Variable der
 Palette.
+
+0.11.224 klappt in den Dateien auf Mobilgeräten Filter-Chips, Git, Import, Neuer Ordner, Listen-/Rasteransicht und Speichergröße in einen einzigen Werkzeug-Knopf zusammen: Er zeigt den aktiven Filter und blendet die Werkzeuge bei Bedarf ein; eine Filterwahl klappt sie wieder zu. Auf dem Desktop bleibt alles sichtbar.
+
+0.11.223 setzt den Neuer-Tab-Knopf in der mobilen Fensterleiste direkt neben den Tab-Zähler; die übrigen Fenster-Aktionen bleiben rechts.
+
+0.11.222 fasst in der mobilen Tab-Übersicht alle Fenster als Tab-Gruppen zusammen: Jedes Fenster erscheint als eigene Gruppe mit seinen Tabs, das aktive Fenster steht oben und ist markiert. Ein Tippen auf einen Tab holt sein Fenster nach vorn und öffnet den Tab; Schließen und Anlegen von Tabs wirken auf das jeweilige Fenster. Verschwindet das Fenster der Übersicht, bleibt die Übersicht beim nächsten Fenster.
+
+0.11.221 zeigt angepinnte Dateien auf Mobilgeräten in der Tab-Übersicht statt in einer eigenen Zeile unter der Fensterleiste: Ein Antippen öffnet die Datei im Tab des Fensters, der Anheft-Knopf löst die Anheftung. Auf dem Desktop bleibt die Zeile unter der Fensterleiste erhalten.
+
+0.11.220 ergänzt die mobile Tab-Übersicht um einen Bereich „Platzierung“ am unteren Rand: Er legt fest, ob der aktive Tab oben, unten oder im Vollbild liegt. Oben und Unten teilen den Bildschirm zwischen dem aktiven Tab und den übrigen Tabs bzw. Fenstern auf; ein Tab, der ein Fenster mit weiteren Tabs verlässt, bekommt ein eigenes Fenster, der Rest rückt in die andere Hälfte. Nicht überlappende Fenster stellt die mobile Ansicht jetzt an ihrer tatsächlichen Position dar, auch wenn eine Hälfte leer bleibt; im Stapelmodus scrollt das platzierte Fenster ins Sichtfeld.
+
+0.11.219 repariert das Zeichnen auf Mobilgeräten: Auf Touch-Geräten bleibt das Flyout eines Zeichenwerkzeugs als Werkzeugleiste offen, und die unsichtbare Klickfläche zum Schließen der Flyouts lag über der Zeichenfläche und schluckte jede Berührung; auf Touch-Geräten entfällt sie jetzt. Der Desk merkt sich die geöffneten Fenster und Tabs über Sitzungen hinweg und stellt sie beim nächsten Start wieder her; ein expliziter Desk-Link öffnet weiterhin genau die genannten Dateien. Inspector und Präsentieren bleiben in der Canvas-Leiste sichtbar statt im Menü zu liegen. Die mobile Desk-Leiste zeigt nur noch eine Tab-Schaltfläche mit der Anzahl der Tabs; Neuer Tab, Taskbar, Fenster füllen und Fenster schließen stehen direkt als Symbole in der Leiste, angepinnte Dateien bleiben als eigene Zeile sichtbar.
+
+0.11.218 ordnet die oberen Leisten auf Mobilgeräten neu: Die Leiste eines geöffneten Editors (Dox, Canvas, Pix, Karte, 3D, Code, Trax) zeigt nur noch Zurück, Dateiname und eine Menü-Schaltfläche, die alle Aktionen sammelt; eine vorhandene und geöffnete Seitenleiste bleibt unverändert sichtbar. Die Desk-Fensterleiste schrumpft auf eine Chrome-artige Tab-Schaltfläche mit Zähler und ein Fenster-Menü; die Tab-Schaltfläche öffnet eine Tab-Übersicht zum Wechseln, Schließen und Anlegen von Tabs, angepinnte Dateien und Fensterbefehle liegen im Fenster-Menü. Dateien werden im geöffneten Editor über einen Dialog umbenannt; ein Klick auf den Dateinamen öffnet ihn.
+
+0.11.217 zeigt auf Mobilgeräten eine echte geteilte Ansicht: Fenster, die den Desk ohne Überlappung füllen (typisch: oben und unten, aber auch links und rechts), teilen den Bildschirm jetzt tatsächlich und bleiben gleichzeitig sichtbar; der Trenner lässt sich per Finger ziehen. Überlappende Fenster bleiben wie bisher als scrollbare Stapelansicht.
+
+0.11.216 erweitert Tabellen: Rahmenfarbe und Rahmenstil (durchgezogen, gestrichelt, gepunktet, kein Rahmen), eigene Flächenfarbe pro Zelle über die aktive Zelle im Inspector sowie eine schwebende Textformat-Leiste beim Bearbeiten einer Zelle (Fett, Kursiv, Unterstrichen, Durchgestrichen, Größe, Text- und Markierungsfarbe) für die markierte Textauswahl. Zellflächen und Textformate wandern beim Verschieben, Hinzufügen und Entfernen von Zeilen und Spalten mit.
+
+0.11.215 entfernt die Kopfzeilen-Behandlung bei Tabellen: Die erste Zeile ist immer eine normale Datenzeile, auch in bestehenden Dateien. Der Schalter „Kopfzeile“ im Inspector entfällt.
+
+0.11.214 setzt die +-Schaltflächen für neue Spalten und Zeilen direkt neben den letzten Verschiebe-Griff: Spalte oben rechts neben den Spalten-Griff, Zeile links unten neben den Zeilen-Griff.
+
+0.11.213 zeigt die Tabellen-Bedienelemente (+ für Zeile und Spalte, Verschiebe- und Größen-Griffe) jetzt auf allen Geräten dauerhaft an, also auch auf dem Desktop ohne Hover.
+
+0.11.212 zeigt die Tabellen-Bedienelemente (+ für Zeile und Spalte, Verschiebe- und Größen-Griffe) auf Touchscreens dauerhaft an, damit sie ohne Hover erreichbar sind.
+
+0.11.211 ergänzt auf Touchscreens das Canvas-Werkzeug „Ziehen“ (Hand-Symbol): Ein Finger verschiebt damit die Ansicht an jeder Stelle der Zeichenfläche, auch über Widgets. Auf dem Desktop bleibt das Werkzeug ausgeblendet.
+
+0.11.210 gibt der Canvas-Tabelle eigene kleine Bedienfelder im Element: Beim Überfahren erscheinen Knöpfe zum Hinzufügen von Zeilen und Spalten, Griffe zum Verschieben von Zeilen und Spalten sowie Kanten zum Ändern von Spaltenbreite und Zeilenhöhe. Breiten und Höhen werden im Element als `colWidths` und `rowHeights` gespeichert und in Export, Präsentation und Text-Canvas-Blöcken mitgeführt.
+
+0.11.209 setzt neben den Verschiebe-Griff eines ausgewählten Canvas-Elements einen Einstellungs-Knopf. Er öffnet ein Menü mit Geometrie, der Element-Überlagerung (z. B. Widget-Overlay) und den Befehlen des Rechtsklick-Menüs; auf kleinen Bildschirmen öffnet es sich als Dialog. Der Standard-Eckenradius von Tabellen ist jetzt 0.
+
+0.11.208 entfernt den Standardwert „Spalte“ in neuen Canvas-Tabellen: Die Kopfzeile startet leer, alle Zellen sind leer.
 
 0.11.207 gibt iPad- und Touch-Bildschirmen wieder den Standardmaßstab 1:1 (100 %), damit die Oberfläche ohne zu großes Scrollen passt; alte gespeicherte Desktop-Standardwerte (1,3) werden einmalig auf 1:1 umgestellt. Die UI-Größe in den Einstellungen wirkt weiterhin auch auf dem iPad, zeigt dort 1:1 als 100 % an und wird beim Laden schon vor dem ersten Paint angewendet.
 

@@ -1610,6 +1610,31 @@ button.folder-pill {
 .confirm-modal {
   width: min(400px, 100%);
 }
+
+/* Rename dialog for an open file -------------------------------- */
+.rename-scrim {
+  z-index: 500;
+  backdrop-filter: blur(2px);
+}
+.rename-modal {
+  width: min(420px, 100%);
+}
+.rename-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rename-label {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.rename-body .field {
+  width: 100%;
+  min-height: 34px;
+}
 .confirm-body {
   display: flex;
   gap: 14px;
@@ -2572,4 +2597,76 @@ button.folder-pill {
   background: #fff;
   pointer-events: none;
   transform: translate(-50%, -50%);
+}
+
+/* Files on phones: filter chips, Git, Import, New folder, list/grid toggle
+   and the storage size stay folded into one button until it is opened. */
+.files-mobile-tools {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  height: 27px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 99px;
+  background: var(--panel);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.files-mobile-tools span {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.files-mobile-tools svg:last-child {
+  transition: transform 0.15s;
+}
+.files-mobile-tools.open {
+  color: var(--fg);
+  border-color: var(--accent);
+}
+.files-mobile-tools.open svg:last-child {
+  transform: rotate(180deg);
+}
+@media (max-width: 900px), (hover: none) and (pointer: coarse) {
+  .files-mobile-tools {
+    display: inline-flex;
+  }
+  .files-top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .files-chips {
+    display: none;
+  }
+  .files-page.tools-open .files-chips {
+    display: flex;
+    align-self: stretch;
+  }
+  .files-new-folder,
+  .files-view-toggle {
+    display: none;
+  }
+  .lib-count {
+    display: none !important;
+  }
+  .files-page.tools-open .files-new-folder {
+    display: inline-flex;
+  }
+  .files-page.tools-open .files-view-toggle {
+    display: inline-flex;
+  }
+  .files-page.tools-open .lib-count {
+    display: flex !important;
+  }
+  .files-page.tools-open .lib-toolbar {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
 }

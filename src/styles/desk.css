@@ -344,6 +344,203 @@
   text-overflow: ellipsis;
 }
 
+/* Mobile top bar: a tab-count button and the window actions directly.
+   Hidden on desktop, where the regular tab strip and window actions stay. */
+.desk-mobile-bar {
+  display: none;
+}
+.desk-tabpage {
+  position: fixed;
+  inset: 0;
+  z-index: 600;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: calc(12px + env(safe-area-inset-top)) 12px
+    calc(12px + env(safe-area-inset-bottom));
+  background: var(--bg);
+}
+.desk-tabpage-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.desk-tabpage-title {
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: var(--display-fw-medium);
+  letter-spacing: -0.02em;
+  color: var(--fg);
+}
+/* One group per window; the focused window comes first. */
+.desk-tabpage-groups {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.desk-tabpage-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 9px;
+  border-left: 2px solid var(--line-strong);
+}
+.desk-tabpage-group.current {
+  border-left-color: var(--accent);
+}
+.desk-tabpage-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.desk-tabpage-group-mark {
+  color: var(--accent);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.desk-tabpage-group-tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  align-content: start;
+}
+.desk-tabpage-card {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 4px 6px 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg-soft);
+}
+.desk-tabpage-card.active {
+  border-color: var(--accent);
+}
+.desk-tabpage-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 2px;
+  color: var(--fg);
+  text-align: left;
+}
+.desk-tabpage-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+.desk-tabpage-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+}
+.desk-tabpage-close {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.desk-tabpage-close:hover,
+.desk-tabpage-close:active {
+  background: var(--hover);
+  color: var(--fg);
+}
+.desk-tabpage-foot {
+  flex: none;
+  display: flex;
+  justify-content: center;
+}
+/* Mobile tab page: pinned files, click to open, pin-off button to unpin. */
+.desk-tabpage-pins {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 32vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.desk-tabpage-pins-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  align-content: start;
+}
+/* Mobile tab page: choose top, bottom or fullscreen for the active tab. */
+.desk-tabpage-place {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 10px 9px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-soft);
+}
+.desk-tabpage-place-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.desk-tabpage-place-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.desk-tabpage-place-opts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.desk-tabpage-place-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 11px;
+}
+.desk-tabpage-place-btn svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+.desk-tabpage-place-btn:hover,
+.desk-tabpage-place-btn:active {
+  background: var(--hover);
+}
+.desk-tabpage-place-btn.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--fg);
+}
+
 /* Frames are stacked and kept mounted; only the active tab is visible. */
 .desk-frames {
   position: relative;
@@ -505,6 +702,73 @@
   .desk-window .desk-window-bar {
     border-radius: 0;
   }
+  /* Mobile top bar: tabs fold into one count button that opens the tab page;
+     the window actions stay directly in the bar. */
+  .desk-tabs,
+  .desk-window-actions {
+    display: none;
+  }
+  .desk-bookmarks {
+    display: none;
+  }
+  .desk-mobile-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    padding: 0 4px;
+  }
+  .desk-mobile-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .desk-mobile-tabbtn {
+    flex: none;
+    min-width: 30px;
+    height: 26px;
+    padding: 0 6px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .desk-mobile-tabbtn:hover,
+  .desk-mobile-tabbtn:active {
+    background: var(--hover);
+  }
+  .desk-mobile-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .desk-mobile-action {
+    flex: none;
+    width: 30px;
+    height: 26px;
+    display: grid;
+    place-items: center;
+    border-radius: 6px;
+    color: var(--muted);
+  }
+  .desk-mobile-action svg {
+    width: 14px;
+    height: 14px;
+  }
+  .desk-mobile-action:hover,
+  .desk-mobile-action:active {
+    background: var(--hover);
+    color: var(--fg);
+  }
   .desk-resize-handle,
   .desk-splitter {
     display: none !important;
@@ -517,6 +781,32 @@
   }
   .desk-snap-preview {
     display: none;
+  }
+
+  /* A tiled arrangement (one full window or a real split such as top/bottom)
+     fills the viewport at once instead of scrolling as a vertical stack. */
+  .desk-workspace.desk-workspace-tiled {
+    display: block;
+    overflow: hidden;
+    background: var(--bg);
+  }
+  .desk-workspace.desk-workspace-tiled .desk-window {
+    position: absolute !important;
+    left: var(--win-x) !important;
+    top: var(--win-y) !important;
+    width: var(--win-w) !important;
+    height: var(--win-h) !important;
+    min-width: 0;
+    min-height: 0;
+  }
+  .desk-workspace.desk-workspace-tiled .desk-splitter {
+    display: block !important;
+  }
+  .desk-workspace.desk-workspace-tiled .desk-splitter-x {
+    width: 22px;
+  }
+  .desk-workspace.desk-workspace-tiled .desk-splitter-y {
+    height: 22px;
   }
 }
 

@@ -36,6 +36,7 @@ import {
   RotateCcw,
   Scissors,
   Search,
+  SlidersHorizontal,
   Tag,
   Trash2,
   Upload,
@@ -240,6 +241,8 @@ export function FilesPage() {
   const [dropFolder, setDropFolder] = useState<string | null>(null);
   const [fileDragActive, setFileDragActive] = useState(false);
   const [gitOpen, setGitOpen] = useState(false);
+  /* Phones: filter chips and file tools stay folded into one button. */
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [marquee, setMarquee] = useState<Marquee | null>(null);
   const [pendingBulkDelete, setPendingBulkDelete] = useState(false);
@@ -300,6 +303,11 @@ export function FilesPage() {
     setParams(nextParams, { replace: true });
     setContextMenu(null);
     setSelected([]);
+  };
+  /* A chosen filter folds the mobile tools away again. */
+  const chooseFilter = (next: string) => {
+    setFilter(next);
+    setToolsOpen(false);
   };
   const setFolderFilter = (next: string | null) => {
     const nextParams = new URLSearchParams(params);
@@ -884,6 +892,23 @@ export function FilesPage() {
   );
 
   const fileCategoryTables = categoryTables(databases, 'files');
+  /* Name of the active filter for the mobile tools button. */
+  const activeFilterLabel = (() => {
+    if (filter === 'all') return t('files.all');
+    if (filter === 'trash') return t('files.trash');
+    if (filter.startsWith('cat:')) {
+      for (const { table: categoryTable } of fileCategoryTables) {
+        const entry = categoryTable.entries.find(
+          (item) => `cat:${categoryTable.id}:${item.id}` === filter,
+        );
+        if (entry) return entry.name;
+      }
+      return t('files.all');
+    }
+    const chip = yugaChips.find((item) => item.id === filter);
+    if (chip) return chip.title;
+    return appById(filter)?.name ?? t('files.all');
+  })();
   const openConnections = (ids: string[]) => {
     setContextMenu(null);
     setConnectFiles(ids);
@@ -1873,7 +1898,7 @@ export function FilesPage() {
 
   return (
     <main
-      className="fit-page files-page"
+      className={`fit-page files-page ${toolsOpen ? 'tools-open' : ''}`}
       ref={marqueeEl}
       onPointerDown={startMarquee}
       onContextMenu={openContextMenu}
@@ -1897,11 +1922,23 @@ export function FilesPage() {
       }}
     >
       <div className="files-top">
+        <button
+          type="button"
+          className={`files-mobile-tools ${toolsOpen ? 'open' : ''}`}
+          aria-expanded={toolsOpen}
+          aria-label={t('files.filters')}
+          title={t('files.filters')}
+          onClick={() => setToolsOpen((open) => !open)}
+        >
+          <SlidersHorizontal size={13} />
+          <span>{activeFilterLabel}</span>
+          <ChevronDown size={11} />
+        </button>
         <div className="files-chips">
           <div className="chip-split">
             <button
               className={`chip chip-filter ${filter === 'all' ? 'active' : ''}`}
-              onClick={() => setFilter('all')}
+              onClick={() => chooseFilter('all')}
             >
               <FolderOpen size={11} style={{ color: 'var(--accent)' }} />
               {t('files.all')} <span style={{ color: 'var(--accent)' }}>{rows.length}</span>
@@ -1919,7 +1956,7 @@ export function FilesPage() {
           <div className="chip-split solo" key="trash">
             <button
               className={`chip chip-filter ${filter === 'trash' ? 'active' : ''}`}
-              onClick={() => setFilter('trash')}
+              onClick={() => chooseFilter('trash')}
               title={t('files.trash')}
               aria-pressed={filter === 'trash'}
             >
@@ -1954,7 +1991,7 @@ export function FilesPage() {
                     <button
                       className={`chip chip-filter ${active ? 'active' : ''}`}
                       style={active ? { color: 'var(--fg)', borderColor: app.accent } : undefined}
-                      onClick={() => setFilter(app.slug)}
+                      onClick={() => chooseFilter(app.slug)}
                     >
                       <Icon size={11} style={{ color: app.accent }} />
                       {app.name} {count > 0 && <span style={{ opacity: 0.6 }}>{count}</span>}
@@ -1997,7 +2034,7 @@ export function FilesPage() {
                     <div className="chip-split solo" key={chip.id}>
                       <button
                         className={`chip chip-filter ${filter === chip.id ? 'active' : ''}`}
-                        onClick={() => setFilter(chip.id)}
+                        onClick={() => chooseFilter(chip.id)}
                         title={chip.title}
                         aria-pressed={filter === chip.id}
                       >
@@ -2033,7 +2070,7 @@ export function FilesPage() {
                       <div className="chip-split solo" key={key}>
                         <button
                           className={`chip chip-filter ${filter === key ? 'active' : ''}`}
-                          onClick={() => setFilter(key)}
+                          onClick={() => chooseFilter(key)}
                           title={`${categoryTable.name} · ${entry.name}`}
                           aria-pressed={filter === key}
                         >

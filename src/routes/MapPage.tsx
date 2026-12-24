@@ -22,6 +22,7 @@ import {
   Mountain,
   Navigation,
   PanelRight,
+  Pencil,
   Plus,
   Redo2,
   RotateCw,
@@ -74,6 +75,8 @@ import { openTerminalForFile } from '../lib/openTerminal';
 import { useFileUpdated } from '../lib/aiActions';
 import { useBarDragScroll } from '../lib/useBarDragScroll';
 import { useMobileMode } from '../lib/useMobileMode';
+import { RenameDialog } from '../components/RenameDialog';
+import { MobileBarMenu } from '../components/MobileBarMenu';
 import { download, slugify } from '../lib/utils';
 import {
   createMapDoc,
@@ -286,6 +289,7 @@ export function MapPage() {
   const [file, setFile] = useState<WorkspaceFile<MapDoc> | null>(null);
   const [doc, setDoc] = useState<MapDoc | null>(null);
   const [title, setTitle] = useState('');
+  const [renaming, setRenaming] = useState(false);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [saved, setSaved] = useState(true);
@@ -1466,13 +1470,14 @@ export function MapPage() {
         >
           <ArrowLeft size={14} />
         </button>
-        <input
-          className="map-title"
-          value={title}
-          placeholder={tr('Map')}
-          aria-label={tr('Kartenname')}
-          onChange={(event) => setTitle(event.target.value)}
-        />
+        <button
+          type="button"
+          className="map-title title-btn"
+          title={tr('Umbenennen')}
+          onClick={() => setRenaming(true)}
+        >
+          {title || tr('Map')}
+        </button>
         <span className={`map-save mono ${saved ? '' : 'busy'}`}>
           {file ? (saved ? tr('Gespeichert') : tr('Speichert …')) : tr('Nicht gespeichert')}
         </span>
@@ -1486,7 +1491,7 @@ export function MapPage() {
           </button>
         )}
         <span className="spacer" />
-        <div className="map-tools">
+        <div className="map-tools bar-desktop">
           <button
             className="map-top-btn"
             onClick={() => setReloadKey((value) => value + 1)}
@@ -1511,6 +1516,36 @@ export function MapPage() {
             <PanelRight size={14} />
           </button>
         </div>
+        <MobileBarMenu
+          items={[
+            {
+              id: 'rename',
+              label: tr('Umbenennen'),
+              icon: <Pencil size={12} />,
+              onSelect: () => setRenaming(true),
+            },
+            {
+              id: 'reload',
+              label: tr('Karte neu laden'),
+              icon: <RotateCw size={12} />,
+              onSelect: () => setReloadKey((value) => value + 1),
+            },
+            {
+              id: 'chat',
+              label: tr('Chat mit dieser Karte als Kontext'),
+              icon: <TerminalIcon size={12} />,
+              disabled: !file,
+              onSelect: () => void openTerminalForMap(),
+            },
+            {
+              id: 'panel',
+              label: tr('Infofenster ein- und ausblenden'),
+              icon: <PanelRight size={12} />,
+              hint: panelOpen ? tr('aktiv') : undefined,
+              onSelect: () => setPanelOpen((open) => !open),
+            },
+          ]}
+        />
       </header>
 
       <div className="map-body">
@@ -2520,6 +2555,16 @@ export function MapPage() {
         </aside>
         )}
       </div>
+      <RenameDialog
+        open={renaming}
+        name={title}
+        placeholder={tr('Map')}
+        onConfirm={(name) => {
+          setRenaming(false);
+          setTitle(name);
+        }}
+        onCancel={() => setRenaming(false)}
+      />
     </div>
   );
 }
