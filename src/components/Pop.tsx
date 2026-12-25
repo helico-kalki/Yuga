@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
-/** Action bars that sit fixed on the bottom edge on phones and tablets. */
+/** Action bars that sit fixed on the bottom edge on narrow screens. */
 const TUCKED_BAR_SELECTOR =
   '.format-bar, .tool-rail, .form-overlay-bar, .pics-tools, .map-actions, .files-selection-bar';
 
@@ -9,7 +9,7 @@ function isMobileLayout() {
   return (
     typeof window !== 'undefined' &&
     typeof window.matchMedia === 'function' &&
-    window.matchMedia('(max-width: 700px), (hover: none) and (pointer: coarse)').matches
+    window.matchMedia('(max-width: 700px)').matches
   );
 }
 

@@ -37,7 +37,7 @@
   text-transform: uppercase;
   white-space: nowrap;
 }
-@media (max-width: 640px), (hover: none) and (pointer: coarse) {
+@media (max-width: 640px) {
   .pics-status {
     display: none;
   }
@@ -56,7 +56,7 @@
   display: none;
 }
 /* Narrow windows: show that the action row scrolls instead of looking cut. */
-@media (max-width: 760px), (hover: none) and (pointer: coarse) {
+@media (max-width: 760px) {
   .pics-top-actions {
     scrollbar-width: thin;
   }
@@ -1871,7 +1871,7 @@
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
 }
 
-@media (max-width: 860px), (hover: none) and (pointer: coarse) {
+@media (max-width: 860px) {
   .pics {
     height: auto;
     min-height: calc(100vh / var(--ui) - 52px);

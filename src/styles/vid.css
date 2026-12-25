@@ -83,7 +83,7 @@
 }
 
 /* Narrow windows: the header wraps instead of cutting off its buttons. */
-@media (max-width: 700px), (hover: none) and (pointer: coarse) {
+@media (max-width: 700px) {
   .vid-head {
     flex-wrap: wrap;
     gap: 6px;
@@ -828,7 +828,7 @@
   color: var(--muted);
   font-size: 10px;
 }
-@media (max-width: 640px), (hover: none) and (pointer: coarse) {
+@media (max-width: 640px) {
   .vid-sound-scrim {
     padding: 10px;
   }
@@ -1742,7 +1742,7 @@
   }
 }
 
-@media (max-width: 900px), (hover: none) and (pointer: coarse) {
+@media (max-width: 900px) {
   .vid {
     height: auto;
     min-height: calc(100vh / var(--ui) - 52px);
@@ -1888,7 +1888,7 @@
 .vid-rhythm-step:disabled::after {
   background: transparent;
 }
-@media (max-width: 720px), (hover: none) and (pointer: coarse) {
+@media (max-width: 720px) {
   .vid-rhythm-step {
     height: 28px;
     border-radius: 6px;
@@ -2047,7 +2047,7 @@
 .vid-midi-note.soft {
   opacity: 0.72;
 }
-@media (max-width: 720px), (hover: none) and (pointer: coarse) {
+@media (max-width: 720px) {
   .vid-track-heads {
     flex-basis: 150px;
   }

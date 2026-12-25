@@ -1,6 +1,6 @@
 # Yuga — Umsetzungsdokumentation
 
-Stand: 24. Dezember 2026 · Version 0.11.228
+Stand: 24. Dezember 2026 · Version 0.11.231
 
 ## 1. Was gebaut wurde
 
@@ -415,6 +415,12 @@ Akzent, Text und Schattenfarbe.
 
 0.11.108 nutzt als Standard-Konturfarbe von Widgets die Text-Variable der
 Palette.
+
+0.11.231 führt einen **Tablet-Modus** ein: Auf Touch-Geräten mit breitem Fenster (über 700 px) erscheint die normale Desktop-Oberfläche mit frei verschiebbaren Aktionsleisten, während Touch-Funktionen wie **Fertig** und **Abbrechen** beim Zeichnen eines Vektor-Pfads erhalten bleiben. Die mobile Aktionsleiste gilt nur noch für schmale Fenster. Außerdem ist der Abstand zwischen dem Zurück-Knopf und den Werkzeug-Aktionen in den mobilen Aktionsleisten größer.
+
+0.11.230 öffnet im **Canvas** beim Klick auf ein Element (z. B. Text) nicht mehr automatisch den Inspector; die Seitenleiste öffnet nur noch über ihren Knopf. Außerdem bricht ein Zwei-Finger-Zoom die Auswahl oder ein laufendes Rechteck/Lasso des ersten Fingers ab und stellt die vorherige Auswahl wieder her, statt eine Auswahl zu erzeugen oder sichtbar zu lassen.
+
+0.11.229 entfernt das mobile **Ziehen**-Werkzeug (Hand-Symbol) aus der Canvas-Werkzeugleiste; die Ansicht lässt sich weiterhin mit zwei Fingern verschieben und zoomen.
 
 0.11.228 erlaubt beim Zwei-Finger-Zoom auf Touchscreens gleichzeitig das Verschieben der Ansicht: Bewegt sich der Mittelpunkt der beiden Finger, folgt die Ansicht dieser Bewegung in Canvas, Pics, 3D-Form, Karte und Yuga-Graph.
 

@@ -34,7 +34,6 @@ export interface PageInspect {
 
 export type Tool =
   | 'select'
-  | 'drag'
   | 'pen'
   | 'marker'
   | 'eraser'

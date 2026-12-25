@@ -777,7 +777,7 @@
   transition: width 200ms var(--ease);
 }
 
-@media (max-width: 860px), (hover: none) and (pointer: coarse) {
+@media (max-width: 860px) {
   .settings-layout {
     flex-direction: column;
     gap: 10px;
@@ -803,7 +803,7 @@
     white-space: nowrap;
   }
 }
-@media (max-width: 760px), (hover: none) and (pointer: coarse) {
+@media (max-width: 760px) {
   .settings-page {
     padding: 12px 12px 90px;
   }
@@ -834,7 +834,7 @@
 .settings-card h2[id] {
   scroll-margin-top: 16px;
 }
-@media (max-width: 860px), (hover: none) and (pointer: coarse) {
+@media (max-width: 860px) {
   .settings-card h2[id] {
     scroll-margin-top: 58px;
   }

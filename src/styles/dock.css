@@ -112,14 +112,14 @@
   color: var(--fg);
 }
 
-@media (max-width: 700px), (hover: none) and (pointer: coarse) {
+@media (max-width: 700px) {
   .dock,
   .dock-peek {
     display: none;
   }
 }
 
-@media (max-width: 640px), (hover: none) and (pointer: coarse) {
+@media (max-width: 640px) {
   .dock {
     gap: 0;
     padding: 4px;

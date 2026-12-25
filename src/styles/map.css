@@ -1579,7 +1579,7 @@
   background: var(--w-accent, #e5533d);
 }
 
-@media (max-width: 760px), (hover: none) and (pointer: coarse) {
+@media (max-width: 760px) {
   .map-side {
     top: auto;
     left: 8px;

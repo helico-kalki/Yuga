@@ -38,7 +38,6 @@ import {
   Square,
   GripHorizontal,
   GripVertical,
-  Hand,
   ChevronDown,
   Highlighter,
   IndentDecrease,
@@ -90,7 +89,7 @@ import {
   isStylusOnlyOnIpad,
 } from '../lib/settings';
 import { useBarDragScroll } from '../lib/useBarDragScroll';
-import { useMobileMode } from '../lib/useMobileMode';
+import { useMobileMode, useTouchMode } from '../lib/useMobileMode';
 import {
   LASER_CAPPED_LENGTH,
   collabColor,
@@ -3275,8 +3274,6 @@ type LaserStroke = { id: number; points: Point[] };
 
 const TOOLS: { id: Tool; label: string; icon: React.ReactNode; key: string }[] = [
   { id: 'select', label: 'Auswahl', icon: <MousePointer2 />, key: 'V' },
-  /* Touch screens get a drag tool: one finger pans the canvas. */
-  { id: 'drag', label: 'Ziehen', icon: <Hand />, key: '' },
   { id: 'pen', label: 'Stift', icon: <PenTool />, key: 'P' },
   { id: 'marker', label: 'Marker', icon: <Highlighter />, key: 'M' },
   { id: 'eraser', label: 'Radierer', icon: <Eraser />, key: 'E' },
@@ -3352,6 +3349,7 @@ const MORE_SHAPE_OPTIONS: { id: ShapeKind; path: string; label: string }[] = (
 export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const tx = useUiText();
   const mobileMode = useMobileMode();
+  const touchMode = useTouchMode();
   const doc = useDocStore((s) => s.doc)!;
   const tool = useDocStore((s) => s.tool);
   const setTool = useDocStore((s) => s.setTool);
@@ -3369,6 +3367,12 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const gesture = useRef<Gesture | null>(null);
   /* Active touch pointers: the second finger belongs to pinch zoom, not drawing. */
   const activeTouches = useRef(0);
+  /* Selection before the first finger landed; a pinch restores it. */
+  const touchStart = useRef<{
+    selected: string[];
+    selectedNode: { id: string; index: number } | null;
+    selectedScene: string | null;
+  } | null>(null);
   const clipboard = useRef<{ elements: DocElement[]; connections: Connection[] }>({
     elements: [],
     connections: [],
@@ -4359,10 +4363,24 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       onStart: () => {
         gesture.current = null;
         setDraftLine(null);
+        setDraftRect(null);
+        setMarquee(null);
+        setLasso(null);
         draftPointsRef.current = [];
         updateDraft(false);
         setVectorCursor(null);
         setSnapGuide(null);
+        /* The first finger may have selected or cleared something; a pinch
+           must not change the selection. */
+        const snapshot = touchStart.current;
+        touchStart.current = null;
+        if (snapshot) {
+          useDocStore.setState({
+            selected: snapshot.selected,
+            selectedNode: snapshot.selectedNode,
+            selectedScene: snapshot.selectedScene,
+          });
+        }
       },
       onZoom: ({ scale, clientX, clientY, dx, dy }) => {
         const state = useDocStore.getState();
@@ -5307,6 +5325,12 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       const others = activeTouches.current;
       activeTouches.current += 1;
       if (others > 0) return;
+      const current = useDocStore.getState();
+      touchStart.current = {
+        selected: [...current.selected],
+        selectedNode: current.selectedNode ? { ...current.selectedNode } : null,
+        selectedScene: current.selectedScene,
+      };
     }
     setSnapGuide(null);
     setActiveProp(null);
@@ -5365,23 +5389,8 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         }
       }
     }
-    /* The touch drag tool pans the canvas from anywhere, including widgets. */
-    if (state.tool === 'drag') {
-      e.preventDefault();
-      try {
-        stage.setPointerCapture(e.pointerId);
-      } catch {
-        /* synthetic events have no active pointer to capture */
-      }
-      gesture.current = {
-        kind: 'pan',
-        startClient: { x: e.clientX, y: e.clientY },
-        startView: { x: d.view.x, y: d.view.y, zoom: d.view.zoom },
-      };
-      return;
-    }
     /* Widgets keep their controls and gestures, but clicking their empty
-       background selects the card and reveals the inspector. */
+       background selects the card. */
     if (target.closest('[data-widget-hit]')) {
       /* Map widgets own their whole surface: a click there is a map click. */
       if (target.closest('.tilemap')) return;
@@ -5400,7 +5409,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
       /* A widget opens its flyout, not the sidebar. */
       return;
     }
-    const edgeHit = !!target.closest('[data-el-edge]');
     const currentTool = state.tool;
 
     /* With stylus-only drawing on iPad, a finger pans while a drawing tool is
@@ -5475,19 +5483,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
           ids = [hit.id];
         }
         state.select(ids);
-        /* Edge clicks always reveal the inspector. Text and media have no
-           inner controls, so their whole body can do the same. Shapes keep
-           the sidebar closed until the user opens it. */
-        const openOnBody = hit.type !== 'widget' && hit.type !== 'shape';
-        /* Lines and vectors keep the sidebar closed; their handles and
-           contexts carry the controls. */
-        if (
-          (edgeHit || openOnBody) &&
-          hit.type !== 'widget' &&
-          hit.type !== 'line' &&
-          !state.inspectorOpen
-        )
-          state.toggleInspector();
         const movingIds = moveWithContents(d.elements, ids);
         const positions = new Map<string, Point>();
         for (const el of d.elements) {
@@ -6384,6 +6379,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const onPointerUp = (e?: React.PointerEvent<HTMLDivElement>) => {
     if (e?.pointerType === 'touch') {
       activeTouches.current = Math.max(0, activeTouches.current - 1);
+      if (activeTouches.current === 0) touchStart.current = null;
     }
     setSnapGuide(null);
     setLinkPreview(null);
@@ -7088,9 +7084,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
   const stageCursor =
     tool === 'eraser'
       ? 'none'
-      : tool === 'drag'
-        ? 'grab'
-        : tool === 'pen' ||
+      : tool === 'pen' ||
           tool === 'marker' ||
           tool === 'vector' ||
           tool === 'shape' ||
@@ -8843,7 +8837,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
               <SlidersHorizontal />
             </button>
           )}
-          {TOOLS.filter((t) => t.id !== 'drag' || mobileMode).map((t) => (
+          {TOOLS.map((t) => (
             <div
               key={t.id}
               className={`tool-slot${flyout === t.id ? ' flyout-open' : ''}`}
@@ -8855,11 +8849,6 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
                   if (t.id === 'select') {
                     setTool(t.id);
                     setFlyout(flyout === 'select' ? null : 'select');
-                    return;
-                  }
-                  if (t.id === 'drag') {
-                    setTool(t.id);
-                    setFlyout(null);
                     return;
                   }
                   if (
@@ -9053,7 +9042,7 @@ export function CanvasWorkspace({ paletteId }: { paletteId: string }) {
         />
       </div>
 
-      {mobileMode && tool === 'vector' && vectorDraft && vectorDraft.length > 0 && (
+      {(mobileMode || touchMode) && tool === 'vector' && vectorDraft && vectorDraft.length > 0 && (
         <div
           className="canvas-draw-actions"
           role="group"

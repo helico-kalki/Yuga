@@ -766,12 +766,12 @@ html.embed .code-page {
   height: 100vh;
 }
 
-@media (max-width: 900px), (hover: none) and (pointer: coarse) {
+@media (max-width: 900px) {
   .code-explorer {
     width: 170px;
   }
 }
-@media (max-width: 720px), (hover: none) and (pointer: coarse) {
+@media (max-width: 720px) {
   .code-explorer {
     display: none;
   }

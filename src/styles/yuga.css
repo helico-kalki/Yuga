@@ -1241,13 +1241,13 @@ html.embed .yuga-page.is-graph {
   line-height: 1.5;
 }
 
-@media (max-width: 1040px), (hover: none) and (pointer: coarse) {
+@media (max-width: 1040px) {
   .mail-client {
     grid-template-columns: 176px minmax(240px, 300px) minmax(0, 1fr);
   }
 }
 
-@media (max-width: 900px), (hover: none) and (pointer: coarse) {
+@media (max-width: 900px) {
   .yuga-calendar {
     grid-template-columns: 1fr;
   }
@@ -1263,7 +1263,7 @@ html.embed .yuga-page.is-graph {
   }
 }
 
-@media (max-width: 640px), (hover: none) and (pointer: coarse) {
+@media (max-width: 640px) {
   .graph-filters {
     gap: 4px;
   }
@@ -1284,7 +1284,7 @@ html.embed .yuga-page.is-graph {
   }
 }
 
-@media (max-width: 860px), (hover: none) and (pointer: coarse) {
+@media (max-width: 860px) {
   .mail-client {
     grid-template-columns: 58px minmax(0, 1fr);
   }
@@ -1323,7 +1323,7 @@ html.embed .yuga-page.is-graph {
   }
 }
 
-@media (max-width: 640px), (hover: none) and (pointer: coarse) {
+@media (max-width: 640px) {
   .yuga-pin-grid {
     grid-template-columns: 1fr;
   }
@@ -1769,7 +1769,7 @@ html.embed .yuga-page.is-graph {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
-@media (max-width: 1040px), (hover: none) and (pointer: coarse) {
+@media (max-width: 1040px) {
   .yuga-cal-body {
     grid-template-columns: minmax(0, 1fr);
   }

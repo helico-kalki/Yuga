@@ -2433,7 +2433,7 @@ button.folder-pill {
 }
 
 /* responsive ------------------------------------------------ */
-@media (max-width: 1000px), (hover: none) and (pointer: coarse) {
+@media (max-width: 1000px) {
   .hero {
     grid-template-columns: 1fr;
     padding: 64px 0 48px;
@@ -2465,7 +2465,7 @@ button.folder-pill {
     display: none;
   }
 }
-@media (max-width: 640px), (hover: none) and (pointer: coarse) {
+@media (max-width: 640px) {
   .home {
     padding: 0 18px;
   }
@@ -2639,7 +2639,7 @@ button.folder-pill {
 .files-mobile-tools.open svg:last-child {
   transform: rotate(180deg);
 }
-@media (max-width: 900px), (hover: none) and (pointer: coarse) {
+@media (max-width: 900px) {
   .files-mobile-tools {
     display: inline-flex;
   }

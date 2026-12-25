@@ -17,6 +17,7 @@
   border-radius: 7px;
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--accent);
+  margin-right: 8px;
 }
 
 .rail-back svg {
@@ -67,7 +68,7 @@
   background: var(--hover);
 }
 
-@media (max-width: 900px), (hover: none) and (pointer: coarse) {
+@media (max-width: 900px) {
   .bar-menu-btn {
     display: inline-grid;
     margin-left: auto;
@@ -114,7 +115,7 @@
   }
 }
 
-@media (max-width: 700px), (hover: none) and (pointer: coarse) {
+@media (max-width: 700px) {
   /* Every draggable action bar sits flush on the bottom edge, moves with the
      on-screen keyboard and keeps one horizontal row. Extra buttons scroll
      sideways. */
